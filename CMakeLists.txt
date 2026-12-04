@@ -10,6 +10,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Plan targets Qt 6.12; 6.8 LTS accepted until 6.12 is available.
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml Quick QuickControls2 Svg Test)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# Optional: the side panel's browser. Without it the panel says so.
+find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS WebEngineQuick)
 qt_standard_project_setup(REQUIRES 6.8)
 
 enable_testing()
@@ -162,6 +164,8 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/panels/FilesPanel.qml
     src/ui/qml/panels/SessionPanel.qml
     src/ui/qml/panels/EditorPanel.qml
+    src/ui/qml/panels/BrowserPanel.qml
+    src/ui/qml/panels/WebView.qml
     src/ui/qml/shell/SessionRow.qml
     src/ui/qml/shell/ProjectRow.qml
     src/ui/qml/shell/NewSessionView.qml
@@ -192,5 +196,9 @@ qt_add_resources(skyrix_code "fonts" PREFIX "/fonts" FILES ${SKYRIX_FONTS})
 # qmltyperegistrations includes QmlSingletons.h by bare name.
 target_include_directories(skyrix_code PRIVATE src/ui)
 target_link_libraries(skyrix_code PRIVATE skyrix_core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+if(TARGET Qt6::WebEngineQuick)
+  target_link_libraries(skyrix_code PRIVATE Qt6::WebEngineQuick)
+  target_compile_definitions(skyrix_code PRIVATE SKYRIX_HAS_WEBENGINE)
+endif()
 
 add_subdirectory(tests)

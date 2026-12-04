@@ -64,7 +64,7 @@ Rectangle {
     Item {
         id: holder
         visible: false
-        EmptyPanel { parent: root.slotFor("browser"); info: root.tabs.browser }
+        BrowserPanel { parent: root.slotFor("browser"); anchors.fill: parent }
         EmptyPanel { parent: root.slotFor("terminal"); info: root.tabs.terminal }
         FilesPanel { id: filesPanel; parent: root.slotFor("files"); anchors.fill: parent; active: root.shown("files") && root.visible }
         EditorPanel { parent: root.slotFor("editor"); anchors.fill: parent }

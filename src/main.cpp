@@ -1,9 +1,13 @@
 #include <QCommandLineParser>
+#ifdef SKYRIX_HAS_WEBENGINE
+#include <QtWebEngineQuick/qtwebenginequickglobal.h>
+#endif
 #include <QDir>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QStandardPaths>
@@ -80,6 +84,9 @@ int main(int argc, char *argv[])
     // Own design on every OS: the Basic style allows full customization of templates.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
+#ifdef SKYRIX_HAS_WEBENGINE
+    QtWebEngineQuick::initialize(); // before the application object
+#endif
     QGuiApplication app(argc, argv);
     app.setApplicationName(skyrix::AppInfo::name());
     app.setApplicationVersion(skyrix::AppInfo::version());
@@ -103,6 +110,7 @@ int main(int argc, char *argv[])
     parser.addVersionOption();
     QCommandLineOption screenshotOpt("screenshot", "Dev: save window PNG and quit.", "path");
     QCommandLineOption sizeOpt("size", "Dev: window size WxH.", "WxH");
+    QCommandLineOption delayOpt("shot-delay", "Dev: ms before the screenshot (default 800).", "ms");
     QCommandLineOption themeOpt("theme", "Dev: dark|light|highContrast.", "mode");
     QCommandLineOption selftestOpt("selftest", "Load UI, quit; exit 1 on any QML warning.");
     QCommandLineOption settingsOpt("settings-file", "Dev: layout state INI path.", "path");
@@ -110,8 +118,8 @@ int main(int argc, char *argv[])
         "demo-usage", "Dev: fill a fresh database next to --settings-file with sample usage.");
     QCommandLineOption openOpt(
         "open", "Dev: open at start (palette|about|settings|statusbar|session:<id>).", "overlay");
-    parser.addOptions(
-        {screenshotOpt, sizeOpt, themeOpt, selftestOpt, settingsOpt, openOpt, demoUsageOpt});
+    parser.addOptions({screenshotOpt, sizeOpt, delayOpt, themeOpt, selftestOpt, settingsOpt,
+                       openOpt, demoUsageOpt});
     parser.process(app);
 
     const bool devRun = parser.isSet(screenshotOpt) || parser.isSet(selftestOpt);
@@ -223,6 +231,11 @@ int main(int argc, char *argv[])
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
+#ifdef SKYRIX_HAS_WEBENGINE
+    engine.rootContext()->setContextProperty(QStringLiteral("skyrixHasWebEngine"), true);
+#else
+    engine.rootContext()->setContextProperty(QStringLiteral("skyrixHasWebEngine"), false);
+#endif
     QVariantMap initial;
     if (parser.isSet(themeOpt))
         initial.insert("startupTheme", parser.value(themeOpt));
@@ -243,7 +256,8 @@ int main(int argc, char *argv[])
 
     if (devRun && window) {
         const QString shotPath = parser.value(screenshotOpt);
-        QTimer::singleShot(800, &app, [window, shotPath] {
+        const int delay = parser.isSet(delayOpt) ? parser.value(delayOpt).toInt() : 800;
+        QTimer::singleShot(delay, &app, [window, shotPath] {
             if (!shotPath.isEmpty())
                 window->grabWindow().save(shotPath);
             QCoreApplication::exit(g_warningCount > 0 ? 1 : 0);
