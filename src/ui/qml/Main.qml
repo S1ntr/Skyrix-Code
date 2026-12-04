@@ -259,6 +259,7 @@ ApplicationWindow {
         target: Workspace
         function onDevOpen(what) { if (what === "settings:providers") settings.openPage("providers") }
         function onAddProjectRequested() { win.addProject() }
+        function onToastRequested(text, kind) { toasts.show(text, kind) }
         function onPanelRequested(tab) {
             if (win.rightBottomTab !== tab) win.rightTab = tab
             if (win.medium) rightDrawer.open()

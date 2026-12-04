@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QMimeData>
 #include <QPointer>
 #include <QUrl>
 
@@ -21,6 +22,8 @@ FileTreeModel::FileTreeModel(IFileIndex *index, QObject *parent)
     m_debounce.setInterval(400);
     connect(&m_debounce, &QTimer::timeout, this, &FileTreeModel::refresh);
     connect(&m_watcher, &DirWatcher::changed, this, &FileTreeModel::refreshSoon);
+    if (QClipboard *c = QGuiApplication::clipboard())
+        connect(c, &QClipboard::dataChanged, this, &FileTreeModel::clipboardChanged);
 }
 
 FileTreeModel::~FileTreeModel() = default;
@@ -215,6 +218,133 @@ void FileTreeModel::reveal(const QString &relativePath) const
 {
     const QFileInfo fi(QDir(m_root).absoluteFilePath(relativePath));
     QDesktopServices::openUrl(QUrl::fromLocalFile(fi.isDir() ? fi.filePath() : fi.absolutePath()));
+}
+
+} // namespace skyrix
+
+// --- File operations ---------------------------------------------------------------
+
+namespace skyrix {
+
+void FileTreeModel::report(const FileOps::Result &r)
+{
+    if (!r.ok())
+        emit failed(r.error);
+    if (!r.paths.isEmpty())
+        emit done(r.paths);
+    refreshSoon();
+}
+
+void FileTreeModel::createFile(const QString &folder, const QString &name)
+{
+    report(FileOps(m_root).createFile(folder, name));
+}
+
+void FileTreeModel::createFolder(const QString &folder, const QString &name)
+{
+    report(FileOps(m_root).createFolder(folder, name));
+}
+
+void FileTreeModel::rename(const QString &path, const QString &newName)
+{
+    report(FileOps(m_root).rename(path, newName));
+}
+
+void FileTreeModel::duplicate(const QString &path) { report(FileOps(m_root).duplicate(path)); }
+
+void FileTreeModel::remove(const QStringList &paths)
+{
+    const FileOps::Result r = FileOps(m_root).remove(paths);
+    if (!r.ok())
+        emit failed(r.error);
+    refreshSoon();
+}
+
+void FileTreeModel::move(const QStringList &paths, const QString &folder)
+{
+    report(FileOps(m_root).move(paths, folder));
+}
+
+void FileTreeModel::copy(const QStringList &paths, const QString &folder)
+{
+    report(FileOps(m_root).copy(paths, folder));
+}
+
+void FileTreeModel::drop(const QList<QUrl> &urls, const QString &folder, bool copyItems)
+{
+    const FileOps ops(m_root);
+    QStringList ours, outside;
+    for (const QUrl &u : urls) {
+        if (!u.isLocalFile())
+            continue;
+        const QString abs = QDir::cleanPath(u.toLocalFile());
+        if (ops.inside(abs))
+            ours << QDir(m_root).relativeFilePath(abs);
+        else
+            outside << abs;
+    }
+    if (!ours.isEmpty())
+        report(copyItems ? ops.copy(ours, folder) : ops.move(ours, folder));
+    if (!outside.isEmpty())
+        report(ops.import(outside, folder));
+}
+
+QList<QUrl> FileTreeModel::urlsOf(const QStringList &paths) const
+{
+    QList<QUrl> out;
+    for (const QString &p : paths)
+        out << QUrl::fromLocalFile(QDir(m_root).absoluteFilePath(p));
+    return out;
+}
+
+QString FileTreeModel::folderOf(const QString &path) const
+{
+    if (path.isEmpty())
+        return {};
+    const Node *n = m_byPath.value(path);
+    if (n && n->dir)
+        return path;
+    const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+    return slash < 0 ? QString() : path.left(slash);
+}
+
+void FileTreeModel::toClipboard(const QStringList &paths, bool cut)
+{
+    m_clip = paths;
+    m_cut = cut;
+    if (QClipboard *c = QGuiApplication::clipboard()) {
+        auto *mime = new QMimeData;
+        mime->setUrls(urlsOf(paths));
+        mime->setText(paths.join(QLatin1Char('\n')));
+        c->setMimeData(mime);
+    }
+    emit clipboardChanged();
+}
+
+bool FileTreeModel::canPaste() const
+{
+    const QClipboard *c = QGuiApplication::clipboard();
+    return !m_clip.isEmpty() || (c && c->mimeData() && c->mimeData()->hasUrls());
+}
+
+void FileTreeModel::paste(const QString &folder)
+{
+    const QClipboard *c = QGuiApplication::clipboard();
+    const QMimeData *mime = c ? c->mimeData() : nullptr;
+    // Our own cut/copy while the system clipboard still holds it; else files copied elsewhere.
+    const bool ours = !m_clip.isEmpty() && mime && mime->urls() == urlsOf(m_clip);
+    if (ours) {
+        if (m_cut) {
+            report(FileOps(m_root).move(m_clip, folder));
+            m_clip.clear(); // a cut moves once
+            emit clipboardChanged();
+        } else {
+            report(FileOps(m_root).copy(m_clip, folder));
+        }
+        return;
+    }
+    if (mime && mime->hasUrls())
+        drop(mime->urls(), folder, true);
 }
 
 } // namespace skyrix

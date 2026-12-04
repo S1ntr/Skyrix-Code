@@ -2,11 +2,13 @@
 
 #include <QAbstractItemModel>
 #include <QTimer>
+#include <QUrl>
 
 #include <memory>
 #include <vector>
 
 #include "core/FileIndex.h"
+#include "core/FileOps.h"
 #include "platform/DirWatcher.h"
 
 namespace skyrix {
@@ -21,6 +23,8 @@ class FileTreeModel : public QAbstractItemModel {
     Q_PROPERTY(bool truncated READ truncated NOTIFY stateChanged)
     Q_PROPERTY(int fileCount READ fileCount NOTIFY stateChanged)
     Q_PROPERTY(int changedCount READ changedCount NOTIFY stateChanged)
+    // Something to paste: our own cut/copy, or files on the system clipboard.
+    Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
 
 public:
     enum Role { PathRole = Qt::UserRole + 1, IconRole, StatusRole, IsDirRole, ChangedRole };
@@ -45,6 +49,26 @@ public:
     Q_INVOKABLE void copyPath(const QString &relativePath, bool absolute) const;
     Q_INVOKABLE void reveal(const QString &relativePath) const;
 
+    // File operations (FileOps). Each reports failures through failed(), and the
+    // items it created or moved through done() so the view can select them.
+    Q_INVOKABLE void createFile(const QString &folder, const QString &name);
+    Q_INVOKABLE void createFolder(const QString &folder, const QString &name);
+    Q_INVOKABLE void rename(const QString &path, const QString &newName);
+    Q_INVOKABLE void duplicate(const QString &path);
+    Q_INVOKABLE void remove(const QStringList &paths);
+    Q_INVOKABLE void move(const QStringList &paths, const QString &folder);
+    Q_INVOKABLE void copy(const QStringList &paths, const QString &folder);
+    // A drop: URLs of the project move (copy with `copy`), anything else is copied in.
+    Q_INVOKABLE void drop(const QList<QUrl> &urls, const QString &folder, bool copy);
+    // Clipboard: also put on the system clipboard as files (paste in Explorer/Finder).
+    Q_INVOKABLE void toClipboard(const QStringList &paths, bool cut);
+    Q_INVOKABLE void paste(const QString &folder);
+    bool canPaste() const;
+    // file:// URLs of items, for dragging them out of the app.
+    Q_INVOKABLE QList<QUrl> urlsOf(const QStringList &paths) const;
+    // The folder an item lives in ("" = root); a folder is its own.
+    Q_INVOKABLE QString folderOf(const QString &path) const;
+
     // Applies a scan (tests call it directly).
     void apply(const FileScan &scan);
 
@@ -59,6 +83,9 @@ public:
 signals:
     void rootChanged();
     void stateChanged();
+    void clipboardChanged();
+    void failed(const QString &message);
+    void done(const QStringList &paths);
 
 private:
     struct Node {
@@ -83,6 +110,9 @@ private:
     int m_generation = 0;
     DirWatcher m_watcher; // the whole tree
     QTimer m_debounce;
+    QStringList m_clip; // relative paths of our own cut/copy
+    bool m_cut = false;
+    void report(const FileOps::Result &r);
 };
 
 } // namespace skyrix

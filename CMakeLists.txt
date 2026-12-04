@@ -76,6 +76,7 @@ add_library(skyrix_core STATIC
   src/core/CheckpointStore.cpp src/core/CheckpointStore.h
   src/core/AccountStore.cpp src/core/AccountStore.h
   src/core/FileIndex.cpp src/core/FileIndex.h
+  src/core/FileOps.cpp src/core/FileOps.h
   src/app/FileTreeModel.cpp src/app/FileTreeModel.h
   src/app/EditorController.cpp src/app/EditorController.h
   src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h

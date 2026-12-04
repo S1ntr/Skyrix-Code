@@ -5,6 +5,7 @@
 
 #include "app/FileTreeModel.h"
 #include "core/FileIndex.h"
+#include "core/FileOps.h"
 #include "platform/DirWatcher.h"
 
 using namespace skyrix;
@@ -116,6 +117,45 @@ private slots:
             all << args.at(0).toStringList();
         QVERIFY2(all.join(',').contains("new.txt") || all.contains("*") || all.contains("a/b/c"),
                  qPrintable(all.join(',')));
+    }
+
+    void fileOperations()
+    {
+        QTemporaryDir dir;
+        const QString root = dir.filePath("proj");
+        QDir().mkpath(root + "/src");
+        write(root + "/src/a.txt", "a");
+        FileOps ops(root);
+
+        QVERIFY(!ops.createFile("src", "../escape.txt").ok());
+        QVERIFY(!ops.createFile("src", "bad:name").ok());
+        QCOMPARE(ops.createFile("src", "b.txt").paths, QStringList({"src/b.txt"}));
+        QVERIFY(!ops.createFile("src", "b.txt").ok()); // exists
+        QCOMPARE(ops.createFolder("", "docs").paths, QStringList({"docs"}));
+
+        QCOMPARE(ops.rename("src/b.txt", "c.txt").paths, QStringList({"src/c.txt"}));
+        QVERIFY(QFile::exists(root + "/src/c.txt"));
+
+        QCOMPARE(ops.duplicate("src/a.txt").paths, QStringList({"src/a copy.txt"}));
+        QCOMPARE(ops.duplicate("src/a.txt").paths, QStringList({"src/a copy 2.txt"}));
+
+        QCOMPARE(ops.copy({"src/a.txt"}, "docs").paths, QStringList({"docs/a.txt"}));
+        QCOMPARE(ops.move({"src/c.txt"}, "docs").paths, QStringList({"docs/c.txt"}));
+        QVERIFY(!QFile::exists(root + "/src/c.txt"));
+        QVERIFY(!ops.move({"docs/c.txt"}, "..").ok()); // outside the project
+        QVERIFY(!ops.copy({"docs"}, "docs").ok());     // into itself
+
+        // From outside the project: copied in, the original stays.
+        write(dir.filePath("outside/x.md"), "x");
+        QCOMPARE(ops.import({dir.filePath("outside/x.md")}, "docs").paths,
+                 QStringList({"docs/x.md"}));
+        QVERIFY(QFile::exists(dir.filePath("outside/x.md")));
+        QVERIFY(!ops.import({dir.filePath("outside/x.md")}, "../outside").ok());
+
+        QVERIFY(ops.remove({"docs/x.md", "src/a copy.txt"}).ok());
+        QVERIFY(!QFile::exists(root + "/docs/x.md"));
+        QVERIFY(!ops.remove({".."}).ok());
+        QVERIFY(QFile::exists(dir.filePath("outside/x.md")));
     }
 
     void modelBuildsSortedTreeWithStatus()

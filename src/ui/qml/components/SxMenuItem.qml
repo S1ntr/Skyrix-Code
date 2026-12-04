@@ -18,33 +18,55 @@ T.MenuItem {
     hoverEnabled: true
     font.pixelSize: Theme.fontSizeMd
 
-    contentItem: Row {
-        spacing: Theme.spaceSm
-        SxIcon {
-            anchors.verticalCenter: parent.verticalCenter
-            name: root.iconName
-            visible: root.iconName.length > 0
-            color: root.destructive ? Theme.danger : Theme.textSecondary
+    // Icon column (always reserved, so labels line up), label, then the shortcut or
+    // the choice check at the right edge.
+    contentItem: Item {
+        implicitWidth: iconSlot.width + Theme.spaceSm + label.implicitWidth
+                       + (tail.width > 0 ? Theme.spaceXl + tail.width : 0)
+        implicitHeight: label.implicitHeight
+        Item {
+            id: iconSlot
+            width: Theme.sizeIconSm
+            height: parent.height
+            SxIcon {
+                anchors.centerIn: parent
+                name: root.iconName
+                visible: root.iconName.length > 0
+                color: root.destructive ? Theme.danger : Theme.textSecondary
+            }
         }
         SxLabel {
+            id: label
+            anchors.left: iconSlot.right
+            anchors.leftMargin: Theme.spaceSm
+            anchors.right: tail.left
+            anchors.rightMargin: tail.width > 0 ? Theme.spaceMd : 0
             anchors.verticalCenter: parent.verticalCenter
             text: root.text
             font: root.font
-            color: root.destructive ? Theme.danger : Theme.textPrimary
+            elide: Text.ElideRight
+            color: root.destructive ? Theme.danger : root.enabled ? Theme.textPrimary : Theme.textMuted
         }
-        Item { width: Theme.spaceXl; height: 1; visible: root.shortcutText.length > 0 }
-        SxKeycap {
+        Item {
+            id: tail
+            anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            sequence: root.shortcutText
-            visible: root.shortcutText.length > 0
-        }
-        Item { width: Theme.spaceXl; height: 1; visible: root.choice }
-        SxIcon {
-            anchors.verticalCenter: parent.verticalCenter
-            name: "check"
-            visible: root.choice
-            opacity: root.selected ? 1 : 0
-            color: Theme.textPrimary
+            width: root.shortcutText.length > 0 ? keys.implicitWidth : root.choice ? Theme.sizeIconSm : 0
+            height: parent.height
+            SxKeycap {
+                id: keys
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                sequence: root.shortcutText
+                visible: root.shortcutText.length > 0
+            }
+            SxIcon {
+                anchors.centerIn: parent
+                name: "check"
+                visible: root.choice && root.shortcutText.length === 0
+                opacity: root.selected ? 1 : 0
+                color: Theme.textPrimary
+            }
         }
     }
 
