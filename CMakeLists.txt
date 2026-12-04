@@ -79,6 +79,7 @@ add_library(skyrix_core STATIC
   src/app/FileTreeModel.cpp src/app/FileTreeModel.h
   src/app/EditorController.cpp src/app/EditorController.h
   src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h
+  src/platform/Pty.cpp src/platform/Pty.h
   src/app/AccountsController.cpp src/app/AccountsController.h
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h

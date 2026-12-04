@@ -27,3 +27,4 @@ set_tests_properties(ui_selftest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscre
 skyrix_add_test(test_claude_cli)
 skyrix_add_test(test_files)
 skyrix_add_test(test_editor)
+skyrix_add_test(test_pty)
