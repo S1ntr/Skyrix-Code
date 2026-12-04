@@ -54,7 +54,28 @@ class TestSessions : public QObject {
             head.open(QIODevice::WriteOnly);
             head.write("ref: refs/heads/feature/x\n");
         }
+        // The model's context window as the provider reports it (0 = unknown).
+        void setWindow(qint64 tokens)
+        {
+            ModelInfo m;
+            m.id = "claude-opus-5-5";
+            m.provider = "anthropic";
+            m.thinking = ThinkingMode::AdaptiveOnly;
+            m.contextWindow = tokens;
+            registry.provider("anthropic")->setModels({m});
+        }
     };
+    static QJsonArray sentMessages(const FakeHttpServer &server, int i)
+    {
+        return QJsonDocument::fromJson(server.requests()[i].body).object()["messages"].toArray();
+    }
+    static QString lastUserText(const QJsonArray &messages)
+    {
+        QString out;
+        for (const auto &b : messages.last().toObject()["content"].toArray())
+            out += b.toObject()["text"].toString();
+        return out;
+    }
 
     static bool waitIdle(SessionManager &sm)
     {
@@ -200,6 +221,131 @@ private slots:
         SessionManager sm2(env.db.connectionName(), &env.registry, &env.stats);
         sm2.openSession(sid);
         QCOMPARE(sm2.transcript()->rowCount(), 6);
+    }
+
+    void historyStartsAtCompactBoundary()
+    {
+        auto msg = [](int seq, const char *role, const QJsonArray &content) {
+            MessageRecord m;
+            m.seq = seq;
+            m.role = QString::fromLatin1(role);
+            m.content = content;
+            return m;
+        };
+        auto text = [](const char *t) {
+            return QJsonArray{QJsonObject{{"type", "text"}, {"text", QString::fromLatin1(t)}}};
+        };
+        QJsonObject boundary{{"type", "text"},
+                             {"text", "SUMMARY"},
+                             {"skyrix_compact", true},
+                             {"skyrix_summary", "s"},
+                             {"skyrix_keep_from", 3}};
+        QList<MessageRecord> rows{msg(1, "user", text("a")), msg(2, "assistant", text("b")),
+                                  msg(3, "user", text("c")), msg(4, "user", QJsonArray{boundary}),
+                                  msg(5, "assistant", text("d"))};
+        const QJsonArray h = SessionManager::buildHistory(rows);
+        QCOMPARE(h.size(), 2);
+        // Summary first, then the kept turn, merged into one user message; keys stripped.
+        const QJsonArray first = h[0].toObject()["content"].toArray();
+        QCOMPARE(first.size(), 2);
+        QCOMPARE(first[0].toObject()["text"].toString(), QString("SUMMARY"));
+        QVERIFY(!first[0].toObject().contains("skyrix_compact"));
+        QCOMPARE(first[1].toObject()["text"].toString(), QString("c"));
+        QCOMPARE(h[1].toObject()["role"].toString(), QString("assistant"));
+
+        // The boundary is a separator in the transcript, not a user message.
+        const auto items = SessionManager::itemsFromMessages(rows);
+        QStringList kinds;
+        for (const auto &it : items)
+            kinds << it.kind;
+        QCOMPARE(kinds, QStringList({"user", "assistant", "user", "compact", "assistant"}));
+        QCOMPARE(items[3].text, QString("s"));
+    }
+
+    void autoCompactsBeforeAFullRequest()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse")); // first turn
+        env.server.enqueue(sse("anthropic_text_turn.sse")); // the summary
+        env.server.enqueue(sse("anthropic_text_turn.sse")); // second turn
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        QVERIFY(sm.send("first"));
+        QVERIFY(waitIdle(sm));
+        const qint64 before = sm.contextTokens();
+        QVERIFY(before > 0);
+
+        env.setWindow(50); // now any request is "too big"
+        QVERIFY(sm.send("again"));
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(env.server.requests().size(), 3);
+        QVERIFY(lastUserText(sentMessages(env.server, 1)).contains("Write a summary"));
+        // The turn goes on from the summary; the new prompt is kept verbatim after it.
+        const QJsonArray sent = sentMessages(env.server, 2);
+        QCOMPARE(sent.size(), 1);
+        const QJsonArray blocks = sent[0].toObject()["content"].toArray();
+        QVERIFY(blocks[0].toObject()["text"].toString().startsWith("This conversation continues"));
+        QVERIFY(blocks[0].toObject()["text"].toString().contains("Hello there."));
+        QCOMPARE(blocks.last().toObject()["text"].toString(), QString("again"));
+
+        auto *t = sm.transcript();
+        QStringList kinds;
+        for (int r = 0; r < t->rowCount(); ++r)
+            kinds << t->data(t->index(r, 0), TranscriptModel::KindRole).toString();
+        QVERIFY2(kinds.contains("compact"), qPrintable(kinds.join(',')));
+        QVERIFY(!sm.canRetry());
+    }
+
+    void failedCompactionKeepsTheHistory()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        env.server.enqueue({400,
+                            {{"Content-Type", "application/json"}},
+                            R"({"type":"error","error":{"type":"invalid_request_error","message":"no"}})"});
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        QVERIFY(sm.send("first"));
+        QVERIFY(waitIdle(sm));
+        env.setWindow(50);
+        QVERIFY(sm.send("again"));
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(env.server.requests().size(), 3);
+        QCOMPARE(sentMessages(env.server, 2).size(), 3); // full history, no boundary
+        SessionStore store(env.db.connectionName());
+        for (const MessageRecord &m : store.messages(sm.currentSessionId()))
+            QVERIFY(!SessionManager::isCompactBoundary(m));
+    }
+
+    void manualCompactCommand()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        QVERIFY(!sm.send("/compact")); // no session yet: nothing to compact
+        QVERIFY(sm.send("first"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY(sm.send("/compact keep the API names"));
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(env.server.requests().size(), 2);
+        QVERIFY(lastUserText(sentMessages(env.server, 1)).contains("keep the API names"));
+        SessionStore store(env.db.connectionName());
+        const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
+        QCOMPARE(msgs.size(), 3); // first, reply, boundary: the command itself is not stored
+        QVERIFY(SessionManager::isCompactBoundary(msgs.last()));
+        QVERIFY(!sm.canRetry());
+
+        SessionManager sm2(env.db.connectionName(), &env.registry, &env.stats);
+        sm2.openSession(sm.currentSessionId());
+        auto *t = sm2.transcript();
+        QCOMPARE(t->data(t->index(t->rowCount() - 1, 0), TranscriptModel::KindRole).toString(),
+                 QString("compact"));
     }
 
     void mentionsAttachFiles()

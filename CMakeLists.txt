@@ -70,6 +70,7 @@ add_library(skyrix_core STATIC
   src/app/MarkdownService.cpp src/app/MarkdownService.h
   src/app/TranscriptModel.cpp src/app/TranscriptModel.h
   src/app/SessionManager.cpp src/app/SessionManager.h
+  src/app/SessionCompact.cpp
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h
   src/core/TextDiff.cpp src/core/TextDiff.h

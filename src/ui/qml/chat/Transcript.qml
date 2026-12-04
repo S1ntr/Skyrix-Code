@@ -54,6 +54,7 @@ Flickable {
                                : kind === "tool" ? toolRow
                                : kind === "error" ? errorBox
                                : kind === "changes" ? changesCard
+                               : kind === "compact" ? compactRow
                                : noticeRow
             }
         }
@@ -406,6 +407,70 @@ Flickable {
                 text: parent.d ? parent.d.text : ""
                 muted: true
                 font.pixelSize: Theme.fontSizeSm
+            }
+        }
+    }
+
+    // Earlier conversation summarised: a hairline with a label; the summary opens below.
+    Component {
+        id: compactRow
+        Column {
+            id: cp
+            readonly property var d: parent
+            property bool open: false
+            spacing: Theme.spaceSm
+            // Dev hook (--open session:s-tokens:compact): the summary open.
+            Connections {
+                target: Workspace
+                function onDevOpen(what) { if (what === "compact") cp.open = true }
+            }
+            Item {
+                width: parent.width
+                height: Theme.sizeControlSm
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.border }
+                MouseArea {
+                    id: cpHead
+                    anchors.centerIn: parent
+                    width: cpRow.implicitWidth + 2 * Theme.spaceSm
+                    height: parent.height
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: cp.open = !cp.open
+                    Rectangle { anchors.fill: parent; color: Theme.bgApp }
+                    Row {
+                        id: cpRow
+                        anchors.centerIn: parent
+                        spacing: Theme.spaceXs
+                        SxIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: cp.open ? "chevron-down" : "chevron-right"
+                            size: Theme.sizeIconSm
+                            color: cpHead.containsMouse ? Theme.textSecondary : Theme.textMuted
+                        }
+                        SxLabel {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Conversation compacted")
+                            font.pixelSize: Theme.fontSizeSm
+                            color: cpHead.containsMouse ? Theme.textSecondary : Theme.textMuted
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                visible: cp.open
+                width: parent.width
+                height: visible ? summaryView.implicitHeight + 2 * Theme.spaceMd : 0
+                radius: Theme.radiusLg
+                color: Theme.bgSurface
+                border.width: 1
+                border.color: Theme.border
+                MarkdownView {
+                    id: summaryView
+                    x: Theme.spaceLg
+                    y: Theme.spaceMd
+                    width: parent.width - 2 * Theme.spaceLg
+                    markdown: cp.d ? cp.d.text : ""
+                }
             }
         }
     }

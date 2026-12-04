@@ -180,9 +180,43 @@ QString SessionManager::titleFrom(const QString &text)
     return line.isEmpty() ? tr("Untitled session") : line;
 }
 
-QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &messages,
+bool SessionManager::isCompactBoundary(const MessageRecord &m)
+{
+    if (m.role != QLatin1String("user"))
+        return false;
+    for (const auto &b : m.content)
+        if (b.toObject().contains(QLatin1String("skyrix_compact")))
+            return true;
+    return false;
+}
+
+QList<MessageRecord> SessionManager::sinceCompaction(const QList<MessageRecord> &messages)
+{
+    qsizetype b = -1;
+    for (qsizetype i = messages.size() - 1; i >= 0 && b < 0; --i)
+        if (isCompactBoundary(messages[i]))
+            b = i;
+    if (b < 0)
+        return messages;
+    // The summary first, then the turns kept verbatim (stored before the boundary),
+    // then everything after it.
+    int keepFrom = 0;
+    for (const auto &blk : messages[b].content)
+        keepFrom = std::max(keepFrom, blk.toObject().value("skyrix_keep_from").toInt());
+    QList<MessageRecord> out{messages[b]};
+    if (keepFrom > 0)
+        for (qsizetype i = 0; i < b; ++i)
+            if (messages[i].seq >= keepFrom)
+                out << messages[i];
+    for (qsizetype i = b + 1; i < messages.size(); ++i)
+        out << messages[i];
+    return out;
+}
+
+QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
                                         const QString &targetProvider)
 {
+    const QList<MessageRecord> messages = sinceCompaction(allMessages);
     auto blockType = [](const QJsonValue &b) { return b.toObject().value("type").toString(); };
     auto stripInternal = [](QJsonObject o) {
         for (const QString &k : o.keys())
@@ -279,7 +313,28 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
         }
     };
     QHash<QString, int> toolRows; // tool_use id → row
-    for (const MessageRecord &m : messages) {
+    auto startsTurn = [](const MessageRecord &m) {
+        if (m.role != QLatin1String("user") || isCompactBoundary(m))
+            return false;
+        for (const auto &b : m.content)
+            if (b.toObject().value("type").toString() == QLatin1String("text"))
+                return true;
+        return false;
+    };
+    for (qsizetype i = 0; i < messages.size(); ++i) {
+        const MessageRecord &m = messages[i];
+        if (isCompactBoundary(m)) {
+            // Not a message of the user: a separator with the summary behind it. Between
+            // turns it ends the one before (its changes card stays above the separator);
+            // inside a turn (automatic compaction in a tool loop) the turn goes on.
+            if (i + 1 >= messages.size() || startsTurn(messages[i + 1])) {
+                closeTurn();
+                turn = 0;
+            }
+            TranscriptModel::Item c{QStringLiteral("compact"), compactSummaryOf(m)};
+            items.append(c);
+            continue;
+        }
         if (m.role == QLatin1String("user")) {
             QStringList parts;
             for (const auto &b : m.content) {
@@ -533,7 +588,8 @@ bool SessionManager::canRetry() const
     if (m_currentSession.isEmpty() || m_runs.contains(m_currentSession))
         return false;
     const QList<MessageRecord> history = m_store.messages(m_currentSession);
-    return !history.isEmpty() && history.last().role == QLatin1String("user");
+    return !history.isEmpty() && history.last().role == QLatin1String("user") &&
+           !isCompactBoundary(history.last());
 }
 
 QString SessionManager::status() const
@@ -631,6 +687,8 @@ bool SessionManager::send(const QString &rawText)
     const QString text = rawText.trimmed();
     if (text.isEmpty() || m_currentProject.isEmpty())
         return false;
+    if (compactCommand(text) && m_currentSession.isEmpty())
+        return false; // nothing to compact yet
     if (running()) {
         m_queues[m_currentSession].append({newId(), text});
         emit queueChanged();
@@ -661,6 +719,9 @@ bool SessionManager::send(const QString &rawText)
 
 bool SessionManager::deliver(const QString &sessionId, const QString &text)
 {
+    // "/compact [focus]" is a command, never a message to the model.
+    if (compactCommand(text))
+        return compactSession(sessionId, text.mid(8).trimmed());
     MessageRecord m;
     m.sessionId = sessionId;
     m.role = QStringLiteral("user");
@@ -692,7 +753,7 @@ int SessionManager::lastUserTurnSeq(const QString &sessionId) const
 {
     const QList<MessageRecord> history = m_store.messages(sessionId);
     for (qsizetype i = history.size() - 1; i >= 0; --i) {
-        if (history[i].role != QLatin1String("user"))
+        if (history[i].role != QLatin1String("user") || isCompactBoundary(history[i]))
             continue;
         for (const auto &b : history[i].content)
             if (b.toObject().value("type").toString() == QLatin1String("text"))
@@ -790,7 +851,8 @@ void SessionManager::retry()
     if (id.isEmpty() || m_runs.contains(id))
         return;
     const QList<MessageRecord> history = m_store.messages(id);
-    if (history.isEmpty() || history.last().role != QLatin1String("user"))
+    if (history.isEmpty() || history.last().role != QLatin1String("user") ||
+        isCompactBoundary(history.last()))
         return;
     m_runs[id].turnSeq = lastUserTurnSeq(id);
     startTurn(id);
@@ -829,7 +891,7 @@ void SessionManager::addNotice(const QString &sessionId, const QString &text)
     transcriptFor(sessionId)->append({QStringLiteral("notice"), text});
 }
 
-void SessionManager::startTurn(const QString &sessionId)
+void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
 {
     const auto session = m_store.session(sessionId);
     const auto proj = session ? project(session->projectId) : std::nullopt;
@@ -885,6 +947,40 @@ void SessionManager::startTurn(const QString &sessionId)
     for (const ModelInfo &mi : provider->models())
         if (mi.id == model && mi.maxOutputTokens > 0)
             req.maxTokens = std::min<qint64>(req.maxTokens, mi.maxOutputTokens);
+
+    // Automatic compaction: this request would fill too much of the model's context
+    // window (as the provider API reports it; unknown window = off). Official CLI
+    // sources keep their own context.
+    if (allowCompact && !cliTools && m_autoCompactAt > 0) {
+        qint64 window = 0;
+        for (const ModelInfo &mi : provider->models())
+            if (mi.id == model)
+                window = mi.contextWindow;
+        if (window > 0 && estimateTokens(req.messages, req.system) > qint64(window * m_autoCompactAt)) {
+            const QList<MessageRecord> since = sinceCompaction(m_store.messages(sessionId));
+            // Keep the current turn verbatim when there is an earlier part to summarise
+            // and the turn itself is not the bulk; otherwise summarise everything.
+            const int turnSeq = m_runs.value(sessionId).turnSeq;
+            qsizetype k = -1;
+            for (qsizetype i = 0; i < since.size(); ++i)
+                if (since[i].seq == turnSeq && !isCompactBoundary(since[i]))
+                    k = i;
+            const bool earlier = k > 1 || (k == 1 && !isCompactBoundary(since[0]));
+            QList<MessageRecord> head = since, tail;
+            if (earlier) {
+                head = since.mid(0, k);
+                tail = since.mid(k);
+            }
+            const bool keepTail =
+                earlier && estimateTokens(buildHistory(tail, provider->id()), {}) < window / 2;
+            const bool summarisable =
+                !(head.size() == 1 && isCompactBoundary(head.first())) && !head.isEmpty();
+            if (summarisable &&
+                startCompaction(sessionId, provider, req, keepTail ? head : since,
+                                keepTail ? turnSeq : 0, {}, true))
+                return;
+        }
+    }
 
     // A continuation after tool results keeps the run (and its step count).
     Run &run = m_runs[sessionId];
@@ -1003,6 +1099,8 @@ void SessionManager::recordUsage(const QString &sessionId, const Run &run)
 {
     // Tokens are billed even for stopped turns: record once per model call.
     const Usage &u = run.usage;
+    if (!run.compacting)
+        m_compactedAt.remove(sessionId); // a real request reports the context again
     if (!m_stats || !(u.inputTokens || u.outputTokens || u.cacheReadTokens || u.cacheWriteTokens))
         return;
     UsageRecord r;
@@ -1321,7 +1419,12 @@ QVariantMap SessionManager::permissionRequest() const
 
 qint64 SessionManager::contextTokens() const
 {
-    return m_currentSession.isEmpty() ? -1 : m_store.lastContextTokens(m_currentSession);
+    if (m_currentSession.isEmpty())
+        return -1;
+    // Right after a compaction the last usage still describes the old, long context.
+    if (const auto it = m_compactedAt.constFind(m_currentSession); it != m_compactedAt.constEnd())
+        return *it;
+    return m_store.lastContextTokens(m_currentSession);
 }
 
 qint64 SessionManager::contextWindow() const
@@ -1565,9 +1668,13 @@ QString SessionManager::rewind(int seq)
     QString text;
     for (const MessageRecord &m : m_store.messages(id))
         if (m.seq == seq)
-            for (const auto &b : m.content)
-                if (b.toObject().value("type").toString() == QLatin1String("text"))
-                    text += b.toObject().value("text").toString();
+            for (const auto &b : m.content) {
+                const QJsonObject o = b.toObject();
+                // What the user typed: not the attached files of its @mentions.
+                if (o.value("type").toString() == QLatin1String("text") &&
+                    !o.contains(QLatin1String("skyrix_mention")))
+                    text += o.value("text").toString();
+            }
     if (m_runs.contains(id)) {
         interrupt(id);
         m_runs.remove(id);
@@ -1733,6 +1840,16 @@ void SessionManager::seedDemo()
                                     "import json, sys\n\ndef main(src, dst):\n"
                                     "    tokens = json.load(open(src))\n");
     }
+    // A compaction boundary (separator with the summary).
+    add(s, "user",
+        QJsonArray{QJsonObject{
+            {"type", "text"},
+            {"text", QStringLiteral("Summary of the earlier part.")},
+            {"skyrix_compact", true},
+            {"skyrix_summary",
+             QStringLiteral("**Requests.** Tune the dark theme tokens for contrast.\n\n"
+                            "**Files.** `design/tokens.json` (colours), `tools/gen_theme.py` "
+                            "(generator).\n\n**Current state.** Dark theme checked; light theme next.")}}});
     {
         // A message with @mentions (chips under the bubble).
         QJsonArray c = textContent(QStringLiteral(

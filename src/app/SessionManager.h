@@ -22,6 +22,8 @@ namespace skyrix {
 
 class ProviderRegistry;
 class ProviderStream;
+class IProvider;
+struct ChatRequest;
 class StatsController;
 
 // Projects → sessions, the open session's transcript and the native agent loop.
@@ -123,6 +125,15 @@ public:
     // drops the later conversation and returns the message text for editing.
     Q_INVOKABLE QString rewind(int seq);
 
+    // Summarises the conversation so far and continues from the summary (/compact).
+    // `instructions`: what the summary should focus on. Not for official-CLI sources,
+    // which keep their own context.
+    Q_INVOKABLE bool compact(const QString &instructions = {});
+    // Automatic compaction before a request that would fill more than this share of
+    // the model's context window (0 = off).
+    double autoCompactAt() const { return m_autoCompactAt; }
+    void setAutoCompactAt(double share);
+
     // Picks the first available model when none is chosen (providers changed).
     void ensureModel();
     // Dev only (--demo-usage): sample projects/sessions/messages for screenshots.
@@ -137,8 +148,15 @@ public:
     // Skyrix-only keys (skyrix_*) are stripped. A tool call without a stored result
     // (crash, stop) gets a synthetic error result so the history stays valid.
     // Consecutive user turns are merged. Stored rows are never rewritten.
+    // A compaction boundary is a stored user row holding the summary (skyrix_compact);
+    // history then starts from the last one (summary, turns kept verbatim, the rest).
     static QJsonArray buildHistory(const QList<MessageRecord> &messages,
                                    const QString &targetProvider = {});
+    static bool isCompactBoundary(const MessageRecord &m);
+    static QList<MessageRecord> sinceCompaction(const QList<MessageRecord> &messages);
+    static QString compactSummaryOf(const MessageRecord &m);
+    // Rough token count of a request (serialized size / 4): no tokenizer for every provider.
+    static qint64 estimateTokens(const QJsonArray &messages, const QString &system);
     // User items carry their message seq in `title`; turns in `changeTurns` get a
     // "changes" item (title = turn seq) after their last message.
     static QList<TranscriptModel::Item> itemsFromMessages(const QList<MessageRecord> &messages,
@@ -198,6 +216,10 @@ private:
             QJsonObject input;
         };
         QList<CliApproval> cliApprovals;
+        // Summarising the conversation (/compact or automatic before a request).
+        bool compacting = false;
+        bool continueAfterCompact = false; // automatic: the request follows
+        int keepFrom = 0;                  // first row kept verbatim (0 = all summarised)
     };
 
     struct Queued {
@@ -209,7 +231,16 @@ private:
     bool deliver(const QString &sessionId, const QString &text);
     void drainQueue(const QString &sessionId);
     void interrupt(const QString &sessionId);
-    void startTurn(const QString &sessionId);
+    void startTurn(const QString &sessionId, bool allowCompact = true);
+    // Starts the summary request; on success stores the boundary, then continues the
+    // turn when `continueTurn` (automatic compaction).
+    // `source`: the rows to summarise (in history order, from sinceCompaction()).
+    bool startCompaction(const QString &sessionId, IProvider *provider, const ChatRequest &base,
+                         const QList<MessageRecord> &source, int keepFrom,
+                         const QString &instructions, bool continueTurn);
+    void finishCompaction(const QString &sessionId, bool ok, const QJsonArray &content);
+    bool compactSession(const QString &sessionId, const QString &instructions);
+    static bool compactCommand(const QString &text); // "/compact" or "/compact <focus>"
     void startTools(const QString &sessionId, const QJsonArray &content);
     void nextTool(const QString &sessionId);
     void runTool(const QString &sessionId);
@@ -240,6 +271,9 @@ private:
     QString m_model;
     QString m_effort = QStringLiteral("high");
     QString m_permission = QStringLiteral("ask");
+    double m_autoCompactAt = 0.85;
+    // Estimated context right after a compaction, until the next request reports usage.
+    QHash<QString, qint64> m_compactedAt;
     TranscriptModel m_draft;
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;
