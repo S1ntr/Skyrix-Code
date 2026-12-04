@@ -3,7 +3,10 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "core/CheckpointStore.h"
+#include "core/Database.h"
 #include "core/PermissionService.h"
+#include "core/TextDiff.h"
 #include "tools/FileTools.h"
 #include "tools/ShellTool.h"
 #include "tools/ToolRegistry.h"
@@ -159,7 +162,8 @@ private slots:
     {
         ShellTool shell;
 #ifdef Q_OS_WIN
-        const QString cmd = "Write-Output \"a b\"; $x = \"q 'r'\"; Write-Output $x; Write-Output 'c\"d'";
+        const QString cmd =
+            "Write-Output \"a b\"; $x = \"q 'r'\"; Write-Output $x; Write-Output 'c\"d'";
 #else
         const QString cmd = "echo \"a b\"; x=\"q 'r'\"; echo $x; echo 'c\"d'";
 #endif
@@ -183,6 +187,72 @@ private slots:
         QVERIFY(r.isError);
         QCOMPARE(r.meta, QString("timeout"));
         QCOMPARE(ShellTool::truncateOutput(QString(100, 'a'), 20).size() < 100, true);
+    }
+
+    void textDiffHunks()
+    {
+        QString before;
+        for (int i = 1; i <= 30; ++i)
+            before += QString("line %1\r\n").arg(i);
+        QString after = before;
+        after.replace("line 3\r\n", "line three\r\n");
+        after.replace("line 25\r\n", "");
+        after += "tail\r\n";
+        const QList<DiffHunk> h = diffHunks(before, after);
+        QCOMPARE(h.size(), 2); // 3 is far from 25..30
+        QCOMPARE(h[0].added, 1);
+        QCOMPARE(h[0].removed, 1);
+        QVERIFY(h[0].display.contains("- line 3"));
+        QVERIFY(h[0].display.contains("+ line three"));
+        QCOMPARE(h[1].removed, 1);
+        QCOMPARE(h[1].added, 1);
+
+        bool ok = false;
+        QString partly = revertHunk(after, h[0], &ok);
+        QVERIFY(ok);
+        QVERIFY(partly.contains("line 3\r\n"));
+        QVERIFY(!partly.contains("line three"));
+        QVERIFY(partly.contains("tail")); // other hunk untouched
+        // Reverting the second hunk on the partly reverted text: recompute first.
+        const QList<DiffHunk> rest = diffHunks(before, partly);
+        QCOMPARE(rest.size(), 1);
+        QCOMPARE(revertHunk(partly, rest[0], &ok), before);
+        QVERIFY(ok);
+        // Stale hunk does not apply.
+        revertHunk(before, h[0], &ok);
+        QVERIFY(!ok);
+        QVERIFY(diffHunks("same\n", "same\n").isEmpty());
+        QCOMPARE(diffHunks("", "a\nb\n").first().added, 2);
+    }
+
+    void checkpoints()
+    {
+        Database db(m_dir.filePath("cp.db"), "cp-test");
+        QVERIFY(db.isOpen());
+        CheckpointStore cp(db.connectionName());
+        write("a.txt", "v1");
+        const QString a = m_dir.filePath("a.txt");
+        const QString b = m_dir.filePath("new/b.txt");
+        QVERIFY(cp.snapshot("s", 1, a));
+        write("a.txt", "v2");
+        QVERIFY(cp.snapshot("s", 1, a)); // ignored: turn 1 already has a.txt
+        QVERIFY(cp.snapshot("s", 1, b)); // did not exist
+        write("new/b.txt", "created");
+        QCOMPARE(cp.turn("s", 1).size(), 2);
+        QCOMPARE(cp.turn("s", 1)[0].content, QByteArray("v1"));
+
+        QVERIFY(cp.snapshot("s", 5, a)); // later turn sees v2
+        write("a.txt", "v3");
+        QCOMPARE(cp.turnsWithChanges("s"), QList<int>({1, 5}));
+
+        QVERIFY(cp.restoreFile("s", 5, a));
+        QCOMPARE(read("a.txt"), QByteArray("v2"));
+
+        const QStringList restored = cp.rewind("s", 1);
+        QCOMPARE(restored.size(), 2);
+        QCOMPARE(read("a.txt"), QByteArray("v1"));
+        QVERIFY(!QFile::exists(b)); // created in the turn → removed
+        QVERIFY(cp.turnsWithChanges("s").isEmpty());
     }
 
     void permissions()

@@ -406,6 +406,73 @@ private slots:
         QVERIFY(msgs[4].content[0].toObject()["content"].toString().contains("Use DuckDB"));
     }
 
+    void changesUndoAndRewind()
+    {
+        Env env;
+        QFile f(env.projectDir + "/app.txt");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("one\ntwo\nthree\n");
+        f.close();
+        env.server.enqueue(
+            toolTurn("toolu_e", "edit_file",
+                     {{"path", "app.txt"}, {"old_string", "two"}, {"new_string", "TWO"}}));
+        env.server.enqueue(
+            toolTurn("toolu_w", "write_file", {{"path", "made.txt"}, {"content", "x\n"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        sm.setPermission("auto");
+        QVERIFY(sm.send("change things"));
+        QVERIFY(waitIdle(sm));
+        auto readFile = [&](const QString &rel) {
+            QFile r(env.projectDir + "/" + rel);
+            r.open(QIODevice::ReadOnly);
+            return r.readAll();
+        };
+        QCOMPARE(readFile("app.txt"), QByteArray("one\nTWO\nthree\n"));
+
+        // A "changes" card closes the turn; its title is the turn (user message seq = 1).
+        auto *t = sm.transcript();
+        QCOMPARE(t->data(t->index(t->rowCount() - 1, 0), TranscriptModel::KindRole).toString(),
+                 QStringLiteral("changes"));
+        QCOMPARE(t->data(t->index(t->rowCount() - 1, 0), TranscriptModel::TitleRole).toString(),
+                 QStringLiteral("1"));
+        QVariantList changes = sm.turnChanges(1);
+        QCOMPARE(changes.size(), 2);
+        const QVariantMap app = changes[0].toMap();
+        QCOMPARE(app["name"].toString(), QStringLiteral("app.txt"));
+        QCOMPARE(app["added"].toInt(), 1);
+        QVERIFY(!changes[1].toMap()["existed"].toBool());
+
+        // Undo one hunk of app.txt, then the created file.
+        QVERIFY(sm.revertHunk(1, app["path"].toString(), 0));
+        QCOMPARE(readFile("app.txt"), QByteArray("one\ntwo\nthree\n"));
+        QVERIFY(sm.revertFile(1, changes[1].toMap()["path"].toString()));
+        QVERIFY(!QFile::exists(env.projectDir + "/made.txt"));
+        QCOMPARE(sm.turnChanges(1).size(), 0);
+
+        // Second turn changes app.txt again; rewinding to its message restores the file
+        // and drops that part of the conversation.
+        env.server.enqueue(
+            toolTurn("toolu_e2", "edit_file",
+                     {{"path", "app.txt"}, {"old_string", "one"}, {"new_string", "1"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QVERIFY(sm.send("again"));
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(readFile("app.txt"), QByteArray("1\ntwo\nthree\n"));
+        SessionStore store(env.db.connectionName());
+        const QList<MessageRecord> before = store.messages(sm.currentSessionId());
+        int secondSeq = 0;
+        for (const MessageRecord &m : before)
+            if (m.role == "user" && m.content[0].toObject()["type"].toString() == "text")
+                secondSeq = m.seq;
+        QCOMPARE(sm.rewind(secondSeq), QStringLiteral("again"));
+        QCOMPARE(readFile("app.txt"), QByteArray("one\ntwo\nthree\n"));
+        QCOMPARE(store.messages(sm.currentSessionId()).size(), secondSeq - 1);
+        QVERIFY(!sm.running());
+    }
+
     void planModeBlocksEdits()
     {
         Env env;

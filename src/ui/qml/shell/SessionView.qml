@@ -19,6 +19,7 @@ Item {
             status: Sessions.status
             canRetry: Sessions.canRetry
             onRetryRequested: Sessions.retry()
+            onRewound: (text) => { composer.setText(text); composer.focusInput() }
         }
 
         QuestionCard {

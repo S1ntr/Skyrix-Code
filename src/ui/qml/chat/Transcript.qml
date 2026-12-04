@@ -12,6 +12,8 @@ Flickable {
     property string status: ""
     property bool canRetry: false
     signal retryRequested()
+    // The user confirmed going back to before message `seq`; `text` is that message.
+    signal rewound(string text)
 
     property bool pinned: true
     contentHeight: msgs.implicitHeight + 2 * Theme.spaceXl
@@ -50,6 +52,7 @@ Flickable {
                                : kind === "thinking" ? thinkingMsg
                                : kind === "tool" ? toolRow
                                : kind === "error" ? errorBox
+                               : kind === "changes" ? changesCard
                                : noticeRow
             }
         }
@@ -74,6 +77,19 @@ Flickable {
             id: u
             readonly property var d: parent
             implicitHeight: bubble.height
+            HoverHandler { id: userHover }
+            // Rewind: go back to before this message (files and conversation).
+            SxIconButton {
+                anchors.right: bubble.left
+                anchors.rightMargin: Theme.spaceXs
+                anchors.verticalCenter: bubble.verticalCenter
+                visible: (userHover.hovered || hovered) && !root.running && u.d && Number(u.d.title) > 0
+                iconName: "rotate-ccw"
+                size: Theme.sizeControlSm
+                iconSize: Theme.sizeIconSm
+                tooltip: qsTr("Rewind to here")
+                onClicked: rewindDialog.ask(Number(u.d.title))
+            }
             Rectangle {
                 id: bubble
                 anchors.right: parent.right
@@ -98,6 +114,11 @@ Flickable {
                 }
             }
         }
+    }
+
+    Component {
+        id: changesCard
+        ChangesCard { turnSeq: parent ? Number(parent.title) : 0 }
     }
 
     Component {
@@ -315,5 +336,27 @@ Flickable {
                 font.pixelSize: Theme.fontSizeSm
             }
         }
+    }
+
+    SxDialog {
+        id: rewindDialog
+        property int seq: 0
+        function ask(s) { seq = s; open() }
+        title: qsTr("Rewind to this message?")
+        SxLabel {
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            secondary: true
+            text: qsTr("Files the agent changed from this message on are restored, and the conversation after it is removed. The message goes back into the composer so you can edit and resend it. Changes made by shell commands are not undone.")
+        }
+        footerActions: [
+            SxButton { text: qsTr("Cancel"); variant: "ghost"; onClicked: rewindDialog.close() },
+            SxButton {
+                text: qsTr("Rewind")
+                variant: "danger"
+                onClicked: { rewindDialog.close(); root.rewound(Sessions.rewind(rewindDialog.seq)) }
+            }
+        ]
     }
 }

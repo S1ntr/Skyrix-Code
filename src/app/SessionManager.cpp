@@ -9,11 +9,13 @@
 #include <QUuid>
 
 #include "app/StatsController.h"
+#include "core/TextDiff.h"
 #include "providers/IProvider.h"
 #include "providers/ProviderRegistry.h"
 #include "tools/AskUserTool.h"
 #include "tools/ShellTool.h"
 
+#include <QStandardPaths>
 #include <QSysInfo>
 
 namespace skyrix {
@@ -55,7 +57,8 @@ QString friendlyError(const QString &type, const QString &message)
 
 SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
                                StatsController *stats, QObject *parent)
-    : QObject(parent), m_store(std::move(dbConnection)), m_registry(registry), m_stats(stats)
+    : QObject(parent), m_store(dbConnection), m_registry(registry), m_stats(stats),
+      m_checkpoints(dbConnection)
 {
     m_model = m_store.setting(QStringLiteral("run.model"));
     m_effort = m_store.setting(QStringLiteral("run.effort"), m_effort);
@@ -240,9 +243,18 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &messages,
 }
 
 QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<MessageRecord> &messages,
-                                                               const ToolRegistry *tools)
+                                                               const ToolRegistry *tools,
+                                                               const QList<int> &changeTurns)
 {
     QList<TranscriptModel::Item> items;
+    int turn = 0;
+    auto closeTurn = [&] {
+        if (turn > 0 && changeTurns.contains(turn)) {
+            TranscriptModel::Item c{QStringLiteral("changes")};
+            c.title = QString::number(turn);
+            items.append(c);
+        }
+    };
     QHash<QString, int> toolRows; // tool_use id → row
     for (const MessageRecord &m : messages) {
         if (m.role == QLatin1String("user")) {
@@ -263,8 +275,13 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                     items[row].text = o.value("content").toString().left(4000);
                 }
             }
-            if (!parts.isEmpty())
-                items.append({QStringLiteral("user"), parts.join(QStringLiteral("\n\n"))});
+            if (!parts.isEmpty()) {
+                closeTurn();
+                turn = m.seq;
+                TranscriptModel::Item u{QStringLiteral("user"), parts.join(QStringLiteral("\n\n"))};
+                u.title = QString::number(m.seq);
+                items.append(u);
+            }
             continue;
         }
         for (const auto &v : m.content) {
@@ -288,6 +305,7 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
         if (m.stopReason == QLatin1String("max_tokens"))
             items.append({QStringLiteral("notice"), tr("The response reached the output limit.")});
     }
+    closeTurn();
     return items;
 }
 
@@ -415,6 +433,7 @@ void SessionManager::deleteSession(const QString &id)
     m_runs.remove(id);
     m_queues.remove(id);
     m_permissions.forgetSession(id);
+    m_checkpoints.forgetSession(id);
     m_store.removeSession(id);
     if (TranscriptModel *t = m_transcripts.take(id))
         t->deleteLater();
@@ -435,7 +454,8 @@ TranscriptModel *SessionManager::transcriptFor(const QString &sessionId)
     if (TranscriptModel *t = m_transcripts.value(sessionId))
         return t;
     auto *t = new TranscriptModel(this); // parented: QML must not take ownership
-    t->reset(itemsFromMessages(m_store.messages(sessionId), m_tools.get()));
+    t->reset(itemsFromMessages(m_store.messages(sessionId), m_tools.get(),
+                               m_checkpoints.turnsWithChanges(sessionId)));
     m_transcripts.insert(sessionId, t);
     return t;
 }
@@ -584,10 +604,26 @@ bool SessionManager::deliver(const QString &sessionId, const QString &text)
     m.content = textContent(text);
     if (!m_store.appendMessage(m))
         return false;
-    transcriptFor(sessionId)->append({QStringLiteral("user"), text});
+    TranscriptModel::Item item{QStringLiteral("user"), text};
+    item.title = QString::number(m.seq);
+    transcriptFor(sessionId)->append(item);
     touch(sessionId);
+    m_runs[sessionId].turnSeq = m.seq; // startTurn keeps it
     startTurn(sessionId);
     return true;
+}
+
+int SessionManager::lastUserTurnSeq(const QString &sessionId) const
+{
+    const QList<MessageRecord> history = m_store.messages(sessionId);
+    for (qsizetype i = history.size() - 1; i >= 0; --i) {
+        if (history[i].role != QLatin1String("user"))
+            continue;
+        for (const auto &b : history[i].content)
+            if (b.toObject().value("type").toString() == QLatin1String("text"))
+                return history[i].seq;
+    }
+    return 0;
 }
 
 QVariantList SessionManager::queue() const
@@ -681,6 +717,7 @@ void SessionManager::retry()
     const QList<MessageRecord> history = m_store.messages(id);
     if (history.isEmpty() || history.last().role != QLatin1String("user"))
         return;
+    m_runs[id].turnSeq = lastUserTurnSeq(id);
     startTurn(id);
 }
 
@@ -899,6 +936,7 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
 
     const Run run = std::move(*it);
     m_runs.erase(it);
+    addChangesCard(sessionId, run.turnSeq);
     if (ok && stopReason == QLatin1String("max_tokens"))
         addNotice(sessionId, tr("The response reached the output limit."));
     else if (ok && stopReason == QLatin1String("refusal"))
@@ -1002,6 +1040,13 @@ void SessionManager::runTool(const QString &sessionId)
         emit permissionChanged();
         emit runningChanged();
     }
+    // Checkpoint: keep each file's state before this turn first changes it.
+    if (tool->kind() == ToolKind::Edit) {
+        if (run.turnSeq <= 0)
+            run.turnSeq = lastUserTurnSeq(sessionId);
+        for (const QString &p : tool->paths(call.input, run.ctx))
+            m_checkpoints.snapshot(sessionId, run.turnSeq, p);
+    }
     ToolJob *job = tool->start(call.input, run.ctx, this);
     run.job = job;
     connect(job, &ToolJob::finished, this, [this, sessionId, job](const ToolResult &r) {
@@ -1074,14 +1119,18 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
         emit permissionChanged();
 
     if (interrupted) {
+        const int turnSeq = run.turnSeq;
         m_runs.erase(it);
+        addChangesCard(sessionId, turnSeq);
         touch(sessionId);
         if (sessionId == m_currentSession)
             emit runningChanged();
         return;
     }
     if (++run.steps >= kMaxSteps) {
+        const int turnSeq = run.turnSeq;
         m_runs.erase(it);
+        addChangesCard(sessionId, turnSeq);
         addNotice(sessionId,
                   tr("Paused after %1 tool steps. Send a message to continue.").arg(kMaxSteps));
         touch(sessionId);
@@ -1198,6 +1247,127 @@ void SessionManager::deny()
                 true, tr("denied")});
 }
 
+// --- Changes, undo, rewind -----------------------------------------------------
+
+void SessionManager::addChangesCard(const QString &sessionId, int turnSeq)
+{
+    if (turnSeq <= 0 || m_checkpoints.turn(sessionId, turnSeq).isEmpty())
+        return;
+    TranscriptModel::Item c{QStringLiteral("changes")};
+    c.title = QString::number(turnSeq);
+    transcriptFor(sessionId)->append(c);
+}
+
+QVariantList SessionManager::turnChanges(int turnSeq) const
+{
+    QVariantList out;
+    if (m_currentSession.isEmpty())
+        return out;
+    QString root;
+    if (const auto s = m_store.session(m_currentSession))
+        if (const auto p = project(s->projectId))
+            root = QDir::cleanPath(p->path);
+    for (const CheckpointStore::Snapshot &snap : m_checkpoints.turn(m_currentSession, turnSeq)) {
+        QFile f(snap.path);
+        const bool exists = f.exists();
+        QByteArray now;
+        if (exists && f.open(QIODevice::ReadOnly))
+            now = f.readAll();
+        if (exists == snap.existed && now == snap.content)
+            continue; // reverted or unchanged
+        const QList<DiffHunk> hunks =
+            diffHunks(QString::fromUtf8(snap.content), QString::fromUtf8(now));
+        QVariantList hv;
+        int added = 0, removed = 0;
+        for (const DiffHunk &h : hunks) {
+            hv.append(QVariantMap{{"display", h.display.join(QLatin1Char('\n'))},
+                                  {"added", h.added},
+                                  {"removed", h.removed}});
+            added += h.added;
+            removed += h.removed;
+        }
+        const ToolContext ctx{root, m_currentSession};
+        out.append(QVariantMap{{"path", snap.path},
+                               {"name", isInsideProject(ctx, snap.path)
+                                            ? QDir(root).relativeFilePath(snap.path)
+                                            : QDir::toNativeSeparators(snap.path)},
+                               {"existed", snap.existed},
+                               {"deleted", !exists},
+                               {"added", added},
+                               {"removed", removed},
+                               {"hunks", hv}});
+    }
+    return out;
+}
+
+bool SessionManager::revertHunk(int turnSeq, const QString &path, int hunkIndex)
+{
+    for (const CheckpointStore::Snapshot &snap : m_checkpoints.turn(m_currentSession, turnSeq)) {
+        if (snap.path != path)
+            continue;
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            return false;
+        const QString now = QString::fromUtf8(f.readAll());
+        f.close();
+        const QList<DiffHunk> hunks = diffHunks(QString::fromUtf8(snap.content), now);
+        if (hunkIndex < 0 || hunkIndex >= hunks.size())
+            return false;
+        bool ok = false;
+        const QString reverted = skyrix::revertHunk(now, hunks[hunkIndex], &ok);
+        if (!ok || !CheckpointStore::writeState(path, true, reverted.toUtf8()))
+            return false;
+        ++m_changesRevision;
+        emit changesRevisionChanged();
+        return true;
+    }
+    return false;
+}
+
+bool SessionManager::revertFile(int turnSeq, const QString &path)
+{
+    const bool ok = m_checkpoints.restoreFile(m_currentSession, turnSeq, path);
+    ++m_changesRevision;
+    emit changesRevisionChanged();
+    return ok;
+}
+
+void SessionManager::revertTurn(int turnSeq)
+{
+    for (const CheckpointStore::Snapshot &snap : m_checkpoints.turn(m_currentSession, turnSeq))
+        CheckpointStore::writeState(snap.path, snap.existed, snap.content);
+    ++m_changesRevision;
+    emit changesRevisionChanged();
+}
+
+QString SessionManager::rewind(int seq)
+{
+    const QString id = m_currentSession;
+    if (id.isEmpty() || seq <= 0)
+        return {};
+    QString text;
+    for (const MessageRecord &m : m_store.messages(id))
+        if (m.seq == seq)
+            for (const auto &b : m.content)
+                if (b.toObject().value("type").toString() == QLatin1String("text"))
+                    text += b.toObject().value("text").toString();
+    if (m_runs.contains(id)) {
+        interrupt(id);
+        m_runs.remove(id);
+    }
+    m_checkpoints.rewind(id, seq);
+    m_store.truncateFrom(id, seq);
+    if (TranscriptModel *t = m_transcripts.value(id))
+        t->reset(itemsFromMessages(m_store.messages(id), m_tools.get(),
+                                   m_checkpoints.turnsWithChanges(id)));
+    touch(id);
+    ++m_changesRevision;
+    emit changesRevisionChanged();
+    emit runningChanged();
+    emit contextChanged();
+    return text;
+}
+
 // --- Demo data ---------------------------------------------------------------
 
 void SessionManager::seedDemo()
@@ -1232,11 +1402,17 @@ void SessionManager::seedDemo()
          false,
          {{"s-stripe", "Stripe webhook retries", "claude-sonnet-5-5", 60 * 24 * 9}}},
     };
+    // The first demo project is a real temporary folder (changes card, branch).
+    const QString demoRoot =
+        QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::TempLocation) +
+                        QStringLiteral("/skyrix-demo/Skyrix Code"));
+    QDir(demoRoot).removeRecursively();
+    QDir().mkpath(demoRoot);
     int order = 0;
     for (const DemoProject &dp : demo) {
         ProjectRecord p{QString::fromLatin1(dp.id), QString::fromLatin1(dp.name),
-                        QString::fromLatin1(dp.path), now.addSecs(-86400 * 30 + order++),
-                        dp.expanded};
+                        order == 0 ? demoRoot : QString::fromLatin1(dp.path),
+                        now.addSecs(-86400 * 30 + order++), dp.expanded};
         m_store.addProject(p);
         for (const DemoSession &ds : dp.sessions) {
             const QDateTime at = now.addSecs(qint64(-60) * ds.minutesAgo);
@@ -1285,6 +1461,32 @@ void SessionManager::seedDemo()
                                 "    la, lb = luminance(a), luminance(b)\n"
                                 "    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)\n```\n")}}},
         QStringLiteral("end_turn"));
+    // Real files with snapshots, so the changes card of turn 1 shows a true diff.
+    {
+        const QString root = demoRoot;
+        const QString tokens = root + QStringLiteral("/design/tokens.json");
+        const QString theme = root + QStringLiteral("/tools/gen_theme.py");
+        QDir().mkpath(root + QStringLiteral("/design"));
+        QDir().mkpath(root + QStringLiteral("/tools"));
+        QDir().mkpath(root + QStringLiteral("/.git"));
+        CheckpointStore::writeState(root + QStringLiteral("/.git/HEAD"), true,
+                                    "ref: refs/heads/main\n");
+        CheckpointStore::writeState(
+            tokens, true,
+            "{\n  \"bgApp\": \"#0B1220\",\n  \"bgSidebar\": \"#0F172A\",\n"
+            "  \"textMuted\": \"#64748B\",\n  \"accent\": \"#3B8BFF\"\n}\n");
+        QFile::remove(theme);
+        m_checkpoints.snapshot(s, 1, tokens);
+        m_checkpoints.snapshot(s, 1, theme);
+        CheckpointStore::writeState(
+            tokens, true,
+            "{\n  \"bgApp\": \"#0D0D0D\",\n  \"bgSidebar\": \"#090909\",\n"
+            "  \"textMuted\": \"#7A7A7A\",\n  \"signalStart\": \"#3B8BFF\",\n"
+            "  \"signalEnd\": \"#2EC5F0\"\n}\n");
+        CheckpointStore::writeState(theme, true,
+                                    "import json, sys\n\ndef main(src, dst):\n"
+                                    "    tokens = json.load(open(src))\n");
+    }
     add(s, "user", textContent(QStringLiteral("Now check the light theme too.")));
     m_transcripts.clear();
     addError(s, friendlyTitle(QStringLiteral("overloaded_error")),

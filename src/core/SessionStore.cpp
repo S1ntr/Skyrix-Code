@@ -230,6 +230,15 @@ qint64 SessionStore::lastContextTokens(const QString &sessionId) const
     return -1;
 }
 
+bool SessionStore::truncateFrom(const QString &sessionId, int fromSeq)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("DELETE FROM messages WHERE session_id = ? AND seq >= ?"));
+    q.addBindValue(sessionId);
+    q.addBindValue(fromSeq);
+    return q.exec();
+}
+
 QString SessionStore::setting(const QString &key, const QString &fallback) const
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));

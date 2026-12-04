@@ -75,7 +75,12 @@ ApplicationWindow {
         else if (startupOverlay.indexOf("popover:") === 0) devTimer.start()
         else if (startupOverlay.indexOf("send:") === 0 || startupOverlay.indexOf("dialog:") === 0
                  || startupOverlay.indexOf("menu:") === 0) devTimer.start()
-        else if (startupOverlay.indexOf("session:") === 0) Workspace.openSession(startupOverlay.substring(8))
+        else if (startupOverlay.indexOf("session:") === 0) {
+            // session:<id> or session:<id>:<hook> (e.g. session:s-tokens:changes)
+            const parts = startupOverlay.substring(8).split(":")
+            Workspace.openSession(parts[0])
+            if (parts.length > 1) sessionHookTimer.start()
+        }
     }
     onClosing: saveLayout()
 
@@ -226,6 +231,7 @@ ApplicationWindow {
     Loader { id: folderDialog; active: false; sourceComponent: Component { ProjectFolderDialog {} } }
     Timer { id: devTimer; interval: 200; onTriggered: Workspace.devOpen(/^(send|dialog|menu):/.test(win.startupOverlay) ? win.startupOverlay
                                    : win.startupOverlay.substring(win.startupOverlay.indexOf(":") + 1)) }
+    Timer { id: sessionHookTimer; interval: 300; onTriggered: Workspace.devOpen(win.startupOverlay.split(":")[2]) }
     CommandPalette { id: palette }
     SettingsDialog { id: settings }
 

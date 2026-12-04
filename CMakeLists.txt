@@ -67,6 +67,8 @@ add_library(skyrix_core STATIC
   src/app/SessionManager.cpp src/app/SessionManager.h
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h
+  src/core/TextDiff.cpp src/core/TextDiff.h
+  src/core/CheckpointStore.cpp src/core/CheckpointStore.h
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h
   src/tools/ShellTool.cpp src/tools/ShellTool.h
@@ -157,6 +159,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/chat/QueueTray.qml
     src/ui/qml/chat/PermissionCard.qml
     src/ui/qml/chat/QuestionCard.qml
+    src/ui/qml/chat/ChangesCard.qml
   RESOURCES
     assets/icon/icon-64.png
     assets/icon/icon-128.png

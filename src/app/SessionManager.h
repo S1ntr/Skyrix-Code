@@ -10,6 +10,7 @@
 
 #include "agent/AgentEvent.h"
 #include "app/TranscriptModel.h"
+#include "core/CheckpointStore.h"
 #include "core/PermissionService.h"
 #include "core/SessionStore.h"
 #include "tools/ToolRegistry.h"
@@ -51,6 +52,8 @@ class SessionManager : public QObject {
     // (0 when the provider does not report it).
     Q_PROPERTY(qint64 contextTokens READ contextTokens NOTIFY contextChanged)
     Q_PROPERTY(qint64 contextWindow READ contextWindow NOTIFY contextChanged)
+    // Bumped when files are reverted, so change cards re-read turnChanges().
+    Q_PROPERTY(int changesRevision READ changesRevision NOTIFY changesRevisionChanged)
     // Run settings of the current session (a new session takes the last used ones).
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY runSettingsChanged)
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY runSettingsChanged)
@@ -73,6 +76,7 @@ public:
     QVariantMap question() const;
     qint64 contextTokens() const;
     qint64 contextWindow() const;
+    int changesRevision() const { return m_changesRevision; }
 
     QString model() const { return m_model; }
     QString effort() const { return m_effort; }
@@ -107,6 +111,17 @@ public:
     // Answers the pending question with option `index`, or with `text` when index < 0.
     Q_INVOKABLE void answerQuestion(int index, const QString &text = {});
 
+    // Files the agent changed in a turn of the current session (turn = seq of the
+    // user message that started it), compared with their state before the turn:
+    // [{path, name, existed, deleted, added, removed, hunks: [{display, added, removed}]}].
+    Q_INVOKABLE QVariantList turnChanges(int turnSeq) const;
+    Q_INVOKABLE bool revertHunk(int turnSeq, const QString &path, int hunkIndex);
+    Q_INVOKABLE bool revertFile(int turnSeq, const QString &path);
+    Q_INVOKABLE void revertTurn(int turnSeq);
+    // Goes back to before user message `seq`: restores the files changed since,
+    // drops the later conversation and returns the message text for editing.
+    Q_INVOKABLE QString rewind(int seq);
+
     // Picks the first available model when none is chosen (providers changed).
     void ensureModel();
     // Dev only (--demo-usage): sample projects/sessions/messages for screenshots.
@@ -123,8 +138,11 @@ public:
     // Consecutive user turns are merged. Stored rows are never rewritten.
     static QJsonArray buildHistory(const QList<MessageRecord> &messages,
                                    const QString &targetProvider = {});
+    // User items carry their message seq in `title`; turns in `changeTurns` get a
+    // "changes" item (title = turn seq) after their last message.
     static QList<TranscriptModel::Item> itemsFromMessages(const QList<MessageRecord> &messages,
-                                                          const ToolRegistry *tools = nullptr);
+                                                          const ToolRegistry *tools = nullptr,
+                                                          const QList<int> &changeTurns = {});
     ToolRegistry *tools() const { return m_tools.get(); }
     // Agent tool calls per user message before the loop stops and asks to continue.
     static constexpr int kMaxSteps = 100;
@@ -138,6 +156,7 @@ signals:
     void permissionChanged();
     void questionChanged();
     void contextChanged();
+    void changesRevisionChanged();
 
 private:
     struct Run {
@@ -163,6 +182,7 @@ private:
         bool awaitingAnswer = false;
         bool inTools = false;
         int steps = 0;
+        int turnSeq = 0; // seq of the user message that started this agent turn
         ToolContext ctx;
         QString mode;
     };
@@ -183,6 +203,8 @@ private:
     void finishTool(const QString &sessionId, const ToolResult &result);
     void finishToolPhase(const QString &sessionId, bool interrupted);
     void recordUsage(const QString &sessionId, const Run &run);
+    void addChangesCard(const QString &sessionId, int turnSeq);
+    int lastUserTurnSeq(const QString &sessionId) const;
     void onEvent(const QString &sessionId, const AgentEvent &e);
     void onFinished(const QString &sessionId, bool ok, const QJsonArray &content,
                     const QString &stopReason);
@@ -211,6 +233,8 @@ private:
     QHash<QString, QList<Queued>> m_queues; // session id → queued messages (in memory)
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault();
     PermissionService m_permissions;
+    CheckpointStore m_checkpoints;
+    int m_changesRevision = 0;
     QTimer m_clock;
 };
 

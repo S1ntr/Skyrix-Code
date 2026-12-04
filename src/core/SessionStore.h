@@ -64,6 +64,9 @@ public:
     QList<MessageRecord> messages(const QString &sessionId) const; // seq order
     // Assigns id and the next seq of the session.
     bool appendMessage(MessageRecord &m);
+    // Rewind: drops the messages with seq >= fromSeq (the conversation goes back to
+    // before that user message). The only operation that removes stored turns.
+    bool truncateFrom(const QString &sessionId, int fromSeq);
 
     // Prompt + output tokens of the session's latest model call (usage table), -1 if none.
     qint64 lastContextTokens(const QString &sessionId) const;

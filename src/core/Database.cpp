@@ -74,6 +74,17 @@ bool Database::migrate()
             " stop_reason TEXT, created_at INTEGER NOT NULL, UNIQUE(session_id, seq))",
             "CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)",
         },
+        // 2: file snapshots for undo / rewind (state before a turn first touched a file).
+        {
+            "CREATE TABLE IF NOT EXISTS file_snapshots ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, turn_seq INTEGER NOT "
+            "NULL,"
+            " path TEXT NOT NULL, existed INTEGER NOT NULL, content BLOB, created_at INTEGER NOT "
+            "NULL,"
+            " UNIQUE(session_id, turn_seq, path))",
+            "CREATE INDEX IF NOT EXISTS file_snapshots_session ON file_snapshots(session_id, "
+            "turn_seq)",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;
