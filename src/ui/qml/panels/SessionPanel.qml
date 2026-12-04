@@ -49,8 +49,8 @@ Item {
         visible: !(Workspace.currentSessionId.length > 0 && root.tokens >= 0)
         width: Math.min(parent.width - 2 * Theme.spaceXl, 280)
         spacing: Theme.spaceSm
-        SxIcon { name: "activity"; size: 20; color: Theme.textMuted }
-        SxLabel {
+        SxIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "activity"; size: 20; color: Theme.textMuted }
+        SxLabel { horizontalAlignment: Text.AlignHCenter;
             width: parent.width
             topPadding: Theme.spaceXs
             font.weight: Theme.fontWeightMedium

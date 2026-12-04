@@ -41,7 +41,7 @@ Flickable {
             Column {
                 Layout.fillWidth: true
                 spacing: Theme.spaceXs
-                SxLabel { text: qsTr("Statistics"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
+                SxLabel { text: qsTr("Usage"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
             }
             SxSegmented {
                 options: [{ id: "7", label: qsTr("7 days") }, { id: "30", label: qsTr("30 days") },

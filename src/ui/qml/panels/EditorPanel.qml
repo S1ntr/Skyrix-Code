@@ -312,7 +312,7 @@ Item {
         visible: Editor.documents.length === 0
         width: Math.min(parent.width - 2 * Theme.spaceXl, 280)
         spacing: Theme.spaceSm
-        SxIcon { name: "file"; size: 20; color: Theme.textMuted }
-        SxLabel { width: parent.width; topPadding: Theme.spaceXs; font.weight: Theme.fontWeightMedium; text: qsTr("No file open") }
+        SxIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "file"; size: 20; color: Theme.textMuted }
+        SxLabel { horizontalAlignment: Text.AlignHCenter; width: parent.width; topPadding: Theme.spaceXs; font.weight: Theme.fontWeightMedium; text: qsTr("No file open") }
     }
 }

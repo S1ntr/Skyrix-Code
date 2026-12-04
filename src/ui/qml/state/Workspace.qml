@@ -57,7 +57,7 @@ QtObject {
     readonly property string effort: Sessions.effort
     readonly property string permission: Sessions.permission
 
-    // Models come only from connected providers' APIs (Settings → Providers).
+    // Models come only from connected providers' APIs (Settings → Models).
     readonly property var models: Providers.models
     // The current model as the picker shows it ({label, mono}), null when not offered.
     readonly property var modelInfo: models.find(m => m.id === model) || null

@@ -55,6 +55,8 @@ class SessionManager : public QObject {
     // (0 when the provider does not report it).
     Q_PROPERTY(qint64 contextTokens READ contextTokens NOTIFY contextChanged)
     Q_PROPERTY(qint64 contextWindow READ contextWindow NOTIFY contextChanged)
+    // Share of the context window at which a session compacts itself (0 = never).
+    Q_PROPERTY(double autoCompactAt READ autoCompactAt WRITE setAutoCompactAt NOTIFY compactSettingsChanged)
     // Bumped when files are reverted, so change cards re-read turnChanges().
     Q_PROPERTY(int changesRevision READ changesRevision NOTIFY changesRevisionChanged)
     // Run settings of the current session (a new session takes the last used ones).
@@ -178,6 +180,7 @@ signals:
     void questionChanged();
     void contextChanged();
     void changesRevisionChanged();
+    void compactSettingsChanged();
 
 private:
     struct Run {

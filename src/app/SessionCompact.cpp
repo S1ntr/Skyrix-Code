@@ -64,7 +64,12 @@ qint64 SessionManager::estimateTokens(const QJsonArray &messages, const QString 
 
 void SessionManager::setAutoCompactAt(double share)
 {
-    m_autoCompactAt = std::clamp(share, 0.0, 0.98);
+    share = std::clamp(share, 0.0, 0.98);
+    if (qFuzzyCompare(share + 1, m_autoCompactAt + 1))
+        return;
+    m_autoCompactAt = share;
+    m_store.setSetting(QStringLiteral("agent.autoCompactAt"), QString::number(share));
+    emit compactSettingsChanged();
 }
 
 bool SessionManager::compactCommand(const QString &text)

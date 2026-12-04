@@ -118,8 +118,8 @@ Item {
                 visible: !pageLoader.active
                 width: Math.min(parent.width - 2 * Theme.spaceXl, 280)
                 spacing: Theme.spaceSm
-                SxIcon { name: "globe"; size: 20; color: Theme.textMuted }
-                SxLabel {
+                SxIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "globe"; size: 20; color: Theme.textMuted }
+                SxLabel { horizontalAlignment: Text.AlignHCenter;
                     width: parent.width
                     topPadding: Theme.spaceXs
                     font.weight: Theme.fontWeightMedium

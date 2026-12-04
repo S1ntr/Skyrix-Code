@@ -195,6 +195,7 @@ Rectangle {
 
             SxButton {
                 variant: "primary"
+                round: true
                 iconName: !root.busy ? "send" : root.hasText ? "layers" : "x"
                 implicitWidth: Theme.sizeControlMd
                 Accessible.name: !root.busy ? qsTr("Send") : root.hasText ? qsTr("Add to queue") : qsTr("Stop")

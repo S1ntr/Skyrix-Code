@@ -276,7 +276,7 @@ void Stream::start()
 {
     if (!m_account.signedIn || m_account.executable.isEmpty()) {
         fail(QStringLiteral("authentication_error"),
-             tr("No signed-in Claude account. Add one in Settings → Agent accounts."));
+             tr("No signed-in Claude account. Add one in Settings → Subscriptions."));
         return;
     }
     QProcess &p = m_cli->proc;

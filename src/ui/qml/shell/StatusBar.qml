@@ -171,7 +171,7 @@ Rectangle {
         font.pixelSize: Theme.fontSizeSm
         font.features: { "tnum": 1 }
     }
-    // Limits of the service's active account (Settings → Agent accounts): the
+    // Limits of the service's active account (Settings → Subscriptions): the
     // 5-hour and/or weekly window, as the user chose for this item.
     component PlanUsage: Row {
         id: plan
@@ -183,7 +183,7 @@ Rectangle {
         readonly property bool showWeek: !options || options.weekly !== false
         readonly property string who: account ? (account.label || account.email || name) : ""
         function hint(value, resets) {
-            if (!account) return qsTr("No %1 account. Add one in Settings → Agent accounts.").arg(name)
+            if (!account) return qsTr("No %1 account. Add one in Settings → Subscriptions.").arg(name)
             if (value < 0) return qsTr("%1: not reported yet. It updates after a turn.").arg(who)
             return resets ? qsTr("%1 · resets %2").arg(who).arg(new Date(resets).toLocaleString(Qt.locale(), Locale.ShortFormat)) : who
         }

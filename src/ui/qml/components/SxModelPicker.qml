@@ -57,7 +57,7 @@ T.Button {
             SxLabel {
                 visible: !root.compact
                 text: root.current ? root.current.label : root.models.length > 0 ? root.currentId : qsTr("No model")
-                mono: root.current ? root.current.mono : true
+                mono: root.current ? root.current.mono : root.models.length > 0 // a raw model id; "No model" is UI text
                 font.pixelSize: Theme.fontSizeSm
                 color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textSecondary
                 anchors.verticalCenter: parent.verticalCenter
@@ -128,7 +128,7 @@ T.Button {
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     muted: true
-                    text: qsTr("Add an API key in Settings → Providers. Its models, with their real context windows, appear here.")
+                    text: qsTr("Add an API key in Settings → Models. Its models, with their real context windows, appear here.")
                 }
                 SxButton {
                     anchors.horizontalCenter: parent.horizontalCenter

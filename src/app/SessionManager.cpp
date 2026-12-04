@@ -68,7 +68,7 @@ QString friendlyTitle(const QString &type)
 QString friendlyError(const QString &type, const QString &message)
 {
     if (type == QLatin1String("authentication_error"))
-        return QObject::tr("The provider rejected the API key. Check it in Settings → Providers.");
+        return QObject::tr("The provider rejected the API key. Check it in Settings → Models.");
     if (type == QLatin1String("overloaded_error"))
         return QObject::tr("The provider is overloaded right now. Try again in a moment.");
     if (type == QLatin1String("rate_limit_error"))
@@ -86,6 +86,9 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     m_model = m_store.setting(QStringLiteral("run.model"));
     m_effort = m_store.setting(QStringLiteral("run.effort"), m_effort);
     m_permission = m_store.setting(QStringLiteral("run.permission"), m_permission);
+    m_autoCompactAt =
+        m_store.setting(QStringLiteral("agent.autoCompactAt"), QString::number(m_autoCompactAt))
+            .toDouble();
     const QList<ProjectRecord> projects = m_store.projects();
     const QString last = m_store.setting(QStringLiteral("ui.project"));
     for (const ProjectRecord &p : projects)
@@ -921,12 +924,12 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     };
     if (model.isEmpty()) {
         fail(tr("No model selected"),
-             tr("Connect a provider in Settings → Providers, then pick a model below."));
+             tr("Connect a provider in Settings → Models, then pick a model below."));
         return;
     }
     if (!provider || !provider->isConfigured()) {
         fail(tr("Model unavailable"),
-             tr("No connected provider offers `%1`. Connect one in Settings → Providers, "
+             tr("No connected provider offers `%1`. Connect one in Settings → Models, "
                 "or pick another model.")
                  .arg(model));
         return;

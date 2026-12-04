@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
 
-// Settings → Agent accounts: subscription plans per service, several accounts
+// Settings → Subscriptions: subscription plans per service, several accounts
 // each, one active. Sign-in runs the service's official app in its own window.
 ColumnLayout {
     id: page
@@ -12,7 +12,7 @@ ColumnLayout {
     Column {
         Layout.fillWidth: true
         spacing: Theme.spaceXs
-        SxLabel { text: qsTr("Agent accounts"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
+        SxLabel { text: qsTr("Subscriptions"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
     }
 
     Flickable {

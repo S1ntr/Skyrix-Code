@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
 
-// Settings → Providers: AI model providers and web search providers.
+// Settings → Models (kind "model": providers that run models) or Web search (kind "search").
 ColumnLayout {
     id: page
     spacing: Theme.spaceLg
@@ -23,56 +23,7 @@ ColumnLayout {
     Column {
         Layout.fillWidth: true
         spacing: Theme.spaceXs
-        SxLabel { text: qsTr("Providers"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
-    }
-
-    // Section switch: two large tabs, so it is obvious there are two lists here.
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: Theme.spaceSm
-        Repeater {
-            model: [
-                { id: "model",  icon: "cpu",   label: qsTr("AI models"),  hint: qsTr("Providers that run models") },
-                { id: "search", icon: "globe", label: qsTr("Web search"), hint: qsTr("Search for the agent") }
-            ]
-            delegate: T.Button {
-                id: tab
-                required property var modelData
-                readonly property bool selected: page.kind === modelData.id
-                readonly property int connected: page.connectedCount(modelData.id)
-                Layout.fillWidth: true
-                implicitHeight: 56
-                hoverEnabled: true
-                padding: Theme.spaceMd
-                onClicked: page.kind = modelData.id
-                Accessible.name: modelData.label
-                contentItem: RowLayout {
-                    spacing: Theme.spaceMd
-                    SxIcon { name: tab.modelData.icon; size: Theme.sizeIconMd; color: tab.selected ? Theme.textPrimary : Theme.textMuted }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 1
-                        SxLabel {
-                            text: tab.modelData.label
-                            font.weight: Theme.fontWeightSemibold
-                            color: tab.selected ? Theme.textPrimary : Theme.textSecondary
-                        }
-                        SxLabel {
-                            Layout.fillWidth: true
-                            text: tab.connected > 0 ? qsTr("%1 connected").arg(tab.connected) : tab.modelData.hint
-                            muted: true
-                            font.pixelSize: Theme.fontSizeSm
-                        }
-                    }
-                }
-                background: Rectangle {
-                    radius: Theme.radiusLg
-                    color: tab.selected ? Theme.bgActive : tab.hovered ? Theme.bgHover : "transparent"
-                    border.color: tab.selected ? Theme.borderStrong : Theme.border
-                    border.width: tab.selected ? 2 : 1
-                }
-            }
-        }
+        SxLabel { text: page.kind === "model" ? qsTr("Models") : qsTr("Web search"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
     }
 
     RowLayout {
@@ -82,7 +33,7 @@ ColumnLayout {
             id: search
             Layout.fillWidth: true
             iconName: "search"
-            placeholderText: page.kind === "model" ? qsTr("Search AI providers") : qsTr("Search web search providers")
+            placeholderText: page.kind === "model" ? qsTr("Search providers") : qsTr("Search providers")
             onTextChanged: page.query = text
             Keys.onEscapePressed: text = ""
         }

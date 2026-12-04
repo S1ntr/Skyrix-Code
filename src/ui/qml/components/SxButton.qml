@@ -9,12 +9,17 @@ T.Button {
     property string variant: "secondary"
     property string iconName: ""
     property string shortcut: ""
+    property bool round: false // a circle (icon-only), e.g. the composer's send
 
-    readonly property color _fg: variant === "primary" ? Theme.primaryText
+    // A disabled primary action is a quiet tonal shape, not a faded light block.
+    readonly property bool _quiet: variant === "primary" && !enabled
+    readonly property color _fg: _quiet ? Theme.textMuted
+                               : variant === "primary" ? Theme.primaryText
                                : variant === "danger" ? Theme.danger
                                : variant === "ghost" && !hovered ? Theme.textSecondary
                                : Theme.textPrimary
     readonly property color _bg: {
+        if (_quiet) return Theme.bgActive
         if (variant === "primary") return enabled && (hovered || down) ? Theme.primaryHover : Theme.primaryFill
         if (!enabled) return variant === "ghost" ? "transparent" : Theme.bgSurface
         if (variant === "ghost") return down ? Theme.bgActive : hovered ? Theme.bgHover : "transparent"
@@ -30,7 +35,7 @@ T.Button {
     font.weight: Theme.fontWeightMedium
     focusPolicy: Qt.TabFocus
     hoverEnabled: true
-    opacity: enabled ? 1 : 0.4
+    opacity: enabled || _quiet ? 1 : 0.4
 
     // Centred in the button both ways (icon-only buttons are square).
     contentItem: Item {
@@ -62,7 +67,7 @@ T.Button {
     }
 
     background: Rectangle {
-        radius: Theme.radiusSm
+        radius: root.round ? height / 2 : Theme.radiusSm
         color: root._bg
         border.width: root.visualFocus ? 2 : (root.variant === "secondary" || root.variant === "danger" ? 1 : 0)
         border.color: root.visualFocus ? Theme.focusRing : Theme.borderStrong

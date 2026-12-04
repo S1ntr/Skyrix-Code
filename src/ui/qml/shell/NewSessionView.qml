@@ -183,27 +183,5 @@ Item {
                 SxLabel { text: root.project ? root.project.branch : ""; mono: true; muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
             }
         }
-
-        Column {
-            visible: root.project !== null // starters only make sense in a folder
-            width: parent.width
-            spacing: 0
-            topPadding: Theme.spaceXs
-            Repeater {
-                model: [
-                    { icon: "search",     text: qsTr("Explain how this codebase is structured") },
-                    { icon: "play",       text: qsTr("Run the tests and fix what fails") },
-                    { icon: "git-branch", text: qsTr("Review the changes on this branch") }
-                ]
-                delegate: SidebarRow {
-                    required property var modelData
-                    width: hero.width
-                    enabled: root.project !== null
-                    iconName: modelData.icon
-                    text: modelData.text
-                    onClicked: { composer.setText(modelData.text); composer.focusInput() }
-                }
-            }
-        }
     }
 }

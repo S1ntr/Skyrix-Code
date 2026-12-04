@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
 
-// One provider in Settings → Providers. Collapsed it states the connection;
+// One provider in Settings → Models. Collapsed it states the connection;
 // "Connect" opens an inline key form; the trash icon asks before removing.
 Rectangle {
     id: root

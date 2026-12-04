@@ -105,6 +105,8 @@ ApplicationWindow {
         else if (startupOverlay.indexOf("providers:") === 0) { settings.openPage("providers"); devTimer.start() }
         else if (startupOverlay === "statistics") settings.openPage("statistics")
         else if (startupOverlay === "accounts") settings.openPage("subscriptions")
+        else if (startupOverlay === "search") settings.openPage("search")
+        else if (startupOverlay === "agent") settings.openPage("agent")
         else if (startupOverlay.indexOf("popover:") === 0) devTimer.start()
         else if (startupOverlay.indexOf("send:") === 0 || startupOverlay.indexOf("dialog:") === 0
                  || startupOverlay.indexOf("menu:") === 0) devTimer.start()
