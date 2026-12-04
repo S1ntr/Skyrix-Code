@@ -2,7 +2,6 @@
 
 #include <QJsonArray>
 
-
 #include <algorithm>
 
 namespace skyrix {
@@ -119,10 +118,7 @@ ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QO
     m_timeout.start();
 }
 
-void ShellJob::killTree()
-{
-    m_tree.kill();
-}
+void ShellJob::killTree() { m_tree.kill(); }
 
 ShellJob::~ShellJob()
 {

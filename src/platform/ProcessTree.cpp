@@ -23,7 +23,8 @@ void ProcessTree::attach(QProcess &process)
     info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(m_job, JobObjectExtendedLimitInformation, &info, sizeof(info));
     QObject::connect(&process, &QProcess::started, &process, [this, &process] {
-        if (HANDLE h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, DWORD(process.processId()))) {
+        if (HANDLE h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE,
+                                   DWORD(process.processId()))) {
             AssignProcessToJobObject(m_job, h);
             CloseHandle(h);
         }
