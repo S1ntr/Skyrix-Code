@@ -33,6 +33,10 @@ public:
     virtual QList<ModelInfo> models() const = 0;
     virtual bool isConfigured() const = 0;
     virtual void setApiKey(const QString &key) = 0;
+    // Model metadata as last fetched from the provider API (Settings → Providers).
+    virtual void setModels(QList<ModelInfo> models) = 0;
+    // Empty = the provider's default endpoint.
+    virtual void setBaseUrl(const QString &url) = 0;
     virtual ProviderStream *stream(const ChatRequest &request, QObject *parent) = 0;
     // Cheap authenticated call; callback(ok, message).
     virtual void testConnection(std::function<void(bool, QString)> done) = 0;

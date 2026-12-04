@@ -7,6 +7,7 @@
 
 #include "agent/AgentEvent.h"
 #include "providers/SseParser.h"
+#include "providers/SseStream.h"
 
 namespace skyrix::anthropic {
 
@@ -14,20 +15,20 @@ namespace skyrix::anthropic {
 // assistant message content exactly as it must be resent: thinking blocks keep
 // their signature even when their text is empty, unknown block types are kept
 // raw, tool inputs are the accumulated JSON.
-class Decoder {
+class Decoder : public StreamDecoder {
 public:
-    QList<AgentEvent> consume(const SseEvent &sse);
+    QList<AgentEvent> consume(const SseEvent &sse) override;
 
-    bool finished() const { return m_finished; }
+    bool finished() const override { return m_finished; }
     bool failed() const { return m_failed; }
-    bool sawContent() const { return m_sawContent; }
-    QString stopReason() const { return m_stopReason; }
+    bool sawContent() const override { return m_sawContent; }
+    QString stopReason() const override { return m_stopReason; }
     Usage usage() const { return m_usage; }
     QString messageId() const { return m_messageId; }
 
     // Completed content blocks in index order, ready to append as the assistant turn.
     // Only meaningful when finished() — a cancelled/failed turn is not resent.
-    QJsonArray assistantContent() const;
+    QJsonArray assistantContent() const override;
 
 private:
     struct Block {

@@ -91,9 +91,13 @@ public:
     static QString relativeTime(const QDateTime &t, const QDateTime &now);
     static QString readBranch(const QString &projectPath);
     static QString titleFrom(const QString &text);
-    // Provider-native history to resend; consecutive user turns (after a stopped
-    // or failed turn) are merged, stored rows are never rewritten.
-    static QJsonArray buildHistory(const QList<MessageRecord> &messages);
+    // History to resend to `targetProvider`. Its own turns go verbatim (thinking
+    // signatures stay bound to it); turns of another provider are reduced to their
+    // text, since signatures and provider block types are not portable. Consecutive
+    // user turns (after a stopped or failed turn, or a dropped empty turn) are
+    // merged. Stored rows are never rewritten.
+    static QJsonArray buildHistory(const QList<MessageRecord> &messages,
+                                   const QString &targetProvider = {});
     static QList<TranscriptModel::Item> itemsFromMessages(const QList<MessageRecord> &messages);
 
 signals:

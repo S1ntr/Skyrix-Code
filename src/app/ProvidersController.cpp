@@ -105,8 +105,8 @@ void ProvidersController::applyToRegistry(const QString &id, const QString &key)
         return;
     if (IProvider *p = m_registry->provider(id)) {
         p->setApiKey(key);
-        if (id == QLatin1String("anthropic"))
-            static_cast<anthropic::Provider *>(p)->setModels(m_state.value(id).models);
+        p->setBaseUrl(m_state.value(id).baseUrl);
+        p->setModels(m_state.value(id).models);
     }
 }
 

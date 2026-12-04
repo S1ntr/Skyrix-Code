@@ -40,6 +40,18 @@ QList<ProviderSpec> providerSpecs()
         s.append(o);
     }
 
+    // OpenAI-compatible chat endpoints (Anthropic and Gemini use their own APIs).
+    const QList<QPair<QString, QString>> chatPaths = {
+        {"openai", "/v1/chat/completions"},   {"openrouter", "/api/v1/chat/completions"},
+        {"mistral", "/v1/chat/completions"},  {"xai", "/v1/chat/completions"},
+        {"deepseek", "/chat/completions"},    {"groq", "/openai/v1/chat/completions"},
+        {"ollama", "/v1/chat/completions"},
+    };
+    for (ProviderSpec &p : s)
+        for (const auto &c : chatPaths)
+            if (p.id == c.first)
+                p.chatPath = c.second;
+
     // Web search. Key checks run one minimal query (counts as one request on paid plans).
     auto search = [](QString id, QString name, QString base, QString check, QByteArray method,
                      QByteArray body, AuthStyle auth, QByteArray header, QString keyUrl) {

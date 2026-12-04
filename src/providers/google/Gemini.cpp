@@ -1,0 +1,267 @@
+#include "providers/google/Gemini.h"
+
+#include <QJsonDocument>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QTimer>
+#include <QUrl>
+#include <QUrlQuery>
+
+namespace skyrix::gemini {
+
+namespace {
+
+QString mapFinish(const QString &reason)
+{
+    if (reason == QLatin1String("STOP"))
+        return QStringLiteral("end_turn");
+    if (reason == QLatin1String("MAX_TOKENS"))
+        return QStringLiteral("max_tokens");
+    if (reason == QLatin1String("SAFETY") || reason == QLatin1String("RECITATION") ||
+        reason == QLatin1String("PROHIBITED_CONTENT") || reason == QLatin1String("BLOCKLIST") ||
+        reason == QLatin1String("SPII") || reason == QLatin1String("IMAGE_SAFETY"))
+        return QStringLiteral("refusal");
+    return reason.toLower();
+}
+
+QNetworkRequest request(const QString &base, const QString &path, const QString &key,
+                        const QUrlQuery &query = {})
+{
+    QUrl url(base + path);
+    if (!query.isEmpty())
+        url.setQuery(query);
+    QNetworkRequest req(url);
+    req.setRawHeader("x-goog-api-key", key.toUtf8());
+    return req;
+}
+
+} // namespace
+
+QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
+{
+    QJsonArray contents;
+    for (const auto &v : request.messages) {
+        const QJsonObject m = v.toObject();
+        const bool assistant = m.value("role").toString() == QLatin1String("assistant");
+        QJsonArray parts;
+        const QJsonValue content = m.value("content");
+        if (content.isString()) {
+            parts.append(QJsonObject{{"text", content.toString()}});
+        } else {
+            for (const auto &b : content.toArray()) {
+                const QJsonObject o = b.toObject();
+                if (o.value("type").toString() != QLatin1String("text"))
+                    continue;
+                QJsonObject part{{"text", o.value("text").toString()}};
+                if (assistant && o.contains("thoughtSignature"))
+                    part.insert("thoughtSignature", o.value("thoughtSignature"));
+                parts.append(part);
+            }
+        }
+        if (parts.isEmpty())
+            continue;
+        contents.append(QJsonObject{{"role", assistant ? "model" : "user"}, {"parts", parts}});
+    }
+    QJsonObject body{{"contents", contents}};
+    if (!request.system.isEmpty())
+        body.insert("systemInstruction",
+                    QJsonObject{{"parts", QJsonArray{QJsonObject{{"text", request.system}}}}});
+    QJsonObject config;
+    if (model.thinking != ThinkingMode::None && request.showThinking)
+        config.insert("thinkingConfig", QJsonObject{{"includeThoughts", true}});
+    if (!config.isEmpty())
+        body.insert("generationConfig", config);
+    return body;
+}
+
+// --- Decoder -----------------------------------------------------------------
+
+void Decoder::openBlock(const QString &kind, QList<AgentEvent> &out)
+{
+    if (m_openKind == kind)
+        return;
+    closeBlock(out);
+    m_openKind = kind;
+    AgentEvent e;
+    e.type = AgentEvent::Type::BlockStart;
+    e.blockIndex = ++m_blockIndex;
+    e.blockKind = kind;
+    out.append(e);
+}
+
+void Decoder::closeBlock(QList<AgentEvent> &out)
+{
+    if (m_openKind.isEmpty())
+        return;
+    AgentEvent e;
+    e.type = AgentEvent::Type::BlockStop;
+    e.blockIndex = m_blockIndex;
+    out.append(e);
+    m_openKind.clear();
+}
+
+QList<AgentEvent> Decoder::consume(const SseEvent &sse)
+{
+    QList<AgentEvent> out;
+    if (m_finished)
+        return out;
+    const QJsonObject chunk = QJsonDocument::fromJson(sse.data).object();
+    if (chunk.isEmpty())
+        return out;
+
+    if (chunk.contains("error")) {
+        const QJsonObject err = chunk.value("error").toObject();
+        AgentEvent e;
+        e.type = AgentEvent::Type::Error;
+        e.errorType = err.value("status").toString(QStringLiteral("api_error"));
+        e.text = err.value("message").toString();
+        e.retryable = !m_sawContent && (e.errorType == QLatin1String("UNAVAILABLE") ||
+                                        e.errorType == QLatin1String("RESOURCE_EXHAUSTED"));
+        out.append(e);
+        return out;
+    }
+
+    if (!m_started) {
+        m_started = true;
+        AgentEvent e;
+        e.type = AgentEvent::Type::MessageStart;
+        e.messageId = chunk.value("responseId").toString();
+        e.model = chunk.value("modelVersion").toString();
+        out.append(e);
+    }
+
+    const QString blocked =
+        chunk.value("promptFeedback").toObject().value("blockReason").toString();
+    if (!blocked.isEmpty()) {
+        m_sawFinish = true;
+        m_stopReason = QStringLiteral("refusal");
+    }
+
+    const QJsonArray candidates = chunk.value("candidates").toArray();
+    if (!candidates.isEmpty()) {
+        const QJsonObject cand = candidates.first().toObject();
+        for (const auto &pv : cand.value("content").toObject().value("parts").toArray()) {
+            const QJsonObject part = pv.toObject();
+            if (part.contains("thoughtSignature") && !part.value("thought").toBool())
+                m_signature = part.value("thoughtSignature").toString();
+            if (part.contains("functionCall")) {
+                m_sawFunctionCall = true;
+                continue;
+            }
+            const QString text = part.value("text").toString();
+            if (text.isEmpty())
+                continue;
+            const bool thought = part.value("thought").toBool();
+            openBlock(thought ? QStringLiteral("thinking") : QStringLiteral("text"), out);
+            m_sawContent = true;
+            (thought ? m_thinking : m_text) += text;
+            AgentEvent e;
+            e.type = thought ? AgentEvent::Type::ThinkingDelta : AgentEvent::Type::TextDelta;
+            e.blockIndex = m_blockIndex;
+            e.text = text;
+            out.append(e);
+        }
+        const QString fr = cand.value("finishReason").toString();
+        if (!fr.isEmpty() && fr != QLatin1String("FINISH_REASON_UNSPECIFIED")) {
+            m_sawFinish = true;
+            m_stopReason = m_sawFunctionCall ? QStringLiteral("tool_use") : mapFinish(fr);
+            closeBlock(out);
+        }
+    }
+
+    const QJsonObject um = chunk.value("usageMetadata").toObject();
+    if (!um.isEmpty()) {
+        const qint64 cached = um.value("cachedContentTokenCount").toInteger();
+        m_usage.cacheReadTokens = cached;
+        m_usage.inputTokens = um.value("promptTokenCount").toInteger() - cached;
+        m_usage.outputTokens = um.value("candidatesTokenCount").toInteger() +
+                               um.value("thoughtsTokenCount").toInteger();
+        AgentEvent e;
+        e.type = AgentEvent::Type::UsageUpdate;
+        e.usage = m_usage;
+        out.append(e);
+    }
+    return out;
+}
+
+QList<AgentEvent> Decoder::streamEnded()
+{
+    QList<AgentEvent> out;
+    if (m_finished || !m_sawFinish)
+        return out; // no finishReason: the response was cut off
+    closeBlock(out);
+    m_finished = true;
+    AgentEvent e;
+    e.type = AgentEvent::Type::MessageStop;
+    e.stopReason = m_stopReason;
+    e.usage = m_usage;
+    out.append(e);
+    return out;
+}
+
+QJsonArray Decoder::assistantContent() const
+{
+    QJsonArray out;
+    if (!m_thinking.isEmpty())
+        out.append(QJsonObject{{"type", "thinking"}, {"thinking", m_thinking}});
+    if (!m_text.isEmpty()) {
+        QJsonObject t{{"type", "text"}, {"text", m_text}};
+        if (!m_signature.isEmpty())
+            t.insert("thoughtSignature", m_signature);
+        out.append(t);
+    }
+    return out;
+}
+
+// --- Provider ----------------------------------------------------------------
+
+Provider::Provider(QNetworkAccessManager *nam, QString baseUrl)
+    : m_nam(nam), m_baseUrl(std::move(baseUrl))
+{
+}
+
+QString Provider::base() const
+{
+    QString b = m_baseUrl.isEmpty() ? QString::fromLatin1(kDefaultBaseUrl) : m_baseUrl;
+    while (b.endsWith(QLatin1Char('/')))
+        b.chop(1);
+    return b;
+}
+
+ProviderStream *Provider::stream(const ChatRequest &chat, QObject *parent)
+{
+    ModelInfo info;
+    info.id = chat.model;
+    for (const ModelInfo &m : m_models)
+        if (m.id == chat.model)
+            info = m;
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("alt"), QStringLiteral("sse"));
+    const QNetworkRequest req =
+        request(base(), QStringLiteral("/v1beta/models/%1:streamGenerateContent").arg(chat.model),
+                m_apiKey, q);
+    auto *s = new SseStream(
+        m_nam, req, QJsonDocument(buildBody(chat, info)).toJson(QJsonDocument::Compact),
+        [] { return std::make_unique<Decoder>(); }, m_options, parent);
+    QTimer::singleShot(0, s, &SseStream::start); // let the caller connect signals first
+    return s;
+}
+
+void Provider::testConnection(std::function<void(bool, QString)> done)
+{
+    QNetworkRequest req = request(base(), QStringLiteral("/v1beta/models"), m_apiKey);
+    req.setTransferTimeout(15000);
+    QNetworkReply *reply = m_nam->get(req);
+    QObject::connect(reply, &QNetworkReply::finished, reply, [reply, done] {
+        reply->deleteLater();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 200) {
+            done(true, QObject::tr("Connected"));
+            return;
+        }
+        done(false, status > 0 ? SseStream::parseHttpError(status, reply->readAll()).second
+                               : reply->errorString());
+    });
+}
+
+} // namespace skyrix::gemini

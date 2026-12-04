@@ -146,10 +146,25 @@ QString SessionManager::titleFrom(const QString &text)
     return line.isEmpty() ? tr("Untitled session") : line;
 }
 
-QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &messages)
+QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &messages,
+                                        const QString &targetProvider)
 {
     QJsonArray out;
-    for (const MessageRecord &m : messages) {
+    for (const MessageRecord &stored : messages) {
+        MessageRecord m = stored;
+        if (m.role == QLatin1String("assistant") && !targetProvider.isEmpty() &&
+            m.provider != targetProvider) {
+            QJsonArray portable;
+            for (const auto &b : m.content) {
+                const QJsonObject o = b.toObject();
+                if (o.value("type").toString() == QLatin1String("text") &&
+                    !o.value("text").toString().isEmpty())
+                    portable.append(QJsonObject{{"type", "text"}, {"text", o.value("text")}});
+            }
+            if (portable.isEmpty())
+                continue;
+            m.content = portable;
+        }
         if (!out.isEmpty()) {
             QJsonObject last = out.last().toObject();
             if (last.value("role").toString() == m.role && m.role == QLatin1String("user")) {
@@ -610,8 +625,15 @@ void SessionManager::startTurn(const QString &sessionId)
         return;
 
     const QString model = session->model.isEmpty() ? m_model : session->model;
-    IProvider *provider =
-        m_registry && !model.isEmpty() ? m_registry->providerForModel(model) : nullptr;
+    // The session's provider wins when several providers list the same model id.
+    IProvider *provider = nullptr;
+    if (m_registry && !session->provider.isEmpty())
+        if (IProvider *p = m_registry->provider(session->provider))
+            for (const ModelInfo &mi : p->models())
+                if (mi.id == model)
+                    provider = p;
+    if (!provider && m_registry && !model.isEmpty())
+        provider = m_registry->providerForModel(model);
     if (model.isEmpty()) {
         addError(sessionId, tr("No model selected"),
                  tr("Connect a provider in Settings → Providers, then pick a model below."));
@@ -628,7 +650,7 @@ void SessionManager::startTurn(const QString &sessionId)
     ChatRequest req;
     req.model = model;
     req.system = systemPrompt(*proj);
-    req.messages = buildHistory(m_store.messages(sessionId));
+    req.messages = buildHistory(m_store.messages(sessionId), provider->id());
     req.effort = session->effort.isEmpty() ? m_effort : session->effort;
     for (const ModelInfo &mi : provider->models())
         if (mi.id == model && mi.maxOutputTokens > 0)

@@ -25,6 +25,8 @@
 #include "platform/WindowChrome.h"
 #include "providers/ProviderRegistry.h"
 #include "providers/anthropic/AnthropicProvider.h"
+#include "providers/google/Gemini.h"
+#include "providers/openai/ChatCompletions.h"
 #include "ui/QmlSingletons.h"
 
 namespace {
@@ -134,6 +136,10 @@ int main(int argc, char *argv[])
     auto secrets = skyrix::createPlatformSecretStore();
     skyrix::ProviderRegistry registry;
     registry.add(std::make_unique<skyrix::anthropic::Provider>(&nam));
+    registry.add(std::make_unique<skyrix::gemini::Provider>(&nam));
+    for (const skyrix::ProviderSpec &spec : skyrix::providerSpecs())
+        if (!spec.chatPath.isEmpty())
+            registry.add(std::make_unique<skyrix::openai::CompatProvider>(&nam, spec));
     skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(),
                                           &registry);
     skyrix::StatsController stats(database.connectionName());

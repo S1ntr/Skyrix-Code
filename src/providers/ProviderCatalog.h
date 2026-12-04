@@ -29,6 +29,7 @@ struct ProviderSpec {
     QString logo;         // asset name in assets/providers, empty = monogram
     QString baseUrl;
     QString modelsPath;   // lists models (also validates the key where it needs auth)
+    QString chatPath;     // OpenAI-compatible chat completions endpoint, empty = own API
     QString keyCheckPath; // empty = modelsPath validates the key
     QString keyUrl;       // where the user creates a key
     QString keyPlaceholder;

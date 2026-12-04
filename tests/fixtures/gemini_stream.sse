@@ -1,0 +1,6 @@
+data: {"candidates":[{"content":{"parts":[{"text":"Considering the greeting.","thought":true}],"role":"model"},"index":0}],"modelVersion":"gemini-2.5-pro","responseId":"resp-1"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"Hi ","thoughtSignature":"GSIG"}],"role":"model"},"index":0}],"modelVersion":"gemini-2.5-pro","responseId":"resp-1"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"there."}],"role":"model"},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":30,"candidatesTokenCount":4,"thoughtsTokenCount":20,"cachedContentTokenCount":0},"modelVersion":"gemini-2.5-pro","responseId":"resp-1"}
+
