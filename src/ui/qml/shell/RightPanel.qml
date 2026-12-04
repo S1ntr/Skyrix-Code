@@ -12,6 +12,7 @@ Rectangle {
     property string tab: "browser"      // upper pane
     property string bottomTab: ""        // lower pane, "" = not split
     signal tabPicked(string pane, string tab) // pane: "top" | "bottom"
+    signal panelClicked(string tab)            // an icon in the top bar
     signal splitRequested()
     signal splitClosed()
     color: Theme.bgApp
@@ -33,9 +34,37 @@ Rectangle {
 
     Rectangle { width: 1; height: parent.height; color: Theme.border }
 
+    // Top bar: the panel icons, Split.
+    RowLayout {
+        id: topBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 1 + Theme.spaceSm
+        anchors.rightMargin: Theme.spaceSm
+        height: Theme.sizeTitleBar
+        spacing: Theme.spaceXs
+        PanelSwitcher {
+            Layout.alignment: Qt.AlignVCenter
+            currentTab: root.tab
+            bottomTab: root.bottomTab
+            panelOpen: true
+            onTabClicked: (tab) => root.panelClicked(tab)
+            onTabPlaced: (pane, tab) => root.tabPicked(pane, tab)
+        }
+        Item { Layout.fillWidth: true }
+        SxIconButton {
+            visible: root.bottomTab.length === 0
+            iconName: "panel-bottom"
+            tooltip: qsTr("Split")
+            onClicked: root.splitRequested()
+        }
+    }
+    Rectangle { anchors.top: topBar.bottom; anchors.left: parent.left; anchors.leftMargin: 1; anchors.right: parent.right; height: 1; color: Theme.border }
+
     SplitView {
         id: split
         anchors.fill: parent
+        anchors.topMargin: Theme.sizeTitleBar + 1
         anchors.leftMargin: 1
         orientation: Qt.Vertical
         handle: Rectangle {
@@ -83,7 +112,7 @@ Rectangle {
             spacing: 0
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: Theme.sizeTitleBar
+                Layout.preferredHeight: Theme.sizeControlMd + Theme.spaceSm
                 Layout.leftMargin: Theme.spaceSm
                 Layout.rightMargin: Theme.spaceSm
                 spacing: Theme.spaceXs
@@ -129,14 +158,6 @@ Rectangle {
                     iconSize: Theme.sizeIconSm
                     tooltip: qsTr("Refresh")
                     onClicked: filesPanel.refresh()
-                }
-                SxIconButton {
-                    visible: pane.which === "top" && root.bottomTab.length === 0
-                    iconName: "panel-bottom"
-                    size: Theme.sizeControlSm + 2
-                    iconSize: Theme.sizeIconSm
-                    tooltip: qsTr("Split")
-                    onClicked: root.splitRequested()
                 }
                 SxIconButton {
                     visible: pane.which === "bottom"

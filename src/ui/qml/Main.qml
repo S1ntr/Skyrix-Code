@@ -227,6 +227,7 @@ ApplicationWindow {
         tab: win.rightTab
         bottomTab: win.rightBottomTab
         onTabPicked: (pane, tab) => win.placeRightTab(pane, tab)
+        onPanelClicked: (tab) => win.showRightTab(tab)
         onSplitRequested: win.splitRight()
         onSplitClosed: win.rightBottomTab = ""
     }

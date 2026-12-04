@@ -46,13 +46,12 @@ Rectangle {
                 font.weight: Theme.fontWeightMedium
                 Layout.fillWidth: true
             }
-            PanelSwitcher {
-                Layout.alignment: Qt.AlignVCenter
-                currentTab: root.panelTab
-                bottomTab: root.panelBottomTab
-                panelOpen: root.panelOpen
-                onTabClicked: (tab) => root.panelClicked(tab)
-                onTabPlaced: (pane, tab) => root.panelPlaced(pane, tab)
+            // The panel icons live in the side panel; hidden, it opens from here.
+            SxIconButton {
+                visible: !root.panelOpen
+                iconName: "panel-right"
+                tooltip: qsTr("Show side panel")
+                onClicked: root.panelClicked(root.panelTab)
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
