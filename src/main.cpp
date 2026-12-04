@@ -223,6 +223,14 @@ int main(int argc, char *argv[])
                                     QFileInfo(userSkills).absolutePath() +
                                         QStringLiteral("/skills.json"));
     sessions.setSkills(&skillCatalog);
+    // The Claude plan source gets the same skills as a plugin (--plugin-dir), rebuilt
+    // for each turn so installs and switches apply at once.
+    if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(
+            registry.provider(QStringLiteral("claude-subscription"))))
+        plan->setPluginDirSource([&skillCatalog, dataDir](const QString &workingDir) {
+            const QString dir = dataDir + QStringLiteral("/claude-plugin");
+            return skillCatalog.writePlugin(workingDir, dir) ? dir : QString();
+        });
     skyrix::qml::SkillsSingleton::instance = &skills;
     // Signing in, out or switching accounts changes which plan models exist.
     QObject::connect(&accounts, &skyrix::AccountsController::changed, &providers,

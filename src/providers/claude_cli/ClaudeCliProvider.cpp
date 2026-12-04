@@ -603,9 +603,15 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             bridge = nullptr;
         }
     }
-    auto *s = new Stream(
-        acc, arguments(request, cliSession, resume, bridge ? bridge->configFile() : QString()),
-        promptFor(request, !resume), request.workingDirectory, m_limitSink, onOutcome, parent);
+    QStringList args =
+        arguments(request, cliSession, resume, bridge ? bridge->configFile() : QString());
+    // Skyrix's skills as a plugin (official --plugin-dir; Claude Code reads the
+    // project's own .claude/skills itself).
+    if (m_pluginDir)
+        if (const QString dir = m_pluginDir(request.workingDirectory); !dir.isEmpty())
+            args << QStringLiteral("--plugin-dir") << dir;
+    auto *s = new Stream(acc, args, promptFor(request, !resume), request.workingDirectory,
+                         m_limitSink, onOutcome, parent);
     if (bridge)
         s->setBridge(bridge);
     QTimer::singleShot(0, s, &Stream::start);

@@ -63,6 +63,11 @@ public:
     // the skill (`file` relative to its folder). Empty + `error` when not possible.
     QString load(const QString &name, const QString &file, const QString &projectRoot,
                  QString *error) const;
+    // Claude Code plugin with the usable skills (for `claude --plugin-dir`): writes
+    // `<pluginDir>/.claude-plugin/plugin.json` and copies the skills to `<pluginDir>/skills`.
+    // Skills of the project's own .claude/skills are left out (Claude Code reads them).
+    // Returns false when nothing could be written.
+    bool writePlugin(const QString &projectRoot, const QString &pluginDir) const;
     // Files of a skill relative to its folder (for the UI and the tool), sorted.
     static QStringList filesOf(const QString &dir);
     // ~/.skyrix-code/skills

@@ -191,6 +191,38 @@ std::optional<SkillInfo> SkillCatalog::find(const QString &name, const QString &
     return std::nullopt;
 }
 
+bool SkillCatalog::writePlugin(const QString &projectRoot, const QString &pluginDir) const
+{
+    QDir root(pluginDir);
+    if (!root.mkpath(QStringLiteral(".claude-plugin")))
+        return false;
+    QFile manifest(root.filePath(QStringLiteral(".claude-plugin/plugin.json")));
+    if (!manifest.open(QIODevice::WriteOnly))
+        return false;
+    manifest.write(
+        "{\n  \"name\": \"skyrix\",\n  \"description\": \"Skills from Skyrix Code\"\n}\n");
+    manifest.close();
+    QDir(root.filePath(QStringLiteral("skills"))).removeRecursively();
+    root.mkpath(QStringLiteral("skills"));
+    const QString claudeOwn =
+        projectRoot.isEmpty() ? QString()
+                              : QDir::cleanPath(projectRoot + QStringLiteral("/.claude/skills"));
+    for (const SkillInfo &s : skills(projectRoot)) {
+        if (!s.usable() || (!claudeOwn.isEmpty() && QFileInfo(s.dir).absolutePath() == claudeOwn))
+            continue;
+        const QString target =
+            root.filePath(QStringLiteral("skills/") + QFileInfo(s.dir).fileName());
+        for (const QString &rel : filesOf(s.dir)) {
+            if (rel == QLatin1String(".skyrix-source.json"))
+                continue;
+            const QString to = target + QLatin1Char('/') + rel;
+            QDir().mkpath(QFileInfo(to).absolutePath());
+            QFile::copy(s.dir + QLatin1Char('/') + rel, to);
+        }
+    }
+    return true;
+}
+
 QStringList SkillCatalog::filesOf(const QString &dir)
 {
     QStringList out;

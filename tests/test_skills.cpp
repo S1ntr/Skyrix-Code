@@ -139,6 +139,32 @@ private slots:
         cat.setDisabled({"pdf"});
         QVERIFY(tool.run({{"name", "pdf"}}, {}).isError);
     }
+
+    void writesClaudeCodePlugin()
+    {
+        QTemporaryDir dir;
+        const QString project = dir.filePath("proj"), user = dir.filePath("user");
+        write(user + "/pdf/SKILL.md", skillMd("pdf", "PDFs."));
+        write(user + "/pdf/references/a.md", "A");
+        write(user + "/pdf/.skyrix-source.json", "{}");
+        write(user + "/off/SKILL.md", skillMd("off", "Disabled."));
+        write(project + "/.skyrix/skills/team/SKILL.md", skillMd("team", "Team rules."));
+        write(project + "/.claude/skills/own/SKILL.md",
+              skillMd("own", "Claude Code reads it itself."));
+        SkillCatalog cat(user, {});
+        cat.setDisabled({"off"});
+        const QString plugin = dir.filePath("plugin");
+        write(plugin + "/skills/stale/SKILL.md", "old");
+        QVERIFY(cat.writePlugin(project, plugin));
+        QVERIFY(QFile::exists(plugin + "/.claude-plugin/plugin.json"));
+        QVERIFY(QFile::exists(plugin + "/skills/pdf/SKILL.md"));
+        QVERIFY(QFile::exists(plugin + "/skills/pdf/references/a.md"));
+        QVERIFY(!QFile::exists(plugin + "/skills/pdf/.skyrix-source.json"));
+        QVERIFY(QFile::exists(plugin + "/skills/team/SKILL.md"));
+        QVERIFY(!QFile::exists(plugin + "/skills/off/SKILL.md"));
+        QVERIFY(!QFile::exists(plugin + "/skills/own/SKILL.md"));
+        QVERIFY(!QFile::exists(plugin + "/skills/stale/SKILL.md"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSkills)

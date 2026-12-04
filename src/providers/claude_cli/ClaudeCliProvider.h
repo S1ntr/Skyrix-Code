@@ -177,6 +177,12 @@ public:
     void setTurnsDisabled(bool off) { m_turnsDisabled = off; }
     // Ask mode answers prompts through the user (MCP bridge); off = refuse and report.
     void setPromptBridgeEnabled(bool on) { m_bridgeEnabled = on; }
+    // Folder of a Claude Code plugin holding Skyrix's skills for a project folder
+    // (passed as --plugin-dir); empty = none.
+    void setPluginDirSource(std::function<QString(const QString &workingDir)> source)
+    {
+        m_pluginDir = std::move(source);
+    }
 
 private:
     void readHelp() const; // once per executable
@@ -187,6 +193,7 @@ private:
     std::function<void(const LimitReport &)> m_limitSink;
     bool m_turnsDisabled = false;
     bool m_bridgeEnabled = true;
+    std::function<QString(const QString &)> m_pluginDir;
     mutable QStringList m_aliases;
     mutable QStringList m_effortLevels;
     mutable QString m_helpFor;
