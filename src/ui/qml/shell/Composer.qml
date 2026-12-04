@@ -91,11 +91,10 @@ Rectangle {
                 currentId: Workspace.agent
                 onPicked: (id) => Workspace.agent = id
             }
-            SxChoiceChip {
-                title: qsTr("Model")
-                iconName: "cpu"
-                mono: true
-                options: Workspace.models
+            SxModelPicker {
+                compact: root.width < 460
+                providers: Workspace.providers
+                models: Workspace.models
                 currentId: Workspace.model
                 onPicked: (id) => Workspace.model = id
             }

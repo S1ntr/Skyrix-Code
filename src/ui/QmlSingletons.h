@@ -8,6 +8,7 @@
 
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
+#include "platform/WindowChrome.h"
 
 namespace skyrix::qml {
 
@@ -40,6 +41,19 @@ struct LayoutStateSingleton {
 public:
     static inline skyrix::LayoutStateStore *instance = nullptr;
     static skyrix::LayoutStateStore *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct WindowChromeSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::WindowChrome)
+    QML_NAMED_ELEMENT(WindowChrome)
+    QML_SINGLETON
+public:
+    static inline skyrix::WindowChrome *instance = nullptr;
+    static skyrix::WindowChrome *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

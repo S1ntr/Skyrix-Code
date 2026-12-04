@@ -66,16 +66,21 @@ T.Button {
 
     T.Popup {
         id: pop
-        readonly property bool openUp: {
+        // Decided when opening: mapToItem() is not a reactive binding.
+        property bool openUp: false
+        function placeForOpen() {
             const w = root.Window.window
-            if (!w) return false
-            return root.mapToItem(null, 0, 0).y > w.height / 2
+            if (!w) { openUp = false; return }
+            const top = root.mapToItem(null, 0, 0).y
+            const below = w.height - top - root.height
+            openUp = below < implicitHeight + Theme.spaceXl && top > below
         }
         y: openUp ? -height - Theme.spaceXs : root.height + Theme.spaceXs
         x: 0
         width: 280
         padding: Theme.spaceXs
         focus: true
+        onAboutToShow: placeForOpen()
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
 
         enter: Transition {

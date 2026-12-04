@@ -12,6 +12,7 @@
 #include "core/AppInfo.h"
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
+#include "platform/WindowChrome.h"
 #include "ui/QmlSingletons.h"
 
 namespace {
@@ -103,6 +104,8 @@ int main(int argc, char *argv[])
     skyrix::LayoutStateStore layoutState(settingsFile);
     skyrix::qml::CommandsSingleton::instance = &commands;
     skyrix::qml::LayoutStateSingleton::instance = &layoutState;
+    skyrix::WindowChrome windowChrome;
+    skyrix::qml::WindowChromeSingleton::instance = &windowChrome;
 
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,

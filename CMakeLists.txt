@@ -38,9 +38,13 @@ add_library(skyrix_core STATIC
   src/core/FuzzyMatcher.cpp src/core/FuzzyMatcher.h
   src/core/CommandRegistry.cpp src/core/CommandRegistry.h
   src/core/LayoutStateStore.cpp src/core/LayoutStateStore.h
+  src/platform/WindowChrome.cpp src/platform/WindowChrome.h
 )
 target_include_directories(skyrix_core PUBLIC src)
-target_link_libraries(skyrix_core PUBLIC Qt6::Core)
+target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui)
+if(WIN32)
+  target_link_libraries(skyrix_core PRIVATE dwmapi)
+endif()
 
 # --- Application ---
 set(SKYRIX_ICON_RC "")
@@ -89,6 +93,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxMonogram.qml
     src/ui/qml/components/SxChoiceChip.qml
     src/ui/qml/components/SxSwitch.qml
+    src/ui/qml/components/SxModelPicker.qml
     src/ui/qml/state/Workspace.qml
     src/ui/qml/state/Prefs.qml
     src/ui/qml/shell/ActivityBar.qml

@@ -1,0 +1,228 @@
+import QtQuick
+import QtQuick.Templates as T
+import Skyrix
+
+// Model chip with a popover: browse by provider on the left, or type to search
+// every model at once. providers: [{id,label}], models: [{id,provider,context,hint}]
+T.Button {
+    id: root
+    property var providers: []
+    property var models: []
+    property string currentId: ""
+    property bool compact: false
+    signal picked(string id)
+
+    property string browse: "all"
+    property string query: ""
+
+    readonly property var filtered: {
+        const q = query.trim().toLowerCase()
+        return models.filter(m => {
+            if (q.length > 0)
+                return (m.id + " " + providerLabel(m.provider) + " " + (m.hint || "")).toLowerCase().indexOf(q) >= 0
+            return browse === "all" || m.provider === browse
+        })
+    }
+    // filtered + provider header rows when more than one provider is listed.
+    readonly property var rows: {
+        const grouped = query.trim().length > 0 || browse === "all"
+        const out = []
+        let last = ""
+        for (const m of filtered) {
+            if (grouped && m.provider !== last) { out.push({ header: true, provider: m.provider }); last = m.provider }
+            out.push(m)
+        }
+        return out
+    }
+    function providerLabel(id) {
+        for (const p of providers) if (p.id === id) return p.label
+        return id
+    }
+    function countFor(id) { return models.filter(m => id === "all" || m.provider === id).length }
+
+    implicitHeight: Theme.sizeControlSm + 2
+    implicitWidth: chipRow.implicitWidth + 2 * Theme.spaceSm
+    hoverEnabled: true
+    focusPolicy: Qt.TabFocus
+    Accessible.name: qsTr("Model: %1").arg(currentId)
+    onClicked: pop.visible ? pop.close() : pop.open()
+
+    contentItem: Item {
+        Row {
+            id: chipRow
+            anchors.centerIn: parent
+            spacing: Theme.spaceXs + 1
+            SxIcon { name: "cpu"; size: Theme.sizeIconSm; color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+            SxLabel {
+                visible: !root.compact
+                text: root.currentId
+                mono: true
+                font.pixelSize: Theme.fontSizeSm
+                color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textSecondary
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            SxIcon { name: "chevron-down"; size: 12; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+        }
+    }
+    background: Rectangle {
+        radius: Theme.radiusSm
+        color: pop.visible ? Theme.bgActive : root.hovered ? Theme.bgHover : "transparent"
+        border.width: root.visualFocus ? 2 : 0
+        border.color: Theme.focusRing
+    }
+
+    Connections { target: Workspace; function onDevOpen(what) { if (what === "model") pop.open() } }
+
+    T.Popup {
+        id: pop
+        // Decided when opening: mapToItem() is not a reactive binding.
+        property bool openUp: false
+        function placeForOpen() {
+            const w = root.Window.window
+            if (!w) { openUp = false; return }
+            const top = root.mapToItem(null, 0, 0).y
+            const below = w.height - top - root.height
+            openUp = below < implicitHeight + Theme.spaceXl && top > below
+        }
+        y: openUp ? -height - Theme.spaceXs : root.height + Theme.spaceXs
+        width: 500
+        height: 380
+        implicitHeight: 380
+        padding: 0
+        focus: true
+        closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+        onAboutToShow: { placeForOpen(); root.query = ""; search.text = ""; search.forceActiveFocus() }
+
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.motionFast }
+                NumberAnimation { property: "scale"; from: 0.98; to: 1; duration: Theme.motionNormal; easing.type: Easing.OutCubic }
+            }
+        }
+        exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.motionFast } }
+
+        contentItem: Item {
+            SxTextField {
+                id: search
+                width: parent.width
+                implicitHeight: 44
+                variant: "plain"
+                iconName: "search"
+                leftPadding: Theme.spaceSm + Theme.spaceMd + Theme.sizeIconSm + Theme.spaceMd
+                placeholderText: qsTr("Search all models")
+                onTextChanged: root.query = text
+                Keys.onReturnPressed: if (root.filtered.length > 0) { root.picked(root.filtered[0].id); pop.close() }
+            }
+            Rectangle { id: sep; y: search.height; width: parent.width; height: 1; color: Theme.border }
+
+            // Provider nav
+            Column {
+                id: nav
+                y: sep.y + 1 + Theme.spaceXs
+                x: Theme.spaceXs
+                width: 140
+                spacing: Theme.spaceXxs
+                opacity: root.query.length > 0 ? 0.45 : 1
+                Repeater {
+                    model: [{ id: "all", label: qsTr("All models") }].concat(root.providers)
+                    delegate: T.ItemDelegate {
+                        id: pv
+                        required property var modelData
+                        readonly property bool selected: root.query.length === 0 && root.browse === modelData.id
+                        width: nav.width
+                        implicitHeight: Theme.sizeControlMd
+                        hoverEnabled: true
+                        leftPadding: Theme.spaceSm + 2
+                        rightPadding: Theme.spaceSm
+                        onClicked: { root.browse = modelData.id; search.text = "" }
+                        contentItem: Item {
+                            SxLabel {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: pv.modelData.label
+                                color: pv.selected || pv.hovered ? Theme.textPrimary : Theme.textSecondary
+                                font.weight: pv.selected ? Theme.fontWeightMedium : Theme.fontWeightRegular
+                            }
+                            SxLabel {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.countFor(pv.modelData.id)
+                                muted: true
+                                font.pixelSize: Theme.fontSizeXs
+                            }
+                        }
+                        background: Rectangle { radius: Theme.radiusSm; color: pv.selected ? Theme.bgActive : pv.hovered ? Theme.bgHover : "transparent" }
+                    }
+                }
+            }
+            Rectangle { x: nav.x + nav.width + Theme.spaceXs; y: sep.y + 1; width: 1; height: parent.height - y; color: Theme.border }
+
+            // Models
+            ListView {
+                id: list
+                x: nav.x + nav.width + Theme.spaceSm + 1
+                y: sep.y + 1
+                width: parent.width - x
+                height: parent.height - y
+                topMargin: Theme.spaceXs
+                bottomMargin: Theme.spaceXs
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: root.rows
+                delegate: T.ItemDelegate {
+                    id: md
+                    required property var modelData
+                    readonly property bool isHeader: modelData.header === true
+                    readonly property bool selected: !isHeader && modelData.id === root.currentId
+                    width: list.width - Theme.spaceXs
+                    implicitHeight: isHeader ? 28 : 42
+                    enabled: !isHeader
+                    hoverEnabled: true
+                    leftPadding: Theme.spaceSm + 2
+                    rightPadding: Theme.spaceSm + 2
+                    onClicked: { root.picked(modelData.id); pop.close() }
+                    contentItem: Item {
+                        SxLabel {
+                            visible: md.isHeader
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: Theme.spaceXxs
+                            text: md.isHeader ? root.providerLabel(md.modelData.provider) : ""
+                            muted: true
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Theme.fontWeightMedium
+                        }
+                        Column {
+                            visible: !md.isHeader
+                            anchors.left: parent.left
+                            anchors.right: meta.left
+                            anchors.rightMargin: Theme.spaceSm
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 1
+                            SxLabel { width: parent.width; text: md.modelData.id || ""; mono: true; font.pixelSize: Theme.fontSizeSm; font.weight: md.selected ? Theme.fontWeightMedium : Theme.fontWeightRegular }
+                            SxLabel { width: parent.width; text: md.modelData.hint || ""; muted: true; font.pixelSize: Theme.fontSizeXs }
+                        }
+                        Row {
+                            id: meta
+                            visible: !md.isHeader
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Theme.spaceSm
+                            SxLabel { text: md.modelData.context || ""; muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
+                            SxIcon { name: "check"; size: Theme.sizeIconSm; color: Theme.textPrimary; opacity: md.selected ? 1 : 0; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                    }
+                    background: Rectangle { radius: Theme.radiusSm; color: md.hovered && !md.isHeader ? Theme.bgHover : "transparent" }
+                }
+
+                SxLabel {
+                    anchors.centerIn: parent
+                    visible: root.filtered.length === 0
+                    text: qsTr("No model matches “%1”").arg(root.query)
+                    muted: true
+                }
+            }
+        }
+        background: SxPopupBackground { radius: Theme.radiusLg }
+    }
+}

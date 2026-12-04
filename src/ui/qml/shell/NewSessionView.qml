@@ -80,15 +80,19 @@ Item {
                 Behavior on color { ColorAnimation { duration: Theme.motionFast } }
             }
 
+            Connections { target: Workspace; function onDevOpen(what) { if (what === "destination") picker.open() } }
+
             T.Popup {
                 id: picker
                 y: dest.height + Theme.spaceXs
                 width: dest.width
+                height: pickerCol.implicitHeight + 2 * Theme.spaceXs
                 padding: Theme.spaceXs
                 closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
                 enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.motionFast } }
                 exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.motionFast } }
                 contentItem: Column {
+                    id: pickerCol
                     Repeater {
                         model: Workspace.projects
                         delegate: T.ItemDelegate {

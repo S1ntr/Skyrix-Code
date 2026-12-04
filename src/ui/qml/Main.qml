@@ -64,13 +64,25 @@ ApplicationWindow {
         rightTab = LayoutState.value("rightTab", "browser")
         const s = LayoutState.value("split")
         if (s) split.restoreState(s)
+        applyChrome()
         if (startupOverlay === "palette") palette.open()
         else if (startupOverlay === "about") about.open()
         else if (startupOverlay === "settings") settings.openPage("appearance")
         else if (startupOverlay === "statusbar") settings.openPage("statusbar")
+        else if (startupOverlay.indexOf("popover:") === 0) devTimer.start()
         else if (startupOverlay.indexOf("session:") === 0) Workspace.openSession(startupOverlay.substring(8))
     }
     onClosing: saveLayout()
+
+    // Native title bar follows the theme (Windows: DWM caption colours).
+    function applyChrome() {
+        WindowChrome.apply(win, Theme.bgSidebar, Theme.textSecondary, Theme.border, Theme.mode !== "light")
+    }
+    Connections {
+        target: Theme
+        function onModeChanged() { win.applyChrome() }
+    }
+    onVisibleChanged: if (visible) applyChrome()
 
     Connections {
         target: Commands
@@ -196,6 +208,7 @@ ApplicationWindow {
     onCompactChanged: if (!compact) leftDrawer.close()
     onMediumChanged: if (!medium) rightDrawer.close()
 
+    Timer { id: devTimer; interval: 200; onTriggered: Workspace.devOpen(win.startupOverlay.substring(8)) }
     CommandPalette { id: palette }
     SettingsDialog { id: settings }
 
