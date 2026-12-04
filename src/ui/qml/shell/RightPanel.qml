@@ -32,7 +32,8 @@ Rectangle {
     function saveState() { return split.saveState() }
     function restoreState(s) { split.restoreState(s) }
 
-    Rectangle { width: 1; height: parent.height; color: Theme.border }
+    // Divider from the chat: only below the top bar, which carries just the panel icons.
+    Rectangle { y: Theme.sizeTitleBar; width: 1; height: parent.height - Theme.sizeTitleBar; color: Theme.border }
 
     // Top bar: the panel controls sit at the window's right edge (PanelCluster).
     Item {
@@ -53,12 +54,11 @@ Rectangle {
             onSplitToggled: root.bottomTab.length > 0 ? root.splitClosed() : root.splitRequested()
         }
     }
-    Rectangle { anchors.top: topBar.bottom; anchors.left: parent.left; anchors.leftMargin: 1; anchors.right: parent.right; height: 1; color: Theme.border }
 
     SplitView {
         id: split
         anchors.fill: parent
-        anchors.topMargin: Theme.sizeTitleBar + 1
+        anchors.topMargin: Theme.sizeTitleBar
         anchors.leftMargin: 1
         orientation: Qt.Vertical
         handle: Rectangle {
