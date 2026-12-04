@@ -97,26 +97,45 @@ QProcessEnvironment AccountsController::environmentFor(const AgentAccount &a) co
     return env;
 }
 
+namespace {
+
+QVariantMap accountMap(const AgentAccount &a)
+{
+    return QVariantMap{
+        {"id", a.id},
+        {"label", a.label},
+        {"email", a.email},
+        {"plan", a.plan},
+        {"signedIn", a.signedIn},
+        {"active", a.active},
+        {"fiveHour", a.fiveHour},
+        {"weekly", a.weekly},
+        {"fiveHourResets",
+         a.fiveHourResets.isValid() ? a.fiveHourResets.toString(Qt::ISODate) : QString()},
+        {"weeklyResets",
+         a.weeklyResets.isValid() ? a.weeklyResets.toString(Qt::ISODate) : QString()}};
+}
+
+} // namespace
+
+QVariantMap AccountsController::activeAccounts() const
+{
+    QVariantMap out;
+    for (const AgentService &s : serviceSpecs())
+        if (const auto a = m_store.active(s.id))
+            out.insert(s.id, accountMap(*a));
+    return out;
+}
+
 QVariantList AccountsController::services() const
 {
     QVariantList out;
     for (const AgentService &s : serviceSpecs()) {
         QVariantList accounts;
         for (const AgentAccount &a : m_store.accounts(s.id)) {
-            accounts.append(QVariantMap{
-                {"id", a.id},
-                {"label", a.label},
-                {"email", a.email},
-                {"plan", a.plan},
-                {"signedIn", a.signedIn},
-                {"active", a.active},
-                {"busy", m_busy.value(a.id)},
-                {"fiveHour", a.fiveHour},
-                {"weekly", a.weekly},
-                {"fiveHourResets",
-                 a.fiveHourResets.isValid() ? a.fiveHourResets.toString(Qt::ISODate) : QString()},
-                {"weeklyResets",
-                 a.weeklyResets.isValid() ? a.weeklyResets.toString(Qt::ISODate) : QString()}});
+            QVariantMap m = accountMap(a);
+            m.insert("busy", m_busy.value(a.id));
+            accounts.append(m);
         }
         out.append(QVariantMap{
             {"id", s.id},

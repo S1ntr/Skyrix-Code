@@ -14,10 +14,48 @@ Rectangle {
     property var items: Prefs.statusItems
     signal paletteRequested()
     signal customizeRequested()
+    signal moveRequested(int from, int to) // preview drag, indexes into `items`
+
+    property int dropIndex: -1
+    // Index of the shown item under x (bar coordinates), nearest one at the ends.
+    function slotAt(x, self) {
+        let best = self, bestDist = Infinity
+        for (let i = 0; i < rep.count; ++i) {
+            const it = rep.itemAt(i)
+            if (!it || !it.visible) continue
+            const d = x < it.x ? it.x - x : x > it.x + it.width ? x - it.x - it.width : 0
+            if (d < bestDist) { bestDist = d; best = i }
+        }
+        return best
+    }
+
+    // Where a dragged item will land: a signal line beside the target.
+    Rectangle {
+        readonly property var target: root.dropIndex >= 0 ? rep.itemAt(root.dropIndex) : null
+        visible: target !== null && root.preview
+        z: 2
+        width: 2
+        height: parent.height - 8
+        y: 4
+        radius: 1
+        x: target ? bar.x + (root.draggingFrom() < root.dropIndex ? target.x + target.width + Theme.spaceLg / 2 : target.x - Theme.spaceLg / 2) - 1 : 0
+        gradient: Gradient {
+            GradientStop { position: 0; color: Theme.signalStart }
+            GradientStop { position: 1; color: Theme.signalEnd }
+        }
+    }
+    function draggingFrom() {
+        for (let i = 0; i < rep.count; ++i) {
+            const it = rep.itemAt(i)
+            if (it && it.z > 0) return i
+        }
+        return -1
+    }
 
     Rectangle { width: parent.width; height: 1; color: Theme.border; visible: !root.preview }
 
     RowLayout {
+        id: bar
         anchors.fill: parent
         anchors.topMargin: root.preview ? 0 : 1
         anchors.leftMargin: Theme.spaceMd
@@ -25,12 +63,18 @@ Rectangle {
         spacing: Theme.spaceLg
 
         Repeater {
+            id: rep
             model: root.items
             delegate: Loader {
+                id: slot
                 required property var modelData
+                required property int index
                 active: modelData.visible
                 visible: active
                 Layout.alignment: Qt.AlignVCenter
+                z: drag.pressed ? 1 : 0
+                opacity: drag.pressed ? 0.8 : 1
+                transform: Translate { x: drag.pressed ? drag.dx : 0 }
                 sourceComponent: {
                     switch (modelData.id) {
                     case "branch": return branchItem
@@ -42,6 +86,32 @@ Rectangle {
                     case "palette": return paletteItem
                     }
                     return null
+                }
+                // Preview in Settings: drag an item sideways to move it.
+                MouseArea {
+                    id: drag
+                    enabled: root.preview
+                    visible: root.preview
+                    anchors.fill: parent
+                    anchors.margins: -Theme.spaceXs
+                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    preventStealing: true
+                    property real startX: 0
+                    property real dx: 0
+                    onPressed: (mouse) => { startX = mapToItem(bar, mouse.x, 0).x; dx = 0 }
+                    onPositionChanged: (mouse) => {
+                        if (!pressed) return
+                        const x = mapToItem(bar, mouse.x, 0).x
+                        dx = x - startX
+                        root.dropIndex = root.slotAt(x, slot.index)
+                    }
+                    onReleased: {
+                        const to = root.dropIndex
+                        root.dropIndex = -1
+                        dx = 0
+                        if (to >= 0 && to !== slot.index) root.moveRequested(slot.index, to)
+                    }
+                    onCanceled: { root.dropIndex = -1; dx = 0 }
                 }
             }
         }
@@ -57,6 +127,7 @@ Rectangle {
             onClicked: root.customizeRequested()
         }
         SxIconButton {
+            visible: !root.preview
             iconName: "bell"
             size: Theme.sizeControlSm - 2
             iconSize: 13
@@ -68,6 +139,36 @@ Rectangle {
         secondary: true
         font.pixelSize: Theme.fontSizeSm
         font.features: { "tnum": 1 }
+    }
+    // Limits of the service's active account (Settings → Agent accounts): the
+    // 5-hour and/or weekly window, as the user chose for this item.
+    component PlanUsage: Row {
+        id: plan
+        property string service
+        property string name
+        property var options: null
+        readonly property var account: Accounts.active[service] || null
+        readonly property bool showFive: !options || options.fiveHour !== false
+        readonly property bool showWeek: !options || options.weekly !== false
+        readonly property string who: account ? (account.label || account.email || name) : ""
+        function hint(value, resets) {
+            if (!account) return qsTr("No %1 account. Add one in Settings → Agent accounts.").arg(name)
+            if (value < 0) return qsTr("%1: not reported yet. It updates after a turn.").arg(who)
+            return resets ? qsTr("%1 · resets %2").arg(who).arg(new Date(resets).toLocaleString(Qt.locale(), Locale.ShortFormat)) : who
+        }
+        spacing: Theme.spaceMd
+        Usage {
+            visible: plan.showFive
+            label: plan.name + " " + qsTr("5h")
+            value: plan.account ? plan.account.fiveHour : -1
+            hint: plan.hint(value, plan.account ? plan.account.fiveHourResets : "")
+        }
+        Usage {
+            visible: plan.showWeek
+            label: plan.showFive ? qsTr("week") : plan.name + " " + qsTr("week")
+            value: plan.account ? plan.account.weekly : -1
+            hint: plan.hint(value, plan.account ? plan.account.weeklyResets : "")
+        }
     }
     component Usage: Row {
         id: usage
@@ -129,15 +230,8 @@ Rectangle {
             }
         }
     }
-    Component {
-        id: claudeItem
-        Row {
-            spacing: Theme.spaceMd
-            Usage { label: qsTr("Claude 5h"); hint: qsTr("Connect a Claude subscription in Settings → Agent accounts to see its limits") }
-            Usage { label: qsTr("week"); hint: qsTr("Connect a Claude subscription in Settings → Agent accounts to see its limits") }
-        }
-    }
-    Component { id: codexItem; Usage { label: "Codex"; hint: qsTr("Connect a ChatGPT plan in Settings → Agent accounts to see its limits") } }
+    Component { id: claudeItem; PlanUsage { service: "claude"; name: "Claude"; options: parent ? parent.modelData : null } }
+    Component { id: codexItem; PlanUsage { service: "codex"; name: "Codex"; options: parent ? parent.modelData : null } }
     Component {
         id: spendItem
         Seg {

@@ -11,19 +11,21 @@ QtObject {
         { id: "branch",  label: qsTr("Git branch"),        hint: qsTr("Branch of the current project") },
         { id: "agent",   label: qsTr("Model"),             hint: qsTr("Model of the current session") },
         { id: "context", label: qsTr("Context window"),    hint: qsTr("How full the session context is") },
-        { id: "claude",  label: qsTr("Claude usage"),      hint: qsTr("5-hour and weekly subscription limits") },
-        { id: "codex",   label: qsTr("Codex usage"),       hint: qsTr("ChatGPT plan rate limits") },
+        { id: "claude",  label: qsTr("Claude usage"),      hint: qsTr("Limits of the active Claude account"), windows: true },
+        { id: "codex",   label: qsTr("Codex usage"),       hint: qsTr("Limits of the active ChatGPT account"), windows: true },
         { id: "spend",   label: qsTr("Tokens today"),      hint: qsTr("Tokens used by all requests today") },
         { id: "palette", label: qsTr("Command palette"),   hint: qsTr("Shortcut hint, opens the palette") }
     ]
     readonly property var statusDefault: [
         { id: "branch", visible: true }, { id: "context", visible: true },
-        { id: "claude", visible: true }, { id: "codex", visible: true },
+        { id: "claude", visible: true, fiveHour: true, weekly: true },
+        { id: "codex", visible: true, fiveHour: true, weekly: true },
         { id: "spend", visible: true }, { id: "agent", visible: false },
         { id: "palette", visible: true }
     ]
 
-    // [{ id, visible }] in display order.
+    // [{ id, visible, fiveHour?, weekly? }] in display order. Usage items show the
+    // 5-hour and/or weekly window (missing = shown).
     property var statusItems: statusDefault
 
     function catalogEntry(id) {

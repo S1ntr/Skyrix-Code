@@ -177,6 +177,31 @@ T.Dialog {
     }
 
     // --- Status bar --------------------------------------------------------
+    component WindowToggle: T.AbstractButton {
+        id: wt
+        checkable: false // `checked` follows the model; clicks decide
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        implicitHeight: Theme.sizeControlSm - 4
+        implicitWidth: Math.max(implicitHeight + 8, wtLabel.implicitWidth + 2 * Theme.spaceSm)
+        Accessible.role: Accessible.CheckBox
+        contentItem: SxLabel {
+            id: wtLabel
+            text: wt.text
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: Theme.fontSizeSm
+            font.weight: wt.checked ? Theme.fontWeightMedium : Theme.fontWeightRegular
+            color: wt.checked ? Theme.textPrimary : Theme.textMuted
+        }
+        background: Rectangle {
+            radius: Theme.radiusSm
+            color: wt.checked ? Theme.bgActive : wt.hovered ? Theme.bgHover : "transparent"
+            border.width: wt.visualFocus ? 2 : 1
+            border.color: wt.visualFocus ? Theme.focusRing : wt.checked ? Theme.borderStrong : Theme.border
+        }
+    }
+
     Component {
         id: statusPage
         ColumnLayout {
@@ -186,12 +211,21 @@ T.Dialog {
             ListModel { id: itemsModel }
             function load() {
                 itemsModel.clear()
-                for (const i of Prefs.statusItems) itemsModel.append({ itemId: i.id, shown: i.visible })
+                for (const i of Prefs.statusItems)
+                    itemsModel.append({ itemId: i.id, shown: i.visible, fiveHour: i.fiveHour !== false, weekly: i.weekly !== false })
             }
             function save() {
                 const out = []
                 for (let i = 0; i < itemsModel.count; ++i)
-                    out.push({ id: itemsModel.get(i).itemId, visible: itemsModel.get(i).shown })
+                {
+                    const r = itemsModel.get(i)
+                    const item = { id: r.itemId, visible: r.shown }
+                    if (Prefs.catalogEntry(r.itemId) && Prefs.catalogEntry(r.itemId).windows) {
+                        item.fiveHour = r.fiveHour
+                        item.weekly = r.weekly
+                    }
+                    out.push(item)
+                }
                 Prefs.setStatusItems(out)
             }
             Component.onCompleted: load()
@@ -199,7 +233,7 @@ T.Dialog {
             PageTitle {
                 Layout.fillWidth: true
                 title: qsTr("Status bar")
-                subtitle: qsTr("Choose what the bar at the bottom of the window shows. Drag rows to change the order.")
+                subtitle: qsTr("Choose what the bar at the bottom of the window shows. Drag items in the preview or rows below to change the order.")
             }
 
             // Live preview
@@ -211,7 +245,13 @@ T.Dialog {
                 border.width: 1
                 border.color: Theme.border
                 clip: true
-                StatusBar { anchors.fill: parent; anchors.margins: 1; preview: true; color: "transparent" }
+                StatusBar {
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    preview: true
+                    color: "transparent"
+                    onMoveRequested: (from, to) => { itemsModel.move(from, to, 1); sp.save() }
+                }
             }
 
             ListView {
@@ -230,6 +270,8 @@ T.Dialog {
                     required property int index
                     required property string itemId
                     required property bool shown
+                    required property bool fiveHour
+                    required property bool weekly
                     readonly property var entry: Prefs.catalogEntry(itemId)
                     width: list.width
                     height: list.rowH
@@ -259,12 +301,33 @@ T.Dialog {
                     Column {
                         anchors.left: gripBox.right
                         anchors.leftMargin: Theme.spaceSm
-                        anchors.right: sw.left
+                        anchors.right: windows.visible ? windows.left : sw.left
                         anchors.rightMargin: Theme.spaceMd
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 1
                         SxLabel { width: parent.width; text: row.entry ? row.entry.label : row.itemId; color: row.shown ? Theme.textPrimary : Theme.textSecondary }
                         SxLabel { width: parent.width; text: row.entry ? row.entry.hint : ""; muted: true; font.pixelSize: Theme.fontSizeSm }
+                    }
+                    // Usage items: which limit windows to show (at least one).
+                    Row {
+                        id: windows
+                        visible: row.entry && row.entry.windows === true
+                        enabled: row.shown
+                        opacity: row.shown ? 1 : 0.5
+                        anchors.right: sw.left
+                        anchors.rightMargin: Theme.spaceLg
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.spaceXs
+                        WindowToggle {
+                            text: qsTr("5h")
+                            checked: row.fiveHour
+                            onClicked: { itemsModel.setProperty(row.index, "fiveHour", !row.fiveHour || !row.weekly); sp.save() }
+                        }
+                        WindowToggle {
+                            text: qsTr("Week")
+                            checked: row.weekly
+                            onClicked: { itemsModel.setProperty(row.index, "weekly", !row.weekly || !row.fiveHour); sp.save() }
+                        }
                     }
                     SxSwitch {
                         id: sw

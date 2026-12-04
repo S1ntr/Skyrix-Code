@@ -96,6 +96,8 @@ private slots:
                                  10000);
         auto acc = c.activeAccount("claude");
         QCOMPARE(acc->email, QString("dev@example.com"));
+        QCOMPARE(c.activeAccounts().value("claude").toMap().value("id").toString(), first);
+        QVERIFY(!c.activeAccounts().contains("codex"));
         QCOMPARE(acc->plan, QString("max"));
         QVERIFY(QDir(acc->configDir).exists());
         QVERIFY(acc->configDir.startsWith(QDir::cleanPath(m_dir.filePath("data/accounts/claude"))));

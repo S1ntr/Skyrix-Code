@@ -14,6 +14,8 @@ if ($Theme) { $args += @("--theme", $Theme) }
 if ($Open) { $args += @("--open", $Open) }
 if ($Demo) { $args += "--demo-usage" }
 $err = Join-Path $bin "selftest.err"
-$p = Start-Process (Join-Path $bin "SkyrixCode.exe") -ArgumentList $args -RedirectStandardError $err -Wait -PassThru -NoNewWindow
+# Start-Process joins arguments with spaces: quote the ones that contain a space.
+$quoted = $args | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
+$p = Start-Process (Join-Path $bin "SkyrixCode.exe") -ArgumentList $quoted -RedirectStandardError $err -Wait -PassThru -NoNewWindow
 Get-Content $err
 "exit=$($p.ExitCode)"

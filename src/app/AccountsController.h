@@ -34,11 +34,15 @@ class AccountsController : public QObject {
     // [{id, name, logo, installed, supported, accounts: [{id, label, email, plan,
     //   signedIn, active, busy, fiveHour, weekly, fiveHourResets, weeklyResets}]}]
     Q_PROPERTY(QVariantList services READ services NOTIFY changed)
+    // Active account per service (status bar): {service: {id, label, email, plan,
+    //   signedIn, fiveHour, weekly, fiveHourResets, weeklyResets}}; absent = none.
+    Q_PROPERTY(QVariantMap active READ activeAccounts NOTIFY changed)
 
 public:
     AccountsController(QString dbConnection, QString dataDir, QObject *parent = nullptr);
 
     QVariantList services() const;
+    QVariantMap activeAccounts() const;
     static QList<AgentService> serviceSpecs();
 
     // Creates an account and opens the service's sign-in. Returns its id.
