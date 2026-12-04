@@ -32,7 +32,7 @@ Rectangle {
     function saveState() { return split.saveState() }
     function restoreState(s) { split.restoreState(s) }
 
-    // Divider from the chat: only below the top bar, which carries just the panel icons.
+    // Divider from the chat: starts below the top bar (the bar's own line runs under the icons).
     Rectangle { y: Theme.sizeTitleBar; width: 1; height: parent.height - Theme.sizeTitleBar; color: Theme.border }
 
     // Top bar: the panel controls sit at the window's right edge (PanelCluster).
@@ -54,6 +54,8 @@ Rectangle {
             onSplitToggled: root.bottomTab.length > 0 ? root.splitClosed() : root.splitRequested()
         }
     }
+
+    Rectangle { y: Theme.sizeTitleBar - 1; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: Theme.border }
 
     SplitView {
         id: split

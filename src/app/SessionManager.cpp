@@ -1,5 +1,7 @@
 #include "app/SessionManager.h"
 
+#include "core/Mentions.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -29,6 +31,26 @@ QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 QJsonArray textContent(const QString &text)
 {
     return QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}};
+}
+
+// "path	lines	kind	note": what the transcript shows for an attached mention.
+QString mentionChip(const MentionAttachment &a)
+{
+    const QString lines = a.from > 0 ? QStringLiteral("%1-%2").arg(a.from).arg(a.to) : QString();
+    return a.path + QLatin1Char('	') + lines + QLatin1Char('	') +
+           (a.dir ? QStringLiteral("dir") : QStringLiteral("file")) + QLatin1Char('	') + a.note;
+}
+
+QString mentionChips(const QJsonArray &content)
+{
+    QStringList out;
+    for (const auto &b : content) {
+        const QString chip = b.toObject().value("skyrix_mention").toString();
+        if (!chip.isEmpty())
+            out << chip;
+    }
+    return out.join(QLatin1Char('
+'));
 }
 
 QString friendlyTitle(const QString &type)
@@ -265,6 +287,8 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 const QJsonObject o = b.toObject();
                 const QString type = o.value("type").toString();
                 if (type == QLatin1String("text")) {
+                    if (o.contains("skyrix_mention"))
+                        continue; // attached file: shown as a chip under the message
                     parts << o.value("text").toString();
                 } else if (type == QLatin1String("tool_result")) {
                     const int row = toolRows.value(o.value("tool_use_id").toString(), -1);
@@ -281,6 +305,7 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 closeTurn();
                 turn = m.seq;
                 TranscriptModel::Item u{QStringLiteral("user"), parts.join(QStringLiteral("\n\n"))};
+                u.meta = mentionChips(m.content);
                 u.title = QString::number(m.seq);
                 items.append(u);
             }
@@ -641,9 +666,21 @@ bool SessionManager::deliver(const QString &sessionId, const QString &text)
     m.sessionId = sessionId;
     m.role = QStringLiteral("user");
     m.content = textContent(text);
+    // "@file" mentions: the agent gets the files' contents next to the message.
+
+    if (const auto sess = m_store.session(sessionId)) {
+        if (const auto proj = project(sess->projectId)) {
+            for (const MentionAttachment &a : buildAttachments(proj->path, text)) {
+                m.content.append(QJsonObject{{"type", "text"},
+                                             {"text", a.block()},
+                                             {"skyrix_mention", mentionChip(a)}});
+            }
+        }
+    }
     if (!m_store.appendMessage(m))
         return false;
     TranscriptModel::Item item{QStringLiteral("user"), text};
+    item.meta = mentionChips(m.content);
     item.title = QString::number(m.seq);
     transcriptFor(sessionId)->append(item);
     touch(sessionId);

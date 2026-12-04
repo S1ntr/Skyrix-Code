@@ -82,6 +82,7 @@ add_library(skyrix_core STATIC
   src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h
   src/platform/Pty.cpp src/platform/Pty.h
   src/core/VtScreen.cpp src/core/VtScreen.h
+  src/core/Mentions.cpp src/core/Mentions.h
   src/platform/DirWatcher.cpp src/platform/DirWatcher.h
   src/app/AccountsController.cpp src/app/AccountsController.h
   src/tools/Tool.h
@@ -123,6 +124,7 @@ qt_add_qml_module(skyrix_code
     src/ui/QmlSingletons.h
     src/ui/CodeHighlighter.cpp src/ui/CodeHighlighter.h
     src/ui/TerminalView.cpp src/ui/TerminalView.h
+    src/ui/MentionHighlighter.cpp src/ui/MentionHighlighter.h
   QML_FILES
     src/ui/qml/Main.qml
     ${SKYRIX_THEME_QML}

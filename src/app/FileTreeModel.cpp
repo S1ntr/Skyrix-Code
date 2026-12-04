@@ -10,6 +10,9 @@
 #include <QUrl>
 
 #include <algorithm>
+
+#include "core/FuzzyMatcher.h"
+#include "core/Mentions.h"
 #include <functional>
 
 namespace skyrix {
@@ -387,6 +390,72 @@ void FileTreeModel::paste(const QString &folder)
     }
     if (mime && mime->hasUrls())
         drop(mime->urls(), folder, true);
+}
+
+QVariantList FileTreeModel::search(const QString &query, int limit) const
+{
+    struct Hit {
+        const Node *node;
+        int score;
+    };
+    QList<Hit> hits;
+    const QString q = query.trimmed().replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (q.isEmpty()) {
+        // Nothing typed: what changed, then the top level.
+        for (auto it = m_byPath.cbegin(); it != m_byPath.cend(); ++it)
+            if (!it.value()->dir && !it.value()->status.isEmpty())
+                hits.append({it.value(), 1000 - int(it.key().size())});
+        for (const auto &c : m_tree->children)
+            hits.append({c.get(), 500 - c->row});
+    } else {
+        const bool path = q.contains(QLatin1Char('/'));
+        for (auto it = m_byPath.cbegin(); it != m_byPath.cend(); ++it) {
+            const Node *n = it.value();
+            const int byName = fuzzyScore(q, n->name);
+            const int byPath = byName >= 0 || path || true ? fuzzyScore(q, n->path) : -1;
+            if (byName < 0 && byPath < 0)
+                continue;
+            int score = std::max(byName >= 0 ? byName * 3 : -1, byPath);
+            if (n->name.startsWith(q, Qt::CaseInsensitive))
+                score += 60;
+            score -= int(n->path.size()) / 4; // shorter paths first
+            if (!n->dir && !n->status.isEmpty())
+                score += 6;
+            hits.append({n, score});
+        }
+    }
+    std::sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) {
+        return a.score != b.score ? a.score > b.score : a.node->path < b.node->path;
+    });
+    QVariantList out;
+    for (const Hit &h : std::as_const(hits)) {
+        if (out.size() >= limit)
+            break;
+        const qsizetype slash = h.node->path.lastIndexOf(QLatin1Char('/'));
+        out.append(QVariantMap{{"path", h.node->path},
+                               {"name", h.node->name},
+                               {"dir", slash < 0 ? QString() : h.node->path.left(slash)},
+                               {"isDir", h.node->dir},
+                               {"status", h.node->dir ? QString() : h.node->status}});
+    }
+    return out;
+}
+
+QVariantList FileTreeModel::mentionsIn(const QString &text) const
+{
+    QVariantList out;
+    if (!text.contains(QLatin1Char('@')))
+        return out;
+    const auto refs =
+        parseMentions(text, [this](const QString &p) { return m_byPath.contains(p); });
+    for (const MentionRef &r : refs) {
+        const Node *n = m_byPath.value(r.path);
+        out.append(QVariantMap{{"start", r.start},
+                               {"length", r.length},
+                               {"path", r.path},
+                               {"isDir", n && n->dir}});
+    }
+    return out;
 }
 
 } // namespace skyrix

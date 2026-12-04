@@ -71,6 +71,11 @@ public:
     bool canPaste() const;
     // file:// URLs of items, for dragging them out of the app.
     Q_INVOKABLE QList<QUrl> urlsOf(const QStringList &paths) const;
+    // "@" mentions: files and folders matching `query` (fuzzy; empty = changed files, then the
+    // top level) as [{path, name, dir, isDir, status}], and the valid @mentions of a text
+    // as [{start, length, path, isDir}].
+    Q_INVOKABLE QVariantList search(const QString &query, int limit = 12) const;
+    Q_INVOKABLE QVariantList mentionsIn(const QString &text) const;
     // The folder an item lives in ("" = root); a folder is its own.
     Q_INVOKABLE QString folderOf(const QString &path) const;
 
