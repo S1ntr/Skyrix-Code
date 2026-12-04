@@ -32,25 +32,32 @@ T.Button {
     hoverEnabled: true
     opacity: enabled ? 1 : 0.4
 
-    contentItem: Row {
-        spacing: root.spacing
-        SxIcon {
-            visible: root.iconName.length > 0
-            name: root.iconName
-            color: root._fg
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        SxLabel {
-            visible: root.text.length > 0
-            text: root.text
-            font: root.font
-            color: root._fg
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        SxKeycap {
-            visible: root.shortcut.length > 0
-            sequence: root.shortcut
-            anchors.verticalCenter: parent.verticalCenter
+    // Centred in the button both ways (icon-only buttons are square).
+    contentItem: Item {
+        implicitWidth: row.implicitWidth
+        implicitHeight: row.implicitHeight
+        Row {
+            id: row
+            anchors.centerIn: parent
+            spacing: root.spacing
+            SxIcon {
+                visible: root.iconName.length > 0
+                name: root.iconName
+                color: root._fg
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            SxLabel {
+                visible: root.text.length > 0
+                text: root.text
+                font: root.font
+                color: root._fg
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            SxKeycap {
+                visible: root.shortcut.length > 0
+                sequence: root.shortcut
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
     }
 
