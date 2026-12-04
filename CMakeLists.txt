@@ -39,6 +39,12 @@ add_library(skyrix_core STATIC
   src/core/CommandRegistry.cpp src/core/CommandRegistry.h
   src/core/LayoutStateStore.cpp src/core/LayoutStateStore.h
   src/platform/WindowChrome.cpp src/platform/WindowChrome.h
+  src/agent/AgentEvent.h
+  src/providers/ProviderTypes.h
+  src/providers/SseParser.cpp src/providers/SseParser.h
+  src/providers/anthropic/AnthropicModels.cpp src/providers/anthropic/AnthropicModels.h
+  src/providers/anthropic/AnthropicRequest.cpp src/providers/anthropic/AnthropicRequest.h
+  src/providers/anthropic/AnthropicDecoder.cpp src/providers/anthropic/AnthropicDecoder.h
 )
 target_include_directories(skyrix_core PUBLIC src)
 target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui)

@@ -1,0 +1,63 @@
+#pragma once
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+
+namespace skyrix {
+
+// How a model accepts thinking configuration.
+enum class ThinkingMode {
+    None,          // no thinking support
+    AdaptiveOnly,  // adaptive or omitted; "disabled" and budget_tokens are rejected
+    AdaptiveOrOff, // adaptive, or explicitly disabled
+    Budget,        // legacy budget_tokens
+};
+
+struct Pricing {
+    // USD per million tokens.
+    double input = 0;
+    double output = 0;
+    double cacheRead = 0;
+    double cacheWrite = 0;
+};
+
+struct ModelInfo {
+    QString id;
+    QString provider;
+    QString displayName;
+    qint64 contextWindow = 0;
+    qint64 maxOutputTokens = 0;
+    ThinkingMode thinking = ThinkingMode::None;
+    bool supportsEffort = false;
+    QStringList effortLevels;  // e.g. low, medium, high, xhigh, max
+    QString defaultEffort;     // server default when effort is omitted
+    bool supportsSampling = false; // temperature/top_p/top_k accepted
+    bool supportsForcedToolChoice = false;
+    bool supportsVision = false;
+    bool supportsCaching = false;
+    Pricing pricing;
+};
+
+// Provider-neutral tool declaration.
+struct ToolSpec {
+    QString name;
+    QString description;
+    QJsonObject inputSchema;
+};
+
+// One model call. `messages` is the provider-native history (for Anthropic: the
+// Messages API array). It is resent verbatim: the agent loop appends whole turns
+// and never edits earlier blocks (thinking blocks are bound to the conversation).
+struct ChatRequest {
+    QString model;
+    QString system;
+    QJsonArray messages;
+    QList<ToolSpec> tools;
+    qint64 maxTokens = 64000;
+    QString effort = QStringLiteral("high");
+    bool showThinking = true; // request summarized thinking for display
+};
+
+} // namespace skyrix
