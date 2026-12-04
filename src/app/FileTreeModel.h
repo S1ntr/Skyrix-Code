@@ -25,6 +25,8 @@ class FileTreeModel : public QAbstractItemModel {
     Q_PROPERTY(int changedCount READ changedCount NOTIFY stateChanged)
     // Something to paste: our own cut/copy, or files on the system clipboard.
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
+    // The last file operation can be taken back (undo()).
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoChanged)
 
 public:
     enum Role { PathRole = Qt::UserRole + 1, IconRole, StatusRole, IsDirRole, ChangedRole };
@@ -54,7 +56,10 @@ public:
     Q_INVOKABLE void createFile(const QString &folder, const QString &name);
     Q_INVOKABLE void createFolder(const QString &folder, const QString &name);
     Q_INVOKABLE void rename(const QString &path, const QString &newName);
-    Q_INVOKABLE void duplicate(const QString &path);
+    Q_INVOKABLE void duplicate(const QStringList &paths);
+    // Takes back the last operation (create, rename, move, copy, delete from the trash).
+    Q_INVOKABLE void undo();
+    bool canUndo() const { return !m_undo.empty(); }
     Q_INVOKABLE void remove(const QStringList &paths);
     Q_INVOKABLE void move(const QStringList &paths, const QString &folder);
     Q_INVOKABLE void copy(const QStringList &paths, const QString &folder);
@@ -84,6 +89,7 @@ signals:
     void rootChanged();
     void stateChanged();
     void clipboardChanged();
+    void undoChanged();
     void failed(const QString &message);
     void done(const QStringList &paths);
 
@@ -113,6 +119,8 @@ private:
     QStringList m_clip; // relative paths of our own cut/copy
     bool m_cut = false;
     void report(const FileOps::Result &r);
+    void remember(const FileOps::Result &r);
+    std::vector<QList<FileOps::Change>> m_undo;
 };
 
 } // namespace skyrix

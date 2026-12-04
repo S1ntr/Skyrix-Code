@@ -158,6 +158,47 @@ private slots:
         QVERIFY(QFile::exists(dir.filePath("outside/x.md")));
     }
 
+    void undoTakesOperationsBack()
+    {
+        QTemporaryDir dir;
+        const QString root = dir.filePath("proj");
+        write(root + "/src/a.txt", "a");
+        QDir().mkpath(root + "/docs");
+        FileOps ops(root);
+
+        const auto renamed = ops.rename("src/a.txt", "b.txt");
+        QVERIFY(ops.undo(renamed.changes).ok());
+        QVERIFY(QFile::exists(root + "/src/a.txt") && !QFile::exists(root + "/src/b.txt"));
+
+        const auto moved = ops.move({"src/a.txt"}, "docs");
+        QVERIFY(QFile::exists(root + "/docs/a.txt"));
+        QCOMPARE(ops.undo(moved.changes).paths, QStringList({"src/a.txt"}));
+        QVERIFY(QFile::exists(root + "/src/a.txt"));
+
+        const auto made = ops.createFile("docs", "n.txt");
+        QVERIFY(ops.undo(made.changes).ok());
+        QVERIFY(!QFile::exists(root + "/docs/n.txt"));
+
+        const auto copied = ops.duplicate("src/a.txt");
+        QVERIFY(QFile::exists(root + "/src/a copy.txt"));
+        QVERIFY(ops.undo(copied.changes).ok());
+        QVERIFY(!QFile::exists(root + "/src/a copy.txt"));
+
+        // Undo refuses to overwrite something that took the place meanwhile.
+        const auto again = ops.rename("src/a.txt", "c.txt");
+        write(root + "/src/a.txt", "new");
+        QVERIFY(!ops.undo(again.changes).ok());
+        QCOMPARE(QFile(root + "/src/a.txt").size(), qint64(3));
+
+        // Deleted items return from the trash where the system tells us where they lie.
+        const auto removed = ops.remove({"src/c.txt"});
+        QVERIFY(removed.ok() && !QFile::exists(root + "/src/c.txt"));
+        if (!removed.changes.isEmpty()) {
+            QVERIFY(ops.undo(removed.changes).ok());
+            QVERIFY(QFile::exists(root + "/src/c.txt"));
+        }
+    }
+
     void modelBuildsSortedTreeWithStatus()
     {
         FileTreeModel m(nullptr);

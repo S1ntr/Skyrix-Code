@@ -93,7 +93,7 @@ FileOps::Result FileOps::createFile(const QString &folder, const QString &name) 
     QFile f(target);
     if (!f.open(QIODevice::WriteOnly | QIODevice::NewOnly))
         return {{}, f.errorString()};
-    return {{relative(target)}, {}};
+    return {{relative(target)}, {}, {{Change::Created, {}, relative(target)}}};
 }
 
 FileOps::Result FileOps::createFolder(const QString &folder, const QString &name) const
@@ -108,7 +108,7 @@ FileOps::Result FileOps::createFolder(const QString &folder, const QString &name
         return {{}, tr("“%1” already exists.").arg(name.trimmed())};
     if (!QDir().mkpath(target))
         return {{}, tr("The folder could not be created.")};
-    return {{relative(target)}, {}};
+    return {{relative(target)}, {}, {{Change::Created, {}, relative(target)}}};
 }
 
 FileOps::Result FileOps::rename(const QString &path, const QString &newName) const
@@ -126,7 +126,7 @@ FileOps::Result FileOps::rename(const QString &path, const QString &newName) con
         return {{}, tr("“%1” already exists.").arg(newName.trimmed())};
     if (!QDir().rename(from, to))
         return {{}, tr("“%1” could not be renamed.").arg(QFileInfo(from).fileName())};
-    return {{relative(to)}, {}};
+    return {{relative(to)}, {}, {{Change::Moved, relative(from), relative(to)}}};
 }
 
 FileOps::Result FileOps::copy(const QStringList &paths, const QString &folder) const
@@ -153,11 +153,13 @@ FileOps::Result FileOps::import(const QStringList &absolutePaths, const QString 
             continue;
         // A folder cannot go into itself.
         if (QFileInfo(from).isDir() && (dir == from || dir.startsWith(from + QLatin1Char('/'))))
-            return {r.paths, tr("A folder cannot be copied into itself.")};
+            return {r.paths, tr("A folder cannot be copied into itself."), r.changes};
         const QString to = QDir(dir).filePath(freeName(dir, QFileInfo(from).fileName()));
         if (!copyRecursively(from, to))
-            return {r.paths, tr("“%1” could not be copied.").arg(QFileInfo(from).fileName())};
+            return {r.paths, tr("“%1” could not be copied.").arg(QFileInfo(from).fileName()),
+                    r.changes};
         r.paths << relative(to);
+        r.changes.append({Change::Created, {}, relative(to)});
     }
     return r;
 }
@@ -171,24 +173,25 @@ FileOps::Result FileOps::move(const QStringList &paths, const QString &folder) c
     for (const QString &p : paths) {
         const QString from = absolute(p);
         if (!inside(from) || from == m_root)
-            return {r.paths, tr("Only items inside the project can be moved.")};
+            return {r.paths, tr("Only items inside the project can be moved."), r.changes};
         if (QFileInfo(from).absolutePath() == dir) {
             r.paths << relative(from); // already there
             continue;
         }
         if (QFileInfo(from).isDir() && (dir == from || dir.startsWith(from + QLatin1Char('/'))))
-            return {r.paths, tr("A folder cannot be moved into itself.")};
+            return {r.paths, tr("A folder cannot be moved into itself."), r.changes};
         const QString name = QFileInfo(from).fileName();
         const QString to = QDir(dir).filePath(name);
         if (QFileInfo::exists(to))
-            return {r.paths, tr("“%1” already exists there.").arg(name)};
+            return {r.paths, tr("“%1” already exists there.").arg(name), r.changes};
         if (!QDir().rename(from, to)) {
             // Another volume: copy, then remove the original.
             if (!copyRecursively(from, to))
-                return {r.paths, tr("“%1” could not be moved.").arg(name)};
+                return {r.paths, tr("“%1” could not be moved.").arg(name), r.changes};
             QFileInfo(from).isDir() ? QDir(from).removeRecursively() : QFile::remove(from);
         }
         r.paths << relative(to);
+        r.changes.append({Change::Moved, relative(from), relative(to)});
     }
     return r;
 }
@@ -207,15 +210,58 @@ FileOps::Result FileOps::remove(const QStringList &paths) const
     for (const QString &p : paths) {
         const QString a = absolute(p);
         if (!inside(a) || a == m_root)
-            return {r.paths, tr("Only items inside the project can be deleted.")};
+            return {r.paths, tr("Only items inside the project can be deleted."), r.changes};
         if (!QFileInfo::exists(a) && !QFileInfo(a).isSymLink())
             continue;
-        if (!QFile::moveToTrash(a)) {
+        QString inTrash;
+        if (QFile::moveToTrash(a, &inTrash)) {
+            if (!inTrash.isEmpty())
+                r.changes.append({Change::Trashed, relative(a), inTrash});
+        } else {
             const bool gone = QFileInfo(a).isDir() ? QDir(a).removeRecursively() : QFile::remove(a);
             if (!gone)
-                return {r.paths, tr("“%1” could not be deleted.").arg(QFileInfo(a).fileName())};
+                return {r.paths, tr("“%1” could not be deleted.").arg(QFileInfo(a).fileName()),
+                        r.changes};
         }
         r.paths << p;
+    }
+    return r;
+}
+
+FileOps::Result FileOps::undo(const QList<Change> &changes) const
+{
+    Result r;
+    for (auto it = changes.crbegin(); it != changes.crend(); ++it) {
+        switch (it->kind) {
+        case Change::Created: {
+            const QString a = absolute(it->to);
+            if (!QFileInfo::exists(a))
+                break; // already gone
+            if (!QFile::moveToTrash(a)) {
+                const bool gone = QFileInfo(a).isDir() ? QDir(a).removeRecursively() : QFile::remove(a);
+                if (!gone)
+                    return {r.paths, tr("“%1” could not be removed.").arg(QFileInfo(a).fileName()), {}};
+            }
+            break;
+        }
+        case Change::Moved:
+        case Change::Trashed: {
+            const QString source = it->kind == Change::Moved ? absolute(it->to) : it->to;
+            const QString target = absolute(it->from);
+            if (!QFileInfo::exists(source) && !QFileInfo(source).isSymLink())
+                return {r.paths, tr("“%1” is no longer there.").arg(QFileInfo(target).fileName()), {}};
+            if (QFileInfo::exists(target))
+                return {r.paths, tr("“%1” already exists.").arg(QFileInfo(target).fileName()), {}};
+            QDir().mkpath(QFileInfo(target).absolutePath());
+            if (!QDir().rename(source, target)) {
+                if (!copyRecursively(source, target))
+                    return {r.paths, tr("“%1” could not be restored.").arg(QFileInfo(target).fileName()), {}};
+                QFileInfo(source).isDir() ? QDir(source).removeRecursively() : QFile::remove(source);
+            }
+            r.paths << it->from;
+            break;
+        }
+        }
     }
     return r;
 }

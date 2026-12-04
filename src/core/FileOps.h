@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -10,9 +11,17 @@ namespace skyrix {
 // copied in). Results carry the new relative paths, or an error for the user.
 class FileOps {
 public:
+    // What an operation did, so it can be taken back.
+    struct Change {
+        enum Kind { Created, Moved, Trashed };
+        Kind kind = Created;
+        QString from; // Moved/Trashed: the original relative path
+        QString to;   // Created/Moved: the relative path now; Trashed: where it lies in the trash
+    };
     struct Result {
-        QStringList paths; // created/moved items, relative
-        QString error;     // empty = ok
+        QStringList paths;      // created/moved items, relative
+        QString error;          // empty = ok
+        QList<Change> changes;  // what happened (also before an error)
         bool ok() const { return error.isEmpty(); }
     };
 
@@ -29,6 +38,9 @@ public:
     Result remove(const QStringList &paths) const;
     // Copies files or folders from anywhere (a drop, the system clipboard) into `folder`.
     Result import(const QStringList &absolutePaths, const QString &folder) const;
+
+    // Takes `changes` back (in reverse order). Result.paths = the items that came back.
+    Result undo(const QList<Change> &changes) const;
 
     QString absolute(const QString &relativePath) const;
     bool inside(const QString &absolutePath) const;

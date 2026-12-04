@@ -34,6 +34,8 @@ void FileTreeModel::setRoot(const QString &root)
     if (clean == m_root)
         return;
     m_root = clean;
+    m_undo.clear();
+    emit undoChanged();
     emit rootChanged();
     apply(FileScan{});
     refresh();
@@ -226,8 +228,34 @@ void FileTreeModel::reveal(const QString &relativePath) const
 
 namespace skyrix {
 
+void FileTreeModel::remember(const FileOps::Result &r)
+{
+    if (r.changes.isEmpty())
+        return;
+    m_undo.push_back(r.changes);
+    if (m_undo.size() > 50)
+        m_undo.erase(m_undo.begin());
+    emit undoChanged();
+}
+
+void FileTreeModel::undo()
+{
+    if (m_undo.empty())
+        return;
+    const QList<FileOps::Change> last = m_undo.back();
+    m_undo.pop_back();
+    emit undoChanged();
+    const FileOps::Result r = FileOps(m_root).undo(last);
+    if (!r.ok())
+        emit failed(r.error);
+    if (!r.paths.isEmpty())
+        emit done(r.paths);
+    refreshSoon();
+}
+
 void FileTreeModel::report(const FileOps::Result &r)
 {
+    remember(r);
     if (!r.ok())
         emit failed(r.error);
     if (!r.paths.isEmpty())
@@ -250,11 +278,25 @@ void FileTreeModel::rename(const QString &path, const QString &newName)
     report(FileOps(m_root).rename(path, newName));
 }
 
-void FileTreeModel::duplicate(const QString &path) { report(FileOps(m_root).duplicate(path)); }
+void FileTreeModel::duplicate(const QStringList &paths)
+{
+    FileOps::Result all;
+    for (const QString &p : paths) {
+        const FileOps::Result r = FileOps(m_root).duplicate(p);
+        all.paths << r.paths;
+        all.changes << r.changes;
+        if (!r.ok()) {
+            all.error = r.error;
+            break;
+        }
+    }
+    report(all);
+}
 
 void FileTreeModel::remove(const QStringList &paths)
 {
     const FileOps::Result r = FileOps(m_root).remove(paths);
+    remember(r);
     if (!r.ok())
         emit failed(r.error);
     refreshSoon();

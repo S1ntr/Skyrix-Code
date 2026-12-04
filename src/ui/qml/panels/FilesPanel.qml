@@ -15,10 +15,56 @@ Item {
 
     function refresh() { Files.refresh() }
 
-    // The item the keyboard and the menu act on ("" = the project folder).
+    // The items the keyboard and the menu act on. `selected` is the one last clicked
+    // (also the anchor of a Shift range; "" = the project folder), `selection` all of them.
     property string selected: ""
+    property var selection: []
     property string selectAfterReset: ""
-    function select(path) { selected = path; root.forceActiveFocus() }
+    function select(path) {
+        selected = path
+        selection = path.length > 0 ? [path] : []
+        root.forceActiveFocus()
+    }
+    function isPicked(path) { return selection.indexOf(path) >= 0 }
+    function toggle(path) {
+        const i = selection.indexOf(path)
+        const next = selection.slice()
+        if (i >= 0) next.splice(i, 1); else next.push(path)
+        selection = next
+        selected = i >= 0 ? (next.length > 0 ? next[next.length - 1] : "") : path
+        root.forceActiveFocus()
+    }
+    // Shift: everything between the anchor and `path` in the visible rows.
+    function selectRange(path) {
+        let a = -1, b = -1
+        for (let r = 0; r < tree.rows; ++r) {
+            const p = Files.pathOf(tree.index(r, 0))
+            if (p === selected) a = r
+            if (p === path) b = r
+        }
+        if (a < 0 || b < 0) { select(path); return }
+        const out = []
+        for (let r = Math.min(a, b); r <= Math.max(a, b); ++r) out.push(Files.pathOf(tree.index(r, 0)))
+        selection = out
+        root.forceActiveFocus()
+    }
+    function selectAll() {
+        const out = []
+        for (let r = 0; r < tree.rows; ++r) out.push(Files.pathOf(tree.index(r, 0)))
+        selection = out
+    }
+    // What a command acts on: the selection, or the one item under the pointer.
+    function targets(path) { return isPicked(path) ? selection : [path] }
+    // Move the selection one visible row up or down.
+    function step(delta) {
+        let at = -1
+        for (let r = 0; r < tree.rows; ++r)
+            if (Files.pathOf(tree.index(r, 0)) === selected) { at = r; break }
+        const r = Math.max(0, Math.min(tree.rows - 1, at < 0 ? 0 : at + delta))
+        if (tree.rows === 0) return
+        select(Files.pathOf(tree.index(r, 0)))
+        tree.positionViewAtRow(r, TableView.Contain)
+    }
 
     // Expanded folders by path, restored after every model reset.
     property var expanded: []
@@ -31,11 +77,12 @@ Item {
             if (out.length > 0 || Files.root === root.projectPath) root.expanded = out
         }
         function onModelReset() { restore.restart() }
-        function onRootChanged() { root.expanded = []; root.selected = "" }
+        function onRootChanged() { root.expanded = []; root.selected = ""; root.selection = [] }
         function onFailed(message) { Workspace.toastRequested(message, "danger") }
         function onDone(paths) {
-            root.selected = paths[0]
-            root.selectAfterReset = paths[0]
+            root.selected = paths[paths.length - 1]
+            root.selection = paths
+            root.selectAfterReset = paths[paths.length - 1]
             restore.restart()
         }
     }
@@ -65,13 +112,20 @@ Item {
     Keys.onPressed: (event) => {
         const ctrl = event.modifiers & Qt.ControlModifier
         const sel = root.selected
-        if (event.key === Qt.Key_Delete && sel.length > 0) confirmDelete.ask(sel)
-        else if (event.key === Qt.Key_F2 && sel.length > 0) nameDialog.ask("rename", sel)
-        else if (ctrl && event.key === Qt.Key_C && sel.length > 0) Files.toClipboard([sel], false)
-        else if (ctrl && event.key === Qt.Key_X && sel.length > 0) Files.toClipboard([sel], true)
+        const all = root.selection
+        const one = all.length === 1
+        if (event.key === Qt.Key_Delete && all.length > 0) confirmDelete.ask(all)
+        else if (event.key === Qt.Key_F2 && one) nameDialog.ask("rename", sel)
+        else if (ctrl && event.key === Qt.Key_C && all.length > 0) Files.toClipboard(all, false)
+        else if (ctrl && event.key === Qt.Key_X && all.length > 0) Files.toClipboard(all, true)
         else if (ctrl && event.key === Qt.Key_V && Files.canPaste) Files.paste(Files.folderOf(sel))
-        else if (ctrl && event.key === Qt.Key_D && sel.length > 0) Files.duplicate(sel)
-        else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && sel.length > 0) Workspace.openFile(sel)
+        else if (ctrl && event.key === Qt.Key_D && all.length > 0) Files.duplicate(all)
+        else if (ctrl && event.key === Qt.Key_A) root.selectAll()
+        else if (ctrl && event.key === Qt.Key_Z && Files.canUndo) Files.undo()
+        else if (event.key === Qt.Key_Escape && all.length > 0) root.select("")
+        else if (event.key === Qt.Key_Up) root.step(-1)
+        else if (event.key === Qt.Key_Down) root.step(1)
+        else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && one && !Files.data(Files.indexOfPath(sel), Qt.UserRole + 4)) Workspace.openFile(sel)
         else return
         event.accepted = true
     }
@@ -105,7 +159,7 @@ Item {
             indentation: Theme.spaceMd + 2
             leftMargin: Theme.spaceXs
             hoverEnabled: true
-            readonly property bool chosen: root.selected === d.model.path
+            readonly property bool chosen: root.isPicked(d.model.path)
             readonly property string status: d.model.status !== undefined ? d.model.status : ""
             readonly property color statusColor: status === "M" ? Theme.warning
                                                : status === "A" || status === "U" ? Theme.success
@@ -175,19 +229,30 @@ Item {
                 border.color: Theme.focusRing
             }
             onClicked: {
-                root.select(d.model.path)
-                if (!d.model.isDir) Workspace.openFile(d.model.path)
+                const mods = Qt.application.keyboardModifiers
+                if (mods & Qt.ControlModifier) root.toggle(d.model.path)
+                else if (mods & Qt.ShiftModifier) root.selectRange(d.model.path)
+                else {
+                    root.select(d.model.path)
+                    if (!d.model.isDir) Workspace.openFile(d.model.path)
+                }
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                onTapped: { root.select(d.model.path); menu.path = d.model.path; menu.popup() }
+                onTapped: {
+                    if (!root.isPicked(d.model.path)) root.select(d.model.path)
+                    else root.selected = d.model.path
+                    menu.path = d.model.path
+                    menu.paths = root.selection
+                    menu.popup()
+                }
             }
 
             // Drag out (to a folder here, or to the system as files).
             Drag.dragType: Drag.Automatic
             Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
             Drag.proposedAction: Qt.MoveAction
-            Drag.mimeData: ({ "text/uri-list": Files.urlsOf([d.model.path]).map(u => "" + u).join("\r\n") })
+            Drag.mimeData: ({ "text/uri-list": Files.urlsOf(root.targets(d.model.path)).map(u => "" + u).join("\r\n") })
             Drag.active: dragger.active
             DragHandler { id: dragger; target: null }
             // Drop into the folder of this row (a file row means its folder).
@@ -217,30 +282,35 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onTapped: (point, button) => {
             root.select("")
-            if (button === Qt.RightButton) { menu.path = ""; menu.popup() }
+            if (button === Qt.RightButton) { menu.path = ""; menu.paths = []; menu.popup() }
         }
     }
 
     SxMenu {
         id: menu
         property string path
+        property var paths: []
         readonly property bool item: path.length > 0
+        readonly property bool many: paths.length > 1
+        readonly property bool single: item && !many
         readonly property string folder: Files.folderOf(path)
-        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Open"); iconName: "file"; onTriggered: Workspace.openFile(menu.path) }
-        SxMenuItem { text: qsTr("New file…"); iconName: "file"; onTriggered: nameDialog.ask("file", menu.folder) }
-        SxMenuItem { text: qsTr("New folder…"); iconName: "folder-plus"; onTriggered: nameDialog.ask("folder", menu.folder) }
-        SxMenuSeparator {}
-        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Cut"); iconName: "scissors"; shortcutText: "Ctrl+X"; onTriggered: Files.toClipboard([menu.path], true) }
-        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Copy"); iconName: "copy"; shortcutText: "Ctrl+C"; onTriggered: Files.toClipboard([menu.path], false) }
+        SxMenuItem { visible: menu.single; height: visible ? implicitHeight : 0; text: qsTr("Open"); iconName: "file"; onTriggered: Workspace.openFile(menu.path) }
+        SxMenuItem { visible: !menu.many; height: visible ? implicitHeight : 0; text: qsTr("New file…"); iconName: "file"; onTriggered: nameDialog.ask("file", menu.folder) }
+        SxMenuItem { visible: !menu.many; height: visible ? implicitHeight : 0; text: qsTr("New folder…"); iconName: "folder-plus"; onTriggered: nameDialog.ask("folder", menu.folder) }
+        SxMenuSeparator { visible: !menu.many; height: visible ? implicitHeight : 0 }
+        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Cut"); iconName: "scissors"; shortcutText: "Ctrl+X"; onTriggered: Files.toClipboard(menu.paths, true) }
+        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Copy"); iconName: "copy"; shortcutText: "Ctrl+C"; onTriggered: Files.toClipboard(menu.paths, false) }
         SxMenuItem { enabled: Files.canPaste; text: qsTr("Paste"); iconName: "clipboard"; shortcutText: "Ctrl+V"; onTriggered: Files.paste(menu.folder) }
-        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Duplicate"); iconName: "layers"; shortcutText: "Ctrl+D"; onTriggered: Files.duplicate(menu.path) }
-        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Rename…"); iconName: "pencil"; shortcutText: "F2"; onTriggered: nameDialog.ask("rename", menu.path) }
-        SxMenuSeparator {}
-        SxMenuItem { text: qsTr("Copy path"); iconName: "copy"; onTriggered: Files.copyPath(menu.path, true) }
-        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Copy relative path"); iconName: "copy"; onTriggered: Files.copyPath(menu.path, false) }
-        SxMenuItem { text: qsTr("Show in folder"); iconName: "external"; onTriggered: Files.reveal(menu.path) }
+        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Duplicate"); iconName: "layers"; shortcutText: "Ctrl+D"; onTriggered: Files.duplicate(menu.paths) }
+        SxMenuItem { visible: menu.single; height: visible ? implicitHeight : 0; text: qsTr("Rename…"); iconName: "pencil"; shortcutText: "F2"; onTriggered: nameDialog.ask("rename", menu.path) }
+        SxMenuSeparator { visible: !menu.many; height: visible ? implicitHeight : 0 }
+        SxMenuItem { visible: !menu.many; height: visible ? implicitHeight : 0; text: qsTr("Copy path"); iconName: "copy"; onTriggered: Files.copyPath(menu.path, true) }
+        SxMenuItem { visible: menu.single; height: visible ? implicitHeight : 0; text: qsTr("Copy relative path"); iconName: "copy"; onTriggered: Files.copyPath(menu.path, false) }
+        SxMenuItem { visible: !menu.many; height: visible ? implicitHeight : 0; text: qsTr("Show in folder"); iconName: "external"; onTriggered: Files.reveal(menu.path) }
+        SxMenuSeparator { visible: Files.canUndo; height: visible ? implicitHeight : 0 }
+        SxMenuItem { visible: Files.canUndo; height: visible ? implicitHeight : 0; text: qsTr("Undo"); iconName: "rotate-ccw"; shortcutText: "Ctrl+Z"; onTriggered: Files.undo() }
         SxMenuSeparator { visible: menu.item; height: visible ? implicitHeight : 0 }
-        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Delete…"); iconName: "trash"; destructive: true; shortcutText: "Del"; onTriggered: confirmDelete.ask(menu.path) }
+        SxMenuItem { visible: menu.item; height: visible ? implicitHeight : 0; text: qsTr("Delete…"); iconName: "trash"; destructive: true; shortcutText: "Del"; onTriggered: confirmDelete.ask(menu.paths) }
     }
 
     // New file / new folder / rename.
@@ -300,9 +370,10 @@ Item {
 
     SxDialog {
         id: confirmDelete
-        property string target
-        function ask(p) { target = p; open() }
-        title: qsTr("Delete “%1”?").arg(target.substring(target.lastIndexOf("/") + 1))
+        property var targets: []
+        function ask(p) { targets = p; open() }
+        title: targets.length === 1 ? qsTr("Delete “%1”?").arg(targets[0].substring(targets[0].lastIndexOf("/") + 1))
+                                    : qsTr("Delete %1 items?").arg(targets.length)
         SxLabel {
             width: parent.width
             wrapMode: Text.Wrap
@@ -315,7 +386,7 @@ Item {
             SxButton {
                 text: qsTr("Delete")
                 variant: "danger"
-                onClicked: { Files.remove([confirmDelete.target]); root.selected = ""; confirmDelete.close() }
+                onClicked: { Files.remove(confirmDelete.targets); root.select(""); confirmDelete.close() }
             }
         ]
     }
@@ -339,7 +410,18 @@ Item {
     Connections {
         target: Workspace
         function onDevOpen(what) {
-            if (what === "files:menu") { root.select("README.md"); menu.path = "README.md"; menu.popup(root, root.width / 3, 120) }
+            if (what === "files:menu") { root.select("README.md"); menu.path = "README.md"; menu.paths = ["README.md"]; menu.popup(root, root.width / 3, 120) }
+            else if (what === "files:multi") {
+                const out = []
+                for (let r = 0; r < Math.min(tree.rows, 4); ++r) if (r !== 1) out.push(Files.pathOf(tree.index(r, 0)))
+                root.selection = out; root.selected = out[out.length - 1]
+                menu.path = root.selected; menu.paths = out; menu.popup(root, root.width / 3, 120)
+            }
+            else if (what === "files:select") {
+                const out = []
+                for (let r = 0; r < Math.min(tree.rows, 5); ++r) if (r !== 2) out.push(Files.pathOf(tree.index(r, 0)))
+                root.selection = out; root.selected = out[out.length - 1]
+            }
             else if (what === "files:new") nameDialog.ask("file", "")
         }
     }
