@@ -109,7 +109,13 @@ Rectangle {
     }
     Component { id: claudeItem; Row { spacing: Theme.spaceMd; Usage { label: qsTr("Claude 5h"); value: 0.34 } Usage { label: qsTr("week"); value: 0.81 } } }
     Component { id: codexItem; Usage { label: "Codex"; value: -1 } }
-    Component { id: spendItem; Seg { text: qsTr("$1.42 today") } }
+    Component {
+        id: spendItem
+        Seg {
+            readonly property real n: Stats.tokensToday
+            text: qsTr("%1 tokens today").arg(n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : n)
+        }
+    }
     Component {
         id: paletteItem
         T.AbstractButton {

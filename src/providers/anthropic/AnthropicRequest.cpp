@@ -39,7 +39,7 @@ QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
         QString effort = request.effort;
         if (!model.effortLevels.contains(effort))
             effort = model.effortLevels.contains("high") ? QStringLiteral("high")
-                                                         : model.defaultEffort;
+                                                         : model.effortLevels.value(0);
         // Always explicit: some models default to a lower level than the UI shows.
         body.insert("output_config", QJsonObject{{"effort", effort}});
     }

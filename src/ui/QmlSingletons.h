@@ -9,6 +9,8 @@
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
 #include "platform/WindowChrome.h"
+#include "app/ProvidersController.h"
+#include "app/StatsController.h"
 
 namespace skyrix::qml {
 
@@ -54,6 +56,32 @@ struct WindowChromeSingleton {
 public:
     static inline skyrix::WindowChrome *instance = nullptr;
     static skyrix::WindowChrome *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct ProvidersSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::ProvidersController)
+    QML_NAMED_ELEMENT(Providers)
+    QML_SINGLETON
+public:
+    static inline skyrix::ProvidersController *instance = nullptr;
+    static skyrix::ProvidersController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct StatsSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::StatsController)
+    QML_NAMED_ELEMENT(Stats)
+    QML_SINGLETON
+public:
+    static inline skyrix::StatsController *instance = nullptr;
+    static skyrix::StatsController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

@@ -1,0 +1,298 @@
+#include "providers/ProviderCatalog.h"
+
+#include <QJsonArray>
+#include <QUrl>
+
+namespace skyrix {
+
+QList<ProviderSpec> providerSpecs()
+{
+    auto model = [](QString id, QString name, QString logo, QString base, QString models,
+                    QString check, QString keyUrl, QString placeholder, AuthStyle auth) {
+        ProviderSpec p;
+        p.kind = ProviderKind::Model;
+        p.id = id; p.name = name; p.logo = logo; p.baseUrl = base; p.modelsPath = models;
+        p.keyCheckPath = check; p.keyUrl = keyUrl; p.keyPlaceholder = placeholder; p.auth = auth;
+        return p;
+    };
+    QList<ProviderSpec> s;
+    s.append(model("anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "/v1/models", "",
+                   "https://console.anthropic.com/settings/keys", "sk-ant-…", AuthStyle::AnthropicKey));
+    s.append(model("openai", "OpenAI", "", "https://api.openai.com", "/v1/models", "",
+                   "https://platform.openai.com/api-keys", "sk-…", AuthStyle::Bearer));
+    s.append(model("google", "Google Gemini", "googlegemini", "https://generativelanguage.googleapis.com",
+                   "/v1beta/models", "", "https://aistudio.google.com/apikey", "AIza…", AuthStyle::GoogleKey));
+    s.append(model("openrouter", "OpenRouter", "openrouter", "https://openrouter.ai", "/api/v1/models",
+                   "/api/v1/key", "https://openrouter.ai/settings/keys", "sk-or-…", AuthStyle::Bearer));
+    s.append(model("mistral", "Mistral AI", "mistralai", "https://api.mistral.ai", "/v1/models", "",
+                   "https://console.mistral.ai/api-keys", "", AuthStyle::Bearer));
+    s.append(model("xai", "xAI", "", "https://api.x.ai", "/v1/models", "", "https://console.x.ai",
+                   "xai-…", AuthStyle::Bearer));
+    s.append(model("deepseek", "DeepSeek", "deepseek", "https://api.deepseek.com", "/models", "",
+                   "https://platform.deepseek.com/api_keys", "sk-…", AuthStyle::Bearer));
+    s.append(model("groq", "Groq", "", "https://api.groq.com", "/openai/v1/models", "",
+                   "https://console.groq.com/keys", "gsk_…", AuthStyle::Bearer));
+    {
+        ProviderSpec o = model("ollama", "Ollama", "ollama", "http://127.0.0.1:11434", "/api/tags", "",
+                               "https://ollama.com/download", "", AuthStyle::None);
+        o.local = true;
+        o.urlConfigurable = true;
+        s.append(o);
+    }
+
+    // Web search. Key checks run one minimal query (counts as one request on paid plans).
+    auto search = [](QString id, QString name, QString base, QString check, QByteArray method,
+                     QByteArray body, AuthStyle auth, QByteArray header, QString keyUrl) {
+        ProviderSpec p;
+        p.kind = ProviderKind::Search;
+        p.id = id; p.name = name; p.baseUrl = base; p.keyCheckPath = check;
+        p.checkMethod = method; p.checkBody = body; p.auth = auth; p.keyHeader = header;
+        p.keyUrl = keyUrl;
+        return p;
+    };
+    s.append(search("brave", "Brave Search", "https://api.search.brave.com",
+                    "/res/v1/web/search?q=skyrix&count=1", "GET", {}, AuthStyle::Header,
+                    "X-Subscription-Token", "https://api-dashboard.search.brave.com/app/keys"));
+    s.append(search("tavily", "Tavily", "https://api.tavily.com", "/search", "POST",
+                    R"({"query":"skyrix","max_results":1})", AuthStyle::Bearer, {},
+                    "https://app.tavily.com/home"));
+    s.append(search("exa", "Exa", "https://api.exa.ai", "/search", "POST",
+                    R"({"query":"skyrix","numResults":1})", AuthStyle::Header, "x-api-key",
+                    "https://dashboard.exa.ai/api-keys"));
+    s.append(search("serper", "Serper (Google)", "https://google.serper.dev", "/search", "POST",
+                    R"({"q":"skyrix","num":1})", AuthStyle::Header, "X-API-KEY",
+                    "https://serper.dev/api-key"));
+    {
+        ProviderSpec x = search("searxng", "SearXNG", "", "/search?q=skyrix&format=json", "GET", {},
+                                AuthStyle::None, {}, "https://docs.searxng.org");
+        x.urlConfigurable = true;
+        x.local = true;
+        s.append(x);
+    }
+    {
+        ProviderSpec d = search("duckduckgo", "DuckDuckGo", "https://html.duckduckgo.com", "", "GET", {},
+                                AuthStyle::None, {}, "");
+        s.append(d);
+    }
+    return s;
+}
+
+const ProviderSpec *findProviderSpec(const QString &id)
+{
+    static const QList<ProviderSpec> specs = providerSpecs();
+    for (const ProviderSpec &s : specs)
+        if (s.id == id)
+            return &s;
+    return nullptr;
+}
+
+QNetworkRequest authorizedRequest(const ProviderSpec &spec, const QString &path, const QString &key,
+                                  const QUrlQuery &query, const QString &baseUrl)
+{
+    QString base = baseUrl.isEmpty() ? spec.baseUrl : baseUrl;
+    while (base.endsWith('/'))
+        base.chop(1);
+    QUrl url(base + path);
+    if (!query.isEmpty())
+        url.setQuery(query);
+    QNetworkRequest req(url);
+    req.setRawHeader("accept", "application/json");
+    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    switch (spec.auth) {
+    case AuthStyle::AnthropicKey:
+        req.setRawHeader("x-api-key", key.toUtf8());
+        req.setRawHeader("anthropic-version", "2026-10-21");
+        break;
+    case AuthStyle::Bearer:
+        req.setRawHeader("authorization", "Bearer " + key.toUtf8());
+        break;
+    case AuthStyle::GoogleKey:
+        req.setRawHeader("x-goog-api-key", key.toUtf8());
+        break;
+    case AuthStyle::Header:
+        req.setRawHeader(spec.keyHeader, key.toUtf8());
+        break;
+    case AuthStyle::None:
+        break;
+    }
+    req.setTransferTimeout(20000);
+    return req;
+}
+
+namespace {
+bool supported(const QJsonObject &o, const QString &key)
+{
+    return o.value(key).toObject().value("supported").toBool();
+}
+
+// Text-generation models only; the providers' lists also contain embeddings,
+// speech and image models that a coding agent cannot use.
+bool looksNonChat(const QString &id)
+{
+    static const char *markers[] = {"embedding", "whisper", "tts", "dall-e", "moderation",
+                                    "transcribe", "image", "audio", "realtime", "babbage", "davinci",
+                                    "omni-moderation", "sora"};
+    const QString l = id.toLower();
+    for (const char *m : markers)
+        if (l.contains(QLatin1String(m)))
+            return true;
+    return false;
+}
+} // namespace
+
+namespace anthropic {
+ModelInfo parseModel(const QJsonObject &m)
+{
+    ModelInfo info;
+    info.id = m.value("id").toString();
+    info.provider = QStringLiteral("anthropic");
+    info.displayName = m.value("display_name").toString(info.id);
+    info.contextWindow = m.value("max_input_tokens").toInteger();
+    info.maxOutputTokens = m.value("max_tokens").toInteger();
+    const QJsonObject caps = m.value("capabilities").toObject();
+    const QJsonObject thinking = caps.value("thinking").toObject();
+    const QJsonObject types = thinking.value("types").toObject();
+    if (supported(types, "adaptive"))
+        info.thinking = ThinkingMode::AdaptiveOnly;
+    else if (supported(types, "enabled"))
+        info.thinking = ThinkingMode::Budget;
+    const QJsonObject effort = caps.value("effort").toObject();
+    if (effort.value("supported").toBool()) {
+        info.supportsEffort = true;
+        for (const char *lvl : {"low", "medium", "high", "xhigh", "max"})
+            if (supported(effort, lvl))
+                info.effortLevels.append(QString::fromLatin1(lvl));
+    }
+    info.supportsVision = supported(caps, "image_input");
+    info.supportsCaching = true; // prompt caching is an API feature on every current model
+    return info;
+}
+} // namespace anthropic
+
+QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, QString *nextCursor)
+{
+    QList<ModelInfo> out;
+    if (nextCursor)
+        nextCursor->clear();
+
+    if (spec.id == "anthropic") {
+        const QJsonArray data = page.value("data").toArray();
+        for (const auto &v : data)
+            out.append(anthropic::parseModel(v.toObject()));
+        if (nextCursor && page.value("has_more").toBool())
+            *nextCursor = page.value("last_id").toString();
+        return out;
+    }
+
+    if (spec.id == "google") {
+        for (const auto &v : page.value("models").toArray()) {
+            const QJsonObject m = v.toObject();
+            const QJsonArray methods = m.value("supportedGenerationMethods").toArray();
+            if (!methods.contains(QJsonValue("generateContent")))
+                continue;
+            ModelInfo info;
+            info.id = m.value("name").toString().remove(QStringLiteral("models/"));
+            info.provider = spec.id;
+            info.displayName = m.value("displayName").toString(info.id);
+            info.contextWindow = m.value("inputTokenLimit").toInteger();
+            info.maxOutputTokens = m.value("outputTokenLimit").toInteger();
+            info.thinking = m.value("thinking").toBool() ? ThinkingMode::AdaptiveOrOff : ThinkingMode::None;
+            out.append(info);
+        }
+        if (nextCursor)
+            *nextCursor = page.value("nextPageToken").toString();
+        return out;
+    }
+
+    if (spec.id == "ollama") {
+        for (const auto &v : page.value("models").toArray()) {
+            ModelInfo info;
+            info.id = v.toObject().value("name").toString();
+            info.provider = spec.id;
+            info.displayName = info.id;
+            out.append(info); // context length requires /api/show per model; left unknown
+        }
+        return out;
+    }
+
+    // OpenAI-compatible shape: { data: [ { id, ... } ] } with provider-specific extras.
+    for (const auto &v : page.value("data").toArray()) {
+        const QJsonObject m = v.toObject();
+        ModelInfo info;
+        info.id = m.value("id").toString();
+        if (info.id.isEmpty() || looksNonChat(info.id))
+            continue;
+        info.provider = spec.id;
+        info.displayName = m.value("name").toString(info.id);
+        if (spec.id == "openrouter") {
+            info.contextWindow = m.value("context_length").toInteger();
+            info.maxOutputTokens =
+                m.value("top_provider").toObject().value("max_completion_tokens").toInteger();
+            const QJsonObject pricing = m.value("pricing").toObject();
+            // OpenRouter reports USD per token as strings.
+            info.pricing.input = pricing.value("prompt").toString().toDouble() * 1e6;
+            info.pricing.output = pricing.value("completion").toString().toDouble() * 1e6;
+            info.pricing.cacheRead = pricing.value("input_cache_read").toString().toDouble() * 1e6;
+            info.pricing.cacheWrite = pricing.value("input_cache_write").toString().toDouble() * 1e6;
+            info.pricingKnown = true;
+        } else if (spec.id == "groq") {
+            info.contextWindow = m.value("context_window").toInteger();
+            info.maxOutputTokens = m.value("max_completion_tokens").toInteger();
+        } else if (spec.id == "mistral") {
+            info.contextWindow = m.value("max_context_length").toInteger();
+        }
+        out.append(info);
+    }
+    return out;
+}
+
+QJsonObject modelToJson(const ModelInfo &m)
+{
+    QJsonArray efforts;
+    for (const QString &e : m.effortLevels)
+        efforts.append(e);
+    return {{"id", m.id}, {"provider", m.provider}, {"displayName", m.displayName},
+            {"contextWindow", m.contextWindow}, {"maxOutputTokens", m.maxOutputTokens},
+            {"thinking", int(m.thinking)}, {"supportsEffort", m.supportsEffort},
+            {"effortLevels", efforts}, {"supportsVision", m.supportsVision},
+            {"supportsCaching", m.supportsCaching}, {"pricingKnown", m.pricingKnown},
+            {"priceIn", m.pricing.input}, {"priceOut", m.pricing.output},
+            {"priceCacheRead", m.pricing.cacheRead}, {"priceCacheWrite", m.pricing.cacheWrite}};
+}
+
+ModelInfo modelFromJson(const QJsonObject &o)
+{
+    ModelInfo m;
+    m.id = o.value("id").toString();
+    m.provider = o.value("provider").toString();
+    m.displayName = o.value("displayName").toString();
+    m.contextWindow = o.value("contextWindow").toInteger();
+    m.maxOutputTokens = o.value("maxOutputTokens").toInteger();
+    m.thinking = ThinkingMode(o.value("thinking").toInt());
+    m.supportsEffort = o.value("supportsEffort").toBool();
+    for (const auto &e : o.value("effortLevels").toArray())
+        m.effortLevels.append(e.toString());
+    m.supportsVision = o.value("supportsVision").toBool();
+    m.supportsCaching = o.value("supportsCaching").toBool();
+    m.pricingKnown = o.value("pricingKnown").toBool();
+    m.pricing = {o.value("priceIn").toDouble(), o.value("priceOut").toDouble(),
+                 o.value("priceCacheRead").toDouble(), o.value("priceCacheWrite").toDouble()};
+    return m;
+}
+
+QUrlQuery nextPageQuery(const ProviderSpec &spec, const QString &cursor)
+{
+    QUrlQuery q;
+    if (spec.id == "anthropic") {
+        q.addQueryItem("limit", "1000");
+        if (!cursor.isEmpty())
+            q.addQueryItem("after_id", cursor);
+    } else if (spec.id == "google") {
+        q.addQueryItem("pageSize", "1000");
+        if (!cursor.isEmpty())
+            q.addQueryItem("pageToken", cursor);
+    }
+    return q;
+}
+
+} // namespace skyrix

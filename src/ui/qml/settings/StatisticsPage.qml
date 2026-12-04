@@ -1,0 +1,220 @@
+import QtQuick
+import QtQuick.Layouts
+import Skyrix
+
+// Settings → Statistics. Every model response is counted (tokens straight from
+// the provider's usage report).
+Flickable {
+    id: page
+    contentHeight: col.implicitHeight
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+
+    property int days: 30
+    readonly property int rev: Stats.revision
+    readonly property var summary: { rev; return Stats.summary(days) }
+    readonly property var byModel: { rev; return Stats.models(days) }
+    readonly property var byProvider: { rev; return Stats.providers(days) }
+    readonly property var cells: { rev; return Stats.heatmap() }
+    readonly property var months: { rev; return Stats.monthLabels() }
+    readonly property bool empty: summary.requests === 0
+
+    function fmt(n) {
+        if (n >= 1e9) return (n / 1e9).toFixed(1) + "B"
+        if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + "M"
+        if (n >= 1e4) return Math.round(n / 1e3) + "k"
+        return Number(n).toLocaleString(Qt.locale(), "f", 0)
+    }
+    function pct(x) { return Math.round(x * 100) + "%" }
+    function providerRow(id) {
+        for (const p of Providers.providers) if (p.id === id) return p
+        return { name: id, logo: "", monogram: id.substring(0, 2).toUpperCase() }
+    }
+
+    ColumnLayout {
+        id: col
+        width: page.width
+        spacing: Theme.spaceLg
+
+        RowLayout {
+            Layout.fillWidth: true
+            Column {
+                Layout.fillWidth: true
+                spacing: Theme.spaceXs
+                SxLabel { text: qsTr("Statistics"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
+                SxLabel { text: qsTr("Token counts come from each provider's own usage report, per request."); secondary: true }
+            }
+            SxSegmented {
+                options: [{ id: "7", label: qsTr("7 days") }, { id: "30", label: qsTr("30 days") },
+                          { id: "365", label: qsTr("Year") }, { id: "0", label: qsTr("All time") }]
+                currentId: "" + page.days
+                onPicked: (id) => page.days = parseInt(id)
+            }
+        }
+
+        // Tiles
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 4
+            columnSpacing: Theme.spaceSm
+            rowSpacing: Theme.spaceSm
+
+            Tile {
+                label: qsTr("Tokens")
+                value: page.fmt(page.summary.tokens)
+                detail: page.empty ? qsTr("No requests yet")
+                                   : qsTr("%1 in, %2 out
+%3 from cache").arg(page.fmt(page.summary.input)).arg(page.fmt(page.summary.output)).arg(page.fmt(page.summary.cacheRead + page.summary.cacheWrite))
+            }
+            Tile {
+                label: qsTr("Requests")
+                value: page.fmt(page.summary.requests)
+                detail: (page.summary.activeDays === 1 ? qsTr("1 active day this year") : qsTr("%1 active days this year").arg(page.summary.activeDays)) + (page.summary.streak > 1 ? "
+" + qsTr("%1-day streak").arg(page.summary.streak) : "")
+            }
+            Tile {
+                label: qsTr("Most used model")
+                value: page.summary.topModel || "–"
+                mono: true
+                detail: page.empty ? "" : qsTr("%1 of tokens").arg(page.pct(page.summary.topModelShare))
+            }
+            Tile {
+                label: qsTr("Most used provider")
+                value: page.summary.topProvider ? page.providerRow(page.summary.topProvider).name : "–"
+                detail: page.empty ? "" : qsTr("%1 of tokens").arg(page.pct(page.summary.topProviderShare))
+                logo: page.summary.topProvider ? page.providerRow(page.summary.topProvider).logo : ""
+                monogram: page.summary.topProvider ? page.providerRow(page.summary.topProvider).monogram : ""
+            }
+        }
+
+        // Activity
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: actCol.implicitHeight + 2 * Theme.spaceLg
+            radius: Theme.radiusLg
+            color: "transparent"
+            border.width: 1
+            border.color: Theme.border
+            ColumnLayout {
+                id: actCol
+                anchors.fill: parent
+                anchors.margins: Theme.spaceLg
+                spacing: Theme.spaceMd
+                RowLayout {
+                    Layout.fillWidth: true
+                    SxLabel { text: qsTr("Activity"); font.weight: Theme.fontWeightMedium; Layout.fillWidth: true }
+                    SxLabel { text: qsTr("Last 12 months"); muted: true; font.pixelSize: Theme.fontSizeSm }
+                }
+                ActivityHeatmap {
+                    Layout.alignment: Qt.AlignHCenter
+                    cells: page.cells
+                    months: page.months
+                    cell: Math.max(7, Math.min(11, Math.floor((actCol.width - 26) / 53) - 3))
+                }
+            }
+        }
+
+        // Breakdown
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: bdCol.implicitHeight + 2 * Theme.spaceLg
+            radius: Theme.radiusLg
+            color: "transparent"
+            border.width: 1
+            border.color: Theme.border
+            ColumnLayout {
+                id: bdCol
+                anchors.fill: parent
+                anchors.margins: Theme.spaceLg
+                spacing: Theme.spaceXs
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: Theme.spaceXs
+                    SxLabel { text: qsTr("By model"); font.weight: Theme.fontWeightMedium; Layout.fillWidth: true }
+                    SxLabel { text: qsTr("Requests"); muted: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight }
+                    SxLabel { text: qsTr("Tokens"); muted: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight }
+                    Item { Layout.preferredWidth: 140 }
+                }
+                SxLabel {
+                    visible: page.byModel.length === 0
+                    Layout.fillWidth: true
+                    Layout.topMargin: Theme.spaceSm
+                    Layout.bottomMargin: Theme.spaceSm
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    muted: true
+                    text: qsTr("Nothing counted in this period. Every message you send to a model shows up here with its input, output and cached tokens.")
+                }
+                Repeater {
+                    model: page.byModel
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        spacing: Theme.spaceSm
+                        ProviderLogo {
+                            size: 20
+                            logo: page.providerRow(modelData.provider).logo
+                            monogram: page.providerRow(modelData.provider).monogram
+                        }
+                        SxLabel { text: modelData.key; mono: true; font.pixelSize: Theme.fontSizeSm; Layout.fillWidth: true }
+                        SxLabel { text: page.fmt(modelData.requests); secondary: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 } }
+                        SxLabel { text: page.fmt(modelData.tokens); font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 } }
+                        Item {
+                            Layout.preferredWidth: 140
+                            Layout.preferredHeight: 6
+                            Rectangle { anchors.fill: parent; radius: 3; color: Theme.bgActive }
+                            Rectangle { width: parent.width * modelData.share; height: parent.height; radius: 3; color: Theme.textSecondary }
+                        }
+                    }
+                }
+            }
+        }
+
+        SxLabel {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            muted: true
+            font.pixelSize: Theme.fontSizeSm
+            text: qsTr("Costs are not estimated: most providers, Anthropic included, do not report prices through their API. Where a provider reports cost per request, it will appear here.")
+        }
+    }
+
+    component Tile: Rectangle {
+        id: tile
+        property string label
+        property string value
+        property string detail
+        property bool mono: false
+        property string logo: ""
+        property string monogram: ""
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        implicitHeight: 100
+        radius: Theme.radiusLg
+        color: Theme.bgSurface
+        border.width: 1
+        border.color: Theme.border
+        Column {
+            anchors.fill: parent
+            anchors.margins: Theme.spaceMd
+            spacing: Theme.spaceXs
+            SxLabel { text: tile.label; muted: true; font.pixelSize: Theme.fontSizeSm }
+            Row {
+                width: parent.width
+                spacing: Theme.spaceSm
+                ProviderLogo { visible: tile.logo.length > 0 || tile.monogram.length > 0; size: 22; logo: tile.logo; monogram: tile.monogram; anchors.verticalCenter: parent.verticalCenter }
+                SxLabel {
+                    width: parent.width - (tile.logo.length > 0 || tile.monogram.length > 0 ? 30 : 0)
+                    text: tile.value
+                    mono: tile.mono
+                    font.pixelSize: tile.mono ? Theme.fontSizeLg : Theme.fontSize2xl
+                    font.weight: Theme.fontWeightSemibold
+                    font.features: { "tnum": 1 }
+                }
+            }
+            SxLabel { width: parent.width; text: tile.detail; secondary: true; font.pixelSize: Theme.fontSizeXs; wrapMode: Text.Wrap; elide: Text.ElideNone; maximumLineCount: 2; lineHeight: 1.15 }
+        }
+    }
+}

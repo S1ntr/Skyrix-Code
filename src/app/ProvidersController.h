@@ -1,0 +1,74 @@
+#pragma once
+
+#include <QDateTime>
+#include <QHash>
+#include <QObject>
+#include <QVariantList>
+
+#include "providers/ProviderCatalog.h"
+
+class QNetworkAccessManager;
+
+namespace skyrix {
+
+class ISecretStore;
+class ProviderConnector;
+class ProviderRegistry;
+
+// Settings → Providers. Owns connection state per provider; keys go only to the
+// secret store and are verified against the provider before they are saved.
+class ProvidersController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList providers READ providers NOTIFY changed)
+    Q_PROPERTY(QVariantList models READ models NOTIFY changed)
+    Q_PROPERTY(bool secureStorageAvailable READ secureStorageAvailable CONSTANT)
+
+public:
+    ProvidersController(QNetworkAccessManager *nam, ISecretStore *secrets, QString dbConnection,
+                        ProviderRegistry *registry, QObject *parent = nullptr);
+
+    // Restores connected providers (cached model lists) and refreshes them in the background.
+    void load();
+
+    QVariantList providers() const;
+    QVariantList models() const;
+    bool secureStorageAvailable() const;
+
+    Q_INVOKABLE void connectProvider(const QString &id, const QString &key, const QString &baseUrl);
+    Q_INVOKABLE void removeProvider(const QString &id);
+    Q_INVOKABLE void refresh(const QString &id);
+    // Clears a failed check without touching a key that is already saved.
+    Q_INVOKABLE void dismissError(const QString &id);
+    Q_INVOKABLE QString providerName(const QString &id) const;
+
+signals:
+    void changed();
+    void connected(const QString &id);
+
+private:
+    struct State {
+        QString status = QStringLiteral("idle"); // idle | checking | connected | invalid | error
+        QString message;
+        bool connected = false;
+        QString keyHint;
+        QString baseUrl;
+        QList<ModelInfo> models;
+        QDateTime fetchedAt;
+        QDateTime connectedAt;
+    };
+
+    void persist(const QString &id);
+    void persistModels(const QString &id);
+    void forget(const QString &id);
+    void applyToRegistry(const QString &id, const QString &key);
+    static QString secretName(const QString &id) { return QStringLiteral("provider/") + id; }
+
+    QNetworkAccessManager *m_nam;
+    ISecretStore *m_secrets;
+    QString m_conn;
+    ProviderRegistry *m_registry;
+    ProviderConnector *m_connector;
+    QHash<QString, State> m_state;
+};
+
+} // namespace skyrix

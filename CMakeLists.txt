@@ -42,17 +42,23 @@ add_library(skyrix_core STATIC
   src/agent/AgentEvent.h
   src/providers/ProviderTypes.h
   src/providers/SseParser.cpp src/providers/SseParser.h
-  src/providers/anthropic/AnthropicModels.cpp src/providers/anthropic/AnthropicModels.h
+  src/providers/ProviderCatalog.cpp src/providers/ProviderCatalog.h
+  src/platform/SecretStore.cpp src/platform/SecretStore.h
   src/providers/anthropic/AnthropicRequest.cpp src/providers/anthropic/AnthropicRequest.h
   src/providers/anthropic/AnthropicDecoder.cpp src/providers/anthropic/AnthropicDecoder.h
   src/providers/IProvider.h
   src/providers/ProviderRegistry.cpp src/providers/ProviderRegistry.h
   src/providers/anthropic/AnthropicProvider.cpp src/providers/anthropic/AnthropicProvider.h
+  src/providers/ProviderConnector.cpp src/providers/ProviderConnector.h
+  src/core/Database.cpp src/core/Database.h
+  src/core/UsageStore.cpp src/core/UsageStore.h
+  src/app/ProvidersController.cpp src/app/ProvidersController.h
+  src/app/StatsController.cpp src/app/StatsController.h
 )
 target_include_directories(skyrix_core PUBLIC src)
 target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql)
 if(WIN32)
-  target_link_libraries(skyrix_core PRIVATE dwmapi)
+  target_link_libraries(skyrix_core PRIVATE dwmapi crypt32 advapi32)
 endif()
 
 # --- Application ---
@@ -70,7 +76,7 @@ if(APPLE)
   target_sources(skyrix_code PRIVATE assets/icon/icon.icns)
 endif()
 
-file(GLOB SKYRIX_ICONS RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS assets/icons/*.svg)
+file(GLOB SKYRIX_ICONS RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS assets/icons/*.svg assets/providers/*.svg)
 
 qt_add_qml_module(skyrix_code
   URI Skyrix
@@ -103,6 +109,12 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxChoiceChip.qml
     src/ui/qml/components/SxSwitch.qml
     src/ui/qml/components/SxModelPicker.qml
+    src/ui/qml/components/SxSegmented.qml
+    src/ui/qml/settings/ProviderLogo.qml
+    src/ui/qml/settings/ProviderRow.qml
+    src/ui/qml/settings/ProvidersPage.qml
+    src/ui/qml/settings/ActivityHeatmap.qml
+    src/ui/qml/settings/StatisticsPage.qml
     src/ui/qml/state/Workspace.qml
     src/ui/qml/state/Prefs.qml
     src/ui/qml/shell/ActivityBar.qml

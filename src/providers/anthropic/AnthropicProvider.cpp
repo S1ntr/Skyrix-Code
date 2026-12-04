@@ -5,7 +5,6 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
-#include "providers/anthropic/AnthropicModels.h"
 #include "providers/anthropic/AnthropicRequest.h"
 
 namespace skyrix::anthropic {
@@ -212,12 +211,19 @@ QString Provider::kDefaultBaseUrlStr()
 
 QList<ModelInfo> Provider::models() const
 {
-    return builtinModels();
+    return m_models;
 }
 
 ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
 {
-    const QJsonObject body = buildBody(request, modelInfo(request.model));
+    // Unknown model (catalog not loaded): send only what every model accepts.
+    ModelInfo info;
+    info.id = request.model;
+    info.supportsCaching = true;
+    for (const ModelInfo &m : m_models)
+        if (m.id == request.model)
+            info = m;
+    const QJsonObject body = buildBody(request, info);
     QUrl url = m_baseUrl;
     url.setPath(url.path() + QStringLiteral("/v1/messages"));
     auto *s = new Stream(m_nam, url, QJsonDocument(body).toJson(QJsonDocument::Compact), m_apiKey,

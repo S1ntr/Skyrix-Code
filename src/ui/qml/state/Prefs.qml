@@ -13,7 +13,7 @@ QtObject {
         { id: "context", label: qsTr("Context window"),    hint: qsTr("How full the session context is") },
         { id: "claude",  label: qsTr("Claude usage"),      hint: qsTr("5-hour and weekly subscription limits") },
         { id: "codex",   label: qsTr("Codex usage"),       hint: qsTr("ChatGPT plan rate limits") },
-        { id: "spend",   label: qsTr("API spend"),         hint: qsTr("Cost of API calls today") },
+        { id: "spend",   label: qsTr("Tokens today"),      hint: qsTr("Tokens used by all requests today") },
         { id: "palette", label: qsTr("Command palette"),   hint: qsTr("Shortcut hint, opens the palette") }
     ]
     readonly property var statusDefault: [

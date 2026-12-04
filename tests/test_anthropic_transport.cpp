@@ -163,9 +163,12 @@ private slots:
         ProviderRegistry reg;
         reg.add(std::make_unique<anthropic::Provider>(&nam));
         QVERIFY(reg.provider("anthropic"));
+        QCOMPARE(reg.allModels().size(), 0); // nothing until fetched from the API
+        ModelInfo m;
+        m.id = "claude-opus-5-5";
+        static_cast<anthropic::Provider *>(reg.provider("anthropic"))->setModels({m});
         QCOMPARE(reg.providerForModel("claude-opus-5-5"), reg.provider("anthropic"));
         QVERIFY(!reg.providerForModel("gpt-5"));
-        QVERIFY(reg.allModels().size() >= 4);
     }
 };
 

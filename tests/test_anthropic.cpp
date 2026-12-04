@@ -4,7 +4,7 @@
 
 #include "providers/SseParser.h"
 #include "providers/anthropic/AnthropicDecoder.h"
-#include "providers/anthropic/AnthropicModels.h"
+#include "providers/ProviderCatalog.h"
 #include "providers/anthropic/AnthropicRequest.h"
 
 using namespace skyrix;
@@ -124,7 +124,22 @@ private slots:
         r.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "hi"}}};
         r.effort = "xhigh";
         r.tools = {{"read_file", "Read a file", QJsonObject{{"type", "object"}}}};
-        const QJsonObject body = anthropic::buildBody(r, anthropic::modelInfo(r.model));
+        QFile f(QFINDTESTDATA("fixtures/anthropic_models.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QString cursor;
+        const auto models = parseModels(*findProviderSpec("anthropic"),
+                                        QJsonDocument::fromJson(f.readAll()).object(), &cursor);
+        QCOMPARE(models.size(), 2);
+        QCOMPARE(cursor, QStringLiteral("claude-haiku-4-5"));
+        const ModelInfo opus = models[0];
+        QCOMPARE(opus.contextWindow, 1000000);
+        QCOMPARE(opus.maxOutputTokens, 128000);
+        QCOMPARE(opus.thinking, ThinkingMode::AdaptiveOnly);
+        QCOMPARE(opus.effortLevels.size(), 5);
+        QCOMPARE(models[1].contextWindow, 200000);
+        QCOMPARE(models[1].thinking, ThinkingMode::Budget);
+        QVERIFY(!models[1].supportsEffort);
+        const QJsonObject body = anthropic::buildBody(r, opus);
 
         QVERIFY(body.value("stream").toBool());
         QCOMPARE(body.value("max_tokens").toInteger(), 64000);
@@ -142,8 +157,14 @@ private slots:
 
         // Unknown effort falls back to an explicit valid level, never omitted.
         r.effort = "turbo";
-        const QJsonObject b2 = anthropic::buildBody(r, anthropic::modelInfo(r.model));
+        const QJsonObject b2 = anthropic::buildBody(r, opus);
         QCOMPARE(b2.value("output_config").toObject().value("effort").toString(), QStringLiteral("high"));
+
+        // Model without effort / adaptive support: neither field is sent.
+        const QJsonObject b3 = anthropic::buildBody(r, models[1]);
+        QVERIFY(!b3.contains("output_config"));
+        QVERIFY(!b3.contains("thinking"));
+        QCOMPARE(b3.value("max_tokens").toInteger(), 64000);
     }
 
     void headersNeverContainKey()

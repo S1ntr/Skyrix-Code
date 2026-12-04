@@ -12,7 +12,17 @@
 #include "core/AppInfo.h"
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
+#include <QFile>
+#include <QFileInfo>
+#include <QNetworkAccessManager>
+
+#include "app/ProvidersController.h"
+#include "app/StatsController.h"
+#include "core/Database.h"
+#include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
+#include "providers/ProviderRegistry.h"
+#include "providers/anthropic/AnthropicProvider.h"
 #include "ui/QmlSingletons.h"
 
 namespace {
@@ -84,8 +94,9 @@ int main(int argc, char *argv[])
     QCommandLineOption themeOpt("theme", "Dev: dark|light|highContrast.", "mode");
     QCommandLineOption selftestOpt("selftest", "Load UI, quit; exit 1 on any QML warning.");
     QCommandLineOption settingsOpt("settings-file", "Dev: layout state INI path.", "path");
+    QCommandLineOption demoUsageOpt("demo-usage", "Dev: fill a fresh database next to --settings-file with sample usage.");
     QCommandLineOption openOpt("open", "Dev: open at start (palette|about|settings|statusbar|session:<id>).", "overlay");
-    parser.addOptions({screenshotOpt, sizeOpt, themeOpt, selftestOpt, settingsOpt, openOpt});
+    parser.addOptions({screenshotOpt, sizeOpt, themeOpt, selftestOpt, settingsOpt, openOpt, demoUsageOpt});
     parser.process(app);
 
     const bool devRun = parser.isSet(screenshotOpt) || parser.isSet(selftestOpt);
@@ -105,6 +116,26 @@ int main(int argc, char *argv[])
     skyrix::qml::CommandsSingleton::instance = &commands;
     skyrix::qml::LayoutStateSingleton::instance = &layoutState;
     skyrix::WindowChrome windowChrome;
+
+    // App data lives next to the layout settings (dev runs keep their own copy).
+    const QString dataDir = QFileInfo(settingsFile).absolutePath();
+    const QString dbPath = dataDir + (parser.isSet(demoUsageOpt) ? QStringLiteral("/demo.db")
+                                                                 : QStringLiteral("/skyrix.db"));
+    if (parser.isSet(demoUsageOpt))
+        QFile::remove(dbPath);
+    skyrix::Database database(dbPath);
+    QNetworkAccessManager nam;
+    auto secrets = skyrix::createPlatformSecretStore();
+    skyrix::ProviderRegistry registry;
+    registry.add(std::make_unique<skyrix::anthropic::Provider>(&nam));
+    skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(), &registry);
+    skyrix::StatsController stats(database.connectionName());
+    if (parser.isSet(demoUsageOpt))
+        stats.seedDemo();
+    if (!devRun)
+        providers.load(); // network refresh only for real runs
+    skyrix::qml::ProvidersSingleton::instance = &providers;
+    skyrix::qml::StatsSingleton::instance = &stats;
     skyrix::qml::WindowChromeSingleton::instance = &windowChrome;
 
     QQmlApplicationEngine engine;

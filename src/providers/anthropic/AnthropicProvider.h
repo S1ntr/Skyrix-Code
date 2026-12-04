@@ -65,12 +65,15 @@ public:
     void testConnection(std::function<void(bool, QString)> done) override;
 
     void setTransportOptions(TransportOptions o) { m_options = o; }
+    // Model metadata fetched from GET /v1/models by the catalog.
+    void setModels(QList<ModelInfo> models) { m_models = std::move(models); }
 
 private:
     QNetworkAccessManager *m_nam;
     QUrl m_baseUrl;
     QString m_apiKey;
     TransportOptions m_options;
+    QList<ModelInfo> m_models;
 };
 
 } // namespace skyrix::anthropic

@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import Skyrix
 
 // UI state for projects → sessions and the composer's run settings.
 // Mock data until the C++ SessionManager (phase 2) takes over; the shape of this
@@ -81,29 +82,14 @@ QtObject {
         { id: "codex",  label: "Codex",        hint: qsTr("Your ChatGPT plan via codex app-server") },
         { id: "gemini", label: "Gemini CLI",   hint: qsTr("Agent Client Protocol") }
     ]
-    // Placeholder catalogue; phase 2 fills it from each provider's listModels().
-    readonly property var providers: [
-        { id: "anthropic",  label: "Anthropic" },
-        { id: "openai",     label: "OpenAI" },
-        { id: "google",     label: "Google" },
-        { id: "openrouter", label: "OpenRouter" },
-        { id: "local",      label: qsTr("Local") }
-    ]
-    readonly property var models: [
-        { id: "claude-opus-5-5",   provider: "anthropic", context: "1M",   hint: qsTr("Best for most work") },
-        { id: "claude-sonnet-5-5", provider: "anthropic", context: "1M",   hint: qsTr("Faster and cheaper") },
-        { id: "claude-haiku-5-5",  provider: "anthropic", context: "1M",   hint: qsTr("Subagents and quick edits") },
-        { id: "claude-fable-5-2",  provider: "anthropic", context: "1M",   hint: qsTr("Most capable, slowest") },
-        { id: "gpt-5",             provider: "openai",    context: "400k", hint: qsTr("General coding") },
-        { id: "gpt-5-mini",        provider: "openai",    context: "400k", hint: qsTr("Cheap and fast") },
-        { id: "gpt-5-codex",       provider: "openai",    context: "400k", hint: qsTr("Tuned for agents") },
-        { id: "gemini-2.5-pro",    provider: "google",    context: "1M",   hint: qsTr("Long context") },
-        { id: "gemini-2.5-flash",  provider: "google",    context: "1M",   hint: qsTr("Fast") },
-        { id: "deepseek/deepseek-chat-v3", provider: "openrouter", context: "128k", hint: qsTr("Via OpenRouter") },
-        { id: "x-ai/grok-4",       provider: "openrouter", context: "256k", hint: qsTr("Via OpenRouter") },
-        { id: "qwen2.5-coder:32b", provider: "local",     context: "32k",  hint: qsTr("Ollama on this machine") },
-        { id: "llama3.3:70b",      provider: "local",     context: "128k", hint: qsTr("Ollama on this machine") }
-    ]
+    // Models come only from connected providers' APIs (Settings → Providers).
+    readonly property var models: Providers.models
+    readonly property var providers: {
+        const seen = {}
+        const out = []
+        for (const m of models) if (!seen[m.provider]) { seen[m.provider] = true; out.push({ id: m.provider, label: m.providerName }) }
+        return out
+    }
 
     readonly property var efforts: [
         { id: "low",    label: qsTr("Low"),        hint: qsTr("Quick answers, small edits") },

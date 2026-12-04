@@ -55,7 +55,7 @@ T.Button {
             SxIcon { name: "cpu"; size: Theme.sizeIconSm; color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
             SxLabel {
                 visible: !root.compact
-                text: root.currentId
+                text: root.models.length > 0 ? root.currentId : qsTr("No model")
                 mono: true
                 font.pixelSize: Theme.fontSizeSm
                 color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textSecondary
@@ -102,8 +102,33 @@ T.Button {
         exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.motionFast } }
 
         contentItem: Item {
+            // No provider connected: models can only come from a provider's API.
+            Column {
+                visible: root.models.length === 0
+                anchors.centerIn: parent
+                width: parent.width - 2 * Theme.spaceXl
+                spacing: Theme.spaceSm
+                z: 2
+                SxIcon { name: "plug"; size: 20; color: Theme.textMuted; anchors.horizontalCenter: parent.horizontalCenter }
+                SxLabel { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: qsTr("No provider connected"); font.weight: Theme.fontWeightMedium }
+                SxLabel {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    muted: true
+                    text: qsTr("Add an API key in Settings → Providers. Its models, with their real context windows, appear here.")
+                }
+                SxButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTr("Open providers")
+                    variant: "primary"
+                    onClicked: { pop.close(); Workspace.devOpen("settings:providers") }
+                }
+            }
             SxTextField {
                 id: search
+                visible: root.models.length > 0
                 width: parent.width
                 implicitHeight: 44
                 variant: "plain"
@@ -113,11 +138,12 @@ T.Button {
                 onTextChanged: root.query = text
                 Keys.onReturnPressed: if (root.filtered.length > 0) { root.picked(root.filtered[0].id); pop.close() }
             }
-            Rectangle { id: sep; y: search.height; width: parent.width; height: 1; color: Theme.border }
+            Rectangle { id: sep; visible: root.models.length > 0; y: search.height; width: parent.width; height: 1; color: Theme.border }
 
             // Provider nav
             Column {
                 id: nav
+                visible: root.models.length > 0
                 y: sep.y + 1 + Theme.spaceXs
                 x: Theme.spaceXs
                 width: 140
@@ -155,11 +181,12 @@ T.Button {
                     }
                 }
             }
-            Rectangle { x: nav.x + nav.width + Theme.spaceXs; y: sep.y + 1; width: 1; height: parent.height - y; color: Theme.border }
+            Rectangle { visible: root.models.length > 0; x: nav.x + nav.width + Theme.spaceXs; y: sep.y + 1; width: 1; height: parent.height - y; color: Theme.border }
 
             // Models
             ListView {
                 id: list
+                visible: root.models.length > 0
                 x: nav.x + nav.width + Theme.spaceSm + 1
                 y: sep.y + 1
                 width: parent.width - x
@@ -208,7 +235,7 @@ T.Button {
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Theme.spaceSm
-                            SxLabel { text: md.modelData.context || ""; muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
+                            SxLabel { text: md.modelData.context ? qsTr("%1 context").arg(md.modelData.context) : ""; muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
                             SxIcon { name: "check"; size: Theme.sizeIconSm; color: Theme.textPrimary; opacity: md.selected ? 1 : 0; anchors.verticalCenter: parent.verticalCenter }
                         }
                     }
@@ -217,7 +244,7 @@ T.Button {
 
                 SxLabel {
                     anchors.centerIn: parent
-                    visible: root.filtered.length === 0
+                    visible: root.filtered.length === 0 && root.models.length > 0
                     text: qsTr("No model matches “%1”").arg(root.query)
                     muted: true
                 }

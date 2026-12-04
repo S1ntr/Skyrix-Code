@@ -10,8 +10,8 @@ T.Dialog {
 
     parent: T.Overlay.overlay
     anchors.centerIn: parent
-    width: Math.min(880, parent ? parent.width - 2 * Theme.spaceXl : 880)
-    height: Math.min(600, parent ? parent.height - 2 * Theme.spaceXl : 600)
+    width: Math.min(980, parent ? parent.width - 2 * Theme.spaceXl : 980)
+    height: Math.min(680, parent ? parent.height - 2 * Theme.spaceXl : 680)
     modal: true
     focus: true
     padding: 0
@@ -32,6 +32,7 @@ T.Dialog {
         { id: "appearance", label: qsTr("Appearance"), icon: "palette" },
         { id: "statusbar",  label: qsTr("Status bar"), icon: "panel-bottom" },
         { id: "providers",  label: qsTr("Providers"),  icon: "plug" },
+        { id: "statistics", label: qsTr("Statistics"), icon: "chart" },
         { id: "agents",     label: qsTr("Agents"),     icon: "bot" }
     ]
 
@@ -92,9 +93,11 @@ T.Dialog {
                 anchors.fill: parent
                 anchors.margins: Theme.spaceXl
                 anchors.topMargin: Theme.spaceLg + 2
+                anchors.rightMargin: Theme.spaceXl + Theme.sizeControlMd + Theme.spaceXs // room for the close button
                 sourceComponent: root.page === "appearance" ? appearancePage
                                : root.page === "statusbar" ? statusPage
-                               : root.page === "providers" ? providersPage : agentsPage
+                               : root.page === "providers" ? providersPage
+                               : root.page === "statistics" ? statisticsPage : agentsPage
             }
         }
     }
@@ -287,15 +290,8 @@ T.Dialog {
         }
     }
 
-    // --- Placeholders for phase 2 -----------------------------------------
-    Component {
-        id: providersPage
-        Column {
-            spacing: Theme.spaceLg
-            PageTitle { title: qsTr("Providers"); subtitle: qsTr("Connect API keys for Anthropic, OpenAI, Google, OpenRouter or a local model. Keys are stored in the system keychain.") }
-            SxButton { text: qsTr("Add provider"); iconName: "plus"; variant: "primary" }
-        }
-    }
+    Component { id: providersPage; ProvidersPage {} }
+    Component { id: statisticsPage; StatisticsPage {} }
     Component {
         id: agentsPage
         Column {

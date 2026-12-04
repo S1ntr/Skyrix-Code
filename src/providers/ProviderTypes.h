@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
+#include <QStringList>
 #include <QString>
 
 namespace skyrix {
@@ -32,12 +33,12 @@ struct ModelInfo {
     ThinkingMode thinking = ThinkingMode::None;
     bool supportsEffort = false;
     QStringList effortLevels;  // e.g. low, medium, high, xhigh, max
-    QString defaultEffort;     // server default when effort is omitted
     bool supportsSampling = false; // temperature/top_p/top_k accepted
     bool supportsForcedToolChoice = false;
     bool supportsVision = false;
     bool supportsCaching = false;
     Pricing pricing;
+    bool pricingKnown = false; // only when the provider API reports prices
 };
 
 // Provider-neutral tool declaration.

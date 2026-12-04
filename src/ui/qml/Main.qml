@@ -69,6 +69,9 @@ ApplicationWindow {
         else if (startupOverlay === "about") about.open()
         else if (startupOverlay === "settings") settings.openPage("appearance")
         else if (startupOverlay === "statusbar") settings.openPage("statusbar")
+        else if (startupOverlay === "providers") settings.openPage("providers")
+        else if (startupOverlay.indexOf("providers:") === 0) { settings.openPage("providers"); devTimer.start() }
+        else if (startupOverlay === "statistics") settings.openPage("statistics")
         else if (startupOverlay.indexOf("popover:") === 0) devTimer.start()
         else if (startupOverlay.indexOf("session:") === 0) Workspace.openSession(startupOverlay.substring(8))
     }
@@ -208,7 +211,11 @@ ApplicationWindow {
     onCompactChanged: if (!compact) leftDrawer.close()
     onMediumChanged: if (!medium) rightDrawer.close()
 
-    Timer { id: devTimer; interval: 200; onTriggered: Workspace.devOpen(win.startupOverlay.substring(8)) }
+    Connections {
+        target: Workspace
+        function onDevOpen(what) { if (what === "settings:providers") settings.openPage("providers") }
+    }
+    Timer { id: devTimer; interval: 200; onTriggered: Workspace.devOpen(win.startupOverlay.substring(win.startupOverlay.indexOf(":") + 1)) }
     CommandPalette { id: palette }
     SettingsDialog { id: settings }
 
