@@ -31,6 +31,11 @@ class SessionManager : public QObject {
     // State of the current session's agent turn.
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(QString status READ status NOTIFY runningChanged)
+    // The history ends with an unanswered user turn and nothing runs.
+    Q_PROPERTY(bool canRetry READ canRetry NOTIFY runningChanged)
+    // Messages written while the agent works: [{id, text}], oldest first. They are
+    // sent one by one as turns finish; a stopped or failed turn pauses the queue.
+    Q_PROPERTY(QVariantList queue READ queue NOTIFY queueChanged)
     // Run settings of the current session (a new session takes the last used ones).
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY runSettingsChanged)
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY runSettingsChanged)
@@ -47,6 +52,8 @@ public:
     QAbstractItemModel *transcript();
     bool running() const;
     QString status() const;
+    bool canRetry() const;
+    QVariantList queue() const;
 
     QString model() const { return m_model; }
     QString effort() const { return m_effort; }
@@ -65,6 +72,13 @@ public:
     // Starts a turn in the current session (creating it from the draft). False when
     // there is no project or the session is already running.
     Q_INVOKABLE bool send(const QString &text);
+    // Sends right away: interrupts a running turn first. Empty text sends the
+    // oldest queued message instead.
+    Q_INVOKABLE bool sendNow(const QString &text);
+    Q_INVOKABLE void sendQueuedNow(const QString &id);
+    Q_INVOKABLE void removeQueued(const QString &id);
+    // Removes a queued message and returns its text, for editing in the composer.
+    Q_INVOKABLE QString takeQueued(const QString &id);
     Q_INVOKABLE void stop();
     // Re-runs the last turn when the history ends with an unanswered user message.
     Q_INVOKABLE void retry();
@@ -86,6 +100,7 @@ signals:
     void projectsChanged();
     void currentChanged();
     void runningChanged();
+    void queueChanged();
     void runSettingsChanged();
 
 private:
@@ -99,7 +114,15 @@ private:
         bool sawError = false;
     };
 
+    struct Queued {
+        QString id;
+        QString text;
+    };
+
     TranscriptModel *transcriptFor(const QString &sessionId);
+    bool deliver(const QString &sessionId, const QString &text);
+    void drainQueue(const QString &sessionId);
+    void interrupt(const QString &sessionId);
     void startTurn(const QString &sessionId);
     void onEvent(const QString &sessionId, const AgentEvent &e);
     void onFinished(const QString &sessionId, bool ok, const QJsonArray &content,
@@ -126,6 +149,7 @@ private:
     TranscriptModel m_draft;
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;
+    QHash<QString, QList<Queued>> m_queues; // session id → queued messages (in memory)
     QTimer m_clock;
 };
 

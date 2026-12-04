@@ -141,6 +141,16 @@ Item {
             large: true
             enabled: root.project !== null
             onSubmitted: (text) => Sessions.send(text)
+            onSubmitNowRequested: (text) => Sessions.sendNow(text)
+            // Dev hook (--open send:<text>): submits through the real composer path.
+            Connections {
+                target: Workspace
+                function onDevOpen(what) {
+                    if (what.indexOf("send:") !== 0) return
+                    composer.setText(what.substring(5))
+                    composer.submit()
+                }
+            }
         }
 
         Column {

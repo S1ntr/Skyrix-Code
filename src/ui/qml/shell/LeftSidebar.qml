@@ -180,7 +180,7 @@ Rectangle {
                                     text: qsTr("Remove from Skyrix")
                                     iconName: "trash"
                                     destructive: true
-                                    onTriggered: Sessions.removeProject(projectBlock.modelData.id)
+                                    onTriggered: confirm.ask("project", projectBlock.modelData.id, projectBlock.modelData.name)
                                 }
                             }
                         }
@@ -221,7 +221,7 @@ Rectangle {
                                         text: qsTr("Delete session")
                                         iconName: "trash"
                                         destructive: true
-                                        onTriggered: Sessions.deleteSession(modelData.id)
+                                        onTriggered: confirm.ask("session", modelData.id, modelData.title)
                                     }
                                 }
                             }
@@ -241,5 +241,36 @@ Rectangle {
             shortcut: "Ctrl+,"
             onClicked: root.settingsRequested()
         }
+    }
+
+    // Deleting history cannot be undone, so it is always confirmed.
+    SxDialog {
+        id: confirm
+        property string kind: ""
+        property string targetId: ""
+        property string name: ""
+        function ask(k, id, n) { kind = k; targetId = id; name = n; open() }
+        title: kind === "project" ? qsTr("Remove project?") : qsTr("Delete session?")
+        SxLabel {
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            secondary: true
+            text: confirm.kind === "project"
+                  ? qsTr("“%1” and the history of all its sessions will be removed from Skyrix. Files on disk are not touched.").arg(confirm.name)
+                  : qsTr("“%1” and its history will be deleted. This cannot be undone.").arg(confirm.name)
+        }
+        footerActions: [
+            SxButton { text: qsTr("Cancel"); variant: "ghost"; onClicked: confirm.close() },
+            SxButton {
+                text: confirm.kind === "project" ? qsTr("Remove") : qsTr("Delete")
+                variant: "danger"
+                onClicked: {
+                    if (confirm.kind === "project") Sessions.removeProject(confirm.targetId)
+                    else Sessions.deleteSession(confirm.targetId)
+                    confirm.close()
+                }
+            }
+        ]
     }
 }

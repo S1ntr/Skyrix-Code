@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Skyrix
 
-// An open session: live transcript from the agent loop + docked composer.
+// An open session: live transcript from the agent loop, queued messages and the
+// docked composer. While the agent works, Enter queues and Ctrl+Enter sends now.
 Item {
     id: root
 
@@ -16,7 +17,22 @@ Item {
             model: Sessions.transcript
             running: Sessions.running
             status: Sessions.status
+            canRetry: Sessions.canRetry
             onRetryRequested: Sessions.retry()
+        }
+
+        QueueTray {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Theme.sizeChatMaxWidth
+            Layout.alignment: Qt.AlignHCenter
+            Layout.leftMargin: Theme.spaceXl
+            Layout.rightMargin: Theme.spaceXl
+            Layout.bottomMargin: visible ? Theme.spaceSm : 0
+            items: Sessions.queue
+            running: Sessions.running
+            onSendNow: (id) => Sessions.sendQueuedNow(id)
+            onEdit: (id) => composer.editText(Sessions.takeQueued(id))
+            onRemove: (id) => Sessions.removeQueued(id)
         }
 
         Composer {
@@ -28,8 +44,10 @@ Item {
             Layout.rightMargin: Theme.spaceXl
             Layout.bottomMargin: Theme.spaceLg
             busy: Sessions.running
-            placeholder: qsTr("Reply or give the next instruction")
+            placeholder: Sessions.running ? qsTr("Queue a message. Ctrl+Enter sends it now")
+                                          : qsTr("Reply or give the next instruction")
             onSubmitted: (text) => Sessions.send(text)
+            onSubmitNowRequested: (text) => Sessions.sendNow(text)
             onStopRequested: Sessions.stop()
         }
     }

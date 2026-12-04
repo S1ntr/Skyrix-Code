@@ -10,6 +10,7 @@ Flickable {
     property var model: null
     property bool running: false
     property string status: ""
+    property bool canRetry: false
     signal retryRequested()
 
     property bool pinned: true
@@ -193,7 +194,7 @@ Flickable {
         Rectangle {
             id: e
             readonly property var d: parent
-            readonly property bool canRetry: d ? d.isLast && !root.running : false
+            readonly property bool canRetry: d ? d.isLast && root.canRetry : false
             implicitHeight: row.implicitHeight + 2 * Theme.spaceMd
             radius: Theme.radiusMd
             color: Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.07)

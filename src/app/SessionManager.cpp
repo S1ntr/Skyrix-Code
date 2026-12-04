@@ -68,6 +68,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     // Relative times in the sidebar ("5m", "2h") stay current.
     m_clock.setInterval(60 * 1000);
     connect(&m_clock, &QTimer::timeout, this, &SessionManager::rebuildProjects);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
     m_clock.start();
 }
 
@@ -87,7 +88,7 @@ QString SessionManager::relativeTime(const QDateTime &t, const QDateTime &now)
         return tr("now");
     if (secs < 3600)
         return QStringLiteral("%1m").arg(secs / 60);
-    if (secs < 24 * 3600)
+    if (secs < qint64(24) * 3600)
         return QStringLiteral("%1h").arg(secs / 3600);
     const QLocale en(QLocale::English);
     if (t.date().daysTo(now.date()) < 7)
@@ -153,7 +154,7 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &messages)
             QJsonObject last = out.last().toObject();
             if (last.value("role").toString() == m.role && m.role == QLatin1String("user")) {
                 QJsonArray merged = last.value("content").toArray();
-                for (const QJsonValue &b : m.content)
+                for (const auto &b : m.content)
                     merged.append(b);
                 last.insert("content", merged);
                 out[out.size() - 1] = last;
@@ -171,14 +172,14 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
     for (const MessageRecord &m : messages) {
         if (m.role == QLatin1String("user")) {
             QStringList parts;
-            for (const QJsonValue &b : m.content)
+            for (const auto &b : m.content)
                 if (b.toObject().value("type").toString() == QLatin1String("text"))
                     parts << b.toObject().value("text").toString();
             if (!parts.isEmpty())
                 items.append({QStringLiteral("user"), parts.join(QStringLiteral("\n\n"))});
             continue;
         }
-        for (const QJsonValue &v : m.content) {
+        for (const auto &v : m.content) {
             const QJsonObject b = v.toObject();
             const QString type = b.value("type").toString();
             if (type == QLatin1String("text")) {
@@ -321,6 +322,7 @@ void SessionManager::deleteSession(const QString &id)
     if (m_runs.contains(id) && m_runs[id].stream)
         m_runs[id].stream->cancel();
     m_runs.remove(id);
+    m_queues.remove(id);
     m_store.removeSession(id);
     if (TranscriptModel *t = m_transcripts.take(id))
         t->deleteLater();
@@ -349,6 +351,14 @@ TranscriptModel *SessionManager::transcriptFor(const QString &sessionId)
 bool SessionManager::running() const
 {
     return !m_currentSession.isEmpty() && m_runs.contains(m_currentSession);
+}
+
+bool SessionManager::canRetry() const
+{
+    if (m_currentSession.isEmpty() || m_runs.contains(m_currentSession))
+        return false;
+    const QList<MessageRecord> history = m_store.messages(m_currentSession);
+    return !history.isEmpty() && history.last().role == QLatin1String("user");
 }
 
 QString SessionManager::status() const
@@ -430,8 +440,13 @@ QString SessionManager::systemPrompt(const ProjectRecord &p) const
 bool SessionManager::send(const QString &rawText)
 {
     const QString text = rawText.trimmed();
-    if (text.isEmpty() || m_currentProject.isEmpty() || running())
+    if (text.isEmpty() || m_currentProject.isEmpty())
         return false;
+    if (running()) {
+        m_queues[m_currentSession].append({newId(), text});
+        emit queueChanged();
+        return true;
+    }
 
     if (m_currentSession.isEmpty()) {
         const QDateTime now = QDateTime::currentDateTime();
@@ -452,16 +467,95 @@ bool SessionManager::send(const QString &rawText)
         setCurrent(m_currentProject, s.id);
     }
 
+    return deliver(m_currentSession, text);
+}
+
+bool SessionManager::deliver(const QString &sessionId, const QString &text)
+{
     MessageRecord m;
-    m.sessionId = m_currentSession;
+    m.sessionId = sessionId;
     m.role = QStringLiteral("user");
     m.content = textContent(text);
     if (!m_store.appendMessage(m))
         return false;
-    transcriptFor(m_currentSession)->append({QStringLiteral("user"), text});
-    touch(m_currentSession);
-    startTurn(m_currentSession);
+    transcriptFor(sessionId)->append({QStringLiteral("user"), text});
+    touch(sessionId);
+    startTurn(sessionId);
     return true;
+}
+
+QVariantList SessionManager::queue() const
+{
+    QVariantList out;
+    for (const Queued &q : m_queues.value(m_currentSession))
+        out.append(QVariantMap{{"id", q.id}, {"text", q.text}});
+    return out;
+}
+
+void SessionManager::interrupt(const QString &sessionId)
+{
+    auto it = m_runs.find(sessionId);
+    if (it == m_runs.end())
+        return;
+    it->sawError = true; // reported by the notice below
+    if (QPointer<ProviderStream> s = it->stream)
+        s->cancel(); // finished(false) is emitted synchronously
+    else
+        onFinished(sessionId, false, {}, {}); // demo run without a stream
+}
+
+bool SessionManager::sendNow(const QString &rawText)
+{
+    QString text = rawText.trimmed();
+    if (m_currentSession.isEmpty())
+        return send(text);
+    QList<Queued> &q = m_queues[m_currentSession];
+    if (text.isEmpty()) {
+        if (q.isEmpty())
+            return false;
+        text = q.takeFirst().text;
+        emit queueChanged();
+    }
+    if (running()) {
+        interrupt(m_currentSession);
+        addNotice(m_currentSession, tr("Interrupted to send your next message."));
+    }
+    return deliver(m_currentSession, text);
+}
+
+void SessionManager::sendQueuedNow(const QString &id)
+{
+    const QString text = takeQueued(id);
+    if (!text.isEmpty())
+        sendNow(text);
+}
+
+void SessionManager::removeQueued(const QString &id) { takeQueued(id); }
+
+QString SessionManager::takeQueued(const QString &id)
+{
+    QList<Queued> &q = m_queues[m_currentSession];
+    for (qsizetype i = 0; i < q.size(); ++i) {
+        if (q[i].id == id) {
+            const QString text = q.takeAt(i).text;
+            emit queueChanged();
+            return text;
+        }
+    }
+    return {};
+}
+
+void SessionManager::drainQueue(const QString &sessionId)
+{
+    if (m_runs.contains(sessionId) || !m_store.session(sessionId))
+        return;
+    QList<Queued> &q = m_queues[sessionId];
+    if (q.isEmpty())
+        return;
+    const QString text = q.takeFirst().text;
+    if (sessionId == m_currentSession)
+        emit queueChanged();
+    deliver(sessionId, text);
 }
 
 void SessionManager::retry()
@@ -480,10 +574,9 @@ void SessionManager::stop()
     if (!running())
         return;
     const QString id = m_currentSession;
-    m_runs[id].sawError = true; // the cancel is reported by the notice below
-    if (QPointer<ProviderStream> s = m_runs[id].stream)
-        s->cancel(); // finished(false) is emitted synchronously
-    addNotice(id, tr("Stopped."));
+    interrupt(id);
+    addNotice(id, m_queues.value(id).isEmpty() ? tr("Stopped.")
+                                               : tr("Stopped. Queued messages are paused."));
 }
 
 void SessionManager::touch(const QString &sessionId)
@@ -500,6 +593,8 @@ void SessionManager::addError(const QString &sessionId, const QString &title, co
     TranscriptModel::Item e{QStringLiteral("error"), text};
     e.title = title;
     transcriptFor(sessionId)->append(e);
+    if (sessionId == m_currentSession)
+        emit runningChanged(); // canRetry may have changed
 }
 
 void SessionManager::addNotice(const QString &sessionId, const QString &text)
@@ -612,7 +707,7 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     auto it = m_runs.find(sessionId);
     if (it == m_runs.end())
         return;
-    const Run run = *it;
+    const Run run = std::move(*it);
     m_runs.erase(it);
 
     TranscriptModel *t = transcriptFor(sessionId);
@@ -659,6 +754,11 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     touch(sessionId);
     if (sessionId == m_currentSession)
         emit runningChanged();
+
+    // A completed turn hands over to the next queued message; a stopped or failed
+    // one pauses the queue until the user acts.
+    if (ok && stopReason != QLatin1String("tool_use") && !m_queues.value(sessionId).isEmpty())
+        QTimer::singleShot(0, this, [this, sessionId] { drainQueue(sessionId); });
 }
 
 // --- Demo data ---------------------------------------------------------------
@@ -702,7 +802,7 @@ void SessionManager::seedDemo()
                         dp.expanded};
         m_store.addProject(p);
         for (const DemoSession &ds : dp.sessions) {
-            const QDateTime at = now.addSecs(-60 * ds.minutesAgo);
+            const QDateTime at = now.addSecs(qint64(-60) * ds.minutesAgo);
             m_store.addSession({QString::fromLatin1(ds.id), p.id, QString::fromLatin1(ds.title),
                                 QString::fromLatin1(ds.model), QStringLiteral("anthropic"),
                                 QStringLiteral("high"), QStringLiteral("ask"), at, at});
@@ -752,6 +852,31 @@ void SessionManager::seedDemo()
     m_transcripts.clear();
     addError(s, friendlyTitle(QStringLiteral("overloaded_error")),
              friendlyError(QStringLiteral("overloaded_error"), {}));
+    // A turn frozen mid-stream, so screenshots show the live state.
+    const QString live = QStringLiteral("s-provider");
+    add(live, "user",
+        textContent(
+            QStringLiteral("Add a provider registry that resolves a model id to its provider.")));
+    TranscriptModel *t = transcriptFor(live);
+    TranscriptModel::Item th{QStringLiteral("thinking"),
+                             QStringLiteral("Registry owns providers; lookup by exact model id.")};
+    t->append(th);
+    TranscriptModel::Item a{
+        QStringLiteral("assistant"),
+        QStringLiteral("I'll add `ProviderRegistry` with `providerForModel()`, which returns the "
+                       "first provider that lists the model:\n\n"
+                       "```cpp\nIProvider *providerForModel(const QString &id) const;\n```\n\n"
+                       "Then the agent loop asks it for")};
+    a.streaming = true;
+    t->append(a);
+    Run run;
+    run.model = QStringLiteral("claude-sonnet-5-5");
+    run.provider = QStringLiteral("anthropic");
+    run.status = tr("Writing");
+    run.sawError = true; // no "ended unexpectedly" error when stopped
+    m_runs.insert(live, run);
+    m_queues[live] = {{newId(), QStringLiteral("Also add a unit test for an unknown model id.")},
+                      {newId(), QStringLiteral("Then update the handoff doc.")}};
     m_currentProject = QStringLiteral("skyrix");
     rebuildProjects();
     emit currentChanged();

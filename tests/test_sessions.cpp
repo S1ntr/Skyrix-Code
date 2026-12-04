@@ -233,9 +233,12 @@ private slots:
         auto *t = sm.transcript();
         QCOMPARE(t->data(t->index(1, 0), TranscriptModel::KindRole).toString(),
                  QStringLiteral("error"));
+        QVERIFY(sm.canRetry());
         sm.retry();
         QVERIFY(sm.running());
+        QVERIFY(!sm.canRetry());
         QVERIFY(waitIdle(sm));
+        QVERIFY(!sm.canRetry()); // history now ends with the assistant turn
         SessionStore store(env.db.connectionName());
         QCOMPARE(store.messages(sm.currentSessionId()).size(), 2);
     }
@@ -265,6 +268,90 @@ private slots:
         const QJsonObject body =
             QJsonDocument::fromJson(env.server.requests().last().body).object();
         QCOMPARE(body["messages"].toArray().size(), 1);
+    }
+
+    void queueDrainsInOrder()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("first"));
+        QVERIFY(sm.running());
+        QVERIFY(sm.send("second")); // queued, not sent yet
+        QCOMPARE(sm.queue().size(), 1);
+        QCOMPARE(sm.queue()[0].toMap()["text"].toString(), QStringLiteral("second"));
+        QTRY_COMPARE_WITH_TIMEOUT(env.server.requests().size(), 2, 5000);
+        QVERIFY(sm.queue().isEmpty());
+        QVERIFY(waitIdle(sm));
+        SessionStore store(env.db.connectionName());
+        const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
+        QCOMPARE(msgs.size(), 4);
+        QCOMPARE(msgs[2].content[0].toObject()["text"].toString(), QStringLiteral("second"));
+    }
+
+    void sendNowInterruptsAndQueuePauses()
+    {
+        Env env;
+        FakeHttpServer::Response stalled = sse("anthropic_text_turn.sse");
+        stalled.body = stalled.body.left(stalled.body.indexOf("event: content_block_start"));
+        stalled.stall = true;
+        env.server.enqueue(stalled);
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("long"));
+        QVERIFY(sm.send("later"));
+        QVERIFY(sm.send("edit me"));
+        QCOMPARE(sm.queue().size(), 2);
+        QTest::qWait(150);
+
+        // Edit: taken out of the queue, back to the composer.
+        const QString editId = sm.queue()[1].toMap()["id"].toString();
+        QCOMPARE(sm.takeQueued(editId), QStringLiteral("edit me"));
+        QCOMPARE(sm.queue().size(), 1);
+
+        // Ctrl+Enter: interrupts the running turn and sends immediately.
+        QVERIFY(sm.sendNow("urgent"));
+        QTRY_COMPARE_WITH_TIMEOUT(env.server.requests().size(), 2, 5000);
+        const QJsonArray sent =
+            QJsonDocument::fromJson(env.server.requests()[1].body).object()["messages"].toArray();
+        QCOMPARE(sent.size(), 1); // "long" + "urgent" merged into one user turn
+        QCOMPARE(sent[0].toObject()["content"].toArray().size(), 2);
+
+        // The completed "urgent" turn drains the queue ("later").
+        QTRY_COMPARE_WITH_TIMEOUT(env.server.requests().size(), 3, 5000);
+        QVERIFY(waitIdle(sm));
+        QVERIFY(sm.queue().isEmpty());
+    }
+
+    void stopPausesQueue()
+    {
+        Env env;
+        FakeHttpServer::Response stalled = sse("anthropic_text_turn.sse");
+        stalled.body = stalled.body.left(stalled.body.indexOf("event: content_block_start"));
+        stalled.stall = true;
+        env.server.enqueue(stalled);
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("long"));
+        QVERIFY(sm.send("queued"));
+        QTest::qWait(150);
+        sm.stop();
+        QTest::qWait(100);
+        QCOMPARE(sm.queue().size(), 1); // paused, not sent
+        QCOMPARE(env.server.requests().size(), 1);
+        sm.sendQueuedNow(sm.queue()[0].toMap()["id"].toString());
+        QVERIFY(sm.queue().isEmpty());
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(env.server.requests().size(), 2);
+        sm.removeQueued("missing"); // no-op
     }
 
     void noProviderShowsError()

@@ -13,15 +13,36 @@ Rectangle {
     property string placeholder: qsTr("Describe the change you want")
     signal submitted(string text)
     signal stopRequested()
+    // Ctrl+Enter: send immediately, interrupting the agent. Empty text = oldest queued message.
+    signal submitNowRequested(string text)
+    readonly property bool hasText: input.text.trim().length > 0
     readonly property bool narrow: width < 640
 
+    // While busy, Enter queues the message (the session decides); idle, it sends.
     function submit() {
-        if (root.busy || input.text.trim().length === 0) return
-        root.submitted(input.text)
+        const text = input.text
+        if (text.trim().length === 0) return
+        input.text = "" // before emitting: the handler may replace this view
+        root.submitted(text)
+    }
+    function submitNow() {
+        const text = input.text
         input.text = ""
+        root.submitNowRequested(text)
+    }
+    function handleReturn(event) {
+        if (event.modifiers & Qt.ShiftModifier) { event.accepted = false; return }
+        if (event.modifiers & Qt.ControlModifier) root.submitNow()
+        else root.submit()
     }
     function focusInput() { input.forceActiveFocus() }
     function setText(t) { input.text = t; input.cursorPosition = t.length }
+    // Brings text back for editing without losing what is already typed.
+    function editText(t) {
+        setText(input.text.trim().length > 0 ? input.text.replace(/\s+$/, "") + "
+" + t : t)
+        input.forceActiveFocus()
+    }
 
     implicitHeight: col.implicitHeight + 2 * Theme.spaceMd
     radius: Theme.radiusXl
@@ -64,10 +85,8 @@ Rectangle {
             font.family: Theme.fontUiResolved
             font.pixelSize: Theme.fontSizeLg
             topPadding: Theme.spaceXs
-            Keys.onReturnPressed: (event) => {
-                if (event.modifiers & Qt.ShiftModifier) { event.accepted = false; return }
-                root.submit()
-            }
+            Keys.onReturnPressed: (event) => root.handleReturn(event)
+            Keys.onEnterPressed: (event) => root.handleReturn(event)
             SxLabel {
                 x: input.leftPadding
                 y: input.topPadding
@@ -113,12 +132,17 @@ Rectangle {
 
             SxButton {
                 variant: "primary"
-                iconName: root.busy ? "x" : "send"
+                iconName: !root.busy ? "send" : root.hasText ? "layers" : "x"
                 implicitWidth: Theme.sizeControlMd
-                Accessible.name: root.busy ? qsTr("Stop") : qsTr("Send")
-                enabled: root.busy || input.text.trim().length > 0
-                onClicked: root.busy ? root.stopRequested() : root.submit()
-                SxToolTip { visible: parent.hovered; text: root.busy ? qsTr("Stop the agent") : qsTr("Send (Enter)") }
+                Accessible.name: !root.busy ? qsTr("Send") : root.hasText ? qsTr("Add to queue") : qsTr("Stop")
+                enabled: root.busy || root.hasText
+                onClicked: root.busy && !root.hasText ? root.stopRequested() : root.submit()
+                SxToolTip {
+                    visible: parent.hovered
+                    text: !root.busy ? qsTr("Send (Enter)")
+                        : root.hasText ? qsTr("Add to queue (Enter) · Send now (Ctrl+Enter)")
+                        : qsTr("Stop the agent")
+                }
             }
         }
     }
