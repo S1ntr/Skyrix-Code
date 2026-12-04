@@ -119,7 +119,7 @@ ColumnLayout {
             Layout.fillWidth: true
             implicitHeight: 4
             radius: 2
-            color: Theme.bgActive
+            color: Theme.borderStrong // visible on the active row (bgActive) too
             Rectangle {
                 width: parent.width * Math.max(0, Math.min(1, meter.value))
                 height: parent.height
@@ -195,15 +195,24 @@ ColumnLayout {
                                 : row.account.email.length > 0 ? row.account.email : qsTr("New account")
                             font.weight: Theme.fontWeightMedium
                         }
+                        // Plan badge: a filled tone with whole-pixel geometry (a hairline
+                        // border on a half pixel looked blurred).
                         Rectangle {
                             visible: row.account.plan.length > 0
                             radius: Theme.radiusXs
-                            color: "transparent"
-                            border.width: 1
-                            border.color: Theme.border
-                            implicitWidth: planLabel.implicitWidth + 2 * Theme.spaceSm
-                            implicitHeight: planLabel.implicitHeight + 2
-                            SxLabel { id: planLabel; anchors.centerIn: parent; text: row.account.plan; font.pixelSize: Theme.fontSizeXs; secondary: true }
+                            color: Theme.bgHover
+                            border.width: 0
+                            implicitWidth: Math.round(planLabel.implicitWidth) + 2 * Theme.spaceSm
+                            implicitHeight: 18
+                            SxLabel {
+                                id: planLabel
+                                x: Theme.spaceSm
+                                y: Math.round((parent.height - height) / 2)
+                                text: row.account.plan.charAt(0).toUpperCase() + row.account.plan.slice(1)
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Theme.fontWeightMedium
+                                secondary: true
+                            }
                         }
                         SxLabel {
                             visible: row.account.active

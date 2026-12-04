@@ -1,8 +1,8 @@
 import QtQuick
-import QtQuick.Controls.impl as Impl
 import Skyrix
 
-// Monochrome SVG icon from assets/icons, tinted with `color`.
+// Monochrome SVG icon from assets/icons, tinted with `color`. Rasterized by SvgIcon
+// (C++) so that stroke lines land on whole pixels: crisp, not blurred.
 Item {
     id: root
     property string name
@@ -14,11 +14,10 @@ Item {
     implicitWidth: size
     implicitHeight: size
 
-    Impl.IconImage {
+    SvgIcon {
         anchors.fill: parent
         source: root.source.length > 0 ? root.source
               : root.name.length > 0 ? "qrc:/qt/qml/Skyrix/assets/icons/" + root.name + ".svg" : ""
-        sourceSize: Qt.size(root.size, root.size)
         color: root.color
     }
 }
