@@ -106,6 +106,8 @@ ApplicationWindow {
         else if (startupOverlay === "statistics") settings.openPage("statistics")
         else if (startupOverlay === "accounts") settings.openPage("subscriptions")
         else if (startupOverlay === "search") settings.openPage("search")
+        else if (startupOverlay === "skills") settings.openPage("skills")
+        else if (startupOverlay.indexOf("skills:") === 0) { settings.openPage("skills"); devTimer.start() }
         else if (startupOverlay.indexOf("popover:") === 0) devTimer.start()
         else if (startupOverlay.indexOf("send:") === 0 || startupOverlay.indexOf("dialog:") === 0
                  || startupOverlay.indexOf("menu:") === 0) devTimer.start()

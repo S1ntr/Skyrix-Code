@@ -79,6 +79,7 @@ add_library(skyrix_core STATIC
   src/core/FileIndex.cpp src/core/FileIndex.h
   src/core/FileOps.cpp src/core/FileOps.h
   src/app/FileTreeModel.cpp src/app/FileTreeModel.h
+  src/app/SkillsController.cpp src/app/SkillsController.h
   src/app/EditorController.cpp src/app/EditorController.h
   src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h
   src/platform/Pty.cpp src/platform/Pty.h
@@ -163,6 +164,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/ActivityHeatmap.qml
     src/ui/qml/settings/StatisticsPage.qml
     src/ui/qml/settings/AccountsPage.qml
+    src/ui/qml/settings/SkillsPage.qml
     src/ui/qml/chat/MarkdownView.qml
     src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml
@@ -210,6 +212,10 @@ qt_add_resources(skyrix_code "fonts" PREFIX "/fonts" FILES ${SKYRIX_FONTS})
 # qmltyperegistrations includes QmlSingletons.h by bare name.
 target_include_directories(skyrix_code PRIVATE src/ui)
 target_link_libraries(skyrix_code PRIVATE skyrix_core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+# Built-in Agent Skills (our own, MIT): a real folder next to the executable, so skill
+# files and scripts have paths the agent can use.
+add_custom_command(TARGET skyrix_code POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/skills $<TARGET_FILE_DIR:skyrix_code>/skills)
 if(TARGET Qt6::WebEngineQuick)
   target_link_libraries(skyrix_code PRIVATE Qt6::WebEngineQuick)
   target_compile_definitions(skyrix_code PRIVATE SKYRIX_HAS_WEBENGINE)

@@ -34,6 +34,7 @@ T.Dialog {
         { id: "providers",     label: qsTr("Models"),        icon: "cpu" },
         { id: "subscriptions", label: qsTr("Subscriptions"), icon: "key" },
         { id: "search",        label: qsTr("Web search"),    icon: "globe" },
+        { id: "skills",        label: qsTr("Skills"),        icon: "sparkle" },
         { id: "statusbar",     label: qsTr("Status bar"),    icon: "panel-bottom" },
         { id: "statistics",    label: qsTr("Usage"),         icon: "chart" }
     ]
@@ -100,6 +101,7 @@ T.Dialog {
                                : root.page === "statusbar" ? statusPage
                                : root.page === "providers" ? providersPage
                                : root.page === "search" ? searchPage
+                               : root.page === "skills" ? skillsPage
                                : root.page === "statistics" ? statisticsPage : subscriptionsPage
             }
         }
@@ -357,6 +359,7 @@ T.Dialog {
 
     Component { id: providersPage; ProvidersPage { kind: "model" } }
     Component { id: searchPage; ProvidersPage { kind: "search" } }
+    Component { id: skillsPage; SkillsPage {} }
     Component { id: statisticsPage; StatisticsPage {} }
     Component { id: subscriptionsPage; AccountsPage {} }
 }

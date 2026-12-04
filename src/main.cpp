@@ -26,10 +26,13 @@
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
+#include "app/SkillsController.h"
 #include "app/StatsController.h"
 #include "core/Database.h"
 #include "core/FileIndex.h"
 #include "core/SessionStore.h"
+#include "core/SkillInstaller.h"
+#include "core/Skills.h"
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
 #include "providers/ProviderRegistry.h"
@@ -206,6 +209,21 @@ int main(int argc, char *argv[])
     if (auto *search = dynamic_cast<skyrix::WebSearchTool *>(sessions.tools()->find("web_search")))
         search->setEndpointSource([&providers] { return providers.searchEndpoints(); });
     skyrix::qml::SessionsSingleton::instance = &sessions;
+    // Agent Skills: built-ins next to the executable, the user's in ~/.skyrix-code/skills
+    // (dev runs keep their own folder next to the settings).
+    // (Not "skills": in a dev build that is the built-ins' folder next to the executable.)
+    const QString userSkills = devRun ? dataDir + QStringLiteral("/dev-user/skills")
+                                      : skyrix::SkillCatalog::defaultUserDir();
+    skyrix::SkillCatalog skillCatalog(userSkills, QCoreApplication::applicationDirPath() +
+                                                      QStringLiteral("/skills"));
+    skyrix::SkillInstaller skillInstaller(&nam, userSkills);
+    if (parser.isSet(demoUsageOpt))
+        skyrix::SkillsController::seedDemo(userSkills);
+    skyrix::SkillsController skills(&skillCatalog, &skillInstaller,
+                                    QFileInfo(userSkills).absolutePath() +
+                                        QStringLiteral("/skills.json"));
+    sessions.setSkills(&skillCatalog);
+    skyrix::qml::SkillsSingleton::instance = &skills;
     // Signing in, out or switching accounts changes which plan models exist.
     QObject::connect(&accounts, &skyrix::AccountsController::changed, &providers,
                      &skyrix::ProvidersController::changed);

@@ -12,6 +12,7 @@
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
+#include "app/SkillsController.h"
 #include "app/StatsController.h"
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
@@ -139,6 +140,19 @@ struct FilesSingleton {
 public:
     static inline skyrix::FileTreeModel *instance = nullptr;
     static skyrix::FileTreeModel *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct SkillsSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::SkillsController)
+    QML_NAMED_ELEMENT(Skills)
+    QML_SINGLETON
+public:
+    static inline skyrix::SkillsController *instance = nullptr;
+    static skyrix::SkillsController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }
