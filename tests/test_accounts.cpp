@@ -1,0 +1,118 @@
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "app/AccountsController.h"
+#include "core/AccountStore.h"
+#include "core/Database.h"
+
+using namespace skyrix;
+
+// Accounts are driven through a fake CLI that answers like `claude auth …` and
+// records the config folder it was given, so no real CLI or account is touched.
+class TestAccounts : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+
+    QString fakeCli()
+    {
+#ifdef Q_OS_WIN
+        const QString path = m_dir.filePath("fakeclaude.cmd");
+        QFile f(path);
+        f.open(QIODevice::WriteOnly);
+        f.write("@echo off\r\n"
+                "if \"%2\"==\"login\" ( echo %CLAUDE_CONFIG_DIR%> "
+                "\"%CLAUDE_CONFIG_DIR%\\logged-in\" & exit /b 0 )\r\n"
+                "if \"%2\"==\"logout\" ( del \"%CLAUDE_CONFIG_DIR%\\logged-in\" & exit /b 0 )\r\n"
+                "if exist \"%CLAUDE_CONFIG_DIR%\\logged-in\" ( echo "
+                "{\"loggedIn\":true,\"email\":\"dev@example.com\",\"subscriptionType\":\"max\"} ) "
+                "else ( echo {\"loggedIn\":false} )\r\n");
+#else
+        const QString path = m_dir.filePath("fakeclaude.sh");
+        QFile f(path);
+        f.open(QIODevice::WriteOnly);
+        f.write("#!/bin/sh\n"
+                "if [ \"$2\" = login ]; then touch \"$CLAUDE_CONFIG_DIR/logged-in\"; exit 0; fi\n"
+                "if [ \"$2\" = logout ]; then rm -f \"$CLAUDE_CONFIG_DIR/logged-in\"; exit 0; fi\n"
+                "if [ -f \"$CLAUDE_CONFIG_DIR/logged-in\" ]; then echo "
+                "'{\"loggedIn\":true,\"email\":\"dev@example.com\",\"subscriptionType\":\"max\"}';"
+                " else echo '{\"loggedIn\":false}'; fi\n");
+        f.setPermissions(f.permissions() | QFileDevice::ExeUser);
+#endif
+        return path;
+    }
+
+private slots:
+    void storeActiveIsExclusive()
+    {
+        Database db(m_dir.filePath("a.db"), "acc-store");
+        AccountStore s(db.connectionName());
+        const QDateTime t = QDateTime::currentDateTime();
+        AgentAccount a{"a1", "claude", "Work", m_dir.filePath("a1")};
+        a.createdAt = t;
+        a.active = true;
+        AgentAccount b{"a2", "claude", "Home", m_dir.filePath("a2")};
+        b.createdAt = t.addSecs(1);
+        QVERIFY(s.add(a));
+        QVERIFY(s.add(b));
+        QCOMPARE(s.active("claude")->id, QString("a1"));
+        QVERIFY(s.setActive("a2"));
+        QCOMPARE(s.active("claude")->id, QString("a2"));
+        QVERIFY(!s.account("a1")->active);
+        QCOMPARE(s.accounts("claude").size(), 2);
+        QVERIFY(!s.active("codex"));
+    }
+
+    void addSignInSwitchRemove()
+    {
+        Database db(m_dir.filePath("b.db"), "acc-ctl");
+        AccountsController c(db.connectionName(), m_dir.filePath("data"));
+        c.setExecutableOverride("claude", fakeCli());
+        c.setLoginInNewConsole(false);
+
+        const QString first = c.addAccount("claude");
+        QVERIFY(!first.isEmpty());
+        // login → status refresh → signed in with email and plan, first account active.
+        QTRY_VERIFY_WITH_TIMEOUT(c.activeAccount("claude") && c.activeAccount("claude")->signedIn,
+                                 10000);
+        auto acc = c.activeAccount("claude");
+        QCOMPARE(acc->email, QString("dev@example.com"));
+        QCOMPARE(acc->plan, QString("max"));
+        QVERIFY(QDir(acc->configDir).exists());
+        QVERIFY(acc->configDir.startsWith(QDir::cleanPath(m_dir.filePath("data/accounts/claude"))));
+
+        // Each account gets its own folder; the CLI saw it through CLAUDE_CONFIG_DIR.
+        const QString second = c.addAccount("claude");
+        QTRY_VERIFY_WITH_TIMEOUT(
+            QFile::exists(m_dir.filePath("data/accounts/claude/" + second + "/logged-in")), 10000);
+        QCOMPARE(c.activeAccount("claude")->id, first); // adding does not switch
+
+        QSignalSpy switched(&c, &AccountsController::activeChanged);
+        c.setActive(second);
+        QCOMPARE(switched.count(), 1);
+        QCOMPARE(c.activeAccount("claude")->id, second);
+        QCOMPARE(c.environmentFor(*c.activeAccount("claude")).value("CLAUDE_CONFIG_DIR"),
+                 QDir::toNativeSeparators(m_dir.filePath("data/accounts/claude/" + second)));
+
+        c.rename(second, "  Home Max ");
+        QCOMPARE(c.services()[0].toMap()["accounts"].toList()[1].toMap()["label"].toString(),
+                 QString("Home Max"));
+
+        // Removing the active account signs it out, deletes its folder, activates the other.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            c.services()[0].toMap()["accounts"].toList()[1].toMap()["busy"].toString().isEmpty(),
+            10000);
+        c.removeAccount(second);
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir(m_dir.filePath("data/accounts/claude/" + second)).exists(),
+                                 10000);
+        QCOMPARE(c.activeAccount("claude")->id, first);
+        QCOMPARE(c.services()[0].toMap()["accounts"].toList().size(), 1);
+
+        // Unsupported or missing CLIs cannot get accounts.
+        QVERIFY(c.addAccount("gemini").isEmpty());
+    }
+};
+
+QTEST_MAIN(TestAccounts)
+#include "test_accounts.moc"

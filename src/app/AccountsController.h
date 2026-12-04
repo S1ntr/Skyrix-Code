@@ -1,0 +1,82 @@
+#pragma once
+
+#include <QHash>
+#include <QObject>
+#include <QProcessEnvironment>
+#include <QVariantList>
+
+#include "core/AccountStore.h"
+
+namespace skyrix {
+
+// How Skyrix drives one service's official CLI. Only what the CLI documents.
+struct AgentService {
+    QString id;
+    QString name;
+    QString logo;
+    QString binary;    // executable name on PATH
+    QString configEnv; // env var that points the CLI at an account's config folder
+    QStringList loginArgs;
+    QStringList statusArgs; // must print JSON with loggedIn/email/subscriptionType
+    QStringList logoutArgs;
+    bool supported = false; // multi-account flow verified for this CLI
+};
+
+// Settings → Agent accounts. Several accounts per service, one active; signing in
+// runs the official CLI's login in its own console with the account's config
+// folder. Status (signed in, email, plan) comes from the CLI's `auth status`.
+class AccountsController : public QObject {
+    Q_OBJECT
+    // [{id, name, logo, installed, supported, accounts: [{id, label, email, plan,
+    //   signedIn, active, busy, fiveHour, weekly, fiveHourResets, weeklyResets}]}]
+    Q_PROPERTY(QVariantList services READ services NOTIFY changed)
+
+public:
+    AccountsController(QString dbConnection, QString dataDir, QObject *parent = nullptr);
+
+    QVariantList services() const;
+    static QList<AgentService> serviceSpecs();
+
+    // Creates an account and opens the service's sign-in. Returns its id.
+    Q_INVOKABLE QString addAccount(const QString &service);
+    Q_INVOKABLE void signIn(const QString &id);
+    Q_INVOKABLE void refresh(const QString &id);
+    Q_INVOKABLE void refreshAll();
+    Q_INVOKABLE void setActive(const QString &id);
+    Q_INVOKABLE void rename(const QString &id, const QString &label);
+    // Signs the CLI out of this account (official logout) and deletes its folder.
+    Q_INVOKABLE void removeAccount(const QString &id);
+
+    std::optional<AgentAccount> activeAccount(const QString &service) const;
+    QString executable(const QString &service) const; // resolved path, empty if missing
+    QProcessEnvironment environmentFor(const AgentAccount &a) const;
+    // Plan limits reported by the CLI while it runs a turn (0..1, < 0 unknown).
+    void reportUsage(const QString &accountId, double fiveHour, double weekly,
+                     const QDateTime &fiveHourResets, const QDateTime &weeklyResets);
+
+    // Dev only (--demo-usage): sample accounts for screenshots (no real sign-in).
+    void seedDemo();
+
+    // Tests: a fake CLI, and login without a new console window.
+    void setExecutableOverride(const QString &service, const QString &path)
+    {
+        m_overrides[service] = path;
+    }
+    void setLoginInNewConsole(bool on) { m_newConsole = on; }
+
+signals:
+    void changed();
+    void activeChanged(const QString &service);
+
+private:
+    std::optional<AgentService> spec(const QString &service) const;
+    void setBusy(const QString &id, const QString &state);
+
+    AccountStore m_store;
+    QString m_dataDir;
+    QHash<QString, QString> m_busy; // account id → signing-in | checking | removing
+    QHash<QString, QString> m_overrides;
+    bool m_newConsole = true;
+};
+
+} // namespace skyrix

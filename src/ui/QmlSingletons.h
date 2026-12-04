@@ -9,6 +9,7 @@
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
+#include "app/AccountsController.h"
 #include "app/StatsController.h"
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
@@ -110,6 +111,19 @@ struct SessionsSingleton {
 public:
     static inline skyrix::SessionManager *instance = nullptr;
     static skyrix::SessionManager *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct AccountsSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::AccountsController)
+    QML_NAMED_ELEMENT(Accounts)
+    QML_SINGLETON
+public:
+    static inline skyrix::AccountsController *instance = nullptr;
+    static skyrix::AccountsController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

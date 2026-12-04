@@ -1,0 +1,307 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Templates as T
+import Skyrix
+
+// Settings → Agent accounts: subscription plans per service, several accounts
+// each, one active. Sign-in runs the service's official app in its own window.
+ColumnLayout {
+    id: page
+    spacing: Theme.spaceLg
+
+    Column {
+        Layout.fillWidth: true
+        spacing: Theme.spaceXs
+        SxLabel { text: qsTr("Agent accounts"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
+        SxLabel {
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            secondary: true
+            text: qsTr("Use your subscription plans as model sources. Add several accounts per service and pick the one Skyrix uses; sign-in happens in the service's own app.")
+        }
+    }
+
+    Flickable {
+        id: flick
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        contentHeight: list.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        Column {
+            id: list
+            width: flick.width
+            spacing: Theme.spaceMd
+
+            Repeater {
+                model: Accounts.services
+                delegate: Rectangle {
+                    id: svc
+                    required property var modelData
+                    readonly property bool available: modelData.supported && modelData.installed
+                    width: list.width
+                    implicitHeight: svcCol.implicitHeight + 2 * Theme.spaceMd
+                    radius: Theme.radiusLg
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.border
+
+                    ColumnLayout {
+                        id: svcCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: Theme.spaceMd
+                        spacing: Theme.spaceSm
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceMd
+                            ProviderLogo {
+                                logo: svc.modelData.logo
+                                monogram: svc.modelData.name.substring(0, 2).toUpperCase()
+                                dimmed: !svc.available
+                            }
+                            ColumnLayout {
+                                spacing: 2
+                                SxLabel { text: svc.modelData.name; font.weight: Theme.fontWeightMedium }
+                                SxLabel {
+                                    font.pixelSize: Theme.fontSizeSm
+                                    muted: true
+                                    text: !svc.modelData.supported ? qsTr("Coming soon")
+                                        : !svc.modelData.installed ? qsTr("Install the official app first")
+                                        : svc.modelData.accounts.length === 0 ? qsTr("No account yet")
+                                        : svc.modelData.accounts.length === 1 ? qsTr("1 account")
+                                        : qsTr("%1 accounts").arg(svc.modelData.accounts.length)
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                            SxButton {
+                                visible: svc.available
+                                text: svc.modelData.accounts.length === 0 ? qsTr("Sign in") : qsTr("Add account")
+                                iconName: "plus"
+                                onClicked: Accounts.addAccount(svc.modelData.id)
+                            }
+                        }
+
+                        Repeater {
+                            model: svc.modelData.accounts
+                            delegate: AccountRow {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                account: modelData
+                                single: svc.modelData.accounts.length === 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component Meter: ColumnLayout {
+        id: meter
+        property string label
+        property real value: -1
+        property string resets
+        spacing: 3
+        // Fixed width so the meters line up in a column across accounts.
+        Layout.preferredWidth: 120
+        Layout.minimumWidth: 120
+        Layout.maximumWidth: 120
+        RowLayout {
+            spacing: Theme.spaceXs
+            SxLabel { text: meter.label; muted: true; font.pixelSize: Theme.fontSizeXs }
+            Item { Layout.fillWidth: true }
+            SxLabel {
+                text: meter.value >= 0 ? Math.round(meter.value * 100) + "%" : "–"
+                font.pixelSize: Theme.fontSizeXs
+                font.features: { "tnum": 1 }
+                secondary: true
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 4
+            radius: 2
+            color: Theme.bgActive
+            Rectangle {
+                width: parent.width * Math.max(0, Math.min(1, meter.value))
+                height: parent.height
+                radius: 2
+                color: meter.value > 0.9 ? Theme.danger : meter.value > 0.75 ? Theme.warning : Theme.textSecondary
+            }
+        }
+        HoverHandler { id: meterHover }
+        SxToolTip {
+            visible: meterHover.hovered
+            text: meter.value < 0 ? qsTr("Shown after the first turn with this account")
+                : meter.resets.length > 0 ? qsTr("Resets %1").arg(new Date(meter.resets).toLocaleString(Qt.locale(), Locale.ShortFormat))
+                : ""
+        }
+    }
+
+    component AccountRow: Rectangle {
+        id: row
+        property var account
+        property bool single: false
+        property bool editing: false
+        property bool confirming: false
+        readonly property string busy: account.busy
+
+        implicitHeight: rowCol.implicitHeight + 2 * Theme.spaceSm
+        radius: Theme.radiusMd
+        color: account.active ? Theme.bgActive : hover.hovered ? Theme.bgHover : "transparent"
+        border.width: account.active ? 1 : 0
+        border.color: Theme.borderStrong
+        HoverHandler { id: hover }
+
+        ColumnLayout {
+            id: rowCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.spaceSm
+            anchors.leftMargin: Theme.spaceMd
+            spacing: Theme.spaceXs
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.spaceMd
+
+                // Active marker / switch: one click makes this the account in use.
+                T.AbstractButton {
+                    id: pick
+                    implicitWidth: 18
+                    implicitHeight: 18
+                    enabled: !row.account.active && row.account.signedIn
+                    hoverEnabled: true
+                    onClicked: Accounts.setActive(row.account.id)
+                    Accessible.name: qsTr("Use this account")
+                    contentItem: Item {}
+                    background: Rectangle {
+                        radius: 9
+                        color: "transparent"
+                        border.width: row.account.active ? 5 : 1.5
+                        border.color: row.account.active ? Theme.textPrimary
+                                    : pick.hovered ? Theme.textSecondary : Theme.borderStrong
+                    }
+                    SxToolTip { visible: pick.hovered && pick.enabled; text: qsTr("Use this account") }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    RowLayout {
+                        spacing: Theme.spaceSm
+                        visible: !row.editing
+                        SxLabel {
+                            text: row.account.label.length > 0 ? row.account.label
+                                : row.account.email.length > 0 ? row.account.email : qsTr("New account")
+                            font.weight: Theme.fontWeightMedium
+                        }
+                        Rectangle {
+                            visible: row.account.plan.length > 0
+                            radius: Theme.radiusXs
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Theme.border
+                            implicitWidth: planLabel.implicitWidth + 2 * Theme.spaceSm
+                            implicitHeight: planLabel.implicitHeight + 2
+                            SxLabel { id: planLabel; anchors.centerIn: parent; text: row.account.plan; font.pixelSize: Theme.fontSizeXs; secondary: true }
+                        }
+                        SxLabel {
+                            visible: row.account.active
+                            text: qsTr("In use")
+                            font.pixelSize: Theme.fontSizeXs
+                            muted: true
+                        }
+                    }
+                    SxTextField {
+                        id: labelField
+                        visible: row.editing
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Description, e.g. Work Max")
+                        onAccepted: { Accounts.rename(row.account.id, text); row.editing = false }
+                        Keys.onEscapePressed: row.editing = false
+                    }
+                    SxLabel {
+                        // fillWidth lets this column (and with it the row) take the free
+                        // width, so meters and actions line up across accounts.
+                        Layout.fillWidth: true
+                        font.pixelSize: Theme.fontSizeSm
+                        muted: !row.busy.length
+                        color: row.busy.length > 0 ? Theme.textSecondary
+                             : !row.account.signedIn ? Theme.warning : Theme.textMuted
+                        text: row.busy === "signing-in" ? qsTr("Finish signing in in the window that opened…")
+                            : row.busy === "checking" ? qsTr("Checking…")
+                            : row.busy === "removing" ? qsTr("Signing out…")
+                            : !row.account.signedIn ? qsTr("Not signed in")
+                            : row.account.label.length > 0 ? row.account.email : qsTr("Signed in")
+                    }
+                }
+
+                Meter {
+                    visible: row.account.signedIn
+                    label: qsTr("5-hour")
+                    value: row.account.fiveHour
+                    resets: row.account.fiveHourResets
+                }
+                Meter {
+                    visible: row.account.signedIn
+                    label: qsTr("Weekly")
+                    value: row.account.weekly
+                    resets: row.account.weeklyResets
+                }
+
+                SxButton {
+                    visible: !row.account.signedIn && row.busy.length === 0
+                    text: qsTr("Sign in")
+                    onClicked: Accounts.signIn(row.account.id)
+                }
+                SxIconButton {
+                    iconName: "pencil"
+                    size: Theme.sizeControlSm
+                    iconSize: Theme.sizeIconSm
+                    tooltip: qsTr("Edit description")
+                    onClicked: { labelField.text = row.account.label; row.editing = true; labelField.forceActiveFocus() }
+                }
+                SxIconButton {
+                    iconName: "refresh"
+                    size: Theme.sizeControlSm
+                    iconSize: Theme.sizeIconSm
+                    tooltip: qsTr("Check status")
+                    enabled: row.busy.length === 0
+                    onClicked: Accounts.refresh(row.account.id)
+                }
+                SxIconButton {
+                    iconName: "trash"
+                    size: Theme.sizeControlSm
+                    iconSize: Theme.sizeIconSm
+                    tooltip: qsTr("Remove account")
+                    enabled: row.busy.length === 0
+                    onClicked: row.confirming = true
+                }
+            }
+
+            // Inline confirmation: removing signs the account out of the app on this computer.
+            RowLayout {
+                visible: row.confirming
+                Layout.fillWidth: true
+                spacing: Theme.spaceSm
+                SxLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Sign out and remove this account from Skyrix? Your subscription is not affected.")
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    secondary: true
+                    font.pixelSize: Theme.fontSizeSm
+                }
+                SxButton { text: qsTr("Cancel"); variant: "ghost"; onClicked: row.confirming = false }
+                SxButton { text: qsTr("Remove"); variant: "danger"; onClicked: { row.confirming = false; Accounts.removeAccount(row.account.id) } }
+            }
+        }
+    }
+}

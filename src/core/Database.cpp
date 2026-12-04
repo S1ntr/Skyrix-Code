@@ -85,6 +85,14 @@ bool Database::migrate()
             "CREATE INDEX IF NOT EXISTS file_snapshots_session ON file_snapshots(session_id, "
             "turn_seq)",
         },
+        // 3: subscription accounts of agent services (config folder per account, no secrets).
+        {
+            "CREATE TABLE IF NOT EXISTS agent_accounts ("
+            " id TEXT PRIMARY KEY, service TEXT NOT NULL, label TEXT, config_dir TEXT NOT NULL,"
+            " email TEXT, plan TEXT, signed_in INTEGER NOT NULL DEFAULT 0,"
+            " active INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, checked_at INTEGER,"
+            " five_hour REAL, weekly REAL, five_hour_resets INTEGER, weekly_resets INTEGER)",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;

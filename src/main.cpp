@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QNetworkAccessManager>
 
+#include "app/AccountsController.h"
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
@@ -161,6 +162,12 @@ int main(int argc, char *argv[])
     if (auto *search = dynamic_cast<skyrix::WebSearchTool *>(sessions.tools()->find("web_search")))
         search->setEndpointSource([&providers] { return providers.searchEndpoints(); });
     skyrix::qml::SessionsSingleton::instance = &sessions;
+    skyrix::AccountsController accounts(database.connectionName(), dataDir);
+    if (parser.isSet(demoUsageOpt))
+        accounts.seedDemo();
+    if (!devRun)
+        accounts.refreshAll(); // status from each CLI's own `auth status`
+    skyrix::qml::AccountsSingleton::instance = &accounts;
     skyrix::MarkdownService markdown;
     skyrix::qml::MarkdownSingleton::instance = &markdown;
     skyrix::qml::WindowChromeSingleton::instance = &windowChrome;

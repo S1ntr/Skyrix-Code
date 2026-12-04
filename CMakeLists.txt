@@ -69,6 +69,8 @@ add_library(skyrix_core STATIC
   src/core/PermissionService.cpp src/core/PermissionService.h
   src/core/TextDiff.cpp src/core/TextDiff.h
   src/core/CheckpointStore.cpp src/core/CheckpointStore.h
+  src/core/AccountStore.cpp src/core/AccountStore.h
+  src/app/AccountsController.cpp src/app/AccountsController.h
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h
   src/tools/ShellTool.cpp src/tools/ShellTool.h
@@ -138,6 +140,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/ProvidersPage.qml
     src/ui/qml/settings/ActivityHeatmap.qml
     src/ui/qml/settings/StatisticsPage.qml
+    src/ui/qml/settings/AccountsPage.qml
     src/ui/qml/chat/MarkdownView.qml
     src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml
