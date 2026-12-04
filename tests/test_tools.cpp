@@ -189,6 +189,22 @@ private slots:
         QVERIFY(r.isError);
         QCOMPARE(r.meta, QString("timeout"));
         QCOMPARE(ShellTool::truncateOutput(QString(100, 'a'), 20).size() < 100, true);
+
+        // Processes started by the command die with it (marker file is never written).
+        const QString marker = m_dir.filePath("late.txt");
+#ifdef Q_OS_WIN
+        const QString spawn =
+            QString("Start-Process -NoNewWindow powershell -ArgumentList '-NoProfile','-Command',"
+                    "'Start-Sleep 3; Set-Content -Path \"%1\" -Value x'; Start-Sleep 30")
+                .arg(marker);
+#else
+        const QString spawn = QString("(sleep 3; echo x > '%1') & sleep 30").arg(marker);
+#endif
+        const ToolResult t =
+            wait(shell.start({{"command", spawn}, {"timeout_ms", 1500}}, ctx(), this));
+        QCOMPARE(t.meta, QString("timeout"));
+        QTest::qWait(3500);
+        QVERIFY2(!QFile::exists(marker), "child process survived the timeout");
     }
 
     void textDiffHunks()
@@ -270,7 +286,8 @@ private slots:
         ToolResult r = wait(fetch.start({{"url", server.baseUrl() + "/page"}}, ctx(), this));
         QVERIFY2(!r.isError, qPrintable(r.content));
         QVERIFY(r.content.contains("# Title"));
-        QVERIFY2(r.content.contains("world & more."), qPrintable(r.content)); // bold needs real fonts
+        QVERIFY2(r.content.contains("world & more."),
+                 qPrintable(r.content)); // bold needs real fonts
         QVERIFY(r.content.contains("- one"));
         QVERIFY(!r.content.contains("alert"));
         r = wait(fetch.start({{"url", server.baseUrl() + "/missing"}}, ctx(), this));

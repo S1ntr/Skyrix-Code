@@ -31,10 +31,16 @@ class ShellJob : public ToolJob {
     Q_OBJECT
 public:
     ShellJob(const QString &command, const QString &cwd, int timeoutMs, QObject *parent);
+    ~ShellJob() override;
     void cancel() override;
 
 private:
     void finish(ToolResult r);
+    // Ends the shell and everything it started (Windows job object / Unix process group).
+    void killTree();
+#ifdef Q_OS_WIN
+    void *m_job = nullptr; // HANDLE
+#endif
 
     QProcess m_proc;
     QTimer m_timeout;
