@@ -88,6 +88,7 @@ T.Button {
         width: 500
         height: 380
         implicitHeight: 380
+        margins: Theme.spaceSm // stay inside the window
         padding: 0
         focus: true
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent

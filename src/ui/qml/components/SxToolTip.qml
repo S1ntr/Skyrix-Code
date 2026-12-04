@@ -9,8 +9,17 @@ T.ToolTip {
     padding: Theme.spaceSm
     leftPadding: Theme.spaceMd
     rightPadding: Theme.spaceMd
-    x: parent ? (parent.width - implicitWidth) / 2 : 0
+    // Centred under the control; flips above it when there is no room below
+    // (status bar, composer). Margins keep it inside the window horizontally.
+    x: parent ? Math.round((parent.width - implicitWidth) / 2) : 0
     y: parent ? parent.height + Theme.spaceXs : 0
+    margins: Theme.spaceSm
+    onAboutToShow: {
+        if (!parent || !parent.Window.window) return
+        const bottom = parent.mapToItem(null, 0, parent.height).y
+        const fitsBelow = bottom + Theme.spaceXs + implicitHeight + Theme.spaceSm <= parent.Window.window.height
+        y = fitsBelow ? parent.height + Theme.spaceXs : -implicitHeight - Theme.spaceXs
+    }
     implicitWidth: Math.min(contentItem.implicitWidth + leftPadding + rightPadding, 360)
     implicitHeight: contentItem.implicitHeight + topPadding + bottomPadding
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent | T.Popup.CloseOnReleaseOutsideParent

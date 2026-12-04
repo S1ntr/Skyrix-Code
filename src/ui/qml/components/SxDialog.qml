@@ -13,7 +13,17 @@ T.Dialog {
     modal: true
     focus: true
     width: Math.min(480, parent ? parent.width - 2 * Theme.spaceXl : 480)
+    // Templates popups have no implicit size: without an explicit height the
+    // background collapses to zero and the footer lands above the title.
+    // (implicit, not height: the popup clamps its height to the window margins.)
+    // Same formula as the Basic style's Dialog (contentHeight follows the content's
+    // implicit height), which avoids layout feedback while the window resizes.
+    implicitHeight: contentHeight + topPadding + bottomPadding + implicitHeaderHeight
+                    + implicitFooterHeight
+    spacing: 0
+    margins: Theme.spaceXl
     padding: Theme.spaceXl
+    topPadding: dlgHeader.visible ? Theme.spaceMd : Theme.spaceXl
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
     enter: Transition {
@@ -30,6 +40,7 @@ T.Dialog {
     }
 
     header: SxLabel {
+        id: dlgHeader
         text: root.title
         visible: root.title.length > 0
         font.pixelSize: Theme.fontSizeXl
@@ -42,9 +53,11 @@ T.Dialog {
     contentItem: Column {
         id: bodyColumn
         spacing: Theme.spaceMd
+        clip: true
     }
 
     footer: Item {
+        id: dlgFooter
         implicitHeight: footerRow.children.length > 0 ? footerRow.implicitHeight + Theme.spaceXl : 0
         Row {
             id: footerRow

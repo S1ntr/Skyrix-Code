@@ -86,12 +86,19 @@ Item {
                 id: picker
                 y: dest.height + Theme.spaceXs
                 width: dest.width
-                height: pickerCol.implicitHeight + 2 * Theme.spaceXs
+                // Long project lists scroll instead of running off the window.
+                height: Math.min(pickerCol.implicitHeight, 360) + 2 * Theme.spaceXs
+                margins: Theme.spaceSm
                 padding: Theme.spaceXs
                 closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
                 enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.motionFast } }
                 exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.motionFast } }
-                contentItem: Column {
+                contentItem: Flickable {
+                    contentHeight: pickerCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: contentHeight > height
+                Column {
                     id: pickerCol
                     Repeater {
                         model: Workspace.projects
@@ -130,6 +137,7 @@ Item {
                         text: qsTr("Add project folder…")
                         onClicked: { picker.close(); Workspace.addProjectRequested() }
                     }
+                }
                 }
                 background: SxPopupBackground { radius: Theme.radiusLg }
             }

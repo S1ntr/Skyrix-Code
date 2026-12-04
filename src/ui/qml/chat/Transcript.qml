@@ -169,22 +169,87 @@ Flickable {
 
     Component {
         id: toolRow
+        // One tool call: icon, target, status; click to see its output.
         Rectangle {
             id: t
             readonly property var d: parent
-            implicitHeight: 34
+            readonly property bool live: d ? d.streaming : false
+            readonly property bool hasOutput: d ? d.text.length > 0 : false
+            readonly property bool failed: d ? ["error", "denied", "blocked", "timeout", "interrupted", "unknown tool"].indexOf(d.meta) >= 0
+                                               || d.meta.indexOf("exit ") === 0 && d.meta !== "exit 0" : false
+            property bool open: false
+            implicitHeight: head.height + (open && hasOutput ? out.height + Theme.spaceSm : 0)
             radius: Theme.radiusSm
             color: "transparent"
             border.width: 1
             border.color: Theme.border
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.spaceMd
-                anchors.rightMargin: Theme.spaceMd
-                spacing: Theme.spaceSm
-                SxIcon { name: t.d && t.d.icon ? t.d.icon : "terminal"; size: Theme.sizeIconSm; color: Theme.textMuted }
-                SxLabel { text: t.d ? t.d.title : ""; mono: true; font.pixelSize: Theme.fontSizeSm; secondary: true; Layout.fillWidth: true }
-                SxLabel { text: t.d ? t.d.meta : ""; mono: true; muted: true; font.pixelSize: Theme.fontSizeSm }
+            clip: true
+
+            MouseArea {
+                id: head
+                width: parent.width
+                height: 34
+                enabled: t.hasOutput
+                hoverEnabled: true
+                cursorShape: t.hasOutput ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: t.open = !t.open
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.spaceMd
+                    anchors.rightMargin: Theme.spaceMd
+                    spacing: Theme.spaceSm
+                    SxIcon { name: t.d && t.d.icon ? t.d.icon : "terminal"; size: Theme.sizeIconSm; color: Theme.textMuted }
+                    SxLabel {
+                        text: t.d ? t.d.title : ""
+                        mono: true
+                        font.pixelSize: Theme.fontSizeSm
+                        secondary: true
+                        elide: Text.ElideMiddle
+                        Layout.fillWidth: true
+                    }
+                    SxSignalDot { visible: t.live; running: t.live }
+                    SxLabel {
+                        visible: !t.live
+                        text: t.d ? t.d.meta : ""
+                        mono: true
+                        font.pixelSize: Theme.fontSizeSm
+                        color: t.failed ? Theme.danger : Theme.textMuted
+                    }
+                    SxIcon {
+                        visible: t.hasOutput
+                        name: t.open ? "chevron-down" : "chevron-right"
+                        size: Theme.sizeIconSm
+                        color: head.containsMouse ? Theme.textSecondary : Theme.textMuted
+                    }
+                }
+            }
+            Rectangle {
+                id: out
+                visible: t.open && t.hasOutput
+                x: Theme.spaceSm
+                y: head.height
+                width: parent.width - 2 * Theme.spaceSm
+                height: Math.min(outText.implicitHeight + 2 * Theme.spaceSm, 280)
+                radius: Theme.radiusXs
+                color: Theme.codeBg
+                Flickable {
+                    anchors.fill: parent
+                    anchors.margins: Theme.spaceSm
+                    contentHeight: outText.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    SxLabel {
+                        id: outText
+                        width: parent.width
+                        text: t.d ? t.d.text : ""
+                        textFormat: Text.PlainText
+                        mono: true
+                        font.pixelSize: Theme.fontSizeSm
+                        wrapMode: Text.WrapAnywhere
+                        elide: Text.ElideNone
+                        secondary: true
+                    }
+                }
             }
         }
     }

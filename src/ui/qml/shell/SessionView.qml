@@ -21,6 +21,19 @@ Item {
             onRetryRequested: Sessions.retry()
         }
 
+        PermissionCard {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Theme.sizeChatMaxWidth
+            Layout.alignment: Qt.AlignHCenter
+            Layout.leftMargin: Theme.spaceXl
+            Layout.rightMargin: Theme.spaceXl
+            Layout.bottomMargin: visible ? Theme.spaceSm : 0
+            request: Sessions.permissionRequest
+            onAllow: Sessions.approve("once")
+            onAllowSession: Sessions.approve("session")
+            onDeny: Sessions.deny()
+        }
+
         QueueTray {
             Layout.fillWidth: true
             Layout.maximumWidth: Theme.sizeChatMaxWidth

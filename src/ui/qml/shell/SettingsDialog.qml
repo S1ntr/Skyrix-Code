@@ -15,6 +15,7 @@ T.Dialog {
     modal: true
     focus: true
     padding: 0
+    margins: Theme.spaceSm
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
     function openPage(p) { page = p; open() }

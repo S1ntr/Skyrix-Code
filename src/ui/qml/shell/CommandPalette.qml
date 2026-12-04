@@ -12,6 +12,7 @@ T.Popup {
     width: Math.min(600, parent.width - 2 * Theme.spaceXl)
     height: Math.min(contentColumn.implicitHeight, parent.height * 0.7)
     padding: 0
+    margins: Theme.spaceSm
     modal: true
     focus: true
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside

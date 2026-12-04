@@ -83,6 +83,7 @@ T.Button {
         // Explicit size: a Popup sized only implicitly gave its background zero height.
         height: optionsCol.implicitHeight + 2 * Theme.spaceXs
         implicitHeight: height
+        margins: Theme.spaceSm // stay inside the window
         padding: Theme.spaceXs
         focus: true
         onAboutToShow: placeForOpen()

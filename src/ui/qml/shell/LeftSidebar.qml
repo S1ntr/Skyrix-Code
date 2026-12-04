@@ -155,6 +155,7 @@ Rectangle {
                     delegate: Column {
                         id: projectBlock
                         required property var modelData
+                        required property int index
                         width: tree.width
 
                         ProjectRow {
@@ -163,6 +164,15 @@ Rectangle {
                             current: Workspace.currentProjectId === projectBlock.modelData.id
                             onClicked: Workspace.setExpanded(projectBlock.modelData.id, !projectBlock.modelData.expanded)
                             onNewSessionClicked: Workspace.newSession(projectBlock.modelData.id)
+                            // Dev/screenshot hooks.
+                            Connections {
+                                target: Workspace
+                                function onDevOpen(what) {
+                                    if (projectBlock.index !== 0) return
+                                    if (what === "menu:project") projectMenu.popup(parent, parent.width - 60, parent.height / 2)
+                                    else if (what === "dialog:project") confirm.ask("project", projectBlock.modelData.id, projectBlock.modelData.name)
+                                }
+                            }
                             TapHandler {
                                 acceptedButtons: Qt.RightButton
                                 onTapped: projectMenu.popup()

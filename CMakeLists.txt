@@ -154,6 +154,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/ProjectFolderDialog.qml
     src/ui/qml/chat/Transcript.qml
     src/ui/qml/chat/QueueTray.qml
+    src/ui/qml/chat/PermissionCard.qml
   RESOURCES
     assets/icon/icon-64.png
     assets/icon/icon-128.png

@@ -1235,6 +1235,69 @@ void SessionManager::seedDemo()
     m_runs.insert(live, run);
     m_queues[live] = {{newId(), QStringLiteral("Also add a unit test for an unknown model id.")},
                       {newId(), QStringLiteral("Then update the handoff doc.")}};
+
+    // Tool calls, one of them waiting for approval.
+    const QString tools = QStringLiteral("s-pty");
+    add(tools, "user", textContent(QStringLiteral("Build the terminal spike and run it.")));
+    add(tools, "assistant",
+        QJsonArray{QJsonObject{{"type", "text"},
+                               {"text", QStringLiteral("Let me look at the PTY code first.")}},
+                   QJsonObject{{"type", "tool_use"},
+                               {"id", "d1"},
+                               {"name", "glob"},
+                               {"input", QJsonObject{{"pattern", "src/platform/**/*.cpp"}}}},
+                   QJsonObject{{"type", "tool_use"},
+                               {"id", "d2"},
+                               {"name", "read_file"},
+                               {"input", QJsonObject{{"path", "src/platform/Pty.cpp"}}}},
+                   QJsonObject{{"type", "tool_use"},
+                               {"id", "d3"},
+                               {"name", "edit_file"},
+                               {"input", QJsonObject{{"path", "src/platform/Pty.cpp"},
+                                                     {"old_string", "a"},
+                                                     {"new_string", "b"}}}}},
+        QStringLiteral("tool_use"));
+    add(tools, "user",
+        QJsonArray{QJsonObject{{"type", "tool_result"},
+                               {"tool_use_id", "d1"},
+                               {"content", "src/platform/Pty.cpp\nsrc/platform/SecretStore.cpp"},
+                               {"skyrix_meta", "2 file(s)"}},
+                   QJsonObject{{"type", "tool_result"},
+                               {"tool_use_id", "d2"},
+                               {"content", "     1\t#include \"platform/Pty.h\""},
+                               {"skyrix_meta", "184 line(s)"}},
+                   QJsonObject{{"type", "tool_result"},
+                               {"tool_use_id", "d3"},
+                               {"content", "Edited src/platform/Pty.cpp."},
+                               {"skyrix_meta", "+12 −3"}}});
+    // Load the transcript before the pending turn: its call is shown live below.
+    transcriptFor(tools);
+    add(tools, "assistant",
+        QJsonArray{QJsonObject{{"type", "tool_use"},
+                               {"id", "d4"},
+                               {"name", "shell"},
+                               {"input", QJsonObject{{"command", "cmake --build --preset dev"}}}}},
+        QStringLiteral("tool_use"));
+    {
+        TranscriptModel *tt = transcriptFor(tools);
+        TranscriptModel::Item row{QStringLiteral("tool")};
+        row.title = QStringLiteral("cmake --build --preset dev");
+        row.icon = QStringLiteral("terminal");
+        row.streaming = true;
+        Run pending;
+        pending.model = QStringLiteral("claude-opus-5-5");
+        pending.provider = QStringLiteral("anthropic");
+        pending.status = tr("Waiting for your approval");
+        pending.inTools = true;
+        pending.awaitingApproval = true;
+        pending.mode = QStringLiteral("ask");
+        pending.ctx = {QStringLiteral("/demo/skyrix"), tools};
+        pending.calls = {{QStringLiteral("d4"), QStringLiteral("shell"),
+                          QJsonObject{{"command", "cmake --build --preset dev"}}, tt->append(row)}};
+        pending.callIndex = 0;
+        m_runs.insert(tools, pending);
+    }
+
     m_currentProject = QStringLiteral("skyrix");
     rebuildProjects();
     emit currentChanged();
