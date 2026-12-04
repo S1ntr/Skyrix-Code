@@ -13,6 +13,7 @@
 #include "core/UsageStore.h"
 #include "providers/ProviderRegistry.h"
 #include "providers/anthropic/AnthropicProvider.h"
+#include "providers/claude_cli/ClaudeCliProvider.h"
 
 using namespace skyrix;
 
@@ -620,6 +621,76 @@ private slots:
         const QJsonArray h =
             SessionManager::buildHistory(store.messages(sm.currentSessionId()), "anthropic");
         QCOMPARE(h[1].toObject()["content"].toArray().size(), 1);
+    }
+
+    void claudePlanResumesThroughStorage()
+    {
+        // Two turns through the real Claude plan provider (fake CLI) and SQLite: the
+        // stored history must hash exactly as the CLI session saw it, or resume would
+        // silently become a fresh session with the conversation replayed.
+        QTemporaryDir dir;
+        QFile fx(dir.filePath("turn.jsonl"));
+        QVERIFY(fx.open(QIODevice::WriteOnly));
+        fx.write(fixture("claude_stream_turn.jsonl"));
+        fx.close();
+        QFile help(dir.filePath("help.txt"));
+        QVERIFY(help.open(QIODevice::WriteOnly));
+        help.write(fixture("claude_help.txt"));
+        help.close();
+#ifdef Q_OS_WIN
+        const QString cli = dir.filePath("fakeclaude.cmd");
+        QFile f(cli);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("@echo off\r\n"
+                "if \"%1\"==\"--help\" ( type \"%~dp0help.txt\" & exit /b 0 )\r\n"
+                "echo %*> \"%~dp0args.txt\"\r\n"
+                "findstr \"^\" > \"%~dp0stdin.txt\"\r\n"
+                "type \"%~dp0turn.jsonl\"\r\n");
+#else
+        const QString cli = dir.filePath("fakeclaude.sh");
+        QFile f(cli);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("#!/bin/sh\nd=$(dirname \"$0\")\n"
+                "if [ \"$1\" = --help ]; then cat \"$d/help.txt\"; exit 0; fi\n"
+                "echo \"$*\" > \"$d/args.txt\"\n"
+                "cat > \"$d/stdin.txt\"\ncat \"$d/turn.jsonl\"\n");
+        f.setPermissions(f.permissions() | QFileDevice::ExeUser);
+#endif
+        f.close();
+        auto readArgs = [&] {
+            QFile a(dir.filePath("args.txt"));
+            a.open(QIODevice::ReadOnly);
+            return QString::fromUtf8(a.readAll());
+        };
+
+        Database db(dir.filePath("p.db"), "sessions-plan");
+        SessionStore settings(db.connectionName());
+        ProviderRegistry registry;
+        auto plan = std::make_unique<claudecli::Provider>();
+        plan->setAccountSource([cli] {
+            claudecli::AccountRef a;
+            a.id = "acc";
+            a.executable = cli;
+            a.signedIn = true;
+            a.env = QProcessEnvironment::systemEnvironment();
+            return a;
+        });
+        plan->setSessionMap([&](const QString &k) { return settings.setting("cli.session." + k); },
+                            [&](const QString &k, const QString &v) {
+                                settings.setSetting("cli.session." + k, v);
+                            });
+        registry.add(std::move(plan));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        sm.addProject(dir.filePath("proj"));
+        sm.setModel("sub:claude:opus");
+        QVERIFY(sm.send("first"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY(readArgs().contains("--session-id"));
+        QVERIFY(sm.send("second"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY2(readArgs().contains("--resume cli-1"), qPrintable(readArgs()));
     }
 
     void historyRepairsDanglingToolUse()
