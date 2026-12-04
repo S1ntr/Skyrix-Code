@@ -202,6 +202,45 @@ private slots:
         QCOMPARE(sm2.transcript()->rowCount(), 6);
     }
 
+    void mentionsAttachFiles()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        {
+            QFile f(env.projectDir + "/notes.md");
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("alpha\nbeta\n");
+        }
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        QVERIFY(sm.send("Summarise @notes.md:2, and @missing.txt"));
+        const QString sid = sm.currentSessionId();
+        QVERIFY(waitIdle(sm));
+
+        // Sent: the typed text, then the file range; internal keys stripped.
+        const QJsonObject body = QJsonDocument::fromJson(env.server.requests()[0].body).object();
+        const QJsonArray content = body["messages"].toArray()[0].toObject()["content"].toArray();
+        QCOMPARE(content.size(), 2);
+        QCOMPARE(content[0].toObject()["text"].toString(),
+                 QStringLiteral("Summarise @notes.md:2, and @missing.txt"));
+        QCOMPARE(content[1].toObject()["text"].toString(),
+                 QStringLiteral("<file path=\"notes.md\" lines=\"2-2\">\nbeta\n</file>"));
+        QVERIFY(!content[1].toObject().contains("skyrix_mention"));
+
+        // The transcript shows the text and the chip, also after a reload.
+        const auto meta = [](QAbstractItemModel *t) {
+            return t->data(t->index(0, 0), TranscriptModel::MetaRole).toString();
+        };
+        QCOMPARE(meta(sm.transcript()), QStringLiteral("notes.md\t2-2\tfile\t"));
+        SessionManager sm2(env.db.connectionName(), &env.registry, &env.stats);
+        sm2.openSession(sid);
+        QCOMPARE(sm2.transcript()->data(sm2.transcript()->index(0, 0), TranscriptModel::TextRole)
+                     .toString(),
+                 QStringLiteral("Summarise @notes.md:2, and @missing.txt"));
+        QCOMPARE(meta(sm2.transcript()), QStringLiteral("notes.md\t2-2\tfile\t"));
+    }
+
     void recordsCostWhenProviderReportsPrices()
     {
         Env env;

@@ -42,6 +42,10 @@ void MentionHighlighter::setDocument(QQuickTextDocument *document)
 
 void MentionHighlighter::setRanges(const QVariantList &ranges)
 {
+    // Re-highlighting touches the document, which re-evaluates a `ranges` binding on its
+    // text: equal ranges must stop here.
+    if (ranges == m_ranges)
+        return;
     m_ranges = ranges;
     apply();
     emit changed();

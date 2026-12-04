@@ -12,11 +12,11 @@ namespace skyrix {
 // A token only counts when the path exists (`exists` decides), so "@mention me" or an
 // e-mail address stay plain text. Trailing punctuation ("see @a.txt.") is not part of it.
 struct MentionRef {
-    QString path;    // relative, '/' separated, no trailing slash
-    int from = 0;    // optional line range (1-based, inclusive); 0 = whole file
+    QString path; // relative, '/' separated, no trailing slash
+    int from = 0; // optional line range (1-based, inclusive); 0 = whole file
     int to = 0;
-    int start = 0;   // position of the "@" in the text
-    int length = 0;  // length of the whole token
+    int start = 0;  // position of the "@" in the text
+    int length = 0; // length of the whole token
     bool quoted = false;
 };
 
@@ -30,8 +30,8 @@ struct MentionAttachment {
     QString path;
     bool dir = false;
     int from = 0, to = 0;
-    QString content;  // file text (the range), or the folder listing
-    QString note;     // why there is no or partial content
+    QString content; // file text (the range), or the folder listing
+    QString note;    // why there is no or partial content
     // <file path="…" lines="…">…</file> or <directory path="…">…</directory>
     QString block() const;
 };

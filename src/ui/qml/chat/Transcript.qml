@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import Skyrix
 
@@ -76,7 +77,26 @@ Flickable {
         Item {
             id: u
             readonly property var d: parent
-            implicitHeight: bubble.height
+            // Attached @mentions: "path<TAB>lines<TAB>kind<TAB>note" per line.
+            readonly property var chips: u.d && u.d.meta.length > 0
+                ? u.d.meta.split("\n").map(l => { const f = l.split("\t"); return { path: f[0], lines: f[1] || "", isDir: f[2] === "dir", note: f[3] || "" } })
+                : []
+            // The text with the attached mentions in the accent colour.
+            readonly property string richText: {
+                if (!u.d) return ""
+                const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                let out = esc(u.d.text)
+                for (const c of u.chips) {
+                    const plain = "@" + c.path, quoted = "@\"" + c.path + "\""
+                    const range = c.lines.length > 0 ? ":" + c.lines : ""
+                    for (const tok of [quoted + range, plain + range]) {
+                        const t = esc(tok)
+                        out = out.split(t).join("<font color=\"" + Theme.accent + "\">" + t + "</font>")
+                    }
+                }
+                return out.replace(/\n/g, "<br>")
+            }
+            implicitHeight: bubble.height + (chips.length > 0 ? chipFlow.height + Theme.spaceXs : 0)
             HoverHandler { id: userHover }
             // Rewind: go back to before this message (files and conversation).
             SxIconButton {
@@ -105,12 +125,64 @@ Flickable {
                     anchors.margins: Theme.spaceMd
                     anchors.leftMargin: Theme.spaceLg
                     anchors.rightMargin: Theme.spaceLg
-                    text: u.d ? u.d.text : ""
-                    textFormat: Text.PlainText
+                    text: u.chips.length > 0 ? u.richText : (u.d ? u.d.text : "")
+                    textFormat: u.chips.length > 0 ? Text.StyledText : Text.PlainText
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     font.pixelSize: Theme.fontSizeLg
                     lineHeight: 1.45
+                }
+            }
+            Flow {
+                id: chipFlow
+                visible: u.chips.length > 0
+                anchors.top: bubble.bottom
+                anchors.topMargin: Theme.spaceXs
+                anchors.right: parent.right
+                width: parent.width * 0.8
+                layoutDirection: Qt.RightToLeft
+                spacing: Theme.spaceXs
+                Repeater {
+                    model: u.chips.slice().reverse() // right to left: keep the order of the text
+                    delegate: T.AbstractButton {
+                        id: chip
+                        required property var modelData
+                        readonly property string name: modelData.path.substring(modelData.path.lastIndexOf("/") + 1)
+                        implicitWidth: chipRow.implicitWidth + 2 * Theme.spaceSm
+                        implicitHeight: Theme.sizeControlSm
+                        hoverEnabled: true
+                        enabled: !modelData.isDir
+                        onClicked: Workspace.openFile(modelData.path)
+                        contentItem: Item {
+                            Row {
+                                id: chipRow
+                                anchors.centerIn: parent
+                                spacing: Theme.spaceXs + 1
+                                SxIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: chip.modelData.isDir ? "folder" : "file"
+                                    size: 12
+                                    color: Theme.textMuted
+                                }
+                                SxLabel {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: chip.name + (chip.modelData.lines.length > 0 ? ":" + chip.modelData.lines : "")
+                                    font.pixelSize: Theme.fontSizeSm
+                                    color: chip.hovered ? Theme.textPrimary : chip.modelData.note.length > 0 ? Theme.textMuted : Theme.textSecondary
+                                }
+                            }
+                        }
+                        background: Rectangle {
+                            radius: Theme.radiusSm
+                            color: chip.hovered ? Theme.bgHover : "transparent"
+                            border.width: 1
+                            border.color: Theme.border
+                        }
+                        SxToolTip {
+                            visible: chip.hovered
+                            text: chip.modelData.path + (chip.modelData.note.length > 0 ? " — " + chip.modelData.note : "")
+                        }
+                    }
                 }
             }
         }

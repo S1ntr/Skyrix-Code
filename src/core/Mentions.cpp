@@ -143,9 +143,9 @@ QString MentionAttachment::block() const
         attrs += QStringLiteral(" note=\"%1\"").arg(esc(note));
     const QString tag = dir ? QStringLiteral("directory") : QStringLiteral("file");
     return QStringLiteral("<%1%2>\n%3%4</%1>")
-        .arg(tag, attrs, content, content.endsWith(QLatin1Char('\n')) || content.isEmpty()
-                                      ? QString()
-                                      : QStringLiteral("\n"));
+        .arg(tag, attrs, content,
+             content.endsWith(QLatin1Char('\n')) || content.isEmpty() ? QString()
+                                                                      : QStringLiteral("\n"));
 }
 
 QList<MentionAttachment> buildAttachments(const QString &root, const QString &text,
@@ -183,16 +183,18 @@ QList<MentionAttachment> buildAttachments(const QString &root, const QString &te
         a.from = r.from;
         a.to = r.to;
         if (a.dir) {
-            const QFileInfoList entries = QDir(fi.filePath())
-                                              .entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot,
-                                                             QDir::DirsFirst | QDir::IgnoreCase | QDir::Name);
+            const QFileInfoList entries =
+                QDir(fi.filePath())
+                    .entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot,
+                                   QDir::DirsFirst | QDir::IgnoreCase | QDir::Name);
             int n = 0;
             for (const QFileInfo &e : entries) {
                 if (n++ >= limits.dirEntries) {
                     a.note = QObject::tr("listing cut at %1 entries").arg(limits.dirEntries);
                     break;
                 }
-                a.content += e.fileName() + (e.isDir() ? QStringLiteral("/\n") : QStringLiteral("\n"));
+                a.content +=
+                    e.fileName() + (e.isDir() ? QStringLiteral("/\n") : QStringLiteral("\n"));
             }
             out << a;
             continue;

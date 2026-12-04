@@ -36,11 +36,46 @@ Rectangle {
         else root.submit()
     }
     function focusInput() { input.forceActiveFocus() }
+
+    // --- "@" mentions -------------------------------------------------------------
+    // The token being typed at the cursor ({start, query}) or null.
+    property var mention: null
+    property int mentionIndex: 0
+    property int mentionDismissedAt: -1 // Esc: no popup again until another "@"
+    // fileCount: search again when the scan of the project arrives
+    readonly property var mentionResults: mention && Files.root.length > 0 && Files.fileCount >= 0 ? Files.search(mention.query, 8) : []
+    readonly property bool mentionOpen: mention !== null && mentionResults.length > 0 && input.activeFocus
+                                        && mention.start !== mentionDismissedAt
+    function updateMention() {
+        const t = input.text
+        const pos = input.cursorPosition
+        let i = pos - 1
+        while (i >= 0 && t[i] !== "@" && !/\s/.test(t[i])) i--
+        if (i >= 0 && t[i] === "@" && (i === 0 || /[\s(\[{,;"']/.test(t[i - 1]))) {
+            const q = t.substring(i + 1, pos)
+            if (!mention || mention.start !== i || mention.query !== q) {
+                mention = { start: i, query: q }
+                mentionIndex = 0
+            }
+        } else {
+            mention = null
+        }
+    }
+    function acceptMention(item) {
+        if (!mention || !item) return
+        const plain = !/[\s"]/.test(item.path)
+        const token = "@" + (plain ? item.path : "\"" + item.path + "\"") + (item.isDir && plain ? "/" : " ")
+        const start = mention.start
+        input.remove(start, input.cursorPosition)
+        input.insert(start, token)
+        input.cursorPosition = start + token.length
+        if (!item.isDir || !plain) mention = null // a folder: keep narrowing inside it
+        else updateMention()
+    }
     function setText(t) { input.text = t; input.cursorPosition = t.length }
     // Brings text back for editing without losing what is already typed.
     function editText(t) {
-        setText(input.text.trim().length > 0 ? input.text.replace(/\s+$/, "") + "
-" + t : t)
+        setText(input.text.trim().length > 0 ? input.text.replace(/\s+$/, "") + "\n" + t : t)
         input.forceActiveFocus()
     }
 
@@ -85,8 +120,26 @@ Rectangle {
             font.family: Theme.fontUiResolved
             font.pixelSize: Theme.fontSizeLg
             topPadding: Theme.spaceXs
+            Keys.onPressed: (event) => {
+                if (!root.mentionOpen) return
+                const n = root.mentionResults.length
+                if (event.key === Qt.Key_Down) root.mentionIndex = (root.mentionIndex + 1) % n
+                else if (event.key === Qt.Key_Up) root.mentionIndex = (root.mentionIndex + n - 1) % n
+                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Tab)
+                    root.acceptMention(root.mentionResults[Math.min(root.mentionIndex, n - 1)])
+                else if (event.key === Qt.Key_Escape) root.mentionDismissedAt = root.mention.start
+                else return
+                event.accepted = true
+            }
             Keys.onReturnPressed: (event) => root.handleReturn(event)
             Keys.onEnterPressed: (event) => root.handleReturn(event)
+            onTextChanged: root.updateMention()
+            onCursorPositionChanged: root.updateMention()
+            MentionHighlighter {
+                document: input.textDocument
+                ranges: Files.root.length > 0 && Files.fileCount >= 0 ? Files.mentionsIn(input.text) : []
+                color: Theme.accent
+            }
             SxLabel {
                 x: input.leftPadding
                 y: input.topPadding
@@ -144,6 +197,92 @@ Rectangle {
                         : qsTr("Stop the agent")
                 }
             }
+        }
+    }
+
+    // Files and folders for the "@" being typed. Keeps the focus in the text.
+    T.Popup {
+        id: mentionPopup
+        parent: root
+        visible: root.mentionOpen
+        x: 0
+        y: -height - Theme.spaceXs
+        width: Math.min(root.width, 460)
+        height: mentionList.implicitHeight + 2 * Theme.spaceXs
+        implicitHeight: height
+        padding: Theme.spaceXs
+        focus: false
+        closePolicy: T.Popup.NoAutoClose
+        background: SxPopupBackground { radius: Theme.radiusLg }
+        contentItem: Column {
+            id: mentionList
+            Repeater {
+                model: root.mentionResults
+                delegate: T.ItemDelegate {
+                    id: row
+                    required property var modelData
+                    required property int index
+                    readonly property bool current: index === root.mentionIndex
+                    width: mentionPopup.width - 2 * Theme.spaceXs
+                    implicitHeight: Theme.sizeControlMd
+                    leftPadding: Theme.spaceSm
+                    rightPadding: Theme.spaceSm
+                    topPadding: 0
+                    bottomPadding: 0
+                    hoverEnabled: true
+                    focusPolicy: Qt.NoFocus
+                    onHoveredChanged: if (hovered) root.mentionIndex = index
+                    onClicked: root.acceptMention(modelData)
+                    contentItem: RowLayout {
+                        spacing: Theme.spaceSm
+                        SxIcon {
+                            Layout.alignment: Qt.AlignVCenter
+                            name: row.modelData.isDir ? "folder" : "file"
+                            size: 14
+                            color: row.current ? Theme.textPrimary : Theme.textMuted
+                        }
+                        SxLabel {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredWidth: Math.min(implicitWidth, row.width * 0.6)
+                            text: row.modelData.name + (row.modelData.isDir ? "/" : "")
+                            color: Theme.textPrimary
+                            elide: Text.ElideMiddle
+                        }
+                        SxLabel {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.fillWidth: true
+                            text: row.modelData.dir
+                            muted: true
+                            font.pixelSize: Theme.fontSizeSm
+                            elide: Text.ElideMiddle
+                        }
+                        SxLabel {
+                            Layout.alignment: Qt.AlignVCenter
+                            visible: row.modelData.status.length > 0
+                            text: row.modelData.status
+                            mono: true
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Theme.fontWeightMedium
+                            color: row.modelData.status === "M" ? Theme.warning
+                                 : row.modelData.status === "D" ? Theme.danger : Theme.success
+                        }
+                    }
+                    background: Rectangle {
+                        radius: Theme.radiusSm
+                        color: row.current ? Theme.bgActive : "transparent"
+                    }
+                }
+            }
+        }
+    }
+
+    // Dev hook (--open popover:mention): a query typed in the composer.
+    Connections {
+        target: Workspace
+        function onDevOpen(what) {
+            if (what !== "mention") return
+            input.forceActiveFocus()
+            root.setText("Fix the colours in @design/tokens.json and look at @READ")
         }
     }
 }

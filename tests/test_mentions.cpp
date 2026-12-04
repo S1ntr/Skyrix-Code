@@ -21,8 +21,9 @@ private slots:
     {
         const QSet<QString> files = {"src", "src/main.cpp", "a b.txt", "README.md"};
         auto exists = [&](const QString &p) { return files.contains(p); };
-        const QString text = "look at @src/main.cpp:10-20, and @\"a b.txt\" or (@README.md). mail me@x.com @nope "
-                             "@src/ @../etc @src/main.cpp";
+        const QString text =
+            "look at @src/main.cpp:10-20, and @\"a b.txt\" or (@README.md). mail me@x.com @nope "
+            "@src/ @../etc @src/main.cpp";
         const auto m = parseMentions(text, exists);
         QCOMPARE(m.size(), 5);
         QCOMPARE(m[0].path, QString("src/main.cpp"));
@@ -50,14 +51,17 @@ private slots:
 
         MentionLimits lim;
         lim.perFile = 1000;
-        const auto a = buildAttachments(root,
-                                        "@src/a.txt @src/a.txt:2-3 @src/b.bin @big.txt @src @src/a.txt "
-                                        "@../skyrix_outside.txt @src/a.txt:9-9",
-                                        lim);
-        QCOMPARE(a.size(), 7 - 1); // the repeated whole-file mention is merged; the outside one is dropped
+        const auto a =
+            buildAttachments(root,
+                             "@src/a.txt @src/a.txt:2-3 @src/b.bin @big.txt @src @src/a.txt "
+                             "@../skyrix_outside.txt @src/a.txt:9-9",
+                             lim);
+        QCOMPARE(a.size(),
+                 7 - 1); // the repeated whole-file mention is merged; the outside one is dropped
         QCOMPARE(a[0].content, QString("one\ntwo\nthree\nfour\n"));
         QCOMPARE(a[1].content, QString("two\nthree\n"));
-        QCOMPARE(a[1].block(), QString("<file path=\"src/a.txt\" lines=\"2-3\">\ntwo\nthree\n</file>"));
+        QCOMPARE(a[1].block(),
+                 QString("<file path=\"src/a.txt\" lines=\"2-3\">\ntwo\nthree\n</file>"));
         QVERIFY(a[2].content.isEmpty() && a[2].note.contains("binary"));
         QCOMPARE(a[3].content.size(), 1000);
         QVERIFY(a[3].note.contains("truncated"));

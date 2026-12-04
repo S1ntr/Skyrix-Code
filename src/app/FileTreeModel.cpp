@@ -450,10 +450,8 @@ QVariantList FileTreeModel::mentionsIn(const QString &text) const
         parseMentions(text, [this](const QString &p) { return m_byPath.contains(p); });
     for (const MentionRef &r : refs) {
         const Node *n = m_byPath.value(r.path);
-        out.append(QVariantMap{{"start", r.start},
-                               {"length", r.length},
-                               {"path", r.path},
-                               {"isDir", n && n->dir}});
+        out.append(QVariantMap{
+            {"start", r.start}, {"length", r.length}, {"path", r.path}, {"isDir", n && n->dir}});
     }
     return out;
 }

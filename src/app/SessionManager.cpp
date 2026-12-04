@@ -1733,7 +1733,19 @@ void SessionManager::seedDemo()
                                     "import json, sys\n\ndef main(src, dst):\n"
                                     "    tokens = json.load(open(src))\n");
     }
-    add(s, "user", textContent(QStringLiteral("Now check the light theme too.")));
+    {
+        // A message with @mentions (chips under the bubble).
+        QJsonArray c = textContent(QStringLiteral(
+            "Now check the light theme too, @design/tokens.json and @tools/gen_theme.py:20-48."));
+        c.append(QJsonObject{{"type", "text"},
+                             {"text", QStringLiteral("<file path=\"design/tokens.json\">\n{}\n</file>")},
+                             {"skyrix_mention", QStringLiteral("design/tokens.json\t\tfile\t")}});
+        c.append(QJsonObject{
+            {"type", "text"},
+            {"text", QStringLiteral("<file path=\"tools/gen_theme.py\" lines=\"20-48\">\n</file>")},
+            {"skyrix_mention", QStringLiteral("tools/gen_theme.py\t20-48\tfile\t")}});
+        add(s, "user", c);
+    }
     m_transcripts.clear();
     addError(s, friendlyTitle(QStringLiteral("overloaded_error")),
              friendlyError(QStringLiteral("overloaded_error"), {}));
