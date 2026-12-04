@@ -64,6 +64,8 @@ void registerDefaultCommands(skyrix::CommandRegistry &r)
         {"view.browser", "Show browser", "View", ""},
         {"view.terminal", "Show terminal", "View", ""},
         {"view.files", "Show files", "View", ""},
+        {"view.editor", "Show editor", "View", ""},
+        {"view.splitPanel", "Split side panel", "View", ""},
         {"view.session", "Show session details", "View", ""},
         {"theme.dark", "Use dark theme", "Theme", ""},
         {"theme.light", "Use light theme", "Theme", ""},

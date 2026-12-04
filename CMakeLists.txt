@@ -155,7 +155,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml
     src/ui/qml/state/Prefs.qml
-    src/ui/qml/shell/ActivityBar.qml
+    src/ui/qml/shell/PanelSwitcher.qml
     src/ui/qml/shell/CenterPane.qml
     src/ui/qml/shell/CommandPalette.qml
     src/ui/qml/shell/Composer.qml

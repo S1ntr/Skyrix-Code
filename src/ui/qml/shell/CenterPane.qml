@@ -7,8 +7,13 @@ Rectangle {
     id: root
     color: Theme.bgApp
     property bool leftCollapsed: false
+    // Side panel state for the panel icons in the top bar.
+    property string panelTab: "browser"
+    property string panelBottomTab: ""
+    property bool panelOpen: true
     signal toggleLeft()
-    signal toggleRight()
+    signal panelClicked(string tab)
+    signal panelPlaced(string pane, string tab)
 
     readonly property var project: Workspace.currentProject
     readonly property var session: Workspace.currentSession
@@ -41,10 +46,13 @@ Rectangle {
                 font.weight: Theme.fontWeightMedium
                 Layout.fillWidth: true
             }
-            SxIconButton {
-                iconName: "panel-right"
-                tooltip: qsTr("Toggle side panel")
-                onClicked: root.toggleRight()
+            PanelSwitcher {
+                Layout.alignment: Qt.AlignVCenter
+                currentTab: root.panelTab
+                bottomTab: root.panelBottomTab
+                panelOpen: root.panelOpen
+                onTabClicked: (tab) => root.panelClicked(tab)
+                onTabPlaced: (pane, tab) => root.panelPlaced(pane, tab)
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }

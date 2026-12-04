@@ -135,6 +135,8 @@ ApplicationWindow {
             case "view.browser": win.showRightTab("browser"); break
             case "view.terminal": win.showRightTab("terminal"); break
             case "view.files": win.showRightTab("files"); break
+            case "view.editor": win.showRightTab("editor"); break
+            case "view.splitPanel": win.splitRight(); break
             case "view.session": win.showRightTab("session"); break
             case "theme.dark": win.setTheme("dark"); break
             case "theme.light": win.setTheme("light"); break
@@ -187,7 +189,11 @@ ApplicationWindow {
                     SplitView.minimumWidth: Theme.sizeCenterMin
                     leftCollapsed: win.compact || !win.leftVisible
                     onToggleLeft: win.toggleLeft()
-                    onToggleRight: win.toggleRight()
+                    panelTab: win.rightTab
+                    panelBottomTab: win.rightBottomTab
+                    panelOpen: win.medium ? rightDrawer.visible : win.rightVisible
+                    onPanelClicked: (tab) => win.showRightTab(tab)
+                    onPanelPlaced: (pane, tab) => win.placeRightTab(pane, tab)
                 }
                 Item {
                     id: rightSlot
@@ -195,15 +201,6 @@ ApplicationWindow {
                     SplitView.minimumWidth: Theme.sizeRightPanelMin
                     SplitView.preferredWidth: Theme.sizeRightPanelDefault
                 }
-            }
-
-            ActivityBar {
-                Layout.fillHeight: true
-                currentTab: win.rightTab
-                bottomTab: win.rightBottomTab
-                panelOpen: win.medium ? rightDrawer.visible : win.rightVisible
-                onTabClicked: (tab) => win.showRightTab(tab)
-                onTabPlaced: (pane, tab) => win.placeRightTab(pane, tab)
             }
         }
 
