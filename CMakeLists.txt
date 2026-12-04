@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.25)
 project(SkyrixCode VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -26,6 +26,8 @@ if(NOT _gen_rc EQUAL 0)
   message(FATAL_ERROR "Theme generation failed (${_gen_rc})")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SKYRIX_TOKENS} ${SKYRIX_THEME_GEN})
+set_source_files_properties(src/ui/qml/state/Workspace.qml src/ui/qml/state/Prefs.qml
+  PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(${SKYRIX_THEME_QML} PROPERTIES
   QT_QML_SINGLETON_TYPE TRUE
   QT_RESOURCE_ALIAS design/Theme.qml)
@@ -84,6 +86,11 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxSignalDot.qml
     src/ui/qml/components/SxKeycap.qml
     src/ui/qml/components/SxPopupBackground.qml
+    src/ui/qml/components/SxMonogram.qml
+    src/ui/qml/components/SxChoiceChip.qml
+    src/ui/qml/components/SxSwitch.qml
+    src/ui/qml/state/Workspace.qml
+    src/ui/qml/state/Prefs.qml
     src/ui/qml/shell/ActivityBar.qml
     src/ui/qml/shell/CenterPane.qml
     src/ui/qml/shell/CommandPalette.qml
@@ -91,6 +98,10 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/LeftSidebar.qml
     src/ui/qml/shell/RightPanel.qml
     src/ui/qml/shell/SessionRow.qml
+    src/ui/qml/shell/ProjectRow.qml
+    src/ui/qml/shell/NewSessionView.qml
+    src/ui/qml/shell/SessionView.qml
+    src/ui/qml/shell/SettingsDialog.qml
     src/ui/qml/shell/SidebarRow.qml
     src/ui/qml/shell/StatusBar.qml
   RESOURCES

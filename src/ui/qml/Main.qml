@@ -66,6 +66,9 @@ ApplicationWindow {
         if (s) split.restoreState(s)
         if (startupOverlay === "palette") palette.open()
         else if (startupOverlay === "about") about.open()
+        else if (startupOverlay === "settings") settings.openPage("appearance")
+        else if (startupOverlay === "statusbar") settings.openPage("statusbar")
+        else if (startupOverlay.indexOf("session:") === 0) Workspace.openSession(startupOverlay.substring(8))
     }
     onClosing: saveLayout()
 
@@ -82,8 +85,9 @@ ApplicationWindow {
             case "theme.dark": win.setTheme("dark"); break
             case "theme.light": win.setTheme("light"); break
             case "theme.highContrast": win.setTheme("highContrast"); break
-            case "app.newSession": toasts.show(qsTr("Sessions arrive in phase 2"), "info"); break
-            case "app.settings": toasts.show(qsTr("Settings arrive in phase 2"), "info"); break
+            case "app.newSession": if (Workspace.currentProject) Workspace.newSession(Workspace.currentProjectId); break
+            case "app.settings": settings.openPage("appearance"); break
+            case "app.statusBar": settings.openPage("statusbar"); break
             case "help.about": about.open(); break
             }
         }
@@ -128,7 +132,6 @@ ApplicationWindow {
                     SplitView.fillWidth: true
                     SplitView.minimumWidth: Theme.sizeCenterMin
                     leftCollapsed: win.compact || !win.leftVisible
-                    busy: false
                     onToggleLeft: win.toggleLeft()
                     onToggleRight: win.toggleRight()
                 }
@@ -151,6 +154,7 @@ ApplicationWindow {
         StatusBar {
             Layout.fillWidth: true
             onPaletteRequested: palette.open()
+            onCustomizeRequested: settings.openPage("statusbar")
         }
     }
 
@@ -159,7 +163,7 @@ ApplicationWindow {
         id: leftContent
         parent: win.compact ? leftDrawer.contentItem : leftSlot
         anchors.fill: parent
-        onNewSessionRequested: Commands.trigger("app.newSession")
+        onSettingsRequested: settings.openPage("appearance")
         onCollapseRequested: win.toggleLeft()
     }
     RightPanel {
@@ -193,6 +197,7 @@ ApplicationWindow {
     onMediumChanged: if (!medium) rightDrawer.close()
 
     CommandPalette { id: palette }
+    SettingsDialog { id: settings }
 
     SxDialog {
         id: about

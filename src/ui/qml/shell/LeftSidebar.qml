@@ -3,13 +3,13 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
 
-// Project switcher, new session, sessions grouped by recency.
-// Placeholder data until SessionManager lands (phase 2).
+// Projects are destinations; sessions live under the project they work in.
 Rectangle {
     id: root
     color: Theme.bgSidebar
-    signal newSessionRequested()
     signal collapseRequested()
+    signal settingsRequested()
+    signal addProjectRequested()
 
     Rectangle {
         anchors.right: parent.right
@@ -23,40 +23,23 @@ Rectangle {
         anchors.rightMargin: 1
         spacing: 0
 
-        // Project switcher
+        // Brand
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.sizeTitleBar
-            Layout.leftMargin: Theme.spaceSm
+            Layout.leftMargin: Theme.spaceMd
             Layout.rightMargin: Theme.spaceSm
-            spacing: Theme.spaceXs
-
-            T.AbstractButton {
-                id: switcher
+            spacing: Theme.spaceSm
+            Image {
+                source: "qrc:/qt/qml/Skyrix/assets/icon/icon-64.png"
+                sourceSize: Qt.size(18, 18)
+                Layout.preferredWidth: 18
+                Layout.preferredHeight: 18
+            }
+            SxLabel {
+                text: "Skyrix Code"
+                font.weight: Theme.fontWeightSemibold
                 Layout.fillWidth: true
-                implicitHeight: Theme.sizeControlMd + 2
-                hoverEnabled: true
-                contentItem: RowLayout {
-                    spacing: Theme.spaceSm
-                    Image {
-                        source: "qrc:/qt/qml/Skyrix/assets/icon/icon-64.png"
-                        sourceSize: Qt.size(18, 18)
-                        Layout.preferredWidth: 18
-                        Layout.preferredHeight: 18
-                        Layout.leftMargin: Theme.spaceXs + 2
-                    }
-                    SxLabel {
-                        text: "skyrix-code"
-                        font.weight: Theme.fontWeightSemibold
-                        Layout.fillWidth: false
-                    }
-                    SxIcon { name: "chevron-down"; size: Theme.sizeIconSm; color: Theme.textMuted }
-                    Item { Layout.fillWidth: true }
-                }
-                background: Rectangle {
-                    radius: Theme.radiusSm
-                    color: switcher.hovered ? Theme.bgHover : "transparent"
-                }
             }
             SxIconButton {
                 iconName: "panel-left"
@@ -69,72 +52,136 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.spaceSm
             Layout.rightMargin: Theme.spaceSm
-            spacing: Theme.spaceXxs
+            spacing: Theme.spaceXs
 
-            SidebarRow {
+            T.Button {
+                id: newBtn
                 Layout.fillWidth: true
-                iconName: "plus"
-                text: qsTr("New session")
-                shortcut: "Ctrl+N"
-                onClicked: root.newSessionRequested()
+                implicitHeight: Theme.sizeControlMd + 2
+                enabled: Workspace.currentProject !== null
+                hoverEnabled: true
+                leftPadding: Theme.spaceSm + 2
+                rightPadding: Theme.spaceXs + 2
+                onClicked: Workspace.newSession(Workspace.currentProjectId)
+                contentItem: Item {
+                    SxIcon {
+                        id: plusIcon
+                        name: "plus"
+                        size: Theme.sizeIconSm
+                        color: Theme.textPrimary
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    SxLabel {
+                        anchors.left: plusIcon.right
+                        anchors.leftMargin: Theme.spaceSm
+                        anchors.right: newKeys.left
+                        anchors.rightMargin: Theme.spaceSm
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("New session")
+                        font.weight: Theme.fontWeightMedium
+                    }
+                    SxKeycap {
+                        id: newKeys
+                        sequence: "Ctrl+N"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+                background: Rectangle {
+                    radius: Theme.radiusSm
+                    color: newBtn.down ? Theme.bgActive : newBtn.hovered ? Theme.bgHover : Theme.bgSurface
+                    border.width: 1
+                    border.color: Theme.borderStrong
+                }
+                SxToolTip {
+                    visible: newBtn.hovered && Workspace.currentProject !== null
+                    text: qsTr("Starts in %1").arg(Workspace.currentProject ? Workspace.currentProject.name : "")
+                }
             }
             SxTextField {
                 Layout.fillWidth: true
-                Layout.topMargin: Theme.spaceXs
                 iconName: "search"
                 placeholderText: qsTr("Search sessions")
+                shortcut: "Ctrl+P"
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.spaceLg
+            Layout.leftMargin: Theme.spaceMd + 2
+            Layout.rightMargin: Theme.spaceSm
+            SxLabel {
+                text: qsTr("Projects")
+                muted: true
+                font.pixelSize: Theme.fontSizeSm
+                font.weight: Theme.fontWeightMedium
+                Layout.fillWidth: true
+            }
+            SxIconButton {
+                iconName: "folder-plus"
+                size: Theme.sizeControlSm
+                iconSize: Theme.sizeIconSm
+                tooltip: qsTr("Add project folder")
+                onClicked: root.addProjectRequested()
             }
         }
 
         Flickable {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.topMargin: Theme.spaceMd
-            contentHeight: groups.implicitHeight
+            Layout.topMargin: Theme.spaceXxs
+            contentHeight: tree.implicitHeight + Theme.spaceMd
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
             Column {
-                id: groups
-                width: parent.width
-                spacing: Theme.spaceLg
+                id: tree
+                x: Theme.spaceSm
+                width: parent.width - 2 * Theme.spaceSm
+                spacing: Theme.spaceSm
 
                 Repeater {
-                    model: [
-                        { label: qsTr("Today"), items: [
-                            { title: "Design system tokens", agent: "Skyrix", time: "2m", running: true, active: false },
-                            { title: "Provider registry", agent: "Claude Code", time: "2h", running: false, active: false }
-                        ] },
-                        { label: qsTr("Yesterday"), items: [
-                            { title: "Terminal spike with ConPTY", agent: "Codex", time: "Wed", running: false, active: false },
-                            { title: "CI matrix for macOS", agent: "Skyrix", time: "Wed", running: false, active: false }
-                        ] }
-                    ]
+                    model: Workspace.projects
                     delegate: Column {
-                        id: group
+                        id: projectBlock
                         required property var modelData
-                        width: groups.width
-                        spacing: Theme.spaceXxs
+                        width: tree.width
 
-                        SxLabel {
-                            x: Theme.spaceLg + 2
-                            height: 22
-                            text: group.modelData.label
-                            muted: true
-                            font.pixelSize: Theme.fontSizeSm
-                            font.weight: Theme.fontWeightMedium
+                        ProjectRow {
+                            width: parent.width
+                            project: projectBlock.modelData
+                            current: Workspace.currentProjectId === projectBlock.modelData.id
+                            onClicked: Workspace.setExpanded(projectBlock.modelData.id, !projectBlock.modelData.expanded)
+                            onNewSessionClicked: Workspace.newSession(projectBlock.modelData.id)
                         }
+
+                        // Draft row while composing a new session in this project.
+                        SessionRow {
+                            visible: projectBlock.modelData.expanded
+                                     && Workspace.currentProjectId === projectBlock.modelData.id
+                                     && Workspace.currentSessionId === ""
+                            width: parent.width
+                            title: qsTr("New session")
+                            time: qsTr("draft")
+                            agent: Workspace.labelOf(Workspace.agents, Workspace.agent)
+                            active: true
+                            last: projectBlock.modelData.sessions.length === 0
+                        }
+
                         Repeater {
-                            model: group.modelData.items
+                            model: projectBlock.modelData.expanded ? projectBlock.modelData.sessions : []
                             delegate: SessionRow {
                                 required property var modelData
-                                x: Theme.spaceSm
-                                width: groups.width - 2 * Theme.spaceSm
+                                required property int index
+                                width: projectBlock.width
                                 title: modelData.title
                                 agent: modelData.agent
                                 time: modelData.time
                                 running: modelData.running
-                                active: modelData.active
+                                active: Workspace.currentSessionId === modelData.id
+                                last: index === projectBlock.modelData.sessions.length - 1
+                                onClicked: Workspace.openSession(modelData.id)
                             }
                         }
                     }
@@ -150,6 +197,7 @@ Rectangle {
             iconName: "settings"
             text: qsTr("Settings")
             shortcut: "Ctrl+,"
+            onClicked: root.settingsRequested()
         }
     }
 }

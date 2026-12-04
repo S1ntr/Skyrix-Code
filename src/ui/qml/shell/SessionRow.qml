@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Templates as T
 import Skyrix
 
-// One session in the sidebar: title + relative time, agent underneath.
-// A signal dot marks a session whose agent is currently working.
+// Session nested under its project. A thread line ties it to the project;
+// a signal dot on that line means the agent is working right now.
 T.ItemDelegate {
     id: root
     property string title
@@ -11,55 +11,76 @@ T.ItemDelegate {
     property string time
     property bool running: false
     property bool active: false
+    property bool last: false
+    // x of the project's monogram centre, where the thread line runs.
+    property real threadX: 26
 
-    implicitHeight: 46
-    leftPadding: Theme.spaceSm + 2
-    rightPadding: Theme.spaceSm + 2
-    topPadding: Theme.spaceXs + 2
-    bottomPadding: Theme.spaceXs + 2
+    implicitHeight: Theme.sizeControlMd + 2
+    leftPadding: threadX + Theme.spaceMd
+    rightPadding: Theme.spaceSm
     hoverEnabled: true
+
+    // Thread line
+    Rectangle {
+        x: root.threadX
+        width: 1
+        y: 0
+        height: root.last ? parent.height / 2 : parent.height
+        color: Theme.border
+        z: 1
+    }
+    Rectangle {
+        x: root.threadX
+        y: parent.height / 2
+        width: Theme.spaceSm - 1
+        height: 1
+        color: Theme.border
+        visible: !root.running
+        z: 1
+    }
+    SxSignalDot {
+        visible: root.running
+        running: root.running
+        size: 7
+        x: root.threadX - width / 2 + 0.5
+        anchors.verticalCenter: parent.verticalCenter
+        z: 2
+    }
 
     contentItem: Item {
         SxLabel {
-            id: titleLabel
             anchors.left: parent.left
             anchors.right: timeLabel.left
             anchors.rightMargin: Theme.spaceSm
-            anchors.top: parent.top
+            anchors.verticalCenter: parent.verticalCenter
             text: root.title
-            color: root.active ? Theme.textPrimary : Theme.textSecondary
+            color: root.active || root.hovered ? Theme.textPrimary : Theme.textSecondary
             font.weight: root.active ? Theme.fontWeightMedium : Theme.fontWeightRegular
         }
         SxLabel {
             id: timeLabel
             anchors.right: parent.right
-            anchors.baseline: titleLabel.baseline
-            text: root.time
-            muted: true
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.running ? qsTr("working") : root.time
+            color: root.running ? Theme.accent : Theme.textMuted
             font.pixelSize: Theme.fontSizeXs
-        }
-        Row {
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            spacing: Theme.spaceXs + 2
-            SxSignalDot {
-                visible: root.running
-                running: root.running
-                size: 6
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            SxLabel {
-                text: root.running ? root.agent + qsTr(" is working") : root.agent
-                muted: !root.running
-                secondary: root.running
-                font.pixelSize: Theme.fontSizeSm
-            }
         }
     }
 
-    background: Rectangle {
-        radius: Theme.radiusSm
-        color: root.active ? Theme.bgActive : root.hovered ? Theme.bgHover : "transparent"
-        Behavior on color { ColorAnimation { duration: Theme.motionFast } }
+    background: Item {
+        Rectangle {
+            x: root.threadX + Theme.spaceSm + 2
+            width: parent.width - x
+            height: parent.height
+            radius: Theme.radiusSm
+            color: root.active ? Theme.bgActive : root.hovered ? Theme.bgHover : "transparent"
+            Behavior on color { ColorAnimation { duration: Theme.motionFast } }
+        }
+    }
+
+    SxToolTip {
+        visible: root.hovered
+        text: root.agent + (root.running ? qsTr(" is working on this session") : "")
+        delay: 900
     }
 }

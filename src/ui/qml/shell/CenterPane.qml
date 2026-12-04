@@ -2,22 +2,21 @@ import QtQuick
 import QtQuick.Layouts
 import Skyrix
 
-// Session canvas. Empty session: the composer is the hero, centred.
-// With messages (phase 2) the composer docks at the bottom of the chat column.
+// Session canvas: breadcrumb header, then either a new-session draft or an open session.
 Rectangle {
     id: root
     color: Theme.bgApp
     property bool leftCollapsed: false
-    property bool hasMessages: false
-    property bool busy: false
     signal toggleLeft()
     signal toggleRight()
+
+    readonly property var project: Workspace.currentProject
+    readonly property var session: Workspace.currentSession
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // Header
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.sizeTitleBar
@@ -30,12 +29,17 @@ Rectangle {
                 tooltip: qsTr("Show sidebar")
                 onClicked: root.toggleLeft()
             }
+            SxMonogram { name: root.project ? root.project.name : "?"; size: 18 }
             SxLabel {
-                text: qsTr("New session")
-                font.weight: Theme.fontWeightMedium
+                text: root.project ? root.project.name : ""
+                secondary: true
             }
-            SxSignalDot { visible: root.busy; running: root.busy; size: 6 }
-            Item { Layout.fillWidth: true }
+            SxLabel { text: "/"; muted: true }
+            SxLabel {
+                text: root.session ? root.session.title : qsTr("New session")
+                font.weight: Theme.fontWeightMedium
+                Layout.fillWidth: true
+            }
             SxIconButton {
                 iconName: "panel-right"
                 tooltip: qsTr("Toggle side panel")
@@ -44,72 +48,13 @@ Rectangle {
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
-        // Empty state: the composer is the most characteristic object here.
-        Item {
+        Loader {
             Layout.fillWidth: true
             Layout.fillHeight: true
-
-            Column {
-                id: hero
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: -Theme.spaceXxxl
-                width: Math.min(parent.width - 2 * Theme.spaceXl, 680)
-                spacing: Theme.spaceXl
-
-                Column {
-                    width: parent.width
-                    spacing: Theme.spaceSm
-                    SxLabel {
-                        width: parent.width
-                        text: qsTr("New session in skyrix-code")
-                        font.pixelSize: Theme.fontSize3xl
-                        font.weight: Theme.fontWeightSemibold
-                        font.letterSpacing: -0.6
-                    }
-                    SxLabel {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
-                        secondary: true
-                        font.pixelSize: Theme.fontSizeLg
-                        lineHeight: 1.4
-                        text: qsTr("Describe a change. The agent plans it, edits the files and runs the checks, asking before it touches anything.")
-                    }
-                }
-
-                Composer {
-                    width: parent.width
-                    large: true
-                    busy: root.busy
-                }
-
-                Column {
-                    width: parent.width
-                    spacing: Theme.spaceXxs
-                    SxLabel {
-                        height: 24
-                        text: qsTr("Start from")
-                        muted: true
-                        font.pixelSize: Theme.fontSizeSm
-                        font.weight: Theme.fontWeightMedium
-                        leftPadding: Theme.spaceSm + 2
-                    }
-                    Repeater {
-                        model: [
-                            { icon: "search",   text: qsTr("Explain how this codebase is structured") },
-                            { icon: "activity", text: qsTr("Find out why the tests fail and fix them") },
-                            { icon: "git-branch", text: qsTr("Review the changes on this branch") }
-                        ]
-                        delegate: SidebarRow {
-                            required property var modelData
-                            width: hero.width
-                            iconName: modelData.icon
-                            text: modelData.text
-                        }
-                    }
-                }
-            }
+            sourceComponent: root.session ? sessionView : newView
         }
     }
+
+    Component { id: newView; NewSessionView {} }
+    Component { id: sessionView; SessionView {} }
 }

@@ -43,6 +43,7 @@ void registerDefaultCommands(skyrix::CommandRegistry &r)
         {"theme.highContrast", "Use high contrast theme", "Theme", ""},
         {"app.newSession", "New session", "Session", "Ctrl+N"},
         {"app.settings", "Open settings", "Preferences", "Ctrl+,"},
+        {"app.statusBar", "Customize status bar", "Preferences", ""},
         {"help.about", "About Skyrix Code", "Help", ""},
     };
     for (const auto &c : commands)
@@ -82,7 +83,7 @@ int main(int argc, char *argv[])
     QCommandLineOption themeOpt("theme", "Dev: dark|light|highContrast.", "mode");
     QCommandLineOption selftestOpt("selftest", "Load UI, quit; exit 1 on any QML warning.");
     QCommandLineOption settingsOpt("settings-file", "Dev: layout state INI path.", "path");
-    QCommandLineOption openOpt("open", "Dev: open overlay at start (palette|about).", "overlay");
+    QCommandLineOption openOpt("open", "Dev: open at start (palette|about|settings|statusbar|session:<id>).", "overlay");
     parser.addOptions({screenshotOpt, sizeOpt, themeOpt, selftestOpt, settingsOpt, openOpt});
     parser.process(app);
 
