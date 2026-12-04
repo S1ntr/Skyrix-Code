@@ -1,5 +1,6 @@
 #include "providers/claude_cli/ClaudeCliProvider.h"
 
+#include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -228,22 +229,46 @@ QJsonArray LineDecoder::assistantContent() const
 
 // --- Stream ------------------------------------------------------------------------
 
+void CliProcess::release(int graceMs)
+{
+    setParent(nullptr);
+    proc.disconnect(); // nobody reads it any more
+    if (proc.state() == QProcess::NotRunning) {
+        deleteLater();
+        return;
+    }
+    connect(&proc, &QProcess::finished, this, &QObject::deleteLater);
+    QTimer::singleShot(graceMs, this, [this] {
+        tree.kill();
+        // A process that does not die still gets its object freed.
+        QTimer::singleShot(5000, this, &QObject::deleteLater);
+    });
+}
+
 Stream::Stream(const AccountRef &account, QStringList args, QByteArray prompt, QString workingDir,
                std::function<void(const LimitReport &)> limitSink,
-               std::function<void(const QString &)> sessionSink, QObject *parent)
+               std::function<void(const Outcome &)> outcomeSink, QObject *parent)
     : ProviderStream(parent), m_account(account), m_args(std::move(args)),
       m_prompt(std::move(prompt)), m_cwd(std::move(workingDir)), m_limitSink(std::move(limitSink)),
-      m_sessionSink(std::move(sessionSink))
+      m_outcomeSink(std::move(outcomeSink)), m_cli(new CliProcess(this))
 {
-    connect(&m_proc, &QProcess::readyReadStandardOutput, this, &Stream::onStdout);
-    connect(&m_proc, &QProcess::readyReadStandardError, this,
-            [this] { m_stderr = (m_stderr + m_proc.readAllStandardError()).right(8000); });
-    connect(&m_proc, &QProcess::finished, this, [this](int code) { onFinished(code); });
-    connect(&m_proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    QProcess &p = m_cli->proc;
+    connect(&p, &QProcess::readyReadStandardOutput, this, &Stream::onStdout);
+    connect(&p, &QProcess::readyReadStandardError, this,
+            [this] { m_stderr = (m_stderr + m_cli->proc.readAllStandardError()).right(8000); });
+    connect(&p, &QProcess::finished, this, [this](int code) { onFinished(code); });
+    connect(&p, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
             fail(QStringLiteral("cli_missing"),
-                 tr("Could not start Claude Code: %1").arg(m_proc.errorString()));
+                 tr("Could not start Claude Code: %1").arg(m_cli->proc.errorString()));
     });
+}
+
+Stream::~Stream()
+{
+    // The turn is over for Skyrix; the CLI gets a moment to save its session.
+    if (m_cli)
+        m_cli->release(m_done ? 3000 : 0);
 }
 
 void Stream::start()
@@ -253,28 +278,27 @@ void Stream::start()
              tr("No signed-in Claude account. Add one in Settings → Agent accounts."));
         return;
     }
-    m_tree.attach(m_proc);
-    m_proc.setProcessEnvironment(m_account.env);
-    m_proc.setWorkingDirectory(m_cwd);
-    m_proc.start(m_account.executable, m_args);
-    m_proc.write(m_prompt);
-    m_proc.closeWriteChannel();
+    QProcess &p = m_cli->proc;
+    m_cli->tree.attach(p);
+    p.setProcessEnvironment(m_account.env);
+    p.setWorkingDirectory(m_cwd);
+    p.start(m_account.executable, m_args);
+    p.write(m_prompt);
+    p.closeWriteChannel();
 }
 
 void Stream::onStdout()
 {
-    m_buffer += m_proc.readAllStandardOutput();
+    m_buffer += m_cli->proc.readAllStandardOutput();
     qsizetype nl;
     while ((nl = m_buffer.indexOf('\n')) >= 0 && !m_done) {
         const QByteArray line = m_buffer.left(nl).trimmed();
         m_buffer.remove(0, nl + 1);
         if (line.isEmpty())
             continue;
-        const bool hadSession = !m_decoder.sessionId().isEmpty();
+        m_sawOutput = true;
         for (const AgentEvent &e : m_decoder.consume(line))
             emit event(e);
-        if (!hadSession && !m_decoder.sessionId().isEmpty() && m_sessionSink)
-            m_sessionSink(m_decoder.sessionId());
         if (m_decoder.finished()) {
             finishOnce(!m_decoder.failed());
             return;
@@ -317,9 +341,10 @@ void Stream::finishOnce(bool ok)
     limits.accountId = m_account.id;
     if (m_limitSink && (limits.fiveHour >= 0 || limits.weekly >= 0))
         m_limitSink(limits);
-    emit finished(ok, ok ? m_decoder.assistantContent() : QJsonArray(), m_decoder.stopReason());
-    if (m_proc.state() != QProcess::NotRunning)
-        QTimer::singleShot(3000, this, [this] { m_tree.kill(); }); // let the CLI save its session
+    const QJsonArray content = ok ? m_decoder.assistantContent() : QJsonArray();
+    if (m_outcomeSink)
+        m_outcomeSink({ok, m_sawOutput, m_decoder.sessionId(), content});
+    emit finished(ok, content, m_decoder.stopReason());
 }
 
 void Stream::cancel()
@@ -327,8 +352,8 @@ void Stream::cancel()
     if (m_done)
         return;
     m_done = true;
-    m_proc.disconnect(this);
-    m_tree.kill();
+    CliProcess *cli = std::exchange(m_cli, nullptr);
+    cli->release(0);
     emit finished(false, {}, {});
 }
 
@@ -465,24 +490,49 @@ QByteArray Provider::promptFor(const ChatRequest &request, bool freshSession)
         .toUtf8();
 }
 
+QString Provider::historyKey(const QJsonArray &messages, qsizetype count)
+{
+    QJsonArray prefix;
+    for (qsizetype i = 0; i < count && i < messages.size(); ++i)
+        prefix.append(messages[i]);
+    return QString::fromLatin1(
+        QCryptographicHash::hash(QJsonDocument(prefix).toJson(QJsonDocument::Compact),
+                                 QCryptographicHash::Sha256)
+            .toHex());
+}
+
 ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
 {
-    const AccountRef acc = m_account ? m_account() : AccountRef();
+    AccountRef acc = m_account ? m_account() : AccountRef();
+    if (m_turnsDisabled)
+        acc.executable.clear(); // demo data: never spend a real plan's quota
     // A CLI conversation belongs to one account (its config folder holds the session).
+    // Stored as "<cli session id> <history key>".
     const QString key = QStringLiteral("claude:%1:%2").arg(acc.id, request.sessionKey);
-    QString cliSession = m_getSession ? m_getSession(key) : QString();
-    const bool resume = !cliSession.isEmpty();
-    if (!resume)
-        cliSession = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QStringList stored =
+        (m_getSession ? m_getSession(key) : QString()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const qsizetype before = request.messages.size() - 1; // everything but the new message
+    const bool resume =
+        stored.size() == 2 && before > 0 && stored[1] == historyKey(request.messages, before);
+    const QString cliSession =
+        resume ? stored[0] : QUuid::createUuid().toString(QUuid::WithoutBraces);
+
     auto setSession = m_setSession;
-    auto *s = new Stream(
-        acc, arguments(request, cliSession, resume), promptFor(request, !resume),
-        request.workingDirectory, m_limitSink,
-        [setSession, key](const QString &id) {
-            if (setSession)
-                setSession(key, id);
-        },
-        parent);
+    const QJsonArray messages = request.messages;
+    auto onOutcome = [setSession, key, messages, cliSession, resume](const Outcome &o) {
+        if (!setSession)
+            return;
+        if (o.ok) {
+            QJsonArray after = messages;
+            after.append(QJsonObject{{"role", "assistant"}, {"content", o.content}});
+            const QString id = o.cliSession.isEmpty() ? cliSession : o.cliSession;
+            setSession(key, id + QLatin1Char(' ') + historyKey(after, after.size()));
+        } else if (resume && !o.sawOutput) {
+            setSession(key, QString()); // the CLI could not resume it: start over next time
+        }
+    };
+    auto *s = new Stream(acc, arguments(request, cliSession, resume), promptFor(request, !resume),
+                         request.workingDirectory, m_limitSink, onOutcome, parent);
     QTimer::singleShot(0, s, &Stream::start);
     return s;
 }

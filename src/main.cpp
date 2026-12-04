@@ -170,6 +170,7 @@ int main(int argc, char *argv[])
             accounts.reportUsage(r.accountId, r.fiveHour, r.weekly, r.fiveHourResets,
                                  r.weeklyResets);
         });
+        claudePlan->setTurnsDisabled(parser.isSet(demoUsageOpt));
         registry.add(std::move(claudePlan));
     }
     skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(),

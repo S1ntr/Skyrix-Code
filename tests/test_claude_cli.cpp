@@ -252,15 +252,94 @@ private slots:
         QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(readFile("env.txt"))),
                  QDir::cleanPath(m_dir.filePath("acc-1")));
         // The CLI's own session id is kept per account and Skyrix session.
-        QCOMPARE(sessions.value("claude:acc-1:s1"), QString("cli-1"));
+        QVERIFY(sessions.value("claude:acc-1:s1").startsWith("cli-1 "));
         QCOMPARE(reported.accountId, QString("acc-1"));
         QCOMPARE(reported.fiveHour, 0.42);
 
-        // Next turn resumes the CLI session.
-        ProviderStream *s2 = p.stream(r, this);
-        QSignalSpy finished2(s2, &ProviderStream::finished);
-        QVERIFY(finished2.wait(15000));
+        // Next turn on the same history resumes the CLI session with just the new message.
+        const QJsonObject reply{{"role", "assistant"},
+                                {"content", finished.first().at(1).toJsonArray()}};
+        ChatRequest next = r;
+        next.messages.append(reply);
+        next.messages.append(QJsonObject{{"role", "user"}, {"content", "and now?"}});
+        auto run = [&](const ChatRequest &req) {
+            ProviderStream *st = p.stream(req, this);
+            QSignalSpy done(st, &ProviderStream::finished);
+            const bool ok = done.wait(15000);
+            delete st; // as SessionManager does; the CLI process cleans up after itself
+            return ok;
+        };
+        QVERIFY(run(next));
         QVERIFY(readFile("args.txt").contains("--resume cli-1"));
+        QCOMPARE(readFile("stdin.txt"), QString("and now?"));
+
+        // A turn of another model in between: fresh CLI session, earlier conversation replayed.
+        ChatRequest switched = next;
+        switched.messages.append(QJsonObject{
+            {"role", "assistant"},
+            {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "from the API"}}}}});
+        switched.messages.append(QJsonObject{{"role", "user"}, {"content", "third"}});
+        QVERIFY(run(switched));
+        QVERIFY(readFile("args.txt").contains("--session-id"));
+        QVERIFY(readFile("stdin.txt").contains("Assistant: from the API"));
+
+        // Rewind to the first message: the CLI session no longer matches either.
+        ChatRequest rewound = r;
+        rewound.messages = QJsonArray{r.messages[0], reply,
+                                      QJsonObject{{"role", "user"}, {"content", "other way"}}};
+        sessions.insert("claude:acc-1:s1",
+                        "cli-1 " +
+                            Provider::historyKey(switched.messages, switched.messages.size()));
+        QVERIFY(run(rewound));
+        QVERIFY(readFile("args.txt").contains("--session-id"));
+        QVERIFY(readFile("stdin.txt").contains("User: hi there"));
+    }
+
+    void failedResumeStartsOver()
+    {
+        AccountRef acc;
+        acc.id = "acc-2";
+        acc.executable = fakeCli(QByteArray()); // exits without a line
+        acc.signedIn = true;
+        acc.env = QProcessEnvironment::systemEnvironment();
+        QHash<QString, QString> sessions;
+        Provider p;
+        p.setAccountSource([acc] { return acc; });
+        p.setSessionMap([&](const QString &k) { return sessions.value(k); },
+                        [&](const QString &k, const QString &v) { sessions.insert(k, v); });
+        ChatRequest r;
+        r.model = "sub:claude:opus";
+        r.sessionKey = "s2";
+        r.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "a"}},
+                                QJsonObject{{"role", "assistant"}, {"content", "b"}},
+                                QJsonObject{{"role", "user"}, {"content", "c"}}};
+        sessions.insert("claude:acc-2:s2", "gone " + Provider::historyKey(r.messages, 2));
+        ProviderStream *s = p.stream(r, this);
+        QSignalSpy finished(s, &ProviderStream::finished);
+        QVERIFY(finished.wait(15000));
+        QCOMPARE(finished.first().at(0).toBool(), false);
+        QVERIFY(readFile("args.txt").contains("--resume gone"));
+        QVERIFY(sessions.value("claude:acc-2:s2").isEmpty());
+    }
+
+    void demoNeverRunsTurns()
+    {
+        AccountRef acc;
+        acc.id = "demo";
+        acc.executable = fakeCli(turn());
+        acc.signedIn = true;
+        Provider p;
+        p.setAccountSource([acc] { return acc; });
+        p.setTurnsDisabled(true);
+        QFile::remove(m_dir.filePath("args.txt"));
+        ChatRequest r;
+        r.model = "sub:claude:opus";
+        r.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "x"}}};
+        ProviderStream *s = p.stream(r, this);
+        QSignalSpy finished(s, &ProviderStream::finished);
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(finished.first().at(0).toBool(), false);
+        QVERIFY(!QFile::exists(m_dir.filePath("args.txt")));
     }
 
     void streamWithoutAccountFails()

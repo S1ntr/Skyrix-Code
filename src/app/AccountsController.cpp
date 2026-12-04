@@ -28,7 +28,11 @@ QList<AgentService> AccountsController::serviceSpecs()
               {QStringLiteral("auth"), QStringLiteral("login"), QStringLiteral("--claudeai")},
               {QStringLiteral("auth"), QStringLiteral("status"), QStringLiteral("--json")},
               {QStringLiteral("auth"), QStringLiteral("logout")},
-              true});
+              true,
+              {QStringLiteral("ANTHROPIC_API_KEY"), QStringLiteral("ANTHROPIC_AUTH_TOKEN"),
+               QStringLiteral("CLAUDE_CODE_OAUTH_TOKEN"), QStringLiteral("ANTHROPIC_BASE_URL"),
+               QStringLiteral("CLAUDE_CODE_USE_BEDROCK"), QStringLiteral("CLAUDE_CODE_USE_VERTEX"),
+               QStringLiteral("CLAUDE_CODE_USE_FOUNDRY"), QStringLiteral("CLAUDECODE")}});
     // Not verified yet: listed so the user sees what is coming and whether it is installed.
     s.append({QStringLiteral("codex"),
               QStringLiteral("ChatGPT (Codex)"),
@@ -84,8 +88,12 @@ QString AccountsController::executable(const QString &service) const
 QProcessEnvironment AccountsController::environmentFor(const AgentAccount &a) const
 {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    if (const auto s = spec(a.service); s && !s->configEnv.isEmpty())
-        env.insert(s->configEnv, QDir::toNativeSeparators(a.configDir));
+    if (const auto s = spec(a.service)) {
+        for (const QString &name : s->clearEnv)
+            env.remove(name);
+        if (!s->configEnv.isEmpty())
+            env.insert(s->configEnv, QDir::toNativeSeparators(a.configDir));
+    }
     return env;
 }
 

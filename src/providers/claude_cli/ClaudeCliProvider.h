@@ -68,12 +68,33 @@ private:
     LimitReport m_limits;
 };
 
+// How a turn ended, for the provider's CLI session bookkeeping.
+struct Outcome {
+    bool ok = false;
+    bool sawOutput = false; // the CLI printed at least one line
+    QString cliSession;     // as the CLI reported it (empty if it never did)
+    QJsonArray content;     // stored assistant turn when ok
+};
+
+// The CLI process and its process tree. Outlives the stream when the turn ends
+// before the CLI exits (it still saves its session), then deletes itself.
+class CliProcess : public QObject {
+    Q_OBJECT
+public:
+    explicit CliProcess(QObject *parent = nullptr) : QObject(parent) {}
+    QProcess proc;
+    ProcessTree tree;
+    // Detach from the stream: kill after `graceMs` (0 = now), delete once exited.
+    void release(int graceMs);
+};
+
 class Stream : public ProviderStream {
     Q_OBJECT
 public:
     Stream(const AccountRef &account, QStringList args, QByteArray prompt, QString workingDir,
            std::function<void(const LimitReport &)> limitSink,
-           std::function<void(const QString &)> sessionSink, QObject *parent);
+           std::function<void(const Outcome &)> outcomeSink, QObject *parent);
+    ~Stream() override;
     void start();
     void cancel() override;
 
@@ -88,12 +109,12 @@ private:
     QByteArray m_prompt;
     QString m_cwd;
     std::function<void(const LimitReport &)> m_limitSink;
-    std::function<void(const QString &)> m_sessionSink;
-    QProcess m_proc;
-    ProcessTree m_tree;
+    std::function<void(const Outcome &)> m_outcomeSink;
+    CliProcess *m_cli;
     QByteArray m_buffer;
     QByteArray m_stderr;
     LineDecoder m_decoder;
+    bool m_sawOutput = false;
     bool m_done = false;
 };
 
@@ -139,6 +160,12 @@ public:
     // First turn in a CLI session of a conversation that already has history
     // (other model, other account): the earlier conversation as plain text.
     static QByteArray promptFor(const ChatRequest &request, bool freshSession);
+    // Fingerprint of a history prefix: a CLI session is resumed only when Skyrix's
+    // history is still exactly what that session saw (no rewind, no turn of
+    // another model in between).
+    static QString historyKey(const QJsonArray &messages, qsizetype count);
+    // Dev (--demo-usage): list the plan's models but never run a turn.
+    void setTurnsDisabled(bool off) { m_turnsDisabled = off; }
 
 private:
     void readHelp() const; // once per executable
@@ -147,6 +174,7 @@ private:
     SessionMap m_getSession;
     SessionStoreFn m_setSession;
     std::function<void(const LimitReport &)> m_limitSink;
+    bool m_turnsDisabled = false;
     mutable QStringList m_aliases;
     mutable QStringList m_effortLevels;
     mutable QString m_helpFor;

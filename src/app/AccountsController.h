@@ -20,6 +20,10 @@ struct AgentService {
     QStringList statusArgs; // must print JSON with loggedIn/email/subscriptionType
     QStringList logoutArgs;
     bool supported = false; // multi-account flow verified for this CLI
+    // Variables that would make the CLI sign in some other way (API key, gateway,
+    // cloud) instead of the account folder: removed from its environment. Only the
+    // names are touched, never the values.
+    QStringList clearEnv;
 };
 
 // Settings → Agent accounts. Several accounts per service, one active; signing in

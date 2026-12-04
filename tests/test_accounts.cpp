@@ -44,6 +44,24 @@ class TestAccounts : public QObject {
     }
 
 private slots:
+    void environmentUsesOnlyTheAccountFolder()
+    {
+        // Variables that would sign the CLI in another way (API key, gateway) are dropped.
+        qputenv("ANTHROPIC_API_KEY", "dummy");
+        qputenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1");
+        Database db(m_dir.filePath("env.db"), "acc-env");
+        AccountsController c(db.connectionName(), m_dir.filePath("data"));
+        AgentAccount a{"e1", "claude", "", m_dir.filePath("e1")};
+        const QProcessEnvironment env = c.environmentFor(a);
+        qunsetenv("ANTHROPIC_API_KEY");
+        qunsetenv("ANTHROPIC_BASE_URL");
+        QVERIFY(!env.contains("ANTHROPIC_API_KEY"));
+        QVERIFY(!env.contains("ANTHROPIC_BASE_URL"));
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(env.value("CLAUDE_CONFIG_DIR"))),
+                 QDir::cleanPath(m_dir.filePath("e1")));
+        QVERIFY(env.contains("PATH") || env.contains("Path"));
+    }
+
     void storeActiveIsExclusive()
     {
         Database db(m_dir.filePath("a.db"), "acc-store");
