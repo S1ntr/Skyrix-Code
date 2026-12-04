@@ -34,29 +34,23 @@ Rectangle {
 
     Rectangle { width: 1; height: parent.height; color: Theme.border }
 
-    // Top bar: the panel icons, Split.
-    RowLayout {
+    // Top bar: the panel controls sit at the window's right edge (PanelCluster).
+    Item {
         id: topBar
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: 1 + Theme.spaceSm
-        anchors.rightMargin: Theme.spaceSm
+        anchors.leftMargin: 1
         height: Theme.sizeTitleBar
-        spacing: Theme.spaceXs
-        PanelSwitcher {
-            Layout.alignment: Qt.AlignVCenter
+        PanelCluster {
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.spaceSm
+            anchors.verticalCenter: parent.verticalCenter
             currentTab: root.tab
             bottomTab: root.bottomTab
             panelOpen: true
             onTabClicked: (tab) => root.panelClicked(tab)
             onTabPlaced: (pane, tab) => root.tabPicked(pane, tab)
-        }
-        Item { Layout.fillWidth: true }
-        SxIconButton {
-            visible: root.bottomTab.length === 0
-            iconName: "panel-bottom"
-            tooltip: qsTr("Split")
-            onClicked: root.splitRequested()
+            onSplitToggled: root.bottomTab.length > 0 ? root.splitClosed() : root.splitRequested()
         }
     }
     Rectangle { anchors.top: topBar.bottom; anchors.left: parent.left; anchors.leftMargin: 1; anchors.right: parent.right; height: 1; color: Theme.border }

@@ -14,6 +14,7 @@ Rectangle {
     signal toggleLeft()
     signal panelClicked(string tab)
     signal panelPlaced(string pane, string tab)
+    signal splitRequested()
 
     readonly property var project: Workspace.currentProject
     readonly property var session: Workspace.currentSession
@@ -46,12 +47,16 @@ Rectangle {
                 font.weight: Theme.fontWeightMedium
                 Layout.fillWidth: true
             }
-            // The panel icons live in the side panel; hidden, it opens from here.
-            SxIconButton {
+            // Side panel hidden: its controls stay at the same place, here.
+            PanelCluster {
                 visible: !root.panelOpen
-                iconName: "panel-right"
-                tooltip: qsTr("Show side panel")
-                onClicked: root.panelClicked(root.panelTab)
+                Layout.alignment: Qt.AlignVCenter
+                currentTab: root.panelTab
+                bottomTab: root.panelBottomTab
+                panelOpen: false
+                onTabClicked: (tab) => root.panelClicked(tab)
+                onTabPlaced: (pane, tab) => root.panelPlaced(pane, tab)
+                onSplitToggled: root.splitRequested()
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }

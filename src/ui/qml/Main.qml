@@ -97,7 +97,8 @@ ApplicationWindow {
             rightTab = p[1]
             rightBottomTab = p[1] === "split" ? "" : rightBottomTab
             if (p[1] === "split") { rightTab = "files"; rightBottomTab = "editor" }
-            rightVisible = true
+            if (p[1] === "hidden") rightTab = "files"
+            rightVisible = p[1] !== "hidden"
             devTimer.start()
         }
         else if (startupOverlay === "providers") settings.openPage("providers")
@@ -194,6 +195,7 @@ ApplicationWindow {
                     panelOpen: win.medium ? rightDrawer.visible : win.rightVisible
                     onPanelClicked: (tab) => win.showRightTab(tab)
                     onPanelPlaced: (pane, tab) => win.placeRightTab(pane, tab)
+                    onSplitRequested: win.splitRight()
                 }
                 Item {
                     id: rightSlot
