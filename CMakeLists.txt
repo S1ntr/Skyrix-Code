@@ -73,6 +73,7 @@ add_library(skyrix_core STATIC
   src/tools/FileTools.cpp src/tools/FileTools.h
   src/tools/ShellTool.cpp src/tools/ShellTool.h
   src/tools/AskUserTool.cpp src/tools/AskUserTool.h
+  src/tools/WebTools.cpp src/tools/WebTools.h
   src/tools/ToolRegistry.cpp src/tools/ToolRegistry.h
   src/core/Markdown.cpp src/core/Markdown.h
   src/core/SyntaxHighlighter.cpp src/core/SyntaxHighlighter.h

@@ -27,6 +27,7 @@
 #include "providers/anthropic/AnthropicProvider.h"
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
+#include "tools/WebTools.h"
 #include "ui/QmlSingletons.h"
 
 namespace {
@@ -157,6 +158,8 @@ int main(int argc, char *argv[])
                      &skyrix::SessionManager::ensureModel);
     QObject::connect(&providers, &skyrix::ProvidersController::changed, &sessions,
                      &skyrix::SessionManager::contextChanged); // context windows come from the API
+    if (auto *search = dynamic_cast<skyrix::WebSearchTool *>(sessions.tools()->find("web_search")))
+        search->setEndpointSource([&providers] { return providers.searchEndpoints(); });
     skyrix::qml::SessionsSingleton::instance = &sessions;
     skyrix::MarkdownService markdown;
     skyrix::qml::MarkdownSingleton::instance = &markdown;

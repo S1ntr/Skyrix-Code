@@ -53,13 +53,14 @@ Rectangle {
             Layout.fillWidth: true
             spacing: Theme.spaceSm
             SxIcon {
-                name: root.kind === "execute" ? "terminal" : root.kind === "edit" ? "file-diff" : "eye"
+                name: root.kind === "execute" ? "terminal" : root.kind === "edit" ? "file-diff" : root.kind === "network" ? "globe" : "eye"
                 size: Theme.sizeIconMd
                 color: Theme.textSecondary
             }
             SxLabel {
                 text: root.kind === "execute" ? qsTr("Run this command?")
                     : root.kind === "edit" ? qsTr("Apply this change?")
+                    : root.kind === "network" ? qsTr("Open this web page?")
                     : qsTr("Read outside the project?")
                 font.weight: Theme.fontWeightMedium
             }

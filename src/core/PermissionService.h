@@ -15,6 +15,7 @@ namespace skyrix {
 //   auto – reads and edits inside the project run; commands need approval
 //   plan – read-only; edits and commands are refused
 //   full – everything runs without prompts
+// Web search always runs; opening a web page asks per site in ask mode only.
 // Anything touching files outside the project needs approval unless mode is full.
 // "Allow for this session" approvals are remembered per session: per tool for
 // reads/edits, per exact command for the shell.

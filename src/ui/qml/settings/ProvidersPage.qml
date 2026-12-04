@@ -95,20 +95,16 @@ ColumnLayout {
             onTextChanged: page.query = text
             Keys.onEscapePressed: text = ""
         }
+        // Only the exception is worth a line: without a secure store keys are not saved.
         Row {
+            visible: !Providers.secureStorageAvailable
             spacing: Theme.spaceXs + 2
-            SxIcon { name: "shield"; size: Theme.sizeIconSm; color: Providers.secureStorageAvailable ? Theme.textMuted : Theme.warning; anchors.verticalCenter: parent.verticalCenter }
+            SxIcon { name: "shield"; size: Theme.sizeIconSm; color: Theme.warning; anchors.verticalCenter: parent.verticalCenter }
             SxLabel {
-                text: Providers.secureStorageAvailable ? qsTr("Keys are encrypted on this computer") : qsTr("Secure key storage unavailable")
-                muted: Providers.secureStorageAvailable
-                color: Providers.secureStorageAvailable ? Theme.textMuted : Theme.warning
+                text: qsTr("Secure key storage unavailable: keys can't be saved")
+                color: Theme.warning
                 font.pixelSize: Theme.fontSizeSm
             }
-            SxToolTip {
-                visible: secHover.hovered
-                text: qsTr("Before a key is saved, Skyrix checks it with the provider. It is then encrypted with Windows DPAPI for your user account and kept in Windows Credential Manager. It is only ever sent to that provider.")
-            }
-            HoverHandler { id: secHover }
         }
     }
 

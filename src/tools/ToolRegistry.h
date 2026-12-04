@@ -16,10 +16,11 @@ public:
     void add(std::unique_ptr<ITool> tool);
     ITool *find(const QString &name) const;
     QList<ITool *> all() const;
-    // Specs to send with a request; `readOnly` limits them to ToolKind::Read (plan mode).
+    // Specs to send with a request; `readOnly` (plan mode) keeps Read and Network tools.
     QList<ToolSpec> specs(bool readOnly) const;
 
-    // read_file, write_file, edit_file, list_dir, glob, grep, shell, ask_user.
+    // read_file, write_file, edit_file, list_dir, glob, grep, shell, web_search,
+    // web_fetch, ask_user.
     static std::unique_ptr<ToolRegistry> createDefault();
 
 private:

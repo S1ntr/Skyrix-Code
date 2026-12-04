@@ -1155,9 +1155,10 @@ QVariantMap SessionManager::permissionRequest() const
     bool outside = false;
     for (const QString &p : tool->paths(call.input, it->ctx))
         outside = outside || !isInsideProject(it->ctx, p);
-    const char *kind = tool->kind() == ToolKind::Execute ? "execute"
-                       : tool->kind() == ToolKind::Edit  ? "edit"
-                                                         : "read";
+    const char *kind = tool->kind() == ToolKind::Execute   ? "execute"
+                       : tool->kind() == ToolKind::Edit    ? "edit"
+                       : tool->kind() == ToolKind::Network ? "network"
+                                                           : "read";
     return {{"id", call.id},
             {"tool", call.name},
             {"title", tool->title(call.input)},

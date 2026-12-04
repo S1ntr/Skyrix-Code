@@ -14,6 +14,7 @@ enum class ToolKind {
     Read,    // inspects files, never changes anything
     Edit,    // changes files in the project
     Execute, // runs arbitrary commands
+    Network, // reads from the internet (web_search, web_fetch)
 };
 
 struct ToolContext {

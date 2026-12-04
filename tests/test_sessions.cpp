@@ -286,7 +286,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 8);
+                 10);
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
@@ -489,7 +489,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 5);
+                 7);
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(

@@ -6,6 +6,7 @@
 #include <QVariantList>
 
 #include "providers/ProviderCatalog.h"
+#include "tools/WebTools.h"
 
 class QNetworkAccessManager;
 
@@ -40,6 +41,8 @@ public:
     // Clears a failed check without touching a key that is already saved.
     Q_INVOKABLE void dismissError(const QString &id);
     Q_INVOKABLE QString providerName(const QString &id) const;
+    // Connected web search providers with their keys, for the web_search tool.
+    QList<SearchEndpoint> searchEndpoints() const;
 
 signals:
     void changed();

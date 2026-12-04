@@ -3,6 +3,7 @@
 #include "tools/AskUserTool.h"
 #include "tools/FileTools.h"
 #include "tools/ShellTool.h"
+#include "tools/WebTools.h"
 
 namespace skyrix {
 
@@ -33,7 +34,7 @@ QList<ToolSpec> ToolRegistry::specs(bool readOnly) const
 {
     QList<ToolSpec> out;
     for (const auto &t : m_tools)
-        if (!readOnly || t->kind() == ToolKind::Read)
+        if (!readOnly || t->kind() == ToolKind::Read || t->kind() == ToolKind::Network)
             out.append(t->spec());
     return out;
 }
@@ -48,6 +49,8 @@ std::unique_ptr<ToolRegistry> ToolRegistry::createDefault()
     r->add(std::make_unique<EditFileTool>());
     r->add(std::make_unique<WriteFileTool>());
     r->add(std::make_unique<ShellTool>());
+    r->add(std::make_unique<WebSearchTool>());
+    r->add(std::make_unique<WebFetchTool>());
     r->add(std::make_unique<AskUserTool>());
     return r;
 }

@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "FakeHttpServer.h"
 #include "core/CheckpointStore.h"
 #include "core/Database.h"
 #include "core/PermissionService.h"
@@ -10,6 +11,7 @@
 #include "tools/FileTools.h"
 #include "tools/ShellTool.h"
 #include "tools/ToolRegistry.h"
+#include "tools/WebTools.h"
 
 using namespace skyrix;
 
@@ -255,6 +257,84 @@ private slots:
         QVERIFY(cp.turnsWithChanges("s").isEmpty());
     }
 
+    void webFetch()
+    {
+        FakeHttpServer server;
+        server.enqueue({200,
+                        {{"Content-Type", "text/html; charset=utf-8"}},
+                        "<html><head><title>x</title><style>p{}</style></head><body><h1>Title</h1>"
+                        "<script>alert(1)</script><p>Hello <b>world</b> &amp; more.</p>"
+                        "<ul><li>one</li><li>two</li></ul></body></html>"});
+        server.enqueue({404, {}, "nope"});
+        WebFetchTool fetch;
+        ToolResult r = wait(fetch.start({{"url", server.baseUrl() + "/page"}}, ctx(), this));
+        QVERIFY2(!r.isError, qPrintable(r.content));
+        QVERIFY(r.content.contains("# Title"));
+        QVERIFY2(r.content.contains("world & more."), qPrintable(r.content)); // bold needs real fonts
+        QVERIFY(r.content.contains("- one"));
+        QVERIFY(!r.content.contains("alert"));
+        r = wait(fetch.start({{"url", server.baseUrl() + "/missing"}}, ctx(), this));
+        QVERIFY(r.isError);
+        QVERIFY(r.content.contains("404"));
+        QVERIFY(wait(fetch.start({{"url", "file:///etc/passwd"}}, ctx(), this)).isError);
+    }
+
+    void webSearch()
+    {
+        QFile f(QFINDTESTDATA("fixtures/duckduckgo.html"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray html = f.readAll();
+        const QList<SearchHit> hits = WebSearchTool::parseDuckDuckGo(html);
+        QCOMPARE(hits.size(), 2); // ad skipped
+        QCOMPARE(hits[0].title, QString("QML Introduction | Qt 6"));
+        QCOMPARE(hits[0].url, QString("https://doc.qt.io/qt-6/qml-intro.html"));
+        QCOMPARE(hits[0].snippet, QString("An introduction to QML & Qt Quick."));
+        QCOMPARE(hits[1].url, QString("https://example.com/direct"));
+
+        // Connected SearXNG fails → falls back to DuckDuckGo.
+        FakeHttpServer server;
+        server.enqueue({500, {}, "{}"});
+        server.enqueue({200, {{"Content-Type", "text/html"}}, html});
+        WebSearchTool search;
+        search.setDuckDuckGoUrl(server.baseUrl() + "/html/");
+        search.setEndpointSource(
+            [&] { return QList<SearchEndpoint>{{"searxng", server.baseUrl(), {}}}; });
+        const ToolResult r = wait(search.start({{"query", "qml intro"}}, ctx(), this));
+        QVERIFY2(!r.isError, qPrintable(r.content));
+        QVERIFY(r.content.contains("duckduckgo"));
+        QVERIFY(r.content.contains("https://doc.qt.io/qt-6/qml-intro.html"));
+        QCOMPARE(server.requests().size(), 2);
+        QVERIFY(server.requests()[0].path.startsWith("/search?q=qml%20intro&format=json"));
+        QVERIFY(server.requests()[1].path.startsWith("/html/?q=qml%20intro"));
+
+        const QByteArray brave =
+            R"({"web":{"results":[{"title":"A","url":"https://a","description":"d"}]}})";
+        QCOMPARE(WebSearchTool::parseJson("brave", brave).first().snippet, QString("d"));
+        const QByteArray serper = R"({"organic":[{"title":"S","link":"https://s","snippet":"x"}]})";
+        QCOMPARE(WebSearchTool::parseJson("serper", serper).first().url, QString("https://s"));
+    }
+
+    void webPermissions()
+    {
+        auto reg = ToolRegistry::createDefault();
+        PermissionService p;
+        using D = PermissionService::Decision;
+        ITool *fetch = reg->find("web_fetch");
+        ITool *search = reg->find("web_search");
+        const QJsonObject page{{"url", "https://docs.example.com/a"}};
+        QCOMPARE(p.decide("s", *search, {{"query", "x"}}, ctx(), "ask"), D::Allow);
+        QCOMPARE(p.decide("s", *fetch, page, ctx(), "ask"), D::Ask);
+        QCOMPARE(p.decide("s", *fetch, page, ctx(), "plan"), D::Allow);
+        QCOMPARE(p.decide("s", *fetch, page, ctx(), "auto"), D::Allow);
+        p.allowForSession("s", *fetch, page);
+        QCOMPARE(
+            p.decide("s", *fetch, QJsonObject{{"url", "https://docs.example.com/b"}}, ctx(), "ask"),
+            D::Allow);
+        QCOMPARE(
+            p.decide("s", *fetch, QJsonObject{{"url", "https://other.example.com/"}}, ctx(), "ask"),
+            D::Ask);
+    }
+
     void permissions()
     {
         auto reg = ToolRegistry::createDefault();
@@ -289,8 +369,9 @@ private slots:
         QCOMPARE(p.decide("s", *edit, QJsonObject{{"path", "b.txt"}}, ctx(), "ask"), D::Allow);
         QCOMPARE(p.decide("s", *edit, outside, ctx(), "ask"), D::Ask); // still asked outside
 
-        QCOMPARE(reg->specs(true).size(), 5); // plan mode: read tools only
-        QCOMPARE(reg->specs(false).size(), 8);
+        QCOMPARE(reg->specs(true).size(),
+                 7); // + web_search, web_fetch // plan mode: read tools only
+        QCOMPARE(reg->specs(false).size(), 10);
     }
 };
 

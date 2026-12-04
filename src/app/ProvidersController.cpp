@@ -99,6 +99,25 @@ void ProvidersController::load()
     emit changed();
 }
 
+QList<SearchEndpoint> ProvidersController::searchEndpoints() const
+{
+    QList<SearchEndpoint> out;
+    for (auto it = m_state.constBegin(); it != m_state.constEnd(); ++it) {
+        const ProviderSpec *spec = findProviderSpec(it.key());
+        if (!spec || spec->kind != ProviderKind::Search || !it->connected)
+            continue;
+        QString key;
+        if (spec->needsKey()) {
+            const auto secret = m_secrets ? m_secrets->read(secretName(it.key())) : std::nullopt;
+            if (!secret)
+                continue;
+            key = *secret;
+        }
+        out.append({it.key(), it->baseUrl, key});
+    }
+    return out;
+}
+
 void ProvidersController::applyToRegistry(const QString &id, const QString &key)
 {
     if (!m_registry)
@@ -110,7 +129,8 @@ void ProvidersController::applyToRegistry(const QString &id, const QString &key)
     }
 }
 
-void ProvidersController::connectProvider(const QString &id, const QString &key, const QString &baseUrl)
+void ProvidersController::connectProvider(const QString &id, const QString &key,
+                                          const QString &baseUrl)
 {
     const ProviderSpec *spec = findProviderSpec(id);
     if (!spec)
@@ -125,7 +145,8 @@ void ProvidersController::connectProvider(const QString &id, const QString &key,
     }
     if (spec->needsKey() && !secureStorageAvailable()) {
         s.status = QStringLiteral("error");
-        s.message = tr("Secure key storage is not available on this system, so the key was not saved.");
+        s.message =
+            tr("Secure key storage is not available on this system, so the key was not saved.");
         emit changed();
         return;
     }
@@ -196,24 +217,25 @@ void ProvidersController::refresh(const QString &id)
             return;
         key = *secret;
     }
-    m_connector->fetchModels(*spec, key, m_state.value(id).baseUrl, [this, id, key](ConnectResult r) {
-        State &s = m_state[id];
-        if (r.status == ConnectResult::Status::Ok) {
-            s.models = r.models;
-            s.fetchedAt = QDateTime::currentDateTime();
-            s.status = QStringLiteral("connected");
-            s.message.clear();
-            persistModels(id);
-            applyToRegistry(id, key);
-        } else if (r.status == ConnectResult::Status::InvalidKey) {
-            s.status = QStringLiteral("invalid");
-            s.message = tr("The saved key no longer works. %1").arg(r.message);
-        } else {
-            // Keep the cached list; say it may be stale.
-            s.message = tr("Couldn't refresh models: %1").arg(r.message);
-        }
-        emit changed();
-    });
+    m_connector->fetchModels(
+        *spec, key, m_state.value(id).baseUrl, [this, id, key](ConnectResult r) {
+            State &s = m_state[id];
+            if (r.status == ConnectResult::Status::Ok) {
+                s.models = r.models;
+                s.fetchedAt = QDateTime::currentDateTime();
+                s.status = QStringLiteral("connected");
+                s.message.clear();
+                persistModels(id);
+                applyToRegistry(id, key);
+            } else if (r.status == ConnectResult::Status::InvalidKey) {
+                s.status = QStringLiteral("invalid");
+                s.message = tr("The saved key no longer works. %1").arg(r.message);
+            } else {
+                // Keep the cached list; say it may be stale.
+                s.message = tr("Couldn't refresh models: %1").arg(r.message);
+            }
+            emit changed();
+        });
 }
 
 void ProvidersController::removeProvider(const QString &id)
@@ -310,14 +332,19 @@ QVariantList ProvidersController::providers() const
             {"id", spec.id},
             {"kind", spec.kind == ProviderKind::Model ? "model" : "search"},
             {"name", spec.name},
-            {"logo", spec.logo.isEmpty() ? QString() : QStringLiteral("qrc:/qt/qml/Skyrix/assets/providers/%1.svg").arg(spec.logo)},
+            {"logo",
+             spec.logo.isEmpty()
+                 ? QString()
+                 : QStringLiteral("qrc:/qt/qml/Skyrix/assets/providers/%1.svg").arg(spec.logo)},
             {"monogram", monogram},
             {"connected", s.connected},
             {"status", s.status},
             {"message", s.message},
             {"keyHint", s.keyHint},
             {"modelCount", s.models.size()},
-            {"fetchedAt", s.fetchedAt.isValid() ? QLocale().toString(s.fetchedAt, QLocale::ShortFormat) : QString()},
+            {"fetchedAt", s.fetchedAt.isValid()
+                              ? QLocale().toString(s.fetchedAt, QLocale::ShortFormat)
+                              : QString()},
             {"keyUrl", spec.keyUrl},
             {"needsKey", spec.needsKey()},
             {"urlConfigurable", spec.urlConfigurable},
