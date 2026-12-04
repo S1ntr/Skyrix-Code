@@ -1,6 +1,7 @@
 #include "providers/claude_cli/ClaudeCliProvider.h"
 
 #include <QCryptographicHash>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -297,6 +298,7 @@ void Stream::onStdout()
         if (line.isEmpty())
             continue;
         m_sawOutput = true;
+        trace(line);
         for (const AgentEvent &e : m_decoder.consume(line)) {
             // With the bridge the user decided each denial; no "switch mode" hint.
             if (m_bridge && e.type == AgentEvent::Type::PermissionRequest && e.toolId.isEmpty())
@@ -308,6 +310,18 @@ void Stream::onStdout()
             return;
         }
     }
+}
+
+// Dev: SKYRIX_CLI_TRACE=<file> appends every stream-json line (conversation content,
+// no credentials) to make real fixtures. Off unless set.
+void Stream::trace(const QByteArray &line)
+{
+    static const QString path = qEnvironmentVariable("SKYRIX_CLI_TRACE");
+    if (path.isEmpty())
+        return;
+    QFile f(path);
+    if (f.open(QIODevice::Append))
+        f.write(line + '\n');
 }
 
 void Stream::onFinished(int code)
@@ -464,6 +478,12 @@ bool Provider::isConfigured() const
     return acc.signedIn && !acc.executable.isEmpty();
 }
 
+bool Provider::usesBridge(const QString &mode)
+{
+    // Like the native agent: Ask asks for edits and commands, Auto-edit for commands.
+    return mode == QLatin1String("ask") || mode == QLatin1String("auto");
+}
+
 QString Provider::permissionModeFor(const QString &mode)
 {
     if (mode == QLatin1String("plan"))
@@ -484,7 +504,7 @@ QString Provider::cliModel(const QString &modelId)
 QStringList Provider::arguments(const ChatRequest &request, const QString &cliSessionId,
                                 bool resume, const QString &bridgeConfig)
 {
-    const bool bridged = !bridgeConfig.isEmpty() && request.permissionMode == QLatin1String("ask");
+    const bool bridged = !bridgeConfig.isEmpty() && usesBridge(request.permissionMode);
     QStringList args{QStringLiteral("-p"),
                      QStringLiteral("--output-format"),
                      QStringLiteral("stream-json"),
@@ -493,8 +513,9 @@ QStringList Provider::arguments(const ChatRequest &request, const QString &cliSe
                      QStringLiteral("--model"),
                      cliModel(request.model),
                      QStringLiteral("--permission-mode"),
-                     bridged ? QStringLiteral("manual")
-                             : permissionModeFor(request.permissionMode)};
+                     bridged && request.permissionMode == QLatin1String("ask")
+                         ? QStringLiteral("manual")
+                         : permissionModeFor(request.permissionMode)};
     if (bridged)
         args << QStringLiteral("--mcp-config") << bridgeConfig
              << QStringLiteral("--permission-prompt-tool") << PermissionBridge::toolName();
@@ -570,12 +591,12 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             setSession(key, QString()); // the CLI could not resume it: start over next time
         }
     };
-    // Ask: Claude Code's prompts come to the user (falls back to refusing them).
+    // Ask and Auto-edit: what Claude Code would prompt for comes to the user (falls back
+    // to refusing it).
     PermissionBridge *bridge = nullptr;
-    if (m_bridgeEnabled && request.permissionMode == QLatin1String("ask") &&
-        !acc.executable.isEmpty()) {
+    if (m_bridgeEnabled && usesBridge(request.permissionMode) && !acc.executable.isEmpty()) {
         bridge = new PermissionBridge;
-        if (bridge->listen()) {
+        if (bridge->listen() && !bridge->writeConfigFile().isEmpty()) {
             acc.env.insert(QStringLiteral("MCP_TOOL_TIMEOUT"), QStringLiteral("86400000"));
         } else {
             delete bridge;
@@ -583,7 +604,7 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
         }
     }
     auto *s = new Stream(
-        acc, arguments(request, cliSession, resume, bridge ? bridge->mcpConfig() : QString()),
+        acc, arguments(request, cliSession, resume, bridge ? bridge->configFile() : QString()),
         promptFor(request, !resume), request.workingDirectory, m_limitSink, onOutcome, parent);
     if (bridge)
         s->setBridge(bridge);

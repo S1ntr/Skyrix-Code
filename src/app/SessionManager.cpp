@@ -928,7 +928,9 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         break;
     case T::PermissionRequest:
         if (!e.toolId.isEmpty()) { // Claude Code asks; the user answers
-            if (m_cliAllowed.value(sessionId).contains(cliAllowKey(e.toolName, e.input))) {
+            if (m_cliAllowed.value(sessionId).contains(cliAllowKey(e.toolName, e.input)) &&
+                !cliOutside(run, e.input)) { // outside the project always asks
+                cliCheckpoint(sessionId, run, e.toolName, e.input);
                 if (run.stream)
                     run.stream->answerPermission(e.toolId, true, {});
                 break;
@@ -1345,17 +1347,7 @@ void SessionManager::approve(const QString &scope)
         const Run::CliApproval a = it->cliApprovals.first();
         if (scope == QLatin1String("session"))
             m_cliAllowed[m_currentSession].insert(cliAllowKey(a.tool, a.input));
-        // Edits get a checkpoint first, so the turn ends with a changes card and undo.
-        const QString path =
-            a.input.value("file_path").toString(a.input.value("notebook_path").toString());
-        const QString n = a.tool.toLower();
-        if (!path.isEmpty() && (n.contains(QLatin1String("edit")) || n == QLatin1String("write"))) {
-            if (it->turnSeq <= 0)
-                it->turnSeq = lastUserTurnSeq(m_currentSession);
-            m_checkpoints.snapshot(
-                m_currentSession, it->turnSeq,
-                QDir::cleanPath(QDir(it->ctx.projectRoot).absoluteFilePath(path)));
-        }
+        cliCheckpoint(m_currentSession, *it, a.tool, a.input);
         answerCli(m_currentSession, true, {});
         return;
     }
@@ -1383,6 +1375,32 @@ void SessionManager::deny()
                {tr("The user denied this tool call. Do not retry it unchanged; ask or propose "
                    "another approach."),
                 true, tr("denied")});
+}
+
+QString SessionManager::cliPath(const Run &run, const QJsonObject &input)
+{
+    const QString path = input.value("file_path").toString(input.value("notebook_path").toString());
+    return path.isEmpty() ? QString()
+                          : QDir::cleanPath(QDir(run.ctx.projectRoot).absoluteFilePath(path));
+}
+
+bool SessionManager::cliOutside(const Run &run, const QJsonObject &input)
+{
+    const QString path = cliPath(run, input);
+    return !path.isEmpty() && !isInsideProject(run.ctx, path);
+}
+
+void SessionManager::cliCheckpoint(const QString &sessionId, Run &run, const QString &tool,
+                                   const QJsonObject &input)
+{
+    // Edits get a checkpoint first, so the turn ends with a changes card and undo.
+    const QString path = cliPath(run, input);
+    const QString n = tool.toLower();
+    if (path.isEmpty() || !(n.contains(QLatin1String("edit")) || n == QLatin1String("write")))
+        return;
+    if (run.turnSeq <= 0)
+        run.turnSeq = lastUserTurnSeq(sessionId);
+    m_checkpoints.snapshot(sessionId, run.turnSeq, path);
 }
 
 QString SessionManager::cliAllowKey(const QString &tool, const QJsonObject &input)

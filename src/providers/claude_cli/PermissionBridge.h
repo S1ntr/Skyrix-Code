@@ -23,8 +23,12 @@ public:
 
     bool listen();
     QString url() const; // valid after listen()
-    // Value for --mcp-config (inline JSON).
+    // The MCP config (JSON) naming this server.
     QString mcpConfig() const;
+    // Writes mcpConfig() to an owner-only file for --mcp-config (the secret URL stays off
+    // the command line); removed with the bridge. Returns its path, empty on failure.
+    QString writeConfigFile();
+    QString configFile() const { return m_configFile; }
     static QString toolName() { return QStringLiteral("mcp__skyrix__approve"); }
 
     void respond(const QString &requestId, bool allow, const QString &message = {});
@@ -53,6 +57,7 @@ private:
 
     QTcpServer m_server;
     QString m_secret;
+    QString m_configFile;
     QHash<QTcpSocket *, QByteArray> m_buffers;
     QHash<QString, Pending> m_pending;
     int m_next = 0;

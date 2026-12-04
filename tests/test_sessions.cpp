@@ -634,9 +634,11 @@ private slots:
             void answerPermission(const QString &id, bool allow, const QString &) override
             {
                 answers << id + (allow ? "=allow" : "=deny");
-                if (answers.size() == 3)
-                    emit finished(true, QJsonArray{QJsonObject{{"type", "text"}, {"text", "ok"}}},
-                                  "end_turn");
+            }
+            void done()
+            {
+                emit finished(true, QJsonArray{QJsonObject{{"type", "text"}, {"text", "ok"}}},
+                              "end_turn");
             }
             void ask(const QString &id, const QString &tool, const QJsonObject &input)
             {
@@ -704,7 +706,35 @@ private slots:
         cli->current->ask("3", "Write", QJsonObject{{"file_path", "a.txt"}, {"content", "x"}});
         QCOMPARE(sm.permissionRequest()["kind"].toString(), QString("edit"));
         sm.deny();
+        QCOMPARE(cli->current->answers.last(), QString("3=deny"));
+        // Writes allowed for the session: later ones pass but still get a checkpoint...
+        QFile b(dir.filePath("proj/b.txt"));
+        QVERIFY(b.open(QIODevice::WriteOnly));
+        b.write("before");
+        b.close();
+        cli->current->ask("4", "Write", QJsonObject{{"file_path", "a.txt"}, {"content", "x"}});
+        sm.approve("session");
+        cli->current->ask("5", "Write", QJsonObject{{"file_path", "b.txt"}, {"content", "y"}});
+        QCOMPARE(cli->current->answers.last(), QString("5=allow"));
+        QVERIFY(sm.permissionRequest().isEmpty());
+        QVERIFY(b.open(QIODevice::WriteOnly)); // what Claude Code's Write does
+        b.write("after");
+        b.close();
+        // ...but outside the project the user is asked again.
+        const QString elsewhere = QDir(dir.filePath("elsewhere")).absoluteFilePath("c.txt");
+        cli->current->ask("6", "Write", QJsonObject{{"file_path", elsewhere}, {"content", "z"}});
+        QVERIFY(!sm.permissionRequest().isEmpty());
+        QVERIFY(sm.permissionRequest()["outside"].toBool());
+        sm.deny();
+        cli->current->done();
         QVERIFY(waitIdle(sm));
+        bool checkpointed = false;
+        const int turn =
+            SessionStore(db.connectionName()).messages(sm.currentSessionId()).first().seq;
+        const QVariantList changed2 = sm.turnChanges(turn);
+        for (const QVariant &v : changed2)
+            checkpointed = checkpointed || v.toMap()["path"].toString().endsWith("b.txt");
+        QVERIFY2(checkpointed, "auto-allowed write has no checkpoint");
         QVERIFY(sm.permissionRequest().isEmpty());
         QVERIFY(changed.size() >= 3);
     }

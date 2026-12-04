@@ -448,6 +448,25 @@ private slots:
         QCOMPARE(bridge.pendingCount(), 0);
     }
 
+    void bridgeConfigIsAPrivateFile()
+    {
+        QString path;
+        {
+            PermissionBridge bridge;
+            QVERIFY(bridge.listen());
+            path = bridge.writeConfigFile();
+            QVERIFY(!path.isEmpty());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(QString::fromUtf8(f.readAll()), bridge.mcpConfig());
+            QVERIFY(f.permissions().testFlag(QFileDevice::ReadOwner));
+#ifndef Q_OS_WIN
+            QVERIFY(!f.permissions().testFlag(QFileDevice::ReadOther));
+#endif
+        }
+        QVERIFY(!QFile::exists(path)); // removed with the bridge
+    }
+
     void askModeUsesTheBridge()
     {
         ChatRequest r;
@@ -464,9 +483,18 @@ private slots:
         QCOMPARE(plain.mid(plain.indexOf("--permission-mode"), 2),
                  QStringList({"--permission-mode", "dontAsk"}));
         QVERIFY(!plain.contains("--permission-prompt-tool"));
-        // Other modes never use it.
+        // Auto-edit: edits pass, commands come to the user.
         r.permissionMode = "auto";
-        QVERIFY(!Provider::arguments(r, "u", false, "{}").contains("--permission-prompt-tool"));
+        const QStringList autoArgs = Provider::arguments(r, "u", false, "cfg.json");
+        QCOMPARE(autoArgs.mid(autoArgs.indexOf("--permission-mode"), 2),
+                 QStringList({"--permission-mode", "acceptEdits"}));
+        QVERIFY(autoArgs.contains("--permission-prompt-tool"));
+        // Plan and Full auto never use it.
+        for (const char *m : {"plan", "full"}) {
+            r.permissionMode = m;
+            QVERIFY(!Provider::arguments(r, "u", false, "cfg.json")
+                         .contains("--permission-prompt-tool"));
+        }
     }
 
     void demoNeverRunsTurns()

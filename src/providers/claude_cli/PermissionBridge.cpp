@@ -1,7 +1,10 @@
 #include "providers/claude_cli/PermissionBridge.h"
 
+#include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QStandardPaths>
 #include <QTcpSocket>
 #include <QUuid>
 
@@ -57,6 +60,23 @@ PermissionBridge::~PermissionBridge()
     for (QTcpSocket *s : sockets)
         s->disconnect(this);
     m_server.close();
+    if (!m_configFile.isEmpty())
+        QFile::remove(m_configFile);
+}
+
+QString PermissionBridge::writeConfigFile()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+    QFile f(QDir(dir).filePath(QStringLiteral("skyrix-mcp-%1.json").arg(m_secret)));
+    // Owner-only before any content is written.
+    if (!f.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+        return {};
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    if (f.write(mcpConfig().toUtf8()) < 0)
+        return {};
+    f.close();
+    m_configFile = f.fileName();
+    return m_configFile;
 }
 
 bool PermissionBridge::listen()

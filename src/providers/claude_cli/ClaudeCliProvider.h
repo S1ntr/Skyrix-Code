@@ -105,6 +105,7 @@ public:
 private:
     void onStdout();
     void onFinished(int code);
+    static void trace(const QByteArray &line);
     void finishOnce(bool ok);
     void fail(const QString &type, const QString &message);
 
@@ -158,9 +159,11 @@ public:
     static QStringList aliasesFromHelp(const QString &helpText);
     static QStringList effortLevelsFromHelp(const QString &helpText);
     static QString permissionModeFor(const QString &skyrixMode);
+    static bool usesBridge(const QString &skyrixMode);
     static QString cliModel(const QString &modelId); // "sub:claude:opus" → "opus"
     // Arguments for one turn (session: resume or create).
-    // `bridgeConfig`: --mcp-config of a running PermissionBridge (Ask mode), empty = none.
+    // `bridgeConfig`: --mcp-config file of a running PermissionBridge (Ask, Auto-edit), empty =
+    // none.
     static QStringList arguments(const ChatRequest &request, const QString &cliSessionId,
                                  bool resume, const QString &bridgeConfig = {});
     // First turn in a CLI session of a conversation that already has history

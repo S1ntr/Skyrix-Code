@@ -249,6 +249,10 @@ private:
     // "Allow for this session" for Claude Code prompts: tool name, or Bash + command.
     QHash<QString, QSet<QString>> m_cliAllowed;
     static QString cliAllowKey(const QString &tool, const QJsonObject &input);
+    static QString cliPath(const Run &run, const QJsonObject &input); // absolute, empty if none
+    static bool cliOutside(const Run &run, const QJsonObject &input);
+    void cliCheckpoint(const QString &sessionId, Run &run, const QString &tool,
+                       const QJsonObject &input);
     void answerCli(const QString &sessionId, bool allow, const QString &message);
     CheckpointStore m_checkpoints;
     int m_changesRevision = 0;
