@@ -33,12 +33,12 @@ QJsonArray textContent(const QString &text)
     return QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}};
 }
 
-// "path	lines	kind	note": what the transcript shows for an attached mention.
+// "path<TAB>lines<TAB>kind<TAB>note": what the transcript shows for an attached mention.
 QString mentionChip(const MentionAttachment &a)
 {
     const QString lines = a.from > 0 ? QStringLiteral("%1-%2").arg(a.from).arg(a.to) : QString();
-    return a.path + QLatin1Char('	') + lines + QLatin1Char('	') +
-           (a.dir ? QStringLiteral("dir") : QStringLiteral("file")) + QLatin1Char('	') + a.note;
+    return a.path + QLatin1Char('\t') + lines + QLatin1Char('\t') +
+           (a.dir ? QStringLiteral("dir") : QStringLiteral("file")) + QLatin1Char('\t') + a.note;
 }
 
 QString mentionChips(const QJsonArray &content)
@@ -49,8 +49,7 @@ QString mentionChips(const QJsonArray &content)
         if (!chip.isEmpty())
             out << chip;
     }
-    return out.join(QLatin1Char('
-'));
+    return out.join(QLatin1Char('\n'));
 }
 
 QString friendlyTitle(const QString &type)

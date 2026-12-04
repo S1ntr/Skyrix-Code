@@ -55,12 +55,12 @@ Rectangle {
         }
     }
 
-    Rectangle { y: Theme.sizeTitleBar - 1; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: Theme.border }
+    Rectangle { y: Theme.sizeTitleBar; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: Theme.border }
 
     SplitView {
         id: split
         anchors.fill: parent
-        anchors.topMargin: Theme.sizeTitleBar
+        anchors.topMargin: Theme.sizeTitleBar + 1
         anchors.leftMargin: 1
         orientation: Qt.Vertical
         handle: Rectangle {

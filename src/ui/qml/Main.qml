@@ -176,6 +176,8 @@ ApplicationWindow {
                     color: SplitHandle.pressed ? Theme.focusRing : SplitHandle.hovered ? Theme.borderStrong : "transparent"
                     // Wider invisible grab area.
                     containmentMask: Item { x: -3; width: 7; height: split.height }
+                    // The line under the top bars runs on through the handle (no 1px gap).
+                    Rectangle { y: Theme.sizeTitleBar; width: parent.width; height: 1; color: Theme.border }
                 }
 
                 Item {
