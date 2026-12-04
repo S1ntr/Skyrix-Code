@@ -201,7 +201,7 @@ Flickable {
                     SxIcon { name: t.d && t.d.icon ? t.d.icon : "terminal"; size: Theme.sizeIconSm; color: Theme.textMuted }
                     SxLabel {
                         text: t.d ? t.d.title : ""
-                        mono: true
+                        mono: !(t.d && t.d.icon === "message") // questions are prose
                         font.pixelSize: Theme.fontSizeSm
                         secondary: true
                         elide: Text.ElideMiddle

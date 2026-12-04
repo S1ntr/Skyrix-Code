@@ -21,6 +21,18 @@ Item {
             onRetryRequested: Sessions.retry()
         }
 
+        QuestionCard {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Theme.sizeChatMaxWidth
+            Layout.alignment: Qt.AlignHCenter
+            Layout.leftMargin: Theme.spaceXl
+            Layout.rightMargin: Theme.spaceXl
+            Layout.bottomMargin: visible ? Theme.spaceSm : 0
+            question: Sessions.question
+            onChoose: (index) => Sessions.answerQuestion(index, "")
+            onAnswer: (text) => Sessions.answerQuestion(-1, text)
+        }
+
         PermissionCard {
             Layout.fillWidth: true
             Layout.maximumWidth: Theme.sizeChatMaxWidth

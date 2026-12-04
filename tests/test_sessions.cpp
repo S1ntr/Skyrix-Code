@@ -286,7 +286,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 7);
+                 8);
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
@@ -366,6 +366,46 @@ private slots:
         QCOMPARE(store.messages(sm.currentSessionId()).size(), 10);
     }
 
+    void askUserQuestion()
+    {
+        Env env;
+        const QJsonObject ask{
+            {"question", "Which database?"},
+            {"options", QJsonArray{QJsonObject{{"label", "SQLite"},
+                                               {"tag", "Recommended"},
+                                               {"description", "Embedded, no server."}},
+                                   QJsonObject{{"label", "Postgres"}}, "MySQL"}}};
+        env.server.enqueue(toolTurn("toolu_q1", "ask_user", ask));
+        env.server.enqueue(toolTurn("toolu_q2", "ask_user", ask));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        sm.setPermission("plan"); // asking is allowed even in plan mode
+        QVERIFY(sm.send("set up storage"));
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.question().isEmpty(), 5000);
+        QVERIFY(sm.permissionRequest().isEmpty()); // no approval needed
+        const QVariantList opts = sm.question()["options"].toList();
+        QCOMPARE(opts.size(), 3);
+        QCOMPARE(opts[0].toMap()["key"].toString(), QStringLiteral("A"));
+        QCOMPARE(opts[0].toMap()["tag"].toString(), QStringLiteral("Recommended"));
+        QCOMPARE(opts[2].toMap()["label"].toString(), QStringLiteral("MySQL"));
+        QVERIFY(sm.question()["allowCustom"].toBool());
+
+        sm.answerQuestion(1);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !sm.question().isEmpty() && sm.question()["id"].toString() == "toolu_q2", 5000);
+        sm.answerQuestion(-1, "  Use DuckDB  ");
+        QVERIFY(waitIdle(sm));
+
+        SessionStore store(env.db.connectionName());
+        const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
+        QCOMPARE(msgs.size(), 6);
+        QCOMPARE(msgs[2].content[0].toObject()["content"].toString(),
+                 QStringLiteral("The user chose B: Postgres"));
+        QVERIFY(msgs[4].content[0].toObject()["content"].toString().contains("Use DuckDB"));
+    }
+
     void planModeBlocksEdits()
     {
         Env env;
@@ -382,7 +422,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 4);
+                 5);
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(

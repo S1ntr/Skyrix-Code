@@ -204,8 +204,8 @@ private slots:
         QCOMPARE(p.decide("s", *edit, QJsonObject{{"path", "b.txt"}}, ctx(), "ask"), D::Allow);
         QCOMPARE(p.decide("s", *edit, outside, ctx(), "ask"), D::Ask); // still asked outside
 
-        QCOMPARE(reg->specs(true).size(), 4); // plan mode: read tools only
-        QCOMPARE(reg->specs(false).size(), 7);
+        QCOMPARE(reg->specs(true).size(), 5); // plan mode: read tools only
+        QCOMPARE(reg->specs(false).size(), 8);
     }
 };
 

@@ -19,7 +19,7 @@ public:
     // Specs to send with a request; `readOnly` limits them to ToolKind::Read (plan mode).
     QList<ToolSpec> specs(bool readOnly) const;
 
-    // read_file, write_file, edit_file, list_dir, glob, grep, shell.
+    // read_file, write_file, edit_file, list_dir, glob, grep, shell, ask_user.
     static std::unique_ptr<ToolRegistry> createDefault();
 
 private:

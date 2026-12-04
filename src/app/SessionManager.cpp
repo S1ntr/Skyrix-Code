@@ -11,6 +11,7 @@
 #include "app/StatsController.h"
 #include "providers/IProvider.h"
 #include "providers/ProviderRegistry.h"
+#include "tools/AskUserTool.h"
 #include "tools/ShellTool.h"
 
 #include <QSysInfo>
@@ -73,6 +74,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(&m_clock, &QTimer::timeout, this, &SessionManager::rebuildProjects);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::questionChanged);
     m_clock.start();
 }
 
@@ -951,6 +953,19 @@ void SessionManager::nextTool(const QString &sessionId)
         finishTool(sessionId, {tr("Unknown tool: %1").arg(call.name), true, tr("unknown tool")});
         return;
     }
+    if (call.name == QLatin1String("ask_user")) {
+        if (AskUserTool::options(call.input).size() < 2 && !AskUserTool::allowsCustom(call.input)) {
+            finishTool(sessionId, {tr("ask_user needs at least two options."), true, tr("error")});
+            return;
+        }
+        run.awaitingAnswer = true;
+        run.status = tr("Waiting for your answer");
+        if (sessionId == m_currentSession) {
+            emit questionChanged();
+            emit runningChanged();
+        }
+        return;
+    }
 
     switch (m_permissions.decide(sessionId, *tool, call.input, run.ctx, run.mode)) {
     case PermissionService::Decision::Allow:
@@ -1043,8 +1058,12 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
         m_store.appendMessage(m);
     }
     const bool wasAwaiting = run.awaitingApproval;
+    const bool wasAsking = run.awaitingAnswer;
     run.inTools = false;
     run.awaitingApproval = false;
+    run.awaitingAnswer = false;
+    if (wasAsking && sessionId == m_currentSession)
+        emit questionChanged();
     run.results = {};
     run.calls.clear();
     if (wasAwaiting && sessionId == m_currentSession)
@@ -1092,6 +1111,47 @@ QVariantMap SessionManager::permissionRequest() const
             {"preview", tool->preview(call.input, it->ctx)},
             {"kind", QString::fromLatin1(kind)},
             {"outside", outside}};
+}
+
+QVariantMap SessionManager::question() const
+{
+    const auto it = m_runs.constFind(m_currentSession);
+    if (m_currentSession.isEmpty() || it == m_runs.constEnd() || !it->awaitingAnswer ||
+        it->callIndex < 0 || it->callIndex >= it->calls.size())
+        return {};
+    const Run::Call &call = it->calls[it->callIndex];
+    QVariantList options;
+    for (const AskUserTool::Option &o : AskUserTool::options(call.input))
+        options.append(QVariantMap{
+            {"key", o.key}, {"label", o.label}, {"description", o.description}, {"tag", o.tag}});
+    return {{"id", call.id},
+            {"question", call.input.value("question").toString()},
+            {"options", options},
+            {"allowCustom", AskUserTool::allowsCustom(call.input)}};
+}
+
+void SessionManager::answerQuestion(int index, const QString &text)
+{
+    auto it = m_runs.find(m_currentSession);
+    if (it == m_runs.end() || !it->awaitingAnswer)
+        return;
+    const QJsonObject input = it->calls[it->callIndex].input;
+    const QList<AskUserTool::Option> options = AskUserTool::options(input);
+    QString content;
+    QString meta;
+    if (index >= 0 && index < options.size()) {
+        const AskUserTool::Option &o = options[index];
+        content = tr("The user chose %1: %2").arg(o.key, o.label);
+        meta = o.key + QStringLiteral(" · ") + o.label;
+    } else if (!text.trimmed().isEmpty() && AskUserTool::allowsCustom(input)) {
+        content = tr("The user answered in their own words: %1").arg(text.trimmed());
+        meta = text.trimmed().simplified();
+    } else {
+        return;
+    }
+    it->awaitingAnswer = false;
+    emit questionChanged();
+    finishTool(m_currentSession, {content, false, meta.left(80)});
 }
 
 void SessionManager::approve(const QString &scope)
@@ -1296,6 +1356,48 @@ void SessionManager::seedDemo()
                           QJsonObject{{"command", "cmake --build --preset dev"}}, tt->append(row)}};
         pending.callIndex = 0;
         m_runs.insert(tools, pending);
+    }
+
+    // A question from the agent waiting for an answer.
+    {
+        const QString asking = QStringLiteral("s-hero");
+        add(asking, "user", textContent(QStringLiteral("Redo the landing page hero.")));
+        transcriptFor(asking);
+        const QJsonObject ask{
+            {"question",
+             QStringLiteral("The current hero has a video background. Keep it in the redesign?")},
+            {"options",
+             QJsonArray{
+                 QJsonObject{
+                     {"label", QStringLiteral("Replace with a static image")},
+                     {"tag", QStringLiteral("Recommended")},
+                     {"description", QStringLiteral("Faster first paint; the video is 4 MB.")}},
+                 QJsonObject{{"label", QStringLiteral("Keep the video")},
+                             {"description",
+                              QStringLiteral("Lazy-load it after the page is interactive.")}},
+                 QJsonObject{
+                     {"label", QStringLiteral("Animated gradient")},
+                     {"description", QStringLiteral("CSS only, matches the logo colours.")}}}}};
+        add(asking, "assistant",
+            QJsonArray{QJsonObject{
+                {"type", "tool_use"}, {"id", "q1"}, {"name", "ask_user"}, {"input", ask}}},
+            QStringLiteral("tool_use"));
+        TranscriptModel::Item row{QStringLiteral("tool")};
+        row.title = ask.value("question").toString();
+        row.icon = QStringLiteral("message");
+        row.streaming = true;
+        Run pending;
+        pending.model = QStringLiteral("claude-opus-5-5");
+        pending.provider = QStringLiteral("anthropic");
+        pending.status = tr("Waiting for your answer");
+        pending.inTools = true;
+        pending.awaitingAnswer = true;
+        pending.mode = QStringLiteral("ask");
+        pending.ctx = {QStringLiteral("/demo/web"), asking};
+        pending.calls = {{QStringLiteral("q1"), QStringLiteral("ask_user"), ask,
+                          transcriptFor(asking)->append(row)}};
+        pending.callIndex = 0;
+        m_runs.insert(asking, pending);
     }
 
     m_currentProject = QStringLiteral("skyrix");

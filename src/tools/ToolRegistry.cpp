@@ -1,5 +1,6 @@
 #include "tools/ToolRegistry.h"
 
+#include "tools/AskUserTool.h"
 #include "tools/FileTools.h"
 #include "tools/ShellTool.h"
 
@@ -47,6 +48,7 @@ std::unique_ptr<ToolRegistry> ToolRegistry::createDefault()
     r->add(std::make_unique<EditFileTool>());
     r->add(std::make_unique<WriteFileTool>());
     r->add(std::make_unique<ShellTool>());
+    r->add(std::make_unique<AskUserTool>());
     return r;
 }
 

@@ -43,6 +43,9 @@ class SessionManager : public QObject {
     // A tool call waiting for the user's decision in the current session, or empty:
     // {id, tool, title, preview, kind: read|edit|execute, outside: bool}.
     Q_PROPERTY(QVariantMap permissionRequest READ permissionRequest NOTIFY permissionChanged)
+    // A question from the agent (ask_user) in the current session, or empty:
+    // {id, question, options: [{key, label, description, tag}], allowCustom}.
+    Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged)
     // Run settings of the current session (a new session takes the last used ones).
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY runSettingsChanged)
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY runSettingsChanged)
@@ -62,6 +65,7 @@ public:
     bool canRetry() const;
     QVariantList queue() const;
     QVariantMap permissionRequest() const;
+    QVariantMap question() const;
 
     QString model() const { return m_model; }
     QString effort() const { return m_effort; }
@@ -93,6 +97,8 @@ public:
     // Answers the pending permission request. scope: "once" | "session".
     Q_INVOKABLE void approve(const QString &scope);
     Q_INVOKABLE void deny();
+    // Answers the pending question with option `index`, or with `text` when index < 0.
+    Q_INVOKABLE void answerQuestion(int index, const QString &text = {});
 
     // Picks the first available model when none is chosen (providers changed).
     void ensureModel();
@@ -123,6 +129,7 @@ signals:
     void queueChanged();
     void runSettingsChanged();
     void permissionChanged();
+    void questionChanged();
 
 private:
     struct Run {
@@ -145,6 +152,7 @@ private:
         QJsonArray results; // tool_result blocks collected so far
         QPointer<ToolJob> job;
         bool awaitingApproval = false;
+        bool awaitingAnswer = false;
         bool inTools = false;
         int steps = 0;
         ToolContext ctx;

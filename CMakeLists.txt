@@ -70,6 +70,7 @@ add_library(skyrix_core STATIC
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h
   src/tools/ShellTool.cpp src/tools/ShellTool.h
+  src/tools/AskUserTool.cpp src/tools/AskUserTool.h
   src/tools/ToolRegistry.cpp src/tools/ToolRegistry.h
   src/core/Markdown.cpp src/core/Markdown.h
   src/core/SyntaxHighlighter.cpp src/core/SyntaxHighlighter.h
@@ -155,6 +156,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/chat/Transcript.qml
     src/ui/qml/chat/QueueTray.qml
     src/ui/qml/chat/PermissionCard.qml
+    src/ui/qml/chat/QuestionCard.qml
   RESOURCES
     assets/icon/icon-64.png
     assets/icon/icon-128.png
