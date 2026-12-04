@@ -1,6 +1,7 @@
 #include "app/SessionManager.h"
 
 #include "core/Mentions.h"
+#include "core/Skills.h"
 
 #include <QDir>
 #include <QFile>
@@ -939,8 +940,15 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     req.messages = buildHistory(m_store.messages(sessionId), provider->id());
     req.effort = session->effort.isEmpty() ? m_effort : session->effort;
     const bool cliTools = provider->runsOwnTools();
-    if (!cliTools)
+    if (!cliTools) {
         req.tools = m_tools->specs(mode == QLatin1String("plan"));
+        // Skills: names and descriptions; the agent loads one with the `skill` tool.
+        // (An official CLI source has its own skills.)
+        if (m_skills)
+            if (const QString skills = m_skills->promptSection(QDir::cleanPath(proj->path));
+                !skills.isEmpty())
+                req.system += QStringLiteral("\n\n") + skills;
+    }
     req.sessionKey = sessionId;
     req.workingDirectory = QDir::cleanPath(proj->path);
     req.permissionMode = mode;

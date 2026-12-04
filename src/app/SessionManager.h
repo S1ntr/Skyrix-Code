@@ -24,6 +24,7 @@ class ProviderRegistry;
 class ProviderStream;
 class IProvider;
 struct ChatRequest;
+class SkillCatalog;
 class StatsController;
 
 // Projects → sessions, the open session's transcript and the native agent loop.
@@ -164,6 +165,8 @@ public:
     // Row for a tool call a CLI model source ran itself (Claude Code's Read, Bash, …).
     static TranscriptModel::Item cliToolItem(const QString &name, const QJsonObject &input);
     ToolRegistry *tools() const { return m_tools.get(); }
+    // Agent Skills: listed in the system prompt, loaded with the `skill` tool.
+    void setSkills(SkillCatalog *skills);
     // Agent tool calls per user message before the loop stops and asks to continue.
     static constexpr int kMaxSteps = 100;
 
@@ -278,6 +281,7 @@ private:
     QHash<QString, QList<Queued>> m_queues; // session id → queued messages (in memory)
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault();
     PermissionService m_permissions;
+    SkillCatalog *m_skills = nullptr;
     // "Allow for this session" for Claude Code prompts: tool name, or Bash + command.
     QHash<QString, QSet<QString>> m_cliAllowed;
     static QString cliAllowKey(const QString &tool, const QJsonObject &input);

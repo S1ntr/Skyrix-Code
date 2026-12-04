@@ -26,7 +26,9 @@ QString summaryPrompt(const QString &instructions)
         "3. Files: every file read, created or changed, with its path and why it matters "
         "(key snippets only where the exact code is needed).\n"
         "4. Errors and fixes: problems hit and how they were solved.\n"
-        "5. Current state: what is done, what is in progress, and the exact next step.");
+        "5. Current state: what is done, what is in progress, and the exact next step.\n"
+        "6. Skills: the skills loaded with the `skill` tool that the work still follows "
+        "(by name), so they can be loaded again.");
     if (!instructions.trimmed().isEmpty())
         p += QStringLiteral("\n\nFocus of this summary (from the user): ") + instructions.trimmed();
     return p;
@@ -229,6 +231,21 @@ void SessionManager::finishCompaction(const QString &sessionId, bool ok, const Q
         emit runningChanged();
     if (good && !m_queues.value(sessionId).isEmpty())
         QTimer::singleShot(0, this, [this, sessionId] { drainQueue(sessionId); });
+}
+
+} // namespace skyrix
+
+// --- Skills ------------------------------------------------------------------------
+
+#include "tools/SkillTool.h"
+
+namespace skyrix {
+
+void SessionManager::setSkills(SkillCatalog *skills)
+{
+    m_skills = skills;
+    if (skills && !m_tools->find(QStringLiteral("skill")))
+        m_tools->add(std::make_unique<SkillTool>([this] { return m_skills; }));
 }
 
 } // namespace skyrix
