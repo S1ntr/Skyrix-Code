@@ -34,7 +34,6 @@ T.Dialog {
         { id: "providers",     label: qsTr("Models"),        icon: "cpu" },
         { id: "subscriptions", label: qsTr("Subscriptions"), icon: "key" },
         { id: "search",        label: qsTr("Web search"),    icon: "globe" },
-        { id: "agent",         label: qsTr("Agent"),         icon: "bot" },
         { id: "statusbar",     label: qsTr("Status bar"),    icon: "panel-bottom" },
         { id: "statistics",    label: qsTr("Usage"),         icon: "chart" }
     ]
@@ -101,7 +100,6 @@ T.Dialog {
                                : root.page === "statusbar" ? statusPage
                                : root.page === "providers" ? providersPage
                                : root.page === "search" ? searchPage
-                               : root.page === "agent" ? agentPage
                                : root.page === "statistics" ? statisticsPage : subscriptionsPage
             }
         }
@@ -203,32 +201,6 @@ T.Dialog {
             color: wt.checked ? Theme.bgActive : wt.hovered ? Theme.bgHover : "transparent"
             border.width: wt.visualFocus ? 2 : 1
             border.color: wt.visualFocus ? Theme.focusRing : wt.checked ? Theme.borderStrong : Theme.border
-        }
-    }
-
-    // --- Agent ------------------------------------------------------------
-    Component {
-        id: agentPage
-        Column {
-            spacing: Theme.spaceXl
-            PageTitle { title: qsTr("Agent") }
-            RowLayout {
-                width: parent.width
-                spacing: Theme.spaceLg
-                Column {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    SxLabel { text: qsTr("Compact the conversation at"); font.weight: Theme.fontWeightMedium }
-                    SxLabel { text: qsTr("of the model's context window"); muted: true; font.pixelSize: Theme.fontSizeSm }
-                }
-                SxSegmented {
-                    readonly property real at: Sessions.autoCompactAt
-                    options: [{ id: "0", label: qsTr("Off") }, { id: "0.75", label: "75%" },
-                              { id: "0.85", label: "85%" }, { id: "0.95", label: "95%" }]
-                    currentId: at <= 0 ? "0" : at < 0.8 ? "0.75" : at < 0.9 ? "0.85" : "0.95"
-                    onPicked: (id) => Sessions.autoCompactAt = Number(id)
-                }
-            }
         }
     }
 

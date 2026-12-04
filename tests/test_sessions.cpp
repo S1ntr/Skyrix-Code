@@ -260,6 +260,11 @@ private slots:
             kinds << it.kind;
         QCOMPARE(kinds, QStringList({"user", "assistant", "user", "compact", "assistant"}));
         QCOMPARE(items[3].text, QString("s"));
+
+        // The room kept for the answer: the output budget within 10–30 % of the window.
+        QCOMPARE(SessionManager::compactReserve(200000, 64000), qint64(60000));
+        QCOMPARE(SessionManager::compactReserve(1000000, 64000), qint64(100000));
+        QCOMPARE(SessionManager::compactReserve(200000, 32000), qint64(32000));
     }
 
     void autoCompactsBeforeAFullRequest()

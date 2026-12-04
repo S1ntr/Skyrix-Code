@@ -86,9 +86,6 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     m_model = m_store.setting(QStringLiteral("run.model"));
     m_effort = m_store.setting(QStringLiteral("run.effort"), m_effort);
     m_permission = m_store.setting(QStringLiteral("run.permission"), m_permission);
-    m_autoCompactAt =
-        m_store.setting(QStringLiteral("agent.autoCompactAt"), QString::number(m_autoCompactAt))
-            .toDouble();
     const QList<ProjectRecord> projects = m_store.projects();
     const QString last = m_store.setting(QStringLiteral("ui.project"));
     for (const ProjectRecord &p : projects)
@@ -954,12 +951,13 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     // Automatic compaction: this request would fill too much of the model's context
     // window (as the provider API reports it; unknown window = off). Official CLI
     // sources keep their own context.
-    if (allowCompact && !cliTools && m_autoCompactAt > 0) {
+    if (allowCompact && !cliTools) {
         qint64 window = 0;
         for (const ModelInfo &mi : provider->models())
             if (mi.id == model)
                 window = mi.contextWindow;
-        if (window > 0 && estimateTokens(req.messages, req.system) > qint64(window * m_autoCompactAt)) {
+        if (window > 0 &&
+            estimateTokens(req.messages, req.system) > window - compactReserve(window, req.maxTokens)) {
             const QList<MessageRecord> since = sinceCompaction(m_store.messages(sessionId));
             // Keep the current turn verbatim when there is an earlier part to summarise
             // and the turn itself is not the bulk; otherwise summarise everything.

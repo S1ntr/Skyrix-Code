@@ -62,14 +62,11 @@ qint64 SessionManager::estimateTokens(const QJsonArray &messages, const QString 
            4;
 }
 
-void SessionManager::setAutoCompactAt(double share)
+qint64 SessionManager::compactReserve(qint64 window, qint64 maxOutputTokens)
 {
-    share = std::clamp(share, 0.0, 0.98);
-    if (qFuzzyCompare(share + 1, m_autoCompactAt + 1))
-        return;
-    m_autoCompactAt = share;
-    m_store.setSetting(QStringLiteral("agent.autoCompactAt"), QString::number(share));
-    emit compactSettingsChanged();
+    // Room for the answer (the model's output budget), never less than a tenth of the
+    // window and never more than 30 %: 200k window with 64k output → compacts at 70 %, 1M → 90 %.
+    return std::clamp(maxOutputTokens, window / 10, window * 3 / 10);
 }
 
 bool SessionManager::compactCommand(const QString &text)

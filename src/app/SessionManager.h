@@ -55,8 +55,6 @@ class SessionManager : public QObject {
     // (0 when the provider does not report it).
     Q_PROPERTY(qint64 contextTokens READ contextTokens NOTIFY contextChanged)
     Q_PROPERTY(qint64 contextWindow READ contextWindow NOTIFY contextChanged)
-    // Share of the context window at which a session compacts itself (0 = never).
-    Q_PROPERTY(double autoCompactAt READ autoCompactAt WRITE setAutoCompactAt NOTIFY compactSettingsChanged)
     // Bumped when files are reverted, so change cards re-read turnChanges().
     Q_PROPERTY(int changesRevision READ changesRevision NOTIFY changesRevisionChanged)
     // Run settings of the current session (a new session takes the last used ones).
@@ -131,10 +129,9 @@ public:
     // `instructions`: what the summary should focus on. Not for official-CLI sources,
     // which keep their own context.
     Q_INVOKABLE bool compact(const QString &instructions = {});
-    // Automatic compaction before a request that would fill more than this share of
-    // the model's context window (0 = off).
-    double autoCompactAt() const { return m_autoCompactAt; }
-    void setAutoCompactAt(double share);
+    // Automatic compaction (not a user setting): a request compacts first when what is
+    // sent would leave less than this room in the model's context window for the answer.
+    static qint64 compactReserve(qint64 window, qint64 maxOutputTokens);
 
     // Picks the first available model when none is chosen (providers changed).
     void ensureModel();
@@ -180,7 +177,6 @@ signals:
     void questionChanged();
     void contextChanged();
     void changesRevisionChanged();
-    void compactSettingsChanged();
 
 private:
     struct Run {
@@ -274,7 +270,6 @@ private:
     QString m_model;
     QString m_effort = QStringLiteral("high");
     QString m_permission = QStringLiteral("ask");
-    double m_autoCompactAt = 0.85;
     // Estimated context right after a compaction, until the next request reports usage.
     QHash<QString, qint64> m_compactedAt;
     TranscriptModel m_draft;
