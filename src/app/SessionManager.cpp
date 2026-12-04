@@ -361,7 +361,9 @@ void SessionManager::rebuildProjects()
         if (!m_branches.contains(p.id))
             m_branches.insert(p.id, readBranch(p.path));
         QVariantList sessions;
+        QDateTime lastActive = p.createdAt;
         for (const SessionRecord &s : m_store.sessions(p.id)) {
+            lastActive = std::max(lastActive, s.updatedAt);
             sessions.append(QVariantMap{{"id", s.id},
                                         {"title", s.title},
                                         {"agent", s.model},
@@ -373,6 +375,7 @@ void SessionManager::rebuildProjects()
                                {"path", QDir::toNativeSeparators(p.path)},
                                {"branch", m_branches.value(p.id)},
                                {"expanded", p.expanded},
+                               {"lastActive", lastActive.toMSecsSinceEpoch()},
                                {"sessions", sessions}});
     }
     m_projects = out;

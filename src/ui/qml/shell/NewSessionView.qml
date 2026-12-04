@@ -3,8 +3,8 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
 
-// Draft of a new session. The destination (project folder) is explicit and
-// changeable; the composer is the hero.
+// Draft of a new session. The composer is the hero; under it a quiet chip names
+// the project folder the agent will work in and switches it (recent first).
 Item {
     id: root
     property var project: Workspace.currentProject
@@ -26,123 +26,6 @@ Item {
             bottomPadding: Theme.spaceXs
         }
 
-        // Destination: where the agent will work.
-        T.Button {
-            id: dest
-            width: parent.width
-            implicitHeight: 56
-            hoverEnabled: true
-            leftPadding: Theme.spaceMd
-            rightPadding: Theme.spaceMd
-            onClicked: Workspace.projects.length > 0 ? picker.open() : Workspace.addProjectRequested()
-            contentItem: RowLayout {
-                spacing: Theme.spaceMd
-                SxMonogram { name: root.project ? root.project.name : ""; iconName: root.project ? "" : "folder-plus"; size: 32; active: true }
-                ColumnLayout {
-                    spacing: 2
-                    Layout.fillWidth: true
-                    RowLayout {
-                        spacing: Theme.spaceSm
-                        SxLabel {
-                            text: root.project ? root.project.name : qsTr("Add a project folder")
-                            font.weight: Theme.fontWeightSemibold
-                            font.pixelSize: Theme.fontSizeLg
-                        }
-                        Row {
-                            visible: root.project !== null && root.project.branch.length > 0
-                            spacing: Theme.spaceXxs + 1
-                            SxIcon { name: "git-branch"; size: 12; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
-                            SxLabel { text: root.project ? root.project.branch : ""; mono: true; muted: true; font.pixelSize: Theme.fontSizeXs }
-                        }
-                    }
-                    SxLabel {
-                        Layout.fillWidth: true
-                        text: root.project ? root.project.path : qsTr("Sessions always run inside a project folder")
-                        mono: root.project !== null
-                        muted: true
-                        font.pixelSize: Theme.fontSizeSm
-                        elide: Text.ElideMiddle
-                    }
-                }
-                SxLabel {
-                    text: root.project ? qsTr("Change") : qsTr("Browse…")
-                    secondary: !dest.hovered
-                    font.pixelSize: Theme.fontSizeSm
-                    font.weight: Theme.fontWeightMedium
-                }
-                SxIcon { name: "chevron-down"; size: Theme.sizeIconSm; color: Theme.textMuted }
-            }
-            background: Rectangle {
-                radius: Theme.radiusLg
-                color: dest.hovered ? Theme.bgHover : "transparent"
-                border.width: 1
-                border.color: Theme.border
-                Behavior on color { ColorAnimation { duration: Theme.motionFast } }
-            }
-
-            Connections { target: Workspace; function onDevOpen(what) { if (what === "destination") picker.open() } }
-
-            T.Popup {
-                id: picker
-                y: dest.height + Theme.spaceXs
-                width: dest.width
-                // Long project lists scroll instead of running off the window.
-                height: Math.min(pickerCol.implicitHeight, 360) + 2 * Theme.spaceXs
-                margins: Theme.spaceSm
-                padding: Theme.spaceXs
-                closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
-                enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.motionFast } }
-                exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.motionFast } }
-                contentItem: Flickable {
-                    contentHeight: pickerCol.implicitHeight
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    interactive: contentHeight > height
-                Column {
-                    id: pickerCol
-                    Repeater {
-                        model: Workspace.projects
-                        delegate: T.ItemDelegate {
-                            id: prow
-                            required property var modelData
-                            width: picker.width - 2 * Theme.spaceXs
-                            implicitHeight: 44
-                            hoverEnabled: true
-                            leftPadding: Theme.spaceSm
-                            rightPadding: Theme.spaceSm
-                            onClicked: { Workspace.newSession(modelData.id); picker.close() }
-                            contentItem: RowLayout {
-                                spacing: Theme.spaceSm + 2
-                                SxMonogram { name: prow.modelData.name; size: 24 }
-                                ColumnLayout {
-                                    spacing: 0
-                                    Layout.fillWidth: true
-                                    SxLabel { text: prow.modelData.name; font.weight: Theme.fontWeightMedium }
-                                    SxLabel { Layout.fillWidth: true; text: prow.modelData.path; mono: true; muted: true; font.pixelSize: Theme.fontSizeXs; elide: Text.ElideMiddle }
-                                }
-                                SxIcon {
-                                    name: "check"
-                                    size: Theme.sizeIconSm
-                                    color: Theme.textPrimary
-                                    opacity: Workspace.currentProjectId === prow.modelData.id ? 1 : 0
-                                }
-                            }
-                            background: Rectangle { radius: Theme.radiusSm; color: prow.hovered ? Theme.bgHover : "transparent" }
-                        }
-                    }
-                    Rectangle { width: picker.width - 2 * Theme.spaceXs; height: 1; color: Theme.border }
-                    SidebarRow {
-                        width: picker.width - 2 * Theme.spaceXs
-                        iconName: "folder-plus"
-                        text: qsTr("Add project folder…")
-                        onClicked: { picker.close(); Workspace.addProjectRequested() }
-                    }
-                }
-                }
-                background: SxPopupBackground { radius: Theme.radiusLg }
-            }
-        }
-
         Composer {
             id: composer
             width: parent.width
@@ -158,6 +41,146 @@ Item {
                     composer.setText(what.substring(5))
                     composer.submit()
                 }
+            }
+        }
+
+        // Project folder of the session: recent projects, or add one.
+        Row {
+            spacing: Theme.spaceSm
+
+
+            T.Button {
+                id: dest
+                implicitHeight: Theme.sizeControlSm + 2
+                implicitWidth: destRow.implicitWidth + 2 * Theme.spaceSm
+                hoverEnabled: true
+                focusPolicy: Qt.TabFocus
+                Accessible.name: qsTr("Project: %1").arg(root.project ? root.project.name : qsTr("none"))
+                onClicked: picker.visible ? picker.close() : picker.openNear()
+                contentItem: Item {
+                    Row {
+                        id: destRow
+                        anchors.centerIn: parent
+                        spacing: Theme.spaceXs + 1
+                        SxIcon {
+                            name: "folder"
+                            size: Theme.sizeIconSm
+                            color: dest.hovered || picker.visible ? Theme.textPrimary : Theme.textMuted
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        SxLabel {
+                            text: root.project ? root.project.name : qsTr("No project")
+                            font.pixelSize: Theme.fontSizeSm
+                            color: dest.hovered || picker.visible ? Theme.textPrimary : Theme.textSecondary
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        SxIcon { name: "chevron-down"; size: 12; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                }
+                background: Rectangle {
+                    radius: Theme.radiusSm
+                    color: picker.visible ? Theme.bgActive : dest.hovered ? Theme.bgHover : "transparent"
+                    border.width: dest.visualFocus ? 2 : 0
+                    border.color: Theme.focusRing
+                }
+                SxToolTip { visible: dest.hovered && !picker.visible && root.project !== null; text: root.project ? root.project.path : "" }
+
+                Connections { target: Workspace; function onDevOpen(what) { if (what === "destination") picker.openNear() } }
+
+                T.Popup {
+                    id: picker
+                    // Most recently used first.
+                    readonly property var recent: Workspace.projects.slice().sort((a, b) => b.lastActive - a.lastActive)
+                    property bool openUp: false
+                    function openNear() {
+                        const w = dest.Window.window
+                        const top = dest.mapToItem(null, 0, 0).y
+                        const below = w ? w.height - top - dest.height : 1e6
+                        openUp = below < implicitHeight + Theme.spaceXl && top > below
+                        open()
+                    }
+                    x: 0
+                    y: openUp ? -height - Theme.spaceXs : dest.height + Theme.spaceXs
+                    width: 340
+                    implicitHeight: Math.min(pickerCol.implicitHeight, 360) + 2 * Theme.spaceXs
+                    height: implicitHeight
+                    margins: Theme.spaceSm
+                    padding: Theme.spaceXs
+                    closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+                    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.motionFast } }
+                    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.motionFast } }
+                    contentItem: Flickable {
+                        contentHeight: pickerCol.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        interactive: contentHeight > height
+                        Column {
+                            id: pickerCol
+                            width: picker.width - 2 * Theme.spaceXs
+                            SxLabel {
+                                visible: picker.recent.length > 0
+                                text: qsTr("Recent projects")
+                                muted: true
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Theme.fontWeightMedium
+                                leftPadding: Theme.spaceSm
+                                topPadding: Theme.spaceXs
+                                bottomPadding: Theme.spaceXs
+                            }
+                            Repeater {
+                                model: picker.recent
+                                delegate: T.ItemDelegate {
+                                    id: prow
+                                    required property var modelData
+                                    width: pickerCol.width
+                                    implicitHeight: 40
+                                    hoverEnabled: true
+                                    leftPadding: Theme.spaceSm
+                                    rightPadding: Theme.spaceSm
+                                    topPadding: 0
+                                    bottomPadding: 0
+                                    onClicked: { Workspace.newSession(modelData.id); picker.close() }
+                                    contentItem: RowLayout {
+                                        spacing: Theme.spaceSm + 2
+                                        SxMonogram { name: prow.modelData.name; size: 22 }
+                                        ColumnLayout {
+                                            spacing: 0
+                                            Layout.fillWidth: true
+                                            SxLabel { Layout.fillWidth: true; text: prow.modelData.name; font.weight: Theme.fontWeightMedium; elide: Text.ElideRight }
+                                            SxLabel { Layout.fillWidth: true; text: prow.modelData.path; mono: true; muted: true; font.pixelSize: Theme.fontSizeXs; elide: Text.ElideMiddle }
+                                        }
+                                        SxIcon {
+                                            name: "check"
+                                            size: Theme.sizeIconSm
+                                            color: Theme.textPrimary
+                                            opacity: Workspace.currentProjectId === prow.modelData.id ? 1 : 0
+                                        }
+                                    }
+                                    background: Rectangle { radius: Theme.radiusSm; color: prow.hovered ? Theme.bgHover : "transparent" }
+                                }
+                            }
+                            Rectangle {
+                                visible: picker.recent.length > 0
+                                width: pickerCol.width; height: 1; color: Theme.border
+                            }
+                            SidebarRow {
+                                width: pickerCol.width
+                                iconName: "folder-plus"
+                                text: qsTr("Add project…")
+                                onClicked: { picker.close(); Workspace.addProjectRequested() }
+                            }
+                        }
+                    }
+                    background: SxPopupBackground { radius: Theme.radiusLg }
+                }
+            }
+
+            Row {
+                visible: root.project !== null && root.project.branch.length > 0
+                spacing: Theme.spaceXxs + 1
+                anchors.verticalCenter: dest.verticalCenter
+                SxIcon { name: "git-branch"; size: 12; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                SxLabel { text: root.project ? root.project.branch : ""; mono: true; muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
             }
         }
 
