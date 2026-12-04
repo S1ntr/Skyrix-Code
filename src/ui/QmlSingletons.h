@@ -7,6 +7,7 @@
 #include <QQmlEngine>
 
 #include "app/AccountsController.h"
+#include "app/EditorController.h"
 #include "app/FileTreeModel.h"
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
@@ -138,6 +139,19 @@ struct FilesSingleton {
 public:
     static inline skyrix::FileTreeModel *instance = nullptr;
     static skyrix::FileTreeModel *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct EditorSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::EditorController)
+    QML_NAMED_ELEMENT(Editor)
+    QML_SINGLETON
+public:
+    static inline skyrix::EditorController *instance = nullptr;
+    static skyrix::EditorController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

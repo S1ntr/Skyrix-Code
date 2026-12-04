@@ -14,10 +14,11 @@ Rectangle {
         browser:  { title: qsTr("Browser"),  icon: "globe",    empty: qsTr("No page open") },
         terminal: { title: qsTr("Terminal"), icon: "terminal", empty: qsTr("No terminal running") },
         files:    { title: qsTr("Files"),    icon: "folder" },
+        editor:   { title: qsTr("Editor"),   icon: "file" },
         session:  { title: qsTr("Session"),  icon: "activity" }
     })
     readonly property var current: tabs[tab] || tabs.browser
-    readonly property var order: ["browser", "terminal", "files", "session"]
+    readonly property var order: ["browser", "terminal", "files", "editor", "session"]
 
     Rectangle { width: 1; height: parent.height; color: Theme.border }
 
@@ -54,6 +55,7 @@ Rectangle {
             EmptyPanel { info: root.tabs.browser }
             EmptyPanel { info: root.tabs.terminal }
             FilesPanel { id: filesPanel; active: root.tab === "files" && root.visible }
+            EditorPanel {}
             SessionPanel {}
         }
     }

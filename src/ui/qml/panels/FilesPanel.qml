@@ -134,6 +134,7 @@ Item {
                 radius: Theme.radiusSm
                 color: d.current ? Theme.bgActive : d.hovered ? Theme.bgHover : "transparent"
             }
+            onClicked: if (!d.model.isDir) Workspace.openFile(d.model.path)
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 onTapped: (point) => { menu.path = d.model.path; menu.popup() }
@@ -144,6 +145,8 @@ Item {
     SxMenu {
         id: menu
         property string path
+        SxMenuItem { text: qsTr("Open"); iconName: "file"; onTriggered: Workspace.openFile(menu.path) }
+        SxMenuSeparator {}
         SxMenuItem { text: qsTr("Copy path"); iconName: "copy"; onTriggered: Files.copyPath(menu.path, true) }
         SxMenuItem { text: qsTr("Copy relative path"); iconName: "copy"; onTriggered: Files.copyPath(menu.path, false) }
         SxMenuSeparator {}

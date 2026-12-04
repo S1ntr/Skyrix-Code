@@ -70,7 +70,7 @@ ApplicationWindow {
         else if (startupOverlay === "settings") settings.openPage("appearance")
         else if (startupOverlay === "statusbar") settings.openPage("statusbar")
         else if (startupOverlay === "statusbar:drag") { settings.openPage("statusbar"); devTimer.start() }
-        else if (startupOverlay.indexOf("panel:") === 0) { rightTab = startupOverlay.substring(6); rightVisible = true; devTimer.start() }
+        else if (startupOverlay.indexOf("panel:") === 0) { rightTab = startupOverlay.split(":")[1]; rightVisible = true; devTimer.start() }
         else if (startupOverlay === "providers") settings.openPage("providers")
         else if (startupOverlay.indexOf("providers:") === 0) { settings.openPage("providers"); devTimer.start() }
         else if (startupOverlay === "statistics") settings.openPage("statistics")
@@ -226,6 +226,11 @@ ApplicationWindow {
         target: Workspace
         function onDevOpen(what) { if (what === "settings:providers") settings.openPage("providers") }
         function onAddProjectRequested() { win.addProject() }
+        function onPanelRequested(tab) {
+            win.rightTab = tab
+            if (win.medium) rightDrawer.open()
+            else win.rightVisible = true
+        }
     }
     function addProject() {
         folderDialog.active = true

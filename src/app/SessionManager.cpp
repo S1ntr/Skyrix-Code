@@ -1653,7 +1653,12 @@ void SessionManager::seedDemo()
             tokens, true,
             "{\n  \"bgApp\": \"#0B1220\",\n  \"bgSidebar\": \"#0F172A\",\n"
             "  \"textMuted\": \"#64748B\",\n  \"accent\": \"#3B8BFF\"\n}\n");
-        CheckpointStore::writeState(root + QStringLiteral("/README.md"), true, "# Skyrix Code\n");
+        CheckpointStore::writeState(
+            root + QStringLiteral("/README.md"), true,
+            "# Skyrix Code\n\nNative desktop workbench for coding agents.\n\n"
+            "## Build\n\n```sh\ncmake --preset dev && cmake --build --preset dev\n```\n\n"
+            "## Layout\n\n- `src/core` services\n- `src/ui/qml` interface\n- [ ] Terminal panel\n"
+            "- [x] Files panel\n\n> Colour appears only as the signal.\n");
         CheckpointStore::writeState(root + QStringLiteral("/src/main.cpp"), true,
                                     "int main() { return 0; }\n");
         CheckpointStore::writeState(root + QStringLiteral("/src/app/SessionManager.cpp"), true,

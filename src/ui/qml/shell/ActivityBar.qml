@@ -24,6 +24,7 @@ Rectangle {
                 { tab: "browser",  icon: "globe",    tip: qsTr("Browser") },
                 { tab: "terminal", icon: "terminal", tip: qsTr("Terminal") },
                 { tab: "files",    icon: "folder",   tip: qsTr("Files") },
+                { tab: "editor",   icon: "file",     tip: qsTr("Editor") },
                 { tab: "session",  icon: "activity", tip: qsTr("Session") }
             ]
             delegate: Item {

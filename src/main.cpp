@@ -17,6 +17,7 @@
 #include <QNetworkAccessManager>
 
 #include "app/AccountsController.h"
+#include "app/EditorController.h"
 #include "app/FileTreeModel.h"
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
@@ -212,6 +213,8 @@ int main(int argc, char *argv[])
                              files.refreshSoon();
                      });
     skyrix::qml::FilesSingleton::instance = &files;
+    skyrix::EditorController editor;
+    skyrix::qml::EditorSingleton::instance = &editor;
     skyrix::MarkdownService markdown;
     skyrix::qml::MarkdownSingleton::instance = &markdown;
     skyrix::qml::WindowChromeSingleton::instance = &windowChrome;

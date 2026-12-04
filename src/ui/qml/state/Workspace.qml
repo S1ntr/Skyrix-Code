@@ -15,6 +15,11 @@ QtObject {
     signal devOpen(string what)
     // Asks the shell to show the folder picker.
     signal addProjectRequested()
+    // Shows a side panel (opening a file shows the editor).
+    signal panelRequested(string tab)
+    function openFile(path) {
+        if (Editor.open(path) >= 0) panelRequested("editor")
+    }
 
     readonly property string currentProjectId: Sessions.currentProjectId
     // Empty = drafting a new session in the current project.
