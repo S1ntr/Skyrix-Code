@@ -18,8 +18,8 @@ namespace skyrix::claudecli {
 // Which signed-in account to run as (from Settings → Agent accounts).
 struct AccountRef {
     QString id;
-    QString executable;          // path to the official `claude`
-    QProcessEnvironment env;     // includes CLAUDE_CONFIG_DIR of the account
+    QString executable;      // path to the official `claude`
+    QProcessEnvironment env; // includes CLAUDE_CONFIG_DIR of the account
     bool signedIn = false;
 };
 
@@ -54,9 +54,9 @@ public:
 
 private:
     std::unique_ptr<anthropic::Decoder> m_call;
-    int m_offset = 0;   // block index offset of the current model call
+    int m_offset = 0; // block index offset of the current model call
     int m_maxIndex = -1;
-    QJsonArray m_blocks; // completed assistant blocks in order
+    QJsonArray m_blocks;             // completed assistant blocks in order
     QHash<QString, int> m_toolBlock; // tool_use id → index in m_blocks
     bool m_finished = false;
     bool m_failed = false;
@@ -103,7 +103,7 @@ private:
 class Provider : public IProvider {
 public:
     using AccountSource = std::function<AccountRef()>;
-    using SessionMap = std::function<QString(const QString &key)>;      // get
+    using SessionMap = std::function<QString(const QString &key)>;                        // get
     using SessionStoreFn = std::function<void(const QString &key, const QString &value)>; // set
 
     QString id() const override { return QStringLiteral("claude-subscription"); }
@@ -123,27 +123,33 @@ public:
         m_getSession = std::move(get);
         m_setSession = std::move(set);
     }
-    void setLimitSink(std::function<void(const LimitReport &)> sink) { m_limitSink = std::move(sink); }
+    void setLimitSink(std::function<void(const LimitReport &)> sink)
+    {
+        m_limitSink = std::move(sink);
+    }
 
     // Model aliases the CLI documents in `claude --help` (--model): read once.
     static QStringList aliasesFromHelp(const QString &helpText);
+    static QStringList effortLevelsFromHelp(const QString &helpText);
     static QString permissionModeFor(const QString &skyrixMode);
     static QString cliModel(const QString &modelId); // "sub:claude:opus" → "opus"
     // Arguments for one turn (session: resume or create).
-    static QStringList arguments(const ChatRequest &request, const QString &cliSessionId, bool resume);
+    static QStringList arguments(const ChatRequest &request, const QString &cliSessionId,
+                                 bool resume);
     // First turn in a CLI session of a conversation that already has history
     // (other model, other account): the earlier conversation as plain text.
     static QByteArray promptFor(const ChatRequest &request, bool freshSession);
 
 private:
-    QStringList aliases() const;
+    void readHelp() const; // once per executable
 
     AccountSource m_account;
     SessionMap m_getSession;
     SessionStoreFn m_setSession;
     std::function<void(const LimitReport &)> m_limitSink;
     mutable QStringList m_aliases;
-    mutable QString m_aliasesFor;
+    mutable QStringList m_effortLevels;
+    mutable QString m_helpFor;
 };
 
 } // namespace skyrix::claudecli

@@ -22,10 +22,12 @@
 #include "app/SessionManager.h"
 #include "app/StatsController.h"
 #include "core/Database.h"
+#include "core/SessionStore.h"
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
 #include "providers/ProviderRegistry.h"
 #include "providers/anthropic/AnthropicProvider.h"
+#include "providers/claude_cli/ClaudeCliProvider.h"
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
 #include "tools/WebTools.h"
@@ -142,6 +144,34 @@ int main(int argc, char *argv[])
     for (const skyrix::ProviderSpec &spec : skyrix::providerSpecs())
         if (!spec.chatPath.isEmpty())
             registry.add(std::make_unique<skyrix::openai::CompatProvider>(&nam, spec));
+    // Accounts exist before any provider asks for one (Claude plan runs as the active account).
+    skyrix::AccountsController accounts(database.connectionName(), dataDir);
+    skyrix::SessionStore cliSessions(database.connectionName());
+    {
+        auto claudePlan = std::make_unique<skyrix::claudecli::Provider>();
+        claudePlan->setAccountSource([&accounts] {
+            skyrix::claudecli::AccountRef ref;
+            if (const auto a = accounts.activeAccount(QStringLiteral("claude"))) {
+                ref.id = a->id;
+                ref.executable = accounts.executable(QStringLiteral("claude"));
+                ref.env = accounts.environmentFor(*a);
+                ref.signedIn = a->signedIn;
+            }
+            return ref;
+        });
+        claudePlan->setSessionMap(
+            [&cliSessions](const QString &key) {
+                return cliSessions.setting(QStringLiteral("cli.session.") + key);
+            },
+            [&cliSessions](const QString &key, const QString &value) {
+                cliSessions.setSetting(QStringLiteral("cli.session.") + key, value);
+            });
+        claudePlan->setLimitSink([&accounts](const skyrix::claudecli::LimitReport &r) {
+            accounts.reportUsage(r.accountId, r.fiveHour, r.weekly, r.fiveHourResets,
+                                 r.weeklyResets);
+        });
+        registry.add(std::move(claudePlan));
+    }
     skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(),
                                           &registry);
     skyrix::StatsController stats(database.connectionName());
@@ -162,7 +192,9 @@ int main(int argc, char *argv[])
     if (auto *search = dynamic_cast<skyrix::WebSearchTool *>(sessions.tools()->find("web_search")))
         search->setEndpointSource([&providers] { return providers.searchEndpoints(); });
     skyrix::qml::SessionsSingleton::instance = &sessions;
-    skyrix::AccountsController accounts(database.connectionName(), dataDir);
+    // Signing in, out or switching accounts changes which plan models exist.
+    QObject::connect(&accounts, &skyrix::AccountsController::changed, &providers,
+                     &skyrix::ProvidersController::changed);
     if (parser.isSet(demoUsageOpt))
         accounts.seedDemo();
     if (!devRun)

@@ -19,7 +19,7 @@ T.Button {
         const q = query.trim().toLowerCase()
         return models.filter(m => {
             if (q.length > 0)
-                return (m.id + " " + providerLabel(m.provider) + " " + (m.hint || "")).toLowerCase().indexOf(q) >= 0
+                return (m.id + " " + (m.label || "") + " " + providerLabel(m.provider) + " " + (m.hint || "")).toLowerCase().indexOf(q) >= 0
             return browse === "all" || m.provider === browse
         })
     }
@@ -38,13 +38,14 @@ T.Button {
         for (const p of providers) if (p.id === id) return p.label
         return id
     }
+    readonly property var current: models.find(m => m.id === currentId) || null
     function countFor(id) { return models.filter(m => id === "all" || m.provider === id).length }
 
     implicitHeight: Theme.sizeControlSm + 2
     implicitWidth: chipRow.implicitWidth + 2 * Theme.spaceSm
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
-    Accessible.name: qsTr("Model: %1").arg(currentId)
+    Accessible.name: qsTr("Model: %1").arg(current ? current.label : currentId)
     onClicked: pop.visible ? pop.close() : pop.open()
 
     contentItem: Item {
@@ -55,8 +56,8 @@ T.Button {
             SxIcon { name: "cpu"; size: Theme.sizeIconSm; color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
             SxLabel {
                 visible: !root.compact
-                text: root.models.length > 0 ? root.currentId : qsTr("No model")
-                mono: true
+                text: root.current ? root.current.label : root.models.length > 0 ? root.currentId : qsTr("No model")
+                mono: root.current ? root.current.mono : true
                 font.pixelSize: Theme.fontSizeSm
                 color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textSecondary
                 anchors.verticalCenter: parent.verticalCenter
@@ -227,8 +228,8 @@ T.Button {
                             anchors.rightMargin: Theme.spaceSm
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 1
-                            SxLabel { width: parent.width; text: md.modelData.id || ""; mono: true; font.pixelSize: Theme.fontSizeSm; font.weight: md.selected ? Theme.fontWeightMedium : Theme.fontWeightRegular }
-                            SxLabel { width: parent.width; text: md.modelData.hint || ""; muted: true; font.pixelSize: Theme.fontSizeXs }
+                            SxLabel { width: parent.width; text: md.modelData.label || md.modelData.id || ""; mono: md.modelData.mono !== false; font.pixelSize: Theme.fontSizeSm; font.weight: md.selected ? Theme.fontWeightMedium : Theme.fontWeightRegular }
+                            SxLabel { width: parent.width; visible: text.length > 0; text: md.modelData.hint || ""; muted: true; font.pixelSize: Theme.fontSizeXs }
                         }
                         Row {
                             id: meta

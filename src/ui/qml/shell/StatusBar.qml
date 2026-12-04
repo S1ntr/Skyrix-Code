@@ -94,7 +94,10 @@ Rectangle {
         Row {
             spacing: Theme.spaceXs + 1
             SxIcon { name: "cpu"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
-            Seg { text: Workspace.model || qsTr("No model"); mono: true }
+            Seg {
+                text: Workspace.modelInfo ? Workspace.modelInfo.label : Workspace.model || qsTr("No model")
+                mono: Workspace.modelInfo ? Workspace.modelInfo.mono : true
+            }
         }
     }
     Component {

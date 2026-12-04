@@ -58,6 +58,7 @@ add_library(skyrix_core STATIC
   src/providers/anthropic/AnthropicProvider.cpp src/providers/anthropic/AnthropicProvider.h
   src/providers/openai/ChatCompletions.cpp src/providers/openai/ChatCompletions.h
   src/providers/google/Gemini.cpp src/providers/google/Gemini.h
+  src/providers/claude_cli/ClaudeCliProvider.cpp src/providers/claude_cli/ClaudeCliProvider.h
   src/providers/ProviderConnector.cpp src/providers/ProviderConnector.h
   src/core/Database.cpp src/core/Database.h
   src/core/UsageStore.cpp src/core/UsageStore.h

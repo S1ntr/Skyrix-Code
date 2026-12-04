@@ -52,6 +52,8 @@ QtObject {
 
     // Models come only from connected providers' APIs (Settings → Providers).
     readonly property var models: Providers.models
+    // The current model as the picker shows it ({label, mono}), null when not offered.
+    readonly property var modelInfo: models.find(m => m.id === model) || null
     readonly property var providers: {
         const seen = {}
         const out = []

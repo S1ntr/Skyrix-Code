@@ -3,8 +3,8 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
-#include <QStringList>
 #include <QString>
+#include <QStringList>
 
 namespace skyrix {
 
@@ -32,7 +32,7 @@ struct ModelInfo {
     qint64 maxOutputTokens = 0;
     ThinkingMode thinking = ThinkingMode::None;
     bool supportsEffort = false;
-    QStringList effortLevels;  // e.g. low, medium, high, xhigh, max
+    QStringList effortLevels;      // e.g. low, medium, high, xhigh, max
     bool supportsSampling = false; // temperature/top_p/top_k accepted
     bool supportsForcedToolChoice = false;
     bool supportsVision = false;
@@ -59,6 +59,10 @@ struct ChatRequest {
     qint64 maxTokens = 64000;
     QString effort = QStringLiteral("high");
     bool showThinking = true; // request summarized thinking for display
+    // For CLI model sources: the Skyrix session, its project folder and permission mode.
+    QString sessionKey;
+    QString workingDirectory;
+    QString permissionMode;
 };
 
 } // namespace skyrix

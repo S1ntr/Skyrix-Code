@@ -524,6 +524,104 @@ private slots:
         QCOMPARE(last[1].toObject()["text"].toString(), QStringLiteral("never mind"));
     }
 
+    void cliSourceRunsOwnTools()
+    {
+        // A model source that runs its own tools (like Claude Code): Skyrix sends none,
+        // shows the calls it reports once each, and restores them from storage.
+        struct CliStream : ProviderStream {
+            using ProviderStream::ProviderStream;
+            void cancel() override {}
+        };
+        struct CliProvider : IProvider {
+            ChatRequest last;
+            QString id() const override { return "cli-test"; }
+            QString displayName() const override { return "CLI"; }
+            QList<ModelInfo> models() const override
+            {
+                ModelInfo m;
+                m.id = "sub:test:a";
+                m.provider = "cli-test";
+                return {m};
+            }
+            bool isConfigured() const override { return true; }
+            void setApiKey(const QString &) override {}
+            void setModels(QList<ModelInfo>) override {}
+            void setBaseUrl(const QString &) override {}
+            bool runsOwnTools() const override { return true; }
+            void testConnection(std::function<void(bool, QString)> done) override
+            {
+                done(true, {});
+            }
+            ProviderStream *stream(const ChatRequest &r, QObject *parent) override
+            {
+                last = r;
+                auto *s = new CliStream(parent);
+                QTimer::singleShot(0, s, [s] {
+                    AgentEvent tool;
+                    tool.type = AgentEvent::Type::BlockStop;
+                    tool.blockKind = "tool_use";
+                    tool.toolId = "tu1";
+                    tool.toolName = "Read";
+                    tool.input = QJsonObject{{"file_path", "a.txt"}};
+                    emit s->event(tool);
+                    emit s->event(tool); // announced again by the final message
+                    AgentEvent res;
+                    res.type = AgentEvent::Type::ToolResult;
+                    res.toolId = "tu1";
+                    res.text = "hello";
+                    emit s->event(res);
+                    emit s->finished(
+                        true,
+                        QJsonArray{QJsonObject{{"type", "skyrix_tool"},
+                                               {"id", "tu1"},
+                                               {"name", "Read"},
+                                               {"input", QJsonObject{{"file_path", "a.txt"}}},
+                                               {"result", "hello"},
+                                               {"is_error", false}},
+                                   QJsonObject{{"type", "text"}, {"text", "ok"}}},
+                        "end_turn");
+                });
+                return s;
+            }
+        };
+        QTemporaryDir dir;
+        Database db(dir.filePath("c.db"), "sessions-cli");
+        ProviderRegistry registry;
+        auto owned = std::make_unique<CliProvider>();
+        CliProvider *cli = owned.get();
+        registry.add(std::move(owned));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        sm.ensureModel();
+        sm.addProject(dir.filePath("proj"));
+        QVERIFY(sm.send("read a.txt"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY(cli->last.tools.isEmpty());
+        QCOMPARE(cli->last.sessionKey, sm.currentSessionId());
+        QCOMPARE(cli->last.workingDirectory, QDir::cleanPath(dir.filePath("proj")));
+        QVERIFY(!cli->last.permissionMode.isEmpty());
+
+        auto toolRows = [](QAbstractItemModel *t) {
+            QStringList out;
+            for (int r = 0; r < t->rowCount(); ++r)
+                if (t->data(t->index(r, 0), TranscriptModel::KindRole).toString() == "tool")
+                    out << t->data(t->index(r, 0), TranscriptModel::TitleRole).toString() + "|" +
+                               t->data(t->index(r, 0), TranscriptModel::MetaRole).toString() + "|" +
+                               t->data(t->index(r, 0), TranscriptModel::TextRole).toString();
+            return out;
+        };
+        QCOMPARE(toolRows(sm.transcript()), QStringList({"Read a.txt|done|hello"}));
+        SessionManager sm2(db.connectionName(), &registry, &stats);
+        sm2.openSession(sm.currentSessionId());
+        QCOMPARE(toolRows(sm2.transcript()), QStringList({"Read a.txt|done|hello"}));
+        // Another provider gets the text of that turn, never the CLI's tool record.
+        SessionStore store(db.connectionName());
+        const QJsonArray h =
+            SessionManager::buildHistory(store.messages(sm.currentSessionId()), "anthropic");
+        QCOMPARE(h[1].toObject()["content"].toArray().size(), 1);
+    }
+
     void historyRepairsDanglingToolUse()
     {
         QList<MessageRecord> msgs(3);

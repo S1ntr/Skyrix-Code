@@ -291,6 +291,12 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 items.append({QStringLiteral("assistant"), b.value("text").toString()});
             } else if (type == QLatin1String("thinking")) {
                 items.append({QStringLiteral("thinking"), b.value("thinking").toString()});
+            } else if (type == QLatin1String("skyrix_tool")) {
+                TranscriptModel::Item t =
+                    cliToolItem(b.value("name").toString(), b.value("input").toObject());
+                t.meta = b.value("is_error").toBool() ? tr("error") : tr("done");
+                t.text = b.value("result").toString().left(4000);
+                items.append(t);
             } else if (type == QLatin1String("tool_use")) {
                 TranscriptModel::Item t{QStringLiteral("tool")};
                 const QString name = b.value("name").toString();
@@ -307,6 +313,34 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
     }
     closeTurn();
     return items;
+}
+
+TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJsonObject &input)
+{
+    TranscriptModel::Item t{QStringLiteral("tool")};
+    QString target;
+    for (const char *key : {"file_path", "notebook_path", "command", "pattern", "url", "query",
+                            "path", "description"}) {
+        target = input.value(QLatin1String(key)).toString().simplified();
+        if (!target.isEmpty())
+            break;
+    }
+    t.title = target.isEmpty() ? name : name + QLatin1Char(' ') + target.left(120);
+    const QString n = name.toLower();
+    if (n == QLatin1String("read"))
+        t.icon = QStringLiteral("eye");
+    else if (n == QLatin1String("write") || n.contains(QLatin1String("edit")))
+        t.icon = QStringLiteral("file-diff");
+    else if (n == QLatin1String("glob") || n == QLatin1String("grep") ||
+             n == QLatin1String("websearch"))
+        t.icon = QStringLiteral("search");
+    else if (n == QLatin1String("webfetch"))
+        t.icon = QStringLiteral("globe");
+    else if (n == QLatin1String("ls"))
+        t.icon = QStringLiteral("folder");
+    else
+        t.icon = QStringLiteral("terminal");
+    return t;
 }
 
 // --- Projects ----------------------------------------------------------------
@@ -801,7 +835,12 @@ void SessionManager::startTurn(const QString &sessionId)
     req.system = systemPrompt(*proj, mode);
     req.messages = buildHistory(m_store.messages(sessionId), provider->id());
     req.effort = session->effort.isEmpty() ? m_effort : session->effort;
-    req.tools = m_tools->specs(mode == QLatin1String("plan"));
+    const bool cliTools = provider->runsOwnTools();
+    if (!cliTools)
+        req.tools = m_tools->specs(mode == QLatin1String("plan"));
+    req.sessionKey = sessionId;
+    req.workingDirectory = QDir::cleanPath(proj->path);
+    req.permissionMode = mode;
     for (const ModelInfo &mi : provider->models())
         if (mi.id == model && mi.maxOutputTokens > 0)
             req.maxTokens = std::min<qint64>(req.maxTokens, mi.maxOutputTokens);
@@ -817,6 +856,8 @@ void SessionManager::startTurn(const QString &sessionId)
     run.provider = provider->id();
     run.status = tr("Waiting for the model");
     run.mode = mode;
+    run.cliTools = cliTools;
+    run.cliToolRows.clear();
     run.ctx = {QDir::cleanPath(proj->path), sessionId};
     ProviderStream *stream = provider->stream(req, this);
     run.stream = stream;
@@ -864,6 +905,28 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         break;
     case T::BlockStop:
         t->setStreaming(run.rows.value(e.blockIndex, -1), false);
+        // A CLI model source runs the tool itself: show the call (partial stream and
+        // the final message both announce it).
+        if (run.cliTools && !e.toolId.isEmpty() && !run.cliToolRows.contains(e.toolId)) {
+            TranscriptModel::Item item = cliToolItem(e.toolName, e.input);
+            item.streaming = true;
+            run.cliToolRows.insert(e.toolId, t->append(item));
+            run.status = tr("Running %1").arg(e.toolName);
+        }
+        break;
+    case T::ToolResult:
+        if (const int row = run.cliToolRows.value(e.toolId, -1); row >= 0) {
+            t->setText(row, e.text.left(4000));
+            t->setMeta(row, e.isError ? tr("error") : tr("done"));
+            t->setStreaming(row, false);
+            run.status = tr("Working");
+        }
+        break;
+    case T::PermissionRequest:
+        addNotice(sessionId,
+                  tr("Claude Code was not allowed to run: %1. Switch to Auto-edit or Full "
+                     "auto to let it.")
+                      .arg(e.text));
         break;
     case T::UsageUpdate:
     case T::MessageStop:
@@ -917,6 +980,12 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     TranscriptModel *t = transcriptFor(sessionId);
     for (int row : it->rows)
         t->setStreaming(row, false);
+    for (int row : it->cliToolRows) {
+        if (t->at(row).streaming) {
+            t->setMeta(row, tr("interrupted"));
+            t->setStreaming(row, false);
+        }
+    }
     t->flush();
     recordUsage(sessionId, *it);
 

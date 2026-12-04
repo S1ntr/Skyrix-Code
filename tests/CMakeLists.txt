@@ -24,3 +24,4 @@ skyrix_add_test(test_accounts)
 add_test(NAME ui_selftest
   COMMAND skyrix_code --selftest --settings-file ${CMAKE_CURRENT_BINARY_DIR}/selftest-layout.ini)
 set_tests_properties(ui_selftest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 60)
+skyrix_add_test(test_claude_cli)

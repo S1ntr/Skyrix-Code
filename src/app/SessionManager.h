@@ -143,6 +143,8 @@ public:
     static QList<TranscriptModel::Item> itemsFromMessages(const QList<MessageRecord> &messages,
                                                           const ToolRegistry *tools = nullptr,
                                                           const QList<int> &changeTurns = {});
+    // Row for a tool call a CLI model source ran itself (Claude Code's Read, Bash, …).
+    static TranscriptModel::Item cliToolItem(const QString &name, const QJsonObject &input);
     ToolRegistry *tools() const { return m_tools.get(); }
     // Agent tool calls per user message before the loop stops and asks to continue.
     static constexpr int kMaxSteps = 100;
@@ -185,6 +187,9 @@ private:
         int turnSeq = 0; // seq of the user message that started this agent turn
         ToolContext ctx;
         QString mode;
+        // Model source runs its own tools (official CLI): rows of the calls it reports.
+        bool cliTools = false;
+        QHash<QString, int> cliToolRows;
     };
 
     struct Queued {

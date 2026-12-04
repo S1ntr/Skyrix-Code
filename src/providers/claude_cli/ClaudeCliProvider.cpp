@@ -72,8 +72,8 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
         for (AgentEvent e : m_call->consume(sse)) {
             // One CLI turn is several model calls: keep only block events (indexes
             // made unique across calls) and errors; the turn ends with `result`.
-            if (e.type == AgentEvent::Type::MessageStart || e.type == AgentEvent::Type::MessageStop ||
-                e.type == AgentEvent::Type::UsageUpdate)
+            if (e.type == AgentEvent::Type::MessageStart ||
+                e.type == AgentEvent::Type::MessageStop || e.type == AgentEvent::Type::UsageUpdate)
                 continue;
             if (e.blockIndex >= 0) {
                 e.blockIndex += m_offset;
@@ -135,14 +135,17 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
     }
 
     if (type.contains(QLatin1String("rate_limit"))) {
-        const QJsonObject info = o.value("rate_limit_info").toObject().isEmpty() ? o
-                                                                                : o.value("rate_limit_info").toObject();
-        const QString kind = info.value("rateLimitType").toString(info.value("rate_limit_type").toString());
+        const QJsonObject info = o.value("rate_limit_info").toObject().isEmpty()
+                                     ? o
+                                     : o.value("rate_limit_info").toObject();
+        const QString kind =
+            info.value("rateLimitType").toString(info.value("rate_limit_type").toString());
         double used = info.contains("utilization") ? info.value("utilization").toDouble(-1)
                                                    : info.value("used_percentage").toDouble(-1);
         if (used > 1.0)
             used /= 100.0;
-        const QDateTime resets = fromEpoch(info.contains("resetsAt") ? info.value("resetsAt") : info.value("resets_at"));
+        const QDateTime resets =
+            fromEpoch(info.contains("resetsAt") ? info.value("resetsAt") : info.value("resets_at"));
         if (kind.startsWith(QLatin1String("five_hour"))) {
             m_limits.fiveHour = used;
             m_limits.fiveHourResets = resets;
@@ -178,7 +181,8 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             out << e;
         }
         const QString subtype = o.value("subtype").toString();
-        m_failed = o.value("is_error").toBool() || (subtype != QLatin1String("success") && !subtype.isEmpty());
+        m_failed = o.value("is_error").toBool() ||
+                   (subtype != QLatin1String("success") && !subtype.isEmpty());
         if (m_failed) {
             m_error = o.value("result").toString();
             if (m_error.isEmpty())
@@ -227,8 +231,9 @@ QJsonArray LineDecoder::assistantContent() const
 Stream::Stream(const AccountRef &account, QStringList args, QByteArray prompt, QString workingDir,
                std::function<void(const LimitReport &)> limitSink,
                std::function<void(const QString &)> sessionSink, QObject *parent)
-    : ProviderStream(parent), m_account(account), m_args(std::move(args)), m_prompt(std::move(prompt)),
-      m_cwd(std::move(workingDir)), m_limitSink(std::move(limitSink)), m_sessionSink(std::move(sessionSink))
+    : ProviderStream(parent), m_account(account), m_args(std::move(args)),
+      m_prompt(std::move(prompt)), m_cwd(std::move(workingDir)), m_limitSink(std::move(limitSink)),
+      m_sessionSink(std::move(sessionSink))
 {
     connect(&m_proc, &QProcess::readyReadStandardOutput, this, &Stream::onStdout);
     connect(&m_proc, &QProcess::readyReadStandardError, this,
@@ -236,7 +241,8 @@ Stream::Stream(const AccountRef &account, QStringList args, QByteArray prompt, Q
     connect(&m_proc, &QProcess::finished, this, [this](int code) { onFinished(code); });
     connect(&m_proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
-            fail(QStringLiteral("cli_missing"), tr("Could not start Claude Code: %1").arg(m_proc.errorString()));
+            fail(QStringLiteral("cli_missing"),
+                 tr("Could not start Claude Code: %1").arg(m_proc.errorString()));
     });
 }
 
@@ -286,7 +292,8 @@ void Stream::onFinished(int code)
         err = tr("Claude Code exited (code %1) before finishing the turn.").arg(code);
     const bool auth = err.contains(QLatin1String("login"), Qt::CaseInsensitive) ||
                       err.contains(QLatin1String("auth"), Qt::CaseInsensitive);
-    fail(auth ? QStringLiteral("authentication_error") : QStringLiteral("cli_error"), err.right(1500));
+    fail(auth ? QStringLiteral("authentication_error") : QStringLiteral("cli_error"),
+         err.right(1500));
 }
 
 void Stream::fail(const QString &type, const QString &message)
@@ -345,19 +352,33 @@ QStringList Provider::aliasesFromHelp(const QString &help)
     return out;
 }
 
-QStringList Provider::aliases() const
+QStringList Provider::effortLevelsFromHelp(const QString &help)
+{
+    const qsizetype at = help.indexOf(QLatin1String("--effort <"));
+    if (at < 0)
+        return {};
+    static const QRegularExpression list(QStringLiteral("\\(([a-z, ]+)\\)"));
+    const auto m = list.match(help.mid(at, 300));
+    if (!m.hasMatch())
+        return {};
+    QStringList out;
+    for (const QString &l : m.captured(1).split(QLatin1Char(','), Qt::SkipEmptyParts))
+        out << l.trimmed();
+    return out;
+}
+
+void Provider::readHelp() const
 {
     const AccountRef acc = m_account ? m_account() : AccountRef();
-    if (acc.executable.isEmpty())
-        return {};
-    if (m_aliasesFor != acc.executable) {
-        QProcess p;
-        p.start(acc.executable, {QStringLiteral("--help")});
-        p.waitForFinished(15000);
-        m_aliases = aliasesFromHelp(QString::fromUtf8(p.readAllStandardOutput()));
-        m_aliasesFor = acc.executable;
-    }
-    return m_aliases;
+    if (acc.executable.isEmpty() || m_helpFor == acc.executable)
+        return;
+    QProcess p;
+    p.start(acc.executable, {QStringLiteral("--help")});
+    p.waitForFinished(15000);
+    const QString help = QString::fromUtf8(p.readAllStandardOutput());
+    m_aliases = aliasesFromHelp(help);
+    m_effortLevels = effortLevelsFromHelp(help);
+    m_helpFor = acc.executable;
 }
 
 QList<ModelInfo> Provider::models() const
@@ -365,12 +386,14 @@ QList<ModelInfo> Provider::models() const
     QList<ModelInfo> out;
     if (!isConfigured())
         return out;
-    for (const QString &a : aliases()) {
+    readHelp();
+    for (const QString &a : std::as_const(m_aliases)) {
         ModelInfo m;
         m.id = QStringLiteral("sub:claude:") + a;
         m.provider = id();
         m.displayName = a.left(1).toUpper() + a.mid(1);
-        m.supportsEffort = true;
+        m.supportsEffort = !m_effortLevels.isEmpty();
+        m.effortLevels = m_effortLevels;
         out << m;
     }
     return out;
@@ -390,7 +413,8 @@ QString Provider::permissionModeFor(const QString &mode)
         return QStringLiteral("acceptEdits");
     if (mode == QLatin1String("full"))
         return QStringLiteral("bypassPermissions");
-    return QStringLiteral("default"); // ask: anything needing approval is refused and reported
+    // ask: `-p` cannot prompt, so anything needing approval is refused and reported.
+    return QStringLiteral("dontAsk");
 }
 
 QString Provider::cliModel(const QString &modelId)
@@ -398,7 +422,8 @@ QString Provider::cliModel(const QString &modelId)
     return modelId.startsWith(QLatin1String("sub:claude:")) ? modelId.mid(11) : modelId;
 }
 
-QStringList Provider::arguments(const ChatRequest &request, const QString &cliSessionId, bool resume)
+QStringList Provider::arguments(const ChatRequest &request, const QString &cliSessionId,
+                                bool resume)
 {
     QStringList args{QStringLiteral("-p"),
                      QStringLiteral("--output-format"),
@@ -430,12 +455,13 @@ QByteArray Provider::promptFor(const ChatRequest &request, bool freshSession)
         const QString t = textOf(m.value("content")).trimmed();
         if (t.isEmpty())
             continue;
-        earlier += (m.value("role").toString() == QLatin1String("user") ? QStringLiteral("User: ")
-                                                                         : QStringLiteral("Assistant: ")) +
-                   t + QStringLiteral("\n\n");
+        earlier +=
+            (m.value("role").toString() == QLatin1String("user") ? QStringLiteral("User: ")
+                                                                 : QStringLiteral("Assistant: ")) +
+            t + QStringLiteral("\n\n");
     }
-    return (QStringLiteral("Earlier in this conversation (continue from it):\n\n") + earlier.right(60000) +
-            QStringLiteral("---\n\n") + last)
+    return (QStringLiteral("Earlier in this conversation (continue from it):\n\n") +
+            earlier.right(60000) + QStringLiteral("---\n\n") + last)
         .toUtf8();
 }
 
@@ -449,20 +475,22 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     if (!resume)
         cliSession = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto setSession = m_setSession;
-    auto *s = new Stream(acc, arguments(request, cliSession, resume), promptFor(request, !resume),
-                         request.workingDirectory, m_limitSink,
-                         [setSession, key](const QString &id) {
-                             if (setSession)
-                                 setSession(key, id);
-                         },
-                         parent);
+    auto *s = new Stream(
+        acc, arguments(request, cliSession, resume), promptFor(request, !resume),
+        request.workingDirectory, m_limitSink,
+        [setSession, key](const QString &id) {
+            if (setSession)
+                setSession(key, id);
+        },
+        parent);
     QTimer::singleShot(0, s, &Stream::start);
     return s;
 }
 
 void Provider::testConnection(std::function<void(bool, QString)> done)
 {
-    done(isConfigured(), isConfigured() ? QObject::tr("Signed in") : QObject::tr("No signed-in account"));
+    done(isConfigured(),
+         isConfigured() ? QObject::tr("Signed in") : QObject::tr("No signed-in account"));
 }
 
 } // namespace skyrix::claudecli

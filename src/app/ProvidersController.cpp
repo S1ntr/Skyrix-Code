@@ -267,8 +267,11 @@ void ProvidersController::dismissError(const QString &id)
 
 QString ProvidersController::providerName(const QString &id) const
 {
-    const ProviderSpec *spec = findProviderSpec(id);
-    return spec ? spec->name : id;
+    if (const ProviderSpec *spec = findProviderSpec(id))
+        return spec->name;
+    if (IProvider *p = m_registry ? m_registry->provider(id) : nullptr)
+        return p->displayName();
+    return id;
 }
 
 void ProvidersController::persist(const QString &id)
@@ -372,11 +375,34 @@ QVariantList ProvidersController::models() const
                 {"provider", spec.id},
                 {"providerName", spec.name},
                 {"name", m.displayName},
+                {"label", m.id},
+                {"mono", true},
                 {"contextWindow", m.contextWindow},
                 {"maxOutputTokens", m.maxOutputTokens},
                 {"context", tokensLabel(m.contextWindow)},
                 {"hint", m.displayName != m.id ? m.displayName : QString()},
             });
+        }
+    }
+    // Model sources outside the API catalog (subscriptions via official CLIs).
+    if (m_registry) {
+        for (IProvider *p : m_registry->all()) {
+            if (findProviderSpec(p->id()) || !p->isConfigured())
+                continue;
+            for (const ModelInfo &m : p->models()) {
+                out.append(QVariantMap{
+                    {"id", m.id},
+                    {"provider", p->id()},
+                    {"providerName", p->displayName()},
+                    {"name", m.displayName},
+                    {"label", m.displayName}, // a plan alias ("Opus"), not an API id
+                    {"mono", false},
+                    {"contextWindow", m.contextWindow},
+                    {"maxOutputTokens", m.maxOutputTokens},
+                    {"context", m.contextWindow > 0 ? tokensLabel(m.contextWindow) : QString()},
+                    {"hint", QString()},
+                });
+            }
         }
     }
     return out;

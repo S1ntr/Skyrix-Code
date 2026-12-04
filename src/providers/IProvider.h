@@ -38,6 +38,9 @@ public:
     // Empty = the provider's default endpoint.
     virtual void setBaseUrl(const QString &url) = 0;
     virtual ProviderStream *stream(const ChatRequest &request, QObject *parent) = 0;
+    // The model source runs its own tools (an official CLI): Skyrix sends none and
+    // only shows the calls it reports.
+    virtual bool runsOwnTools() const { return false; }
     // Cheap authenticated call; callback(ok, message).
     virtual void testConnection(std::function<void(bool, QString)> done) = 0;
 };
