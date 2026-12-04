@@ -37,8 +37,8 @@ struct MentionAttachment {
 };
 
 struct MentionLimits {
-    qint64 perFile = 256 * 1024;
-    qint64 total = 640 * 1024;
+    qint64 perFile = qint64(256) * 1024;
+    qint64 total = qint64(640) * 1024;
     int dirEntries = 300;
 };
 

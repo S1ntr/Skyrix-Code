@@ -31,6 +31,13 @@ Rectangle {
         root.submitNowRequested(text)
     }
     function handleReturn(event) {
+        // The specific Return/Enter handlers run before Keys.onPressed: the open "@" list
+        // takes the key here, or the message would be sent.
+        if (root.mentionOpen) {
+            root.acceptMention(root.mentionResults[Math.min(root.mentionIndex, root.mentionResults.length - 1)])
+            event.accepted = true
+            return
+        }
         if (event.modifiers & Qt.ShiftModifier) { event.accepted = false; return }
         if (event.modifiers & Qt.ControlModifier) root.submitNow()
         else root.submit()
@@ -44,7 +51,9 @@ Rectangle {
     property int mentionDismissedAt: -1 // Esc: no popup again until another "@"
     // fileCount: search again when the scan of the project arrives
     readonly property var mentionResults: mention && Files.root.length > 0 && Files.fileCount >= 0 ? Files.search(mention.query, 8) : []
-    readonly property bool mentionOpen: mention !== null && mentionResults.length > 0 && input.activeFocus
+    property bool mentionPressing: false // a row is being clicked: keep the list until the click lands
+    readonly property bool mentionOpen: mention !== null && mentionResults.length > 0
+                                        && (input.activeFocus || mentionPressing)
                                         && mention.start !== mentionDismissedAt
     function updateMention() {
         const t = input.text
@@ -59,6 +68,7 @@ Rectangle {
             }
         } else {
             mention = null
+            mentionDismissedAt = -1
         }
     }
     function acceptMention(item) {
@@ -232,7 +242,11 @@ Rectangle {
                     hoverEnabled: true
                     focusPolicy: Qt.NoFocus
                     onHoveredChanged: if (hovered) root.mentionIndex = index
-                    onClicked: root.acceptMention(modelData)
+                    // Reset after the click has landed (released comes before clicked).
+                    onPressed: root.mentionPressing = true
+                    onReleased: Qt.callLater(() => root.mentionPressing = false)
+                    onCanceled: root.mentionPressing = false
+                    onClicked: { root.acceptMention(modelData); input.forceActiveFocus() }
                     contentItem: RowLayout {
                         spacing: Theme.spaceSm
                         SxIcon {
