@@ -10,7 +10,11 @@
 
 #include "agent/AgentEvent.h"
 #include "app/TranscriptModel.h"
+#include "core/PermissionService.h"
 #include "core/SessionStore.h"
+#include "tools/ToolRegistry.h"
+
+#include <memory>
 
 namespace skyrix {
 
@@ -36,6 +40,9 @@ class SessionManager : public QObject {
     // Messages written while the agent works: [{id, text}], oldest first. They are
     // sent one by one as turns finish; a stopped or failed turn pauses the queue.
     Q_PROPERTY(QVariantList queue READ queue NOTIFY queueChanged)
+    // A tool call waiting for the user's decision in the current session, or empty:
+    // {id, tool, title, preview, kind: read|edit|execute, outside: bool}.
+    Q_PROPERTY(QVariantMap permissionRequest READ permissionRequest NOTIFY permissionChanged)
     // Run settings of the current session (a new session takes the last used ones).
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY runSettingsChanged)
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY runSettingsChanged)
@@ -54,6 +61,7 @@ public:
     QString status() const;
     bool canRetry() const;
     QVariantList queue() const;
+    QVariantMap permissionRequest() const;
 
     QString model() const { return m_model; }
     QString effort() const { return m_effort; }
@@ -82,6 +90,9 @@ public:
     Q_INVOKABLE void stop();
     // Re-runs the last turn when the history ends with an unanswered user message.
     Q_INVOKABLE void retry();
+    // Answers the pending permission request. scope: "once" | "session".
+    Q_INVOKABLE void approve(const QString &scope);
+    Q_INVOKABLE void deny();
 
     // Picks the first available model when none is chosen (providers changed).
     void ensureModel();
@@ -92,13 +103,18 @@ public:
     static QString readBranch(const QString &projectPath);
     static QString titleFrom(const QString &text);
     // History to resend to `targetProvider`. Its own turns go verbatim (thinking
-    // signatures stay bound to it); turns of another provider are reduced to their
-    // text, since signatures and provider block types are not portable. Consecutive
-    // user turns (after a stopped or failed turn, or a dropped empty turn) are
-    // merged. Stored rows are never rewritten.
+    // signatures stay bound to it); turns of another provider keep only text and
+    // tool calls, since signatures and provider block types are not portable.
+    // Skyrix-only keys (skyrix_*) are stripped. A tool call without a stored result
+    // (crash, stop) gets a synthetic error result so the history stays valid.
+    // Consecutive user turns are merged. Stored rows are never rewritten.
     static QJsonArray buildHistory(const QList<MessageRecord> &messages,
                                    const QString &targetProvider = {});
-    static QList<TranscriptModel::Item> itemsFromMessages(const QList<MessageRecord> &messages);
+    static QList<TranscriptModel::Item> itemsFromMessages(const QList<MessageRecord> &messages,
+                                                          const ToolRegistry *tools = nullptr);
+    ToolRegistry *tools() const { return m_tools.get(); }
+    // Agent tool calls per user message before the loop stops and asks to continue.
+    static constexpr int kMaxSteps = 100;
 
 signals:
     void projectsChanged();
@@ -106,6 +122,7 @@ signals:
     void runningChanged();
     void queueChanged();
     void runSettingsChanged();
+    void permissionChanged();
 
 private:
     struct Run {
@@ -116,6 +133,22 @@ private:
         QString status;
         Usage usage;
         bool sawError = false;
+        // Tool phase: calls of the last assistant turn, executed one by one.
+        struct Call {
+            QString id;
+            QString name;
+            QJsonObject input;
+            int row = -1;
+        };
+        QList<Call> calls;
+        int callIndex = -1;
+        QJsonArray results; // tool_result blocks collected so far
+        QPointer<ToolJob> job;
+        bool awaitingApproval = false;
+        bool inTools = false;
+        int steps = 0;
+        ToolContext ctx;
+        QString mode;
     };
 
     struct Queued {
@@ -128,6 +161,12 @@ private:
     void drainQueue(const QString &sessionId);
     void interrupt(const QString &sessionId);
     void startTurn(const QString &sessionId);
+    void startTools(const QString &sessionId, const QJsonArray &content);
+    void nextTool(const QString &sessionId);
+    void runTool(const QString &sessionId);
+    void finishTool(const QString &sessionId, const ToolResult &result);
+    void finishToolPhase(const QString &sessionId, bool interrupted);
+    void recordUsage(const QString &sessionId, const Run &run);
     void onEvent(const QString &sessionId, const AgentEvent &e);
     void onFinished(const QString &sessionId, bool ok, const QJsonArray &content,
                     const QString &stopReason);
@@ -137,7 +176,7 @@ private:
     void setCurrent(const QString &projectId, const QString &sessionId);
     void persistRunSettings();
     void rebuildProjects();
-    QString systemPrompt(const ProjectRecord &p) const;
+    QString systemPrompt(const ProjectRecord &p, const QString &mode) const;
     std::optional<ProjectRecord> project(const QString &id) const;
 
     SessionStore m_store;
@@ -154,6 +193,8 @@ private:
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;
     QHash<QString, QList<Queued>> m_queues; // session id → queued messages (in memory)
+    std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault();
+    PermissionService m_permissions;
     QTimer m_clock;
 };
 

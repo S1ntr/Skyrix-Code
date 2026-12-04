@@ -53,12 +53,55 @@ QJsonObject buildBody(const ChatRequest &request, const CompatOptions &options)
         messages.append(QJsonObject{{"role", "system"}, {"content", request.system}});
     for (const auto &v : request.messages) {
         const QJsonObject m = v.toObject();
+        const QString role = m.value("role").toString();
         const QString text = textOf(m.value("content"));
-        if (text.isEmpty())
+        const QJsonArray blocks = m.value("content").toArray();
+        if (role == QLatin1String("assistant")) {
+            QJsonArray calls;
+            for (const auto &b : blocks) {
+                const QJsonObject o = b.toObject();
+                if (o.value("type").toString() != QLatin1String("tool_use"))
+                    continue;
+                calls.append(QJsonObject{
+                    {"id", o.value("id")},
+                    {"type", "function"},
+                    {"function",
+                     QJsonObject{
+                         {"name", o.value("name")},
+                         {"arguments", QString::fromUtf8(QJsonDocument(o.value("input").toObject())
+                                                             .toJson(QJsonDocument::Compact))}}}});
+            }
+            if (text.isEmpty() && calls.isEmpty())
+                continue;
+            QJsonObject msg{
+                {"role", "assistant"},
+                {"content", text.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(text)}};
+            if (!calls.isEmpty())
+                msg.insert("tool_calls", calls);
+            messages.append(msg);
             continue;
-        messages.append(QJsonObject{{"role", m.value("role").toString()}, {"content", text}});
+        }
+        // User turn: tool results first (they answer the previous assistant turn), then text.
+        for (const auto &b : blocks) {
+            const QJsonObject o = b.toObject();
+            if (o.value("type").toString() == QLatin1String("tool_result"))
+                messages.append(QJsonObject{{"role", "tool"},
+                                            {"tool_call_id", o.value("tool_use_id")},
+                                            {"content", textOf(o.value("content"))}});
+        }
+        if (!text.isEmpty())
+            messages.append(QJsonObject{{"role", "user"}, {"content", text}});
     }
     QJsonObject body{{"model", request.model}, {"messages", messages}, {"stream", true}};
+    if (!request.tools.isEmpty()) {
+        QJsonArray tools;
+        for (const ToolSpec &t : request.tools)
+            tools.append(QJsonObject{{"type", "function"},
+                                     {"function", QJsonObject{{"name", t.name},
+                                                              {"description", t.description},
+                                                              {"parameters", t.inputSchema}}}});
+        body.insert("tools", tools);
+    }
     if (options.streamUsage)
         body.insert("stream_options", QJsonObject{{"include_usage", true}});
     if (options.reasoningParam) {
@@ -175,7 +218,30 @@ QList<AgentEvent> Decoder::consume(const SseEvent &sse)
             e.text = text;
             out.append(e);
         }
-        if (delta.contains("tool_calls"))
+        for (const auto &tv : delta.value("tool_calls").toArray()) {
+            const QJsonObject tc = tv.toObject();
+            const int index = tc.value("index").toInt(int(m_calls.size()));
+            const bool fresh = !m_calls.contains(index);
+            Call &call = m_calls[index];
+            if (tc.contains("id") && !tc.value("id").toString().isEmpty())
+                call.id = tc.value("id").toString();
+            const QJsonObject fn = tc.value("function").toObject();
+            if (!fn.value("name").toString().isEmpty())
+                call.name = fn.value("name").toString();
+            call.arguments += fn.value("arguments").toString().toUtf8();
+            m_sawContent = true;
+            if (fresh) {
+                closeBlock(out);
+                m_openKind = QStringLiteral("tool_use");
+                AgentEvent e;
+                e.type = AgentEvent::Type::BlockStart;
+                e.blockIndex = ++m_blockIndex;
+                e.blockKind = m_openKind;
+                e.toolName = call.name;
+                out.append(e);
+            }
+        }
+        if (!m_calls.isEmpty())
             m_stopReason = QStringLiteral("tool_use");
         const QJsonValue fr = choice.value("finish_reason");
         if (fr.isString() && !fr.toString().isEmpty()) {
@@ -218,6 +284,16 @@ QJsonArray Decoder::assistantContent() const
         out.append(QJsonObject{{"type", "thinking"}, {"thinking", m_thinking}});
     if (!m_text.isEmpty())
         out.append(QJsonObject{{"type", "text"}, {"text", m_text}});
+    int n = 0;
+    for (const Call &c : m_calls) {
+        ++n;
+        const QJsonDocument args =
+            QJsonDocument::fromJson(c.arguments.isEmpty() ? QByteArray("{}") : c.arguments);
+        out.append(QJsonObject{{"type", "tool_use"},
+                               {"id", c.id.isEmpty() ? QStringLiteral("call_%1").arg(n) : c.id},
+                               {"name", c.name},
+                               {"input", args.isObject() ? args.object() : QJsonObject()}});
+    }
     return out;
 }
 

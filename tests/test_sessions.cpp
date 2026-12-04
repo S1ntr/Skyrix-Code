@@ -222,20 +222,221 @@ private slots:
         QVERIFY(qAbs(tot.costUsd - (50 * 2.0 + 12 * 10.0) / 1e6) < 1e-12);
     }
 
-    void toolTurnIsNotPersisted()
+    // Anthropic SSE for one assistant turn that calls `name` with `input`.
+    static FakeHttpServer::Response toolTurn(const QString &id, const QString &name,
+                                             const QJsonObject &input)
+    {
+        auto ev = [](const char *type, const QJsonObject &data) {
+            return QByteArray("event: ") + type +
+                   "\ndata: " + QJsonDocument(data).toJson(QJsonDocument::Compact) + "\n\n";
+        };
+        QByteArray b;
+        b +=
+            ev("message_start",
+               {{"type", "message_start"},
+                {"message",
+                 QJsonObject{{"id", "msg_t"},
+                             {"type", "message"},
+                             {"role", "assistant"},
+                             {"model", "claude-opus-5-5"},
+                             {"content", QJsonArray()},
+                             {"usage", QJsonObject{{"input_tokens", 10}, {"output_tokens", 1}}}}}});
+        b += ev("content_block_start", {{"type", "content_block_start"},
+                                        {"index", 0},
+                                        {"content_block", QJsonObject{{"type", "tool_use"},
+                                                                      {"id", id},
+                                                                      {"name", name},
+                                                                      {"input", QJsonObject()}}}});
+        b += ev(
+            "content_block_delta",
+            {{"type", "content_block_delta"},
+             {"index", 0},
+             {"delta", QJsonObject{{"type", "input_json_delta"},
+                                   {"partial_json", QString::fromUtf8(QJsonDocument(input).toJson(
+                                                        QJsonDocument::Compact))}}}});
+        b += ev("content_block_stop", {{"type", "content_block_stop"}, {"index", 0}});
+        b += ev("message_delta", {{"type", "message_delta"},
+                                  {"delta", QJsonObject{{"stop_reason", "tool_use"}}},
+                                  {"usage", QJsonObject{{"output_tokens", 5}}}});
+        b += ev("message_stop", {{"type", "message_stop"}});
+        return {200, {{"Content-Type", "text/event-stream"}}, b};
+    }
+    static QJsonObject lastRequest(const FakeHttpServer &server)
+    {
+        return QJsonDocument::fromJson(server.requests().last().body).object();
+    }
+
+    void toolLoopRunsAndContinues()
     {
         Env env;
-        env.server.enqueue(sse("anthropic_tool_turn.sse"));
+        QDir().mkpath(env.projectDir + "/src");
+        QFile f(env.projectDir + "/src/main.cpp");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("int main() {}\n");
+        f.close();
+        env.server.enqueue(sse("anthropic_tool_turn.sse")); // read_file src/main.cpp
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
         SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
         sm.ensureModel();
         sm.addProject(env.projectDir);
         QVERIFY(sm.send("read it"));
         QVERIFY(waitIdle(sm));
+        QCOMPARE(env.server.requests().size(), 2);
+        QCOMPARE(QJsonDocument::fromJson(env.server.requests()[0].body)
+                     .object()["tools"]
+                     .toArray()
+                     .size(),
+                 7);
+
         SessionStore store(env.db.connectionName());
-        QCOMPARE(store.messages(sm.currentSessionId()).size(), 1);
+        const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
+        QCOMPARE(msgs.size(), 4); // user, assistant(tool_use), user(tool_result), assistant
+        const QJsonObject result = msgs[2].content[0].toObject();
+        QCOMPARE(result["type"].toString(), QStringLiteral("tool_result"));
+        QCOMPARE(result["tool_use_id"].toString(), QStringLiteral("toolu_01"));
+        QVERIFY(result["content"].toString().contains("int main"));
+        QVERIFY(!result["is_error"].toBool());
+
+        // Sent back without Skyrix-only keys.
+        const QJsonArray sent = lastRequest(env.server)["messages"].toArray();
+        const QJsonObject sentResult = sent[2].toObject()["content"].toArray()[0].toObject();
+        QCOMPARE(sentResult["tool_use_id"].toString(), QStringLiteral("toolu_01"));
+        QVERIFY(!sentResult.contains("skyrix_meta"));
+
         auto *t = sm.transcript();
-        QCOMPARE(t->data(t->index(t->rowCount() - 1, 0), TranscriptModel::KindRole).toString(),
-                 QStringLiteral("error"));
+        bool sawTool = false;
+        for (int r = 0; r < t->rowCount(); ++r)
+            if (t->data(t->index(r, 0), TranscriptModel::KindRole).toString() == "tool") {
+                sawTool = true;
+                QCOMPARE(t->data(t->index(r, 0), TranscriptModel::TitleRole).toString(),
+                         QStringLiteral("src/main.cpp"));
+                QCOMPARE(t->data(t->index(r, 0), TranscriptModel::MetaRole).toString(),
+                         QStringLiteral("1 line(s)"));
+            }
+        QVERIFY(sawTool);
+
+        // Reopened from storage, the tool row keeps its status.
+        SessionManager sm2(env.db.connectionName(), &env.registry, &env.stats);
+        sm2.openSession(sm.currentSessionId());
+        auto *t2 = sm2.transcript();
+        bool restored = false;
+        for (int r = 0; r < t2->rowCount(); ++r)
+            restored =
+                restored ||
+                t2->data(t2->index(r, 0), TranscriptModel::MetaRole).toString() == "1 line(s)";
+        QVERIFY(restored);
+    }
+
+    void approvalDenyAndAllow()
+    {
+        Env env;
+        env.server.enqueue(toolTurn("toolu_a", "shell", {{"command", "echo hi"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("run it"));
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.permissionRequest().isEmpty(), 5000);
+        QVERIFY(sm.running());
+        QCOMPARE(sm.permissionRequest()["kind"].toString(), QStringLiteral("execute"));
+        QCOMPARE(sm.permissionRequest()["title"].toString(), QStringLiteral("echo hi"));
+        sm.deny();
+        QVERIFY(sm.permissionRequest().isEmpty());
+        QVERIFY(waitIdle(sm));
+        SessionStore store(env.db.connectionName());
+        QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
+        QCOMPARE(msgs.size(), 4);
+        QVERIFY(msgs[2].content[0].toObject()["is_error"].toBool());
+        QVERIFY(msgs[2].content[0].toObject()["content"].toString().contains("denied"));
+
+        // Allow for the session: the file is written, the same tool runs without asking next time.
+        env.server.enqueue(
+            toolTurn("toolu_b", "write_file", {{"path", "out.txt"}, {"content", "x\n"}}));
+        env.server.enqueue(
+            toolTurn("toolu_c", "write_file", {{"path", "out2.txt"}, {"content", "y\n"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QVERIFY(sm.send("write"));
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.permissionRequest().isEmpty(), 5000);
+        QCOMPARE(sm.permissionRequest()["kind"].toString(), QStringLiteral("edit"));
+        QVERIFY(sm.permissionRequest()["preview"].toString().contains("+ x"));
+        sm.approve("session");
+        QVERIFY(waitIdle(sm));
+        QVERIFY(QFile::exists(env.projectDir + "/out.txt"));
+        QVERIFY(QFile::exists(env.projectDir + "/out2.txt")); // no second prompt
+        QCOMPARE(store.messages(sm.currentSessionId()).size(), 10);
+    }
+
+    void planModeBlocksEdits()
+    {
+        Env env;
+        env.server.enqueue(
+            toolTurn("toolu_p", "write_file", {{"path", "x.txt"}, {"content", "x"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        sm.setPermission("plan");
+        QVERIFY(sm.send("change it"));
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(QJsonDocument::fromJson(env.server.requests()[0].body)
+                     .object()["tools"]
+                     .toArray()
+                     .size(),
+                 4);
+        QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
+        SessionStore store(env.db.connectionName());
+        QVERIFY(
+            store.messages(sm.currentSessionId())[2].content[0].toObject()["is_error"].toBool());
+    }
+
+    void stopWhileAwaitingApprovalKeepsHistoryValid()
+    {
+        Env env;
+        env.server.enqueue(toolTurn("toolu_s", "shell", {{"command", "echo hi"}}));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("run"));
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.permissionRequest().isEmpty(), 5000);
+        sm.stop();
+        QVERIFY(!sm.running());
+        QVERIFY(sm.permissionRequest().isEmpty());
+        SessionStore store(env.db.connectionName());
+        const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
+        QCOMPARE(msgs.size(), 3);
+        QCOMPARE(msgs[2].content[0].toObject()["tool_use_id"].toString(),
+                 QStringLiteral("toolu_s"));
+
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QVERIFY(sm.send("never mind"));
+        QVERIFY(waitIdle(sm));
+        const QJsonArray sent = lastRequest(env.server)["messages"].toArray();
+        QCOMPARE(sent.size(), 3); // user, assistant(tool_use), user(tool_result + text)
+        const QJsonArray last = sent[2].toObject()["content"].toArray();
+        QCOMPARE(last[0].toObject()["type"].toString(), QStringLiteral("tool_result"));
+        QCOMPARE(last[1].toObject()["text"].toString(), QStringLiteral("never mind"));
+    }
+
+    void historyRepairsDanglingToolUse()
+    {
+        QList<MessageRecord> msgs(3);
+        msgs[0].role = "user";
+        msgs[0].content = QJsonArray{QJsonObject{{"type", "text"}, {"text", "q"}}};
+        msgs[1].role = "assistant";
+        msgs[1].provider = "anthropic";
+        msgs[1].content = QJsonArray{QJsonObject{
+            {"type", "tool_use"}, {"id", "t1"}, {"name", "shell"}, {"input", QJsonObject()}}};
+        msgs[2].role = "user";
+        msgs[2].content = QJsonArray{QJsonObject{{"type", "text"}, {"text", "again"}}};
+        const QJsonArray h = SessionManager::buildHistory(msgs, "anthropic");
+        QCOMPARE(h.size(), 3);
+        const QJsonArray c = h[2].toObject()["content"].toArray();
+        QCOMPARE(c[0].toObject()["tool_use_id"].toString(), QStringLiteral("t1"));
+        QVERIFY(c[0].toObject()["is_error"].toBool());
+        QCOMPARE(c[1].toObject()["text"].toString(), QStringLiteral("again"));
+        // Dangling at the very end: a result turn is appended.
+        msgs.removeLast();
+        QCOMPARE(SessionManager::buildHistory(msgs, "anthropic").size(), 3);
     }
 
     void errorThenRetry()

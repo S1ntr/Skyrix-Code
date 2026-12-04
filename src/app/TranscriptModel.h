@@ -38,6 +38,7 @@ public:
     void appendText(int row, const QString &text);
     void setStreaming(int row, bool streaming);
     void setMeta(int row, const QString &meta);
+    void setText(int row, const QString &text);
     void flush();
     const Item &at(int row) const { return m_items.at(row); }
 

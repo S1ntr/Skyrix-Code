@@ -61,6 +61,16 @@ void TranscriptModel::setMeta(int row, const QString &meta)
     emit dataChanged(i, i, {MetaRole});
 }
 
+void TranscriptModel::setText(int row, const QString &text)
+{
+    if (row < 0 || row >= m_items.size() || m_items[row].text == text)
+        return;
+    m_items[row].text = text;
+    m_dirty.remove(row);
+    const QModelIndex i = index(row);
+    emit dataChanged(i, i, {TextRole});
+}
+
 void TranscriptModel::flush()
 {
     m_flush.stop();

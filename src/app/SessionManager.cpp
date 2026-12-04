@@ -11,6 +11,9 @@
 #include "app/StatsController.h"
 #include "providers/IProvider.h"
 #include "providers/ProviderRegistry.h"
+#include "tools/ShellTool.h"
+
+#include <QSysInfo>
 
 namespace skyrix {
 
@@ -69,6 +72,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     m_clock.setInterval(60 * 1000);
     connect(&m_clock, &QTimer::timeout, this, &SessionManager::rebuildProjects);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
     m_clock.start();
 }
 
@@ -149,47 +153,112 @@ QString SessionManager::titleFrom(const QString &text)
 QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &messages,
                                         const QString &targetProvider)
 {
+    auto blockType = [](const QJsonValue &b) { return b.toObject().value("type").toString(); };
+    auto stripInternal = [](QJsonObject o) {
+        for (const QString &k : o.keys())
+            if (k.startsWith(QLatin1String("skyrix_")))
+                o.remove(k);
+        return o;
+    };
+
     QJsonArray out;
-    for (const MessageRecord &stored : messages) {
-        MessageRecord m = stored;
-        if (m.role == QLatin1String("assistant") && !targetProvider.isEmpty() &&
-            m.provider != targetProvider) {
-            QJsonArray portable;
-            for (const auto &b : m.content) {
-                const QJsonObject o = b.toObject();
-                if (o.value("type").toString() == QLatin1String("text") &&
-                    !o.value("text").toString().isEmpty())
-                    portable.append(QJsonObject{{"type", "text"}, {"text", o.value("text")}});
+    for (const MessageRecord &m : messages) {
+        const bool foreign = m.role == QLatin1String("assistant") && !targetProvider.isEmpty() &&
+                             m.provider != targetProvider;
+        QJsonArray content;
+        for (const auto &b : m.content) {
+            QJsonObject o = stripInternal(b.toObject());
+            if (foreign) {
+                const QString t = o.value("type").toString();
+                if (t == QLatin1String("text") && !o.value("text").toString().isEmpty())
+                    o = QJsonObject{{"type", "text"}, {"text", o.value("text")}};
+                else if (t == QLatin1String("tool_use"))
+                    o = QJsonObject{{"type", "tool_use"},
+                                    {"id", o.value("id")},
+                                    {"name", o.value("name")},
+                                    {"input", o.value("input").toObject()}};
+                else
+                    continue;
             }
-            if (portable.isEmpty())
-                continue;
-            m.content = portable;
+            content.append(o);
         }
-        if (!out.isEmpty()) {
+        if (content.isEmpty())
+            continue;
+        if (!out.isEmpty() && m.role == QLatin1String("user")) {
             QJsonObject last = out.last().toObject();
-            if (last.value("role").toString() == m.role && m.role == QLatin1String("user")) {
+            if (last.value("role").toString() == QLatin1String("user")) {
                 QJsonArray merged = last.value("content").toArray();
-                for (const auto &b : m.content)
+                for (const auto &b : content)
                     merged.append(b);
                 last.insert("content", merged);
                 out[out.size() - 1] = last;
                 continue;
             }
         }
-        out.append(QJsonObject{{"role", m.role}, {"content", m.content}});
+        out.append(QJsonObject{{"role", m.role}, {"content", content}});
+    }
+
+    // Every tool_use must be answered by a tool_result in the next user turn.
+    for (qsizetype i = 0; i < out.size(); ++i) {
+        const QJsonObject msg = out[i].toObject();
+        if (msg.value("role").toString() != QLatin1String("assistant"))
+            continue;
+        QStringList ids;
+        for (const auto &b : msg.value("content").toArray())
+            if (blockType(b) == QLatin1String("tool_use"))
+                ids << b.toObject().value("id").toString();
+        if (ids.isEmpty())
+            continue;
+        QJsonObject next = i + 1 < out.size() ? out[i + 1].toObject() : QJsonObject();
+        const bool nextIsUser = next.value("role").toString() == QLatin1String("user");
+        QJsonArray nextContent = nextIsUser ? next.value("content").toArray() : QJsonArray();
+        for (const auto &b : nextContent)
+            if (blockType(b) == QLatin1String("tool_result"))
+                ids.removeAll(b.toObject().value("tool_use_id").toString());
+        if (ids.isEmpty())
+            continue;
+        QJsonArray fixed;
+        for (const QString &id : ids)
+            fixed.append(QJsonObject{{"type", "tool_result"},
+                                     {"tool_use_id", id},
+                                     {"content", QStringLiteral("The tool run was interrupted.")},
+                                     {"is_error", true}});
+        for (const auto &b : nextContent)
+            fixed.append(b);
+        if (nextIsUser) {
+            next.insert("content", fixed);
+            out[i + 1] = next;
+        } else {
+            out.insert(i + 1, QJsonObject{{"role", "user"}, {"content", fixed}});
+        }
     }
     return out;
 }
 
-QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<MessageRecord> &messages)
+QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<MessageRecord> &messages,
+                                                               const ToolRegistry *tools)
 {
     QList<TranscriptModel::Item> items;
+    QHash<QString, int> toolRows; // tool_use id → row
     for (const MessageRecord &m : messages) {
         if (m.role == QLatin1String("user")) {
             QStringList parts;
-            for (const auto &b : m.content)
-                if (b.toObject().value("type").toString() == QLatin1String("text"))
-                    parts << b.toObject().value("text").toString();
+            for (const auto &b : m.content) {
+                const QJsonObject o = b.toObject();
+                const QString type = o.value("type").toString();
+                if (type == QLatin1String("text")) {
+                    parts << o.value("text").toString();
+                } else if (type == QLatin1String("tool_result")) {
+                    const int row = toolRows.value(o.value("tool_use_id").toString(), -1);
+                    if (row < 0)
+                        continue;
+                    QString meta = o.value("skyrix_meta").toString();
+                    if (meta.isEmpty())
+                        meta = o.value("is_error").toBool() ? tr("error") : tr("done");
+                    items[row].meta = meta;
+                    items[row].text = o.value("content").toString().left(4000);
+                }
+            }
             if (!parts.isEmpty())
                 items.append({QStringLiteral("user"), parts.join(QStringLiteral("\n\n"))});
             continue;
@@ -203,8 +272,12 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 items.append({QStringLiteral("thinking"), b.value("thinking").toString()});
             } else if (type == QLatin1String("tool_use")) {
                 TranscriptModel::Item t{QStringLiteral("tool")};
-                t.title = b.value("name").toString();
-                t.icon = QStringLiteral("terminal");
+                const QString name = b.value("name").toString();
+                const ITool *tool = tools ? tools->find(name) : nullptr;
+                t.title = tool ? tool->title(b.value("input").toObject()) : name;
+                t.icon = tool ? tool->icon() : QStringLiteral("terminal");
+                t.meta = tr("interrupted");
+                toolRows.insert(b.value("id").toString(), int(items.size()));
                 items.append(t);
             }
         }
@@ -334,10 +407,10 @@ void SessionManager::openSession(const QString &id)
 
 void SessionManager::deleteSession(const QString &id)
 {
-    if (m_runs.contains(id) && m_runs[id].stream)
-        m_runs[id].stream->cancel();
+    interrupt(id);
     m_runs.remove(id);
     m_queues.remove(id);
+    m_permissions.forgetSession(id);
     m_store.removeSession(id);
     if (TranscriptModel *t = m_transcripts.take(id))
         t->deleteLater();
@@ -358,7 +431,7 @@ TranscriptModel *SessionManager::transcriptFor(const QString &sessionId)
     if (TranscriptModel *t = m_transcripts.value(sessionId))
         return t;
     auto *t = new TranscriptModel(this); // parented: QML must not take ownership
-    t->reset(itemsFromMessages(m_store.messages(sessionId)));
+    t->reset(itemsFromMessages(m_store.messages(sessionId), m_tools.get()));
     m_transcripts.insert(sessionId, t);
     return t;
 }
@@ -439,17 +512,31 @@ void SessionManager::ensureModel()
 
 // --- Agent loop --------------------------------------------------------------
 
-QString SessionManager::systemPrompt(const ProjectRecord &p) const
+QString SessionManager::systemPrompt(const ProjectRecord &p, const QString &mode) const
 {
+    QString modeText;
+    if (mode == QLatin1String("plan"))
+        modeText = QStringLiteral(
+            "Permission mode: Plan. You can only read (read_file, list_dir, glob, grep). Do not "
+            "change anything: investigate, then present a concrete plan for the user to approve.");
+    else if (mode == QLatin1String("full"))
+        modeText = QStringLiteral("Permission mode: Full auto. Tool calls run without asking.");
+    else if (mode == QLatin1String("auto"))
+        modeText = QStringLiteral("Permission mode: Auto-edit. File edits run directly; shell "
+                                  "commands wait for the user's approval.");
+    else
+        modeText = QStringLiteral("Permission mode: Ask. File edits and shell commands wait for "
+                                  "the user's approval; the user may deny a call.");
     return QStringLiteral(
                "You are Skyrix, a coding agent running inside the Skyrix Code desktop app.\n"
-               "Project: %1\nWorking directory: %2\nToday's date: %3\n\n"
-               "This version has no tools yet: you cannot read or edit files, run commands or "
-               "browse the web. Say so plainly instead of pretending, and when you need to see "
-               "code, "
-               "ask the user to paste it. Answer in GitHub-flavored Markdown; put code in fenced "
-               "blocks with a language tag.")
-        .arg(p.name, QDir::toNativeSeparators(p.path), QDate::currentDate().toString(Qt::ISODate));
+               "Project: %1\nProject root: %2\nOS: %3, shell: %4\nToday's date: %5\n%6\n\n"
+               "Work in the project with the tools: read and search before you change code, keep "
+               "edits minimal and in the existing style, and verify with the project's own build "
+               "or tests when you can. Paths are relative to the project root. If the user denies "
+               "a tool call, do not retry it unchanged; adjust or ask. Be concise. Answer in "
+               "GitHub-flavored Markdown; put code in fenced blocks with a language tag.")
+        .arg(p.name, QDir::toNativeSeparators(p.path), QSysInfo::prettyProductName(),
+             ShellTool::shellName(), QDate::currentDate().toString(Qt::ISODate), modeText);
 }
 
 bool SessionManager::send(const QString &rawText)
@@ -512,7 +599,16 @@ void SessionManager::interrupt(const QString &sessionId)
     auto it = m_runs.find(sessionId);
     if (it == m_runs.end())
         return;
-    it->sawError = true; // reported by the notice below
+    it->sawError = true; // reported by the caller's notice
+    if (it->inTools) {
+        if (QPointer<ToolJob> job = it->job) {
+            job->disconnect(this);
+            job->cancel();
+            job->deleteLater();
+        }
+        finishToolPhase(sessionId, true);
+        return;
+    }
     if (QPointer<ProviderStream> s = it->stream)
         s->cancel(); // finished(false) is emitted synchronously
     else
@@ -621,8 +717,10 @@ void SessionManager::startTurn(const QString &sessionId)
 {
     const auto session = m_store.session(sessionId);
     const auto proj = session ? project(session->projectId) : std::nullopt;
-    if (!session || !proj)
+    if (!session || !proj) {
+        m_runs.remove(sessionId);
         return;
+    }
 
     const QString model = session->model.isEmpty() ? m_model : session->model;
     // The session's provider wins when several providers list the same model id.
@@ -634,35 +732,53 @@ void SessionManager::startTurn(const QString &sessionId)
                     provider = p;
     if (!provider && m_registry && !model.isEmpty())
         provider = m_registry->providerForModel(model);
+    auto fail = [&](const QString &title, const QString &text) {
+        const bool wasRunning = m_runs.remove(sessionId) > 0;
+        addError(sessionId, title, text);
+        if (wasRunning) {
+            rebuildProjects();
+            if (sessionId == m_currentSession)
+                emit runningChanged();
+        }
+    };
     if (model.isEmpty()) {
-        addError(sessionId, tr("No model selected"),
-                 tr("Connect a provider in Settings → Providers, then pick a model below."));
+        fail(tr("No model selected"),
+             tr("Connect a provider in Settings → Providers, then pick a model below."));
         return;
     }
     if (!provider || !provider->isConfigured()) {
-        addError(sessionId, tr("Model unavailable"),
-                 tr("No connected provider offers `%1`. Connect one in Settings → Providers, "
-                    "or pick another model.")
-                     .arg(model));
+        fail(tr("Model unavailable"),
+             tr("No connected provider offers `%1`. Connect one in Settings → Providers, "
+                "or pick another model.")
+                 .arg(model));
         return;
     }
 
+    const QString mode = session->permission.isEmpty() ? m_permission : session->permission;
     ChatRequest req;
     req.model = model;
-    req.system = systemPrompt(*proj);
+    req.system = systemPrompt(*proj, mode);
     req.messages = buildHistory(m_store.messages(sessionId), provider->id());
     req.effort = session->effort.isEmpty() ? m_effort : session->effort;
+    req.tools = m_tools->specs(mode == QLatin1String("plan"));
     for (const ModelInfo &mi : provider->models())
         if (mi.id == model && mi.maxOutputTokens > 0)
             req.maxTokens = std::min<qint64>(req.maxTokens, mi.maxOutputTokens);
 
-    Run run;
+    // A continuation after tool results keeps the run (and its step count).
+    Run &run = m_runs[sessionId];
+    run.stream.clear();
+    run.rows.clear();
+    run.usage = {};
+    run.sawError = false;
+    run.inTools = false;
     run.model = model;
     run.provider = provider->id();
     run.status = tr("Waiting for the model");
+    run.mode = mode;
+    run.ctx = {QDir::cleanPath(proj->path), sessionId};
     ProviderStream *stream = provider->stream(req, this);
     run.stream = stream;
-    m_runs.insert(sessionId, run);
     connect(stream, &ProviderStream::event, this,
             [this, sessionId](const AgentEvent &e) { onEvent(sessionId, e); });
     connect(
@@ -723,64 +839,66 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         emit runningChanged();
 }
 
+void SessionManager::recordUsage(const QString &sessionId, const Run &run)
+{
+    // Tokens are billed even for stopped turns: record once per model call.
+    const Usage &u = run.usage;
+    if (!m_stats || !(u.inputTokens || u.outputTokens || u.cacheReadTokens || u.cacheWriteTokens))
+        return;
+    UsageRecord r;
+    r.at = QDateTime::currentDateTime();
+    r.provider = run.provider;
+    r.model = run.model;
+    if (const auto s = m_store.session(sessionId))
+        if (const auto p = project(s->projectId))
+            r.project = p->path;
+    r.session = sessionId;
+    r.usage = u;
+    // Spend only where the provider API reports prices (e.g. OpenRouter).
+    if (IProvider *p = m_registry ? m_registry->provider(run.provider) : nullptr)
+        for (const ModelInfo &mi : p->models())
+            if (mi.id == run.model && mi.pricingKnown)
+                r.costUsd = (u.inputTokens * mi.pricing.input + u.outputTokens * mi.pricing.output +
+                             u.cacheReadTokens * mi.pricing.cacheRead +
+                             u.cacheWriteTokens * mi.pricing.cacheWrite) /
+                            1e6;
+    m_stats->record(r);
+}
+
 void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonArray &content,
                                 const QString &stopReason)
 {
     auto it = m_runs.find(sessionId);
     if (it == m_runs.end())
         return;
-    const Run run = std::move(*it);
-    m_runs.erase(it);
-
     TranscriptModel *t = transcriptFor(sessionId);
-    for (int row : run.rows)
+    for (int row : it->rows)
         t->setStreaming(row, false);
     t->flush();
+    recordUsage(sessionId, *it);
 
-    // Tokens are billed even for stopped turns: record once per call.
-    const Usage &u = run.usage;
-    if (m_stats && (u.inputTokens || u.outputTokens || u.cacheReadTokens || u.cacheWriteTokens)) {
-        UsageRecord r;
-        r.at = QDateTime::currentDateTime();
-        r.provider = run.provider;
-        r.model = run.model;
-        if (const auto s = m_store.session(sessionId))
-            if (const auto p = project(s->projectId))
-                r.project = p->path;
-        r.session = sessionId;
-        r.usage = u;
-        // Spend only where the provider API reports prices (e.g. OpenRouter).
-        if (IProvider *p = m_registry ? m_registry->provider(run.provider) : nullptr)
-            for (const ModelInfo &mi : p->models())
-                if (mi.id == run.model && mi.pricingKnown)
-                    r.costUsd =
-                        (u.inputTokens * mi.pricing.input + u.outputTokens * mi.pricing.output +
-                         u.cacheReadTokens * mi.pricing.cacheRead +
-                         u.cacheWriteTokens * mi.pricing.cacheWrite) /
-                        1e6;
-        m_stats->record(r);
-    }
-
-    if (ok && stopReason == QLatin1String("tool_use")) {
-        // No tools are offered yet; a tool_use turn without a tool_result would make
-        // the history invalid, so it is shown but not stored.
-        addError(sessionId, tr("Tool call not available"),
-                 tr("The model asked to use a tool. Tools arrive in a later version of Skyrix."));
-    } else if (ok) {
+    if (ok) {
         MessageRecord m;
         m.sessionId = sessionId;
         m.role = QStringLiteral("assistant");
-        m.provider = run.provider;
+        m.provider = it->provider;
         m.content = content;
         m.stopReason = stopReason;
         m_store.appendMessage(m);
-        if (stopReason == QLatin1String("max_tokens"))
-            addNotice(sessionId, tr("The response reached the output limit."));
-        else if (stopReason == QLatin1String("refusal"))
-            addError(sessionId, tr("Declined"), tr("The model declined to answer this request."));
-    } else if (!run.sawError) {
-        addError(sessionId, tr("Request failed"), tr("The response ended unexpectedly."));
     }
+    if (ok && stopReason == QLatin1String("tool_use")) {
+        startTools(sessionId, content); // the run continues
+        return;
+    }
+
+    const Run run = std::move(*it);
+    m_runs.erase(it);
+    if (ok && stopReason == QLatin1String("max_tokens"))
+        addNotice(sessionId, tr("The response reached the output limit."));
+    else if (ok && stopReason == QLatin1String("refusal"))
+        addError(sessionId, tr("Declined"), tr("The model declined to answer this request."));
+    else if (!ok && !run.sawError)
+        addError(sessionId, tr("Request failed"), tr("The response ended unexpectedly."));
 
     touch(sessionId);
     if (sessionId == m_currentSession)
@@ -788,8 +906,217 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
 
     // A completed turn hands over to the next queued message; a stopped or failed
     // one pauses the queue until the user acts.
-    if (ok && stopReason != QLatin1String("tool_use") && !m_queues.value(sessionId).isEmpty())
+    if (ok && !m_queues.value(sessionId).isEmpty())
         QTimer::singleShot(0, this, [this, sessionId] { drainQueue(sessionId); });
+}
+
+// --- Tools -------------------------------------------------------------------
+
+void SessionManager::startTools(const QString &sessionId, const QJsonArray &content)
+{
+    Run &run = m_runs[sessionId];
+    run.stream.clear();
+    run.inTools = true;
+    run.calls.clear();
+    run.results = {};
+    run.callIndex = -1;
+    run.awaitingApproval = false;
+    for (const auto &v : content) {
+        const QJsonObject b = v.toObject();
+        if (b.value("type").toString() == QLatin1String("tool_use"))
+            run.calls.append({b.value("id").toString(), b.value("name").toString(),
+                              b.value("input").toObject()});
+    }
+    nextTool(sessionId);
+}
+
+void SessionManager::nextTool(const QString &sessionId)
+{
+    auto it = m_runs.find(sessionId);
+    if (it == m_runs.end())
+        return;
+    Run &run = *it;
+    if (++run.callIndex >= run.calls.size()) {
+        finishToolPhase(sessionId, false);
+        return;
+    }
+    Run::Call &call = run.calls[run.callIndex];
+    ITool *tool = m_tools->find(call.name);
+    TranscriptModel::Item item{QStringLiteral("tool")};
+    item.title = tool ? tool->title(call.input) : call.name;
+    item.icon = tool ? tool->icon() : QStringLiteral("terminal");
+    item.streaming = true;
+    call.row = transcriptFor(sessionId)->append(item);
+    if (!tool) {
+        finishTool(sessionId, {tr("Unknown tool: %1").arg(call.name), true, tr("unknown tool")});
+        return;
+    }
+
+    switch (m_permissions.decide(sessionId, *tool, call.input, run.ctx, run.mode)) {
+    case PermissionService::Decision::Allow:
+        runTool(sessionId);
+        return;
+    case PermissionService::Decision::Deny:
+        finishTool(sessionId, {tr("Not allowed in Plan mode: only reading tools are available. "
+                                  "Describe the change in your plan instead."),
+                               true, tr("blocked")});
+        return;
+    case PermissionService::Decision::Ask:
+        run.awaitingApproval = true;
+        run.status = tr("Waiting for your approval");
+        if (sessionId == m_currentSession) {
+            emit permissionChanged();
+            emit runningChanged();
+        }
+        return;
+    }
+}
+
+void SessionManager::runTool(const QString &sessionId)
+{
+    Run &run = m_runs[sessionId];
+    const Run::Call &call = run.calls[run.callIndex];
+    ITool *tool = m_tools->find(call.name);
+    run.awaitingApproval = false;
+    run.status = tr("Running %1").arg(call.name);
+    if (sessionId == m_currentSession) {
+        emit permissionChanged();
+        emit runningChanged();
+    }
+    ToolJob *job = tool->start(call.input, run.ctx, this);
+    run.job = job;
+    connect(job, &ToolJob::finished, this, [this, sessionId, job](const ToolResult &r) {
+        job->deleteLater();
+        finishTool(sessionId, r);
+    });
+}
+
+void SessionManager::finishTool(const QString &sessionId, const ToolResult &result)
+{
+    auto it = m_runs.find(sessionId);
+    if (it == m_runs.end() || it->callIndex < 0 || it->callIndex >= it->calls.size())
+        return;
+    Run &run = *it;
+    run.job.clear();
+    const Run::Call &call = run.calls[run.callIndex];
+    QJsonObject block{{"type", "tool_result"},
+                      {"tool_use_id", call.id},
+                      {"content", result.content.isEmpty() ? tr("(no output)") : result.content}};
+    if (result.isError)
+        block.insert("is_error", true);
+    if (!result.meta.isEmpty())
+        block.insert("skyrix_meta", result.meta); // UI only, stripped before sending
+    run.results.append(block);
+    TranscriptModel *t = transcriptFor(sessionId);
+    t->setText(call.row, result.content.left(4000));
+    t->setMeta(call.row, result.meta);
+    t->setStreaming(call.row, false);
+    nextTool(sessionId);
+}
+
+void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
+{
+    auto it = m_runs.find(sessionId);
+    if (it == m_runs.end())
+        return;
+    Run &run = *it;
+    TranscriptModel *t = transcriptFor(sessionId);
+    if (interrupted) {
+        // Answer every remaining call so the stored history stays valid.
+        for (qsizetype i = run.results.size(); i < run.calls.size(); ++i) {
+            run.results.append(QJsonObject{{"type", "tool_result"},
+                                           {"tool_use_id", run.calls[i].id},
+                                           {"content", QStringLiteral("Interrupted by the user.")},
+                                           {"is_error", true},
+                                           {"skyrix_meta", tr("interrupted")}});
+            if (run.calls[i].row >= 0) {
+                t->setMeta(run.calls[i].row, tr("interrupted"));
+                t->setStreaming(run.calls[i].row, false);
+            }
+        }
+    }
+    if (!run.results.isEmpty()) {
+        MessageRecord m;
+        m.sessionId = sessionId;
+        m.role = QStringLiteral("user");
+        m.content = run.results;
+        m_store.appendMessage(m);
+    }
+    const bool wasAwaiting = run.awaitingApproval;
+    run.inTools = false;
+    run.awaitingApproval = false;
+    run.results = {};
+    run.calls.clear();
+    if (wasAwaiting && sessionId == m_currentSession)
+        emit permissionChanged();
+
+    if (interrupted) {
+        m_runs.erase(it);
+        touch(sessionId);
+        if (sessionId == m_currentSession)
+            emit runningChanged();
+        return;
+    }
+    if (++run.steps >= kMaxSteps) {
+        m_runs.erase(it);
+        addNotice(sessionId,
+                  tr("Paused after %1 tool steps. Send a message to continue.").arg(kMaxSteps));
+        touch(sessionId);
+        if (sessionId == m_currentSession)
+            emit runningChanged();
+        return;
+    }
+    touch(sessionId);
+    startTurn(sessionId); // the model sees the results and continues
+}
+
+QVariantMap SessionManager::permissionRequest() const
+{
+    const auto it = m_runs.constFind(m_currentSession);
+    if (m_currentSession.isEmpty() || it == m_runs.constEnd() || !it->awaitingApproval ||
+        it->callIndex < 0 || it->callIndex >= it->calls.size())
+        return {};
+    const Run::Call &call = it->calls[it->callIndex];
+    const ITool *tool = m_tools->find(call.name);
+    if (!tool)
+        return {};
+    bool outside = false;
+    for (const QString &p : tool->paths(call.input, it->ctx))
+        outside = outside || !isInsideProject(it->ctx, p);
+    const char *kind = tool->kind() == ToolKind::Execute ? "execute"
+                       : tool->kind() == ToolKind::Edit  ? "edit"
+                                                         : "read";
+    return {{"id", call.id},
+            {"tool", call.name},
+            {"title", tool->title(call.input)},
+            {"preview", tool->preview(call.input, it->ctx)},
+            {"kind", QString::fromLatin1(kind)},
+            {"outside", outside}};
+}
+
+void SessionManager::approve(const QString &scope)
+{
+    auto it = m_runs.find(m_currentSession);
+    if (it == m_runs.end() || !it->awaitingApproval)
+        return;
+    const Run::Call &call = it->calls[it->callIndex];
+    if (scope == QLatin1String("session"))
+        if (const ITool *tool = m_tools->find(call.name))
+            m_permissions.allowForSession(m_currentSession, *tool, call.input);
+    runTool(m_currentSession);
+}
+
+void SessionManager::deny()
+{
+    auto it = m_runs.find(m_currentSession);
+    if (it == m_runs.end() || !it->awaitingApproval)
+        return;
+    it->awaitingApproval = false;
+    emit permissionChanged();
+    finishTool(m_currentSession,
+               {tr("The user denied this tool call. Do not retry it unchanged; ask or propose "
+                   "another approach."),
+                true, tr("denied")});
 }
 
 // --- Demo data ---------------------------------------------------------------

@@ -1,5 +1,6 @@
 #include "providers/google/Gemini.h"
 
+#include <QHash>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -40,6 +41,7 @@ QNetworkRequest request(const QString &base, const QString &path, const QString 
 QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
 {
     QJsonArray contents;
+    QHash<QString, QString> callNames; // tool_use id → function name (functionResponse needs it)
     for (const auto &v : request.messages) {
         const QJsonObject m = v.toObject();
         const bool assistant = m.value("role").toString() == QLatin1String("assistant");
@@ -48,21 +50,53 @@ QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
         if (content.isString()) {
             parts.append(QJsonObject{{"text", content.toString()}});
         } else {
+            QJsonArray responses;
             for (const auto &b : content.toArray()) {
                 const QJsonObject o = b.toObject();
-                if (o.value("type").toString() != QLatin1String("text"))
+                const QString type = o.value("type").toString();
+                QJsonObject part;
+                if (type == QLatin1String("text")) {
+                    part.insert("text", o.value("text").toString());
+                } else if (type == QLatin1String("tool_use") && assistant) {
+                    callNames.insert(o.value("id").toString(), o.value("name").toString());
+                    part.insert("functionCall", QJsonObject{{"name", o.value("name")},
+                                                            {"args", o.value("input").toObject()}});
+                } else if (type == QLatin1String("tool_result") && !assistant) {
+                    const QJsonValue c = o.value("content");
+                    QString text = c.toString();
+                    if (c.isArray())
+                        for (const auto &cb : c.toArray())
+                            text += cb.toObject().value("text").toString();
+                    const QString key = o.value("is_error").toBool() ? QStringLiteral("error")
+                                                                     : QStringLiteral("result");
+                    responses.append(QJsonObject{
+                        {"functionResponse",
+                         QJsonObject{{"name", callNames.value(o.value("tool_use_id").toString())},
+                                     {"response", QJsonObject{{key, text}}}}}});
                     continue;
-                QJsonObject part{{"text", o.value("text").toString()}};
+                } else {
+                    continue;
+                }
                 if (assistant && o.contains("thoughtSignature"))
                     part.insert("thoughtSignature", o.value("thoughtSignature"));
                 parts.append(part);
             }
+            // Function responses answer the previous model turn and come first.
+            for (qsizetype i = responses.size() - 1; i >= 0; --i)
+                parts.prepend(responses[i]);
         }
         if (parts.isEmpty())
             continue;
         contents.append(QJsonObject{{"role", assistant ? "model" : "user"}, {"parts", parts}});
     }
     QJsonObject body{{"contents", contents}};
+    if (!request.tools.isEmpty()) {
+        QJsonArray decls;
+        for (const ToolSpec &t : request.tools)
+            decls.append(QJsonObject{
+                {"name", t.name}, {"description", t.description}, {"parameters", t.inputSchema}});
+        body.insert("tools", QJsonArray{QJsonObject{{"functionDeclarations", decls}}});
+    }
     if (!request.system.isEmpty())
         body.insert("systemInstruction",
                     QJsonObject{{"parts", QJsonArray{QJsonObject{{"text", request.system}}}}});
@@ -142,10 +176,33 @@ QList<AgentEvent> Decoder::consume(const SseEvent &sse)
         const QJsonObject cand = candidates.first().toObject();
         for (const auto &pv : cand.value("content").toObject().value("parts").toArray()) {
             const QJsonObject part = pv.toObject();
-            if (part.contains("thoughtSignature") && !part.value("thought").toBool())
+            if (part.contains("thoughtSignature") && !part.value("thought").toBool() &&
+                !part.contains("functionCall"))
                 m_signature = part.value("thoughtSignature").toString();
             if (part.contains("functionCall")) {
                 m_sawFunctionCall = true;
+                m_sawContent = true;
+                const QJsonObject fc = part.value("functionCall").toObject();
+                QJsonObject block{
+                    {"type", "tool_use"},
+                    {"id", fc.value("id").toString(
+                               QStringLiteral("gemini_call_%1").arg(m_calls.size() + 1))},
+                    {"name", fc.value("name")},
+                    {"input", fc.value("args").toObject()}};
+                if (part.contains("thoughtSignature"))
+                    block.insert("thoughtSignature", part.value("thoughtSignature"));
+                m_calls.append(block);
+                closeBlock(out);
+                AgentEvent e;
+                e.type = AgentEvent::Type::BlockStart;
+                e.blockIndex = ++m_blockIndex;
+                e.blockKind = QStringLiteral("tool_use");
+                e.toolName = fc.value("name").toString();
+                out.append(e);
+                AgentEvent stop;
+                stop.type = AgentEvent::Type::BlockStop;
+                stop.blockIndex = m_blockIndex;
+                out.append(stop);
                 continue;
             }
             const QString text = part.value("text").toString();
@@ -210,6 +267,8 @@ QJsonArray Decoder::assistantContent() const
             t.insert("thoughtSignature", m_signature);
         out.append(t);
     }
+    for (const QJsonObject &c : m_calls)
+        out.append(c);
     return out;
 }
 

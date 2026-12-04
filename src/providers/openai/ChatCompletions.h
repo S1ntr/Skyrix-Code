@@ -23,7 +23,9 @@ struct CompatOptions {
 CompatOptions compatOptionsFor(const QString &providerId);
 
 // Body for POST <chat path>. History messages use Skyrix block arrays
-// ({role, content: [{type: "text", text}, …]}); only text blocks are sent.
+// ({role, content: [{type: "text" | "tool_use" | "tool_result" | …}]}): text is
+// sent as content, tool_use as assistant tool_calls, tool_result as role "tool"
+// messages; thinking is not resent.
 QJsonObject buildBody(const ChatRequest &request, const CompatOptions &options);
 
 // Decodes `data: {chunk}` lines and the final `data: [DONE]`. Reasoning deltas
@@ -54,6 +56,12 @@ private:
     int m_blockIndex = -1;
     QString m_thinking;
     QString m_text;
+    struct Call {
+        QString id;
+        QString name;
+        QByteArray arguments;
+    };
+    QMap<int, Call> m_calls; // tool_calls by stream index
 };
 
 class CompatProvider : public IProvider {

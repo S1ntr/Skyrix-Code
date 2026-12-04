@@ -263,6 +263,86 @@ private slots:
                  QByteArray("AIza-test"));
     }
 
+    static QJsonArray toolHistory()
+    {
+        return QJsonArray{
+            QJsonObject{{"role", "user"}, {"content", "go"}},
+            QJsonObject{
+                {"role", "assistant"},
+                {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "Looking."}},
+                                       QJsonObject{{"type", "tool_use"},
+                                                   {"id", "call_1"},
+                                                   {"name", "read_file"},
+                                                   {"input", QJsonObject{{"path", "a.txt"}}}}}}},
+            QJsonObject{
+                {"role", "user"},
+                {"content", QJsonArray{QJsonObject{{"type", "tool_result"},
+                                                   {"tool_use_id", "call_1"},
+                                                   {"content", "hello"}},
+                                       QJsonObject{{"type", "text"}, {"text", "thanks"}}}}}};
+    }
+
+    void compatToolCalls()
+    {
+        ChatRequest r;
+        r.model = "gpt-x";
+        r.messages = toolHistory();
+        r.tools = {{"read_file", "Read", QJsonObject{{"type", "object"}}}};
+        const QJsonObject b = openai::buildBody(r, openai::compatOptionsFor("openai"));
+        QCOMPARE(b["tools"].toArray()[0].toObject()["function"].toObject()["name"].toString(),
+                 QStringLiteral("read_file"));
+        const QJsonArray m = b["messages"].toArray();
+        QCOMPARE(m.size(), 4); // user, assistant+tool_calls, tool, user
+        const QJsonObject call = m[1].toObject()["tool_calls"].toArray()[0].toObject();
+        QCOMPARE(call["id"].toString(), QStringLiteral("call_1"));
+        QCOMPARE(call["function"].toObject()["arguments"].toString(),
+                 QStringLiteral("{\"path\":\"a.txt\"}"));
+        QCOMPARE(m[2].toObject()["role"].toString(), QStringLiteral("tool"));
+        QCOMPARE(m[2].toObject()["tool_call_id"].toString(), QStringLiteral("call_1"));
+        QCOMPARE(m[3].toObject()["content"].toString(), QStringLiteral("thanks"));
+
+        openai::Decoder d;
+        decode(d, fixture("openai_tool_calls.sse"));
+        QVERIFY(d.finished());
+        QCOMPARE(d.stopReason(), QStringLiteral("tool_use"));
+        const QJsonObject use = d.assistantContent()[0].toObject();
+        QCOMPARE(use["type"].toString(), QStringLiteral("tool_use"));
+        QCOMPARE(use["id"].toString(), QStringLiteral("call_1"));
+        QCOMPARE(use["input"].toObject()["path"].toString(), QStringLiteral("a.txt"));
+    }
+
+    void geminiFunctionCalls()
+    {
+        ChatRequest r;
+        r.model = "gemini-x";
+        r.messages = toolHistory();
+        r.tools = {{"read_file", "Read", QJsonObject{{"type", "object"}}}};
+        const QJsonObject b = gemini::buildBody(r, ModelInfo{});
+        QCOMPARE(b["tools"].toArray()[0].toObject()["functionDeclarations"].toArray().size(), 1);
+        const QJsonArray c = b["contents"].toArray();
+        QCOMPARE(c[1].toObject()["parts"]
+                     .toArray()[1]
+                     .toObject()["functionCall"]
+                     .toObject()["name"]
+                     .toString(),
+                 QStringLiteral("read_file"));
+        const QJsonArray userParts = c[2].toObject()["parts"].toArray();
+        const QJsonObject resp = userParts[0].toObject()["functionResponse"].toObject();
+        QCOMPARE(resp["name"].toString(), QStringLiteral("read_file"));
+        QCOMPARE(resp["response"].toObject()["result"].toString(), QStringLiteral("hello"));
+        QCOMPARE(userParts[1].toObject()["text"].toString(), QStringLiteral("thanks"));
+
+        gemini::Decoder d;
+        decode(d, fixture("gemini_function_call.sse"));
+        QVERIFY(d.finished());
+        QCOMPARE(d.stopReason(), QStringLiteral("tool_use"));
+        const QJsonObject use = d.assistantContent()[0].toObject();
+        QCOMPARE(use["name"].toString(), QStringLiteral("glob"));
+        QCOMPARE(use["input"].toObject()["pattern"].toString(), QStringLiteral("**/*.cpp"));
+        QCOMPARE(use["thoughtSignature"].toString(), QStringLiteral("FSIG"));
+        QVERIFY(!use["id"].toString().isEmpty());
+    }
+
     void historyAcrossProviders()
     {
         QList<MessageRecord> msgs(3);

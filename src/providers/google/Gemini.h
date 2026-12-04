@@ -2,6 +2,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QList>
 
 #include "providers/IProvider.h"
 #include "providers/SseStream.h"
@@ -46,6 +47,7 @@ private:
     QString m_thinking;
     QString m_text;
     QString m_signature; // thoughtSignature of the answer, resent with it
+    QList<QJsonObject> m_calls; // functionCall parts as tool_use blocks
 };
 
 class Provider : public IProvider {
