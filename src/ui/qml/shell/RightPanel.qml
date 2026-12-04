@@ -88,7 +88,7 @@ Rectangle {
         id: holder
         visible: false
         BrowserPanel { parent: root.slotFor("browser"); anchors.fill: parent }
-        EmptyPanel { parent: root.slotFor("terminal"); info: root.tabs.terminal }
+        TerminalPanel { id: terminalPanel; parent: root.slotFor("terminal"); anchors.fill: parent; active: root.shown("terminal") && root.visible }
         FilesPanel { id: filesPanel; parent: root.slotFor("files"); anchors.fill: parent; active: root.shown("files") && root.visible }
         EditorPanel { parent: root.slotFor("editor"); anchors.fill: parent }
         SessionPanel { parent: root.slotFor("session"); anchors.fill: parent }
@@ -168,24 +168,6 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-            }
-        }
-    }
-
-    component EmptyPanel: Item {
-        id: empty
-        property var info
-        anchors.fill: parent
-        Column {
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 2 * Theme.spaceXl, 280)
-            spacing: Theme.spaceSm
-            SxIcon { name: empty.info.icon; size: 20; color: Theme.textMuted }
-            SxLabel {
-                width: parent.width
-                text: empty.info.empty
-                font.weight: Theme.fontWeightMedium
-                topPadding: Theme.spaceXs
             }
         }
     }

@@ -122,6 +122,7 @@ qt_add_qml_module(skyrix_code
   SOURCES
     src/ui/QmlSingletons.h
     src/ui/CodeHighlighter.cpp src/ui/CodeHighlighter.h
+    src/ui/TerminalView.cpp src/ui/TerminalView.h
   QML_FILES
     src/ui/qml/Main.qml
     ${SKYRIX_THEME_QML}
@@ -170,6 +171,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/panels/SessionPanel.qml
     src/ui/qml/panels/EditorPanel.qml
     src/ui/qml/panels/BrowserPanel.qml
+    src/ui/qml/panels/TerminalPanel.qml
     src/ui/qml/panels/WebView.qml
     src/ui/qml/shell/SessionRow.qml
     src/ui/qml/shell/ProjectRow.qml
