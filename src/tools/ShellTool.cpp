@@ -2,15 +2,6 @@
 
 #include <QJsonArray>
 
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
-#include <csignal>
-#include <unistd.h>
-#endif
 
 #include <algorithm>
 
@@ -109,20 +100,7 @@ ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QO
     });
 
 #ifdef Q_OS_WIN
-    // Every process the command starts joins this job; closing it kills them all.
-    m_job = CreateJobObjectW(nullptr, nullptr);
-    if (m_job) {
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(m_job, JobObjectExtendedLimitInformation, &info, sizeof(info));
-        connect(&m_proc, &QProcess::started, this, [this] {
-            if (HANDLE h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE,
-                                       DWORD(m_proc.processId()))) {
-                AssignProcessToJobObject(m_job, h);
-                CloseHandle(h);
-            }
-        });
-    }
+    m_tree.attach(m_proc); // a timeout or Stop ends everything the command started
     // UTF-8 output regardless of the console code page. -EncodedCommand (base64 of
     // UTF-16LE) avoids every quoting problem of passing the script as an argument.
     const QString script = QStringLiteral("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
@@ -135,8 +113,6 @@ ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QO
                   QStringLiteral("-NonInteractive"), QStringLiteral("-EncodedCommand"),
                   QString::fromLatin1(utf16le.toBase64())});
 #else
-    // Own process group, so a timeout or Stop also ends what the command started.
-    m_proc.setChildProcessModifier([] { ::setpgid(0, 0); });
     m_proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), command});
 #endif
     m_proc.closeWriteChannel(); // no stdin: commands must not wait for input
@@ -145,14 +121,7 @@ ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QO
 
 void ShellJob::killTree()
 {
-#ifdef Q_OS_WIN
-    if (m_job)
-        TerminateJobObject(m_job, 1);
-#else
-    if (m_proc.processId() > 0)
-        ::kill(-pid_t(m_proc.processId()), SIGKILL);
-#endif
-    m_proc.kill();
+    m_tree.kill();
 }
 
 ShellJob::~ShellJob()
@@ -162,10 +131,6 @@ ShellJob::~ShellJob()
         killTree();
         m_proc.waitForFinished(2000);
     }
-#ifdef Q_OS_WIN
-    if (m_job)
-        CloseHandle(m_job);
-#endif
 }
 
 void ShellJob::cancel()

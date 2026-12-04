@@ -1,0 +1,149 @@
+#pragma once
+
+#include <QDateTime>
+#include <QHash>
+#include <QPointer>
+#include <QProcess>
+#include <QProcessEnvironment>
+
+#include <functional>
+#include <memory>
+
+#include "platform/ProcessTree.h"
+#include "providers/IProvider.h"
+#include "providers/anthropic/AnthropicDecoder.h"
+
+namespace skyrix::claudecli {
+
+// Which signed-in account to run as (from Settings → Agent accounts).
+struct AccountRef {
+    QString id;
+    QString executable;          // path to the official `claude`
+    QProcessEnvironment env;     // includes CLAUDE_CONFIG_DIR of the account
+    bool signedIn = false;
+};
+
+// Plan-limit report from the CLI (rate limit events): 0..1, < 0 unknown.
+struct LimitReport {
+    QString accountId;
+    double fiveHour = -1;
+    double weekly = -1;
+    QDateTime fiveHourResets;
+    QDateTime weeklyResets;
+};
+
+// Translates `claude -p --output-format stream-json --include-partial-messages`
+// lines into Skyrix events. Partial `stream_event`s carry raw Messages API events
+// (decoded by the Anthropic decoder, one per model call, block indexes made unique);
+// `assistant`/`user` messages carry Claude Code's own tool calls and results;
+// `result` ends the turn. The stored turn keeps text, thinking (unsigned) and each
+// tool call with its result as a `skyrix_tool` block.
+class LineDecoder {
+public:
+    QList<AgentEvent> consume(const QByteArray &line);
+    bool finished() const { return m_finished; }
+    bool failed() const { return m_failed; }
+    QString stopReason() const { return m_stopReason; }
+    QString sessionId() const { return m_sessionId; }
+    QString errorText() const { return m_error; }
+    QStringList permissionDenials() const { return m_denials; }
+    QJsonArray assistantContent() const;
+    Usage usage() const { return m_usage; }
+    // Rate limit utilisation seen in this turn (fills only known fields).
+    LimitReport limits() const { return m_limits; }
+
+private:
+    std::unique_ptr<anthropic::Decoder> m_call;
+    int m_offset = 0;   // block index offset of the current model call
+    int m_maxIndex = -1;
+    QJsonArray m_blocks; // completed assistant blocks in order
+    QHash<QString, int> m_toolBlock; // tool_use id → index in m_blocks
+    bool m_finished = false;
+    bool m_failed = false;
+    QString m_stopReason;
+    QString m_sessionId;
+    QString m_error;
+    QStringList m_denials;
+    Usage m_usage;
+    LimitReport m_limits;
+};
+
+class Stream : public ProviderStream {
+    Q_OBJECT
+public:
+    Stream(const AccountRef &account, QStringList args, QByteArray prompt, QString workingDir,
+           std::function<void(const LimitReport &)> limitSink,
+           std::function<void(const QString &)> sessionSink, QObject *parent);
+    void start();
+    void cancel() override;
+
+private:
+    void onStdout();
+    void onFinished(int code);
+    void finishOnce(bool ok);
+    void fail(const QString &type, const QString &message);
+
+    AccountRef m_account;
+    QStringList m_args;
+    QByteArray m_prompt;
+    QString m_cwd;
+    std::function<void(const LimitReport &)> m_limitSink;
+    std::function<void(const QString &)> m_sessionSink;
+    QProcess m_proc;
+    ProcessTree m_tree;
+    QByteArray m_buffer;
+    QByteArray m_stderr;
+    LineDecoder m_decoder;
+    bool m_done = false;
+};
+
+// Claude Pro/Max as a model source: every turn runs the unmodified official CLI,
+// as the active account, in the project folder. Claude Code runs its own tools;
+// Skyrix shows them like its own.
+class Provider : public IProvider {
+public:
+    using AccountSource = std::function<AccountRef()>;
+    using SessionMap = std::function<QString(const QString &key)>;      // get
+    using SessionStoreFn = std::function<void(const QString &key, const QString &value)>; // set
+
+    QString id() const override { return QStringLiteral("claude-subscription"); }
+    QString displayName() const override { return QStringLiteral("Claude plan"); }
+    QList<ModelInfo> models() const override;
+    bool isConfigured() const override;
+    void setApiKey(const QString &) override {}
+    void setModels(QList<ModelInfo>) override {}
+    void setBaseUrl(const QString &) override {}
+    bool runsOwnTools() const override { return true; }
+    ProviderStream *stream(const ChatRequest &request, QObject *parent) override;
+    void testConnection(std::function<void(bool, QString)> done) override;
+
+    void setAccountSource(AccountSource s) { m_account = std::move(s); }
+    void setSessionMap(SessionMap get, SessionStoreFn set)
+    {
+        m_getSession = std::move(get);
+        m_setSession = std::move(set);
+    }
+    void setLimitSink(std::function<void(const LimitReport &)> sink) { m_limitSink = std::move(sink); }
+
+    // Model aliases the CLI documents in `claude --help` (--model): read once.
+    static QStringList aliasesFromHelp(const QString &helpText);
+    static QString permissionModeFor(const QString &skyrixMode);
+    static QString cliModel(const QString &modelId); // "sub:claude:opus" → "opus"
+    // Arguments for one turn (session: resume or create).
+    static QStringList arguments(const ChatRequest &request, const QString &cliSessionId, bool resume);
+    // First turn in a CLI session of a conversation that already has history
+    // (other model, other account): the earlier conversation as plain text.
+    static QByteArray promptFor(const ChatRequest &request, bool freshSession);
+
+private:
+    QStringList aliases() const;
+
+    AccountSource m_account;
+    SessionMap m_getSession;
+    SessionStoreFn m_setSession;
+    std::function<void(const LimitReport &)> m_limitSink;
+    mutable QStringList m_aliases;
+    mutable QString m_aliasesFor;
+};
+
+} // namespace skyrix::claudecli

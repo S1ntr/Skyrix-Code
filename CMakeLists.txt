@@ -49,6 +49,7 @@ add_library(skyrix_core STATIC
   src/providers/SseParser.cpp src/providers/SseParser.h
   src/providers/ProviderCatalog.cpp src/providers/ProviderCatalog.h
   src/platform/SecretStore.cpp src/platform/SecretStore.h
+  src/platform/ProcessTree.cpp src/platform/ProcessTree.h
   src/providers/anthropic/AnthropicRequest.cpp src/providers/anthropic/AnthropicRequest.h
   src/providers/anthropic/AnthropicDecoder.cpp src/providers/anthropic/AnthropicDecoder.h
   src/providers/IProvider.h

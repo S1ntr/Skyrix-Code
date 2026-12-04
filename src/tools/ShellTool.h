@@ -4,6 +4,7 @@
 #include <QProcess>
 #include <QTimer>
 
+#include "platform/ProcessTree.h"
 #include "tools/Tool.h"
 
 namespace skyrix {
@@ -38,11 +39,8 @@ private:
     void finish(ToolResult r);
     // Ends the shell and everything it started (Windows job object / Unix process group).
     void killTree();
-#ifdef Q_OS_WIN
-    void *m_job = nullptr; // HANDLE
-#endif
-
     QProcess m_proc;
+    ProcessTree m_tree;
     QTimer m_timeout;
     QByteArray m_output;
     bool m_done = false;
