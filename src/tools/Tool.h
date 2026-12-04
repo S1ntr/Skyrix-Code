@@ -1,0 +1,92 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QObject>
+#include <QString>
+#include <QTimer>
+
+#include "providers/ProviderTypes.h"
+
+namespace skyrix {
+
+// What a tool can do, which decides how the permission mode treats it.
+enum class ToolKind {
+    Read,    // inspects files, never changes anything
+    Edit,    // changes files in the project
+    Execute, // runs arbitrary commands
+};
+
+struct ToolContext {
+    QString projectRoot; // absolute, cleaned; file tools resolve relative paths here
+    QString sessionId;
+};
+
+struct ToolResult {
+    QString content; // returned to the model
+    bool isError = false;
+    QString meta; // short status for the transcript row ("+3 −1", "exit 0", "120 lines")
+};
+
+// One running tool invocation. Emits finished() exactly once.
+class ToolJob : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    virtual void cancel() {}
+
+signals:
+    void finished(const skyrix::ToolResult &result);
+};
+
+// Completes on the next event loop turn with a precomputed result (file tools).
+class ImmediateJob : public ToolJob {
+    Q_OBJECT
+public:
+    ImmediateJob(ToolResult result, QObject *parent) : ToolJob(parent), m_result(std::move(result))
+    {
+        QTimer::singleShot(0, this, [this] {
+            if (!m_cancelled)
+                emit finished(m_result);
+        });
+    }
+    void cancel() override { m_cancelled = true; }
+
+private:
+    ToolResult m_result;
+    bool m_cancelled = false;
+};
+
+class ITool {
+public:
+    virtual ~ITool() = default;
+    virtual QString name() const = 0;
+    virtual QString description() const = 0;
+    virtual QJsonObject inputSchema() const = 0;
+    virtual ToolKind kind() const = 0;
+    // Transcript label for a call, e.g. "src/main.cpp" or "ctest --preset dev".
+    virtual QString title(const QJsonObject &input) const = 0;
+    // Icon name from assets/icons.
+    virtual QString icon() const = 0;
+    // Text shown when asking for approval (command, or a diff of the change).
+    virtual QString preview(const QJsonObject &input, const ToolContext &ctx) const
+    {
+        return title(input);
+    }
+    // Files the call reads or writes (absolute), for the permission check.
+    virtual QStringList paths(const QJsonObject &input, const ToolContext &ctx) const
+    {
+        Q_UNUSED(input);
+        Q_UNUSED(ctx);
+        return {};
+    }
+    virtual ToolJob *start(const QJsonObject &input, const ToolContext &ctx, QObject *parent) = 0;
+
+    ToolSpec spec() const { return {name(), description(), inputSchema()}; }
+};
+
+// Resolves `path` (relative to the project root, or absolute) to a clean absolute path.
+QString resolvePath(const ToolContext &ctx, const QString &path);
+// True when `absPath` is the project root or inside it.
+bool isInsideProject(const ToolContext &ctx, const QString &absPath);
+
+} // namespace skyrix

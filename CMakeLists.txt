@@ -66,6 +66,11 @@ add_library(skyrix_core STATIC
   src/app/TranscriptModel.cpp src/app/TranscriptModel.h
   src/app/SessionManager.cpp src/app/SessionManager.h
   src/core/SessionStore.cpp src/core/SessionStore.h
+  src/core/PermissionService.cpp src/core/PermissionService.h
+  src/tools/Tool.h
+  src/tools/FileTools.cpp src/tools/FileTools.h
+  src/tools/ShellTool.cpp src/tools/ShellTool.h
+  src/tools/ToolRegistry.cpp src/tools/ToolRegistry.h
   src/core/Markdown.cpp src/core/Markdown.h
   src/core/SyntaxHighlighter.cpp src/core/SyntaxHighlighter.h
 )

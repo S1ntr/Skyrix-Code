@@ -1,0 +1,213 @@
+#include <QJsonArray>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "core/PermissionService.h"
+#include "tools/FileTools.h"
+#include "tools/ShellTool.h"
+#include "tools/ToolRegistry.h"
+
+using namespace skyrix;
+
+class TestTools : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir m_dir;
+    ToolContext ctx() const { return {QDir::cleanPath(m_dir.path()), "s1"}; }
+    void write(const QString &rel, const QByteArray &data)
+    {
+        const QString abs = m_dir.filePath(rel);
+        QDir().mkpath(QFileInfo(abs).absolutePath());
+        QFile f(abs);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(data);
+    }
+    QByteArray read(const QString &rel)
+    {
+        QFile f(m_dir.filePath(rel));
+        f.open(QIODevice::ReadOnly);
+        return f.readAll();
+    }
+    static ToolResult wait(ToolJob *job)
+    {
+        ToolResult out;
+        bool done = false;
+        QObject::connect(job, &ToolJob::finished, [&](const ToolResult &r) {
+            out = r;
+            done = true;
+        });
+        QTest::qWaitFor([&] { return done; }, 20000);
+        return out;
+    }
+
+private slots:
+    void init()
+    {
+        QDir(m_dir.path()).removeRecursively();
+        QDir().mkpath(m_dir.path());
+    }
+
+    void readFile()
+    {
+        write("a.txt", "one\r\ntwo\nthree\n");
+        ToolResult r = ReadFileTool::run({{"path", "a.txt"}}, ctx());
+        QVERIFY(!r.isError);
+        QVERIFY(r.content.startsWith("     1\tone\n     2\ttwo\n     3\tthree\n"));
+        r = ReadFileTool::run({{"path", "a.txt"}, {"offset", 2}, {"limit", 1}}, ctx());
+        QVERIFY(r.content.contains("     2\ttwo"));
+        QVERIFY(r.content.contains("(lines 2–2 of 3)"));
+        QVERIFY(ReadFileTool::run({{"path", "missing.txt"}}, ctx()).isError);
+        write("bin.dat", QByteArray("ab\0cd", 5));
+        QVERIFY(ReadFileTool::run({{"path", "bin.dat"}}, ctx()).isError);
+    }
+
+    void writeAndEdit()
+    {
+        ToolResult r = WriteFileTool::run({{"path", "sub/new.txt"}, {"content", "a\nb\n"}}, ctx());
+        QVERIFY(!r.isError);
+        QCOMPARE(read("sub/new.txt"), QByteArray("a\nb\n"));
+        QCOMPARE(r.meta, QString("+2 −0"));
+
+        r = EditFileTool::run({{"path", "sub/new.txt"}, {"old_string", "b"}, {"new_string", "c"}},
+                              ctx());
+        QVERIFY(!r.isError);
+        QCOMPARE(read("sub/new.txt"), QByteArray("a\nc\n"));
+        QCOMPARE(r.meta, QString("+1 −1"));
+
+        write("dup.txt", "x\nx\n");
+        r = EditFileTool::run({{"path", "dup.txt"}, {"old_string", "x"}, {"new_string", "y"}},
+                              ctx());
+        QVERIFY(r.isError); // ambiguous
+        r = EditFileTool::run(
+            {{"path", "dup.txt"}, {"old_string", "x"}, {"new_string", "y"}, {"replace_all", true}},
+            ctx());
+        QVERIFY(!r.isError);
+        QCOMPARE(read("dup.txt"), QByteArray("y\ny\n"));
+        QVERIFY(EditFileTool::run({{"path", "dup.txt"}, {"old_string", "zzz"}, {"new_string", "q"}},
+                                  ctx())
+                    .isError);
+
+        // CRLF file edited with LF text keeps CRLF.
+        write("crlf.txt", "a\r\nb\r\nc\r\n");
+        r = EditFileTool::run(
+            {{"path", "crlf.txt"}, {"old_string", "a\nb"}, {"new_string", "a\nB"}}, ctx());
+        QVERIFY2(!r.isError, qPrintable(r.content));
+        QCOMPARE(read("crlf.txt"), QByteArray("a\r\nB\r\nc\r\n"));
+
+        EditFileTool edit;
+        const QString preview =
+            edit.preview({{"path", "crlf.txt"}, {"old_string", "B"}, {"new_string", "b2"}}, ctx());
+        QVERIFY(preview.contains("- B"));
+        QVERIFY(preview.contains("+ b2"));
+    }
+
+    void listGlobGrep()
+    {
+        write("src/main.cpp", "int main() { return 0; }\n");
+        write("src/util/helper.h", "// TODO: helper\n");
+        write("README.md", "todo list\n");
+        write(".git/HEAD", "ref\n");
+        write("node_modules/x/index.js", "TODO\n");
+
+        ToolResult r = ListDirTool::run({}, ctx());
+        QVERIFY(r.content.contains("src/"));
+        QVERIFY(r.content.contains("README.md"));
+        QVERIFY(!r.content.contains(".git"));
+
+        QCOMPARE(QRegularExpression(GlobTool::globToRegex("**/*.{cpp,h}"))
+                     .match("src/util/helper.h")
+                     .hasMatch(),
+                 true);
+        QCOMPARE(QRegularExpression(GlobTool::globToRegex("src/*.cpp"))
+                     .match("src/util/a.cpp")
+                     .hasMatch(),
+                 false);
+        r = GlobTool::run({{"pattern", "**/*.{cpp,h}"}}, ctx());
+        QVERIFY(r.content.contains("src/main.cpp"));
+        QVERIFY(r.content.contains("src/util/helper.h"));
+        QVERIFY(!r.content.contains("node_modules"));
+
+        r = GrepTool::run({{"pattern", "todo"}, {"case_insensitive", true}}, ctx());
+        QVERIFY(r.content.contains("README.md:1: todo list"));
+        QVERIFY(r.content.contains("src/util/helper.h:1:"));
+        QVERIFY(!r.content.contains("node_modules"));
+        r = GrepTool::run({{"pattern", "todo"}, {"case_insensitive", true}, {"glob", "*.md"}},
+                          ctx());
+        QVERIFY(r.content.contains("README.md"));
+        QVERIFY(!r.content.contains("helper.h"));
+        QVERIFY(GrepTool::run({{"pattern", "("}}, ctx()).isError);
+    }
+
+    void shellRunsInProjectRoot()
+    {
+        write("marker.txt", "x");
+        ShellTool shell;
+#ifdef Q_OS_WIN
+        const QString cmd = "Get-ChildItem -Name marker.txt; Write-Output 'žluťoučký'; exit 3";
+#else
+        const QString cmd = "ls marker.txt; echo 'žluťoučký'; exit 3";
+#endif
+        const ToolResult r = wait(shell.start({{"command", cmd}}, ctx(), this));
+        QVERIFY2(r.content.contains("marker.txt"), qPrintable(r.content));
+        QVERIFY2(r.content.contains(QString::fromUtf8("žluťoučký")), qPrintable(r.content));
+        QVERIFY(r.isError);
+        QCOMPARE(r.meta, QString("exit 3"));
+    }
+
+    void shellTimeout()
+    {
+        ShellTool shell;
+#ifdef Q_OS_WIN
+        const QString cmd = "Start-Sleep -Seconds 30";
+#else
+        const QString cmd = "sleep 30";
+#endif
+        const ToolResult r =
+            wait(shell.start({{"command", cmd}, {"timeout_ms", 1000}}, ctx(), this));
+        QVERIFY(r.isError);
+        QCOMPARE(r.meta, QString("timeout"));
+        QCOMPARE(ShellTool::truncateOutput(QString(100, 'a'), 20).size() < 100, true);
+    }
+
+    void permissions()
+    {
+        auto reg = ToolRegistry::createDefault();
+        PermissionService p;
+        using D = PermissionService::Decision;
+        ITool *read = reg->find("read_file");
+        ITool *edit = reg->find("edit_file");
+        ITool *shell = reg->find("shell");
+        const QJsonObject inside{{"path", "a.txt"}};
+        const QJsonObject outside{{"path", QDir::cleanPath(m_dir.path() + "/../elsewhere.txt")}};
+        const QJsonObject cmd{{"command", "git status"}};
+
+        QCOMPARE(p.decide("s", *read, inside, ctx(), "ask"), D::Allow);
+        QCOMPARE(p.decide("s", *edit, inside, ctx(), "ask"), D::Ask);
+        QCOMPARE(p.decide("s", *shell, cmd, ctx(), "ask"), D::Ask);
+        QCOMPARE(p.decide("s", *edit, inside, ctx(), "auto"), D::Allow);
+        QCOMPARE(p.decide("s", *shell, cmd, ctx(), "auto"), D::Ask);
+        QCOMPARE(p.decide("s", *edit, inside, ctx(), "plan"), D::Deny);
+        QCOMPARE(p.decide("s", *read, inside, ctx(), "plan"), D::Allow);
+        QCOMPARE(p.decide("s", *shell, cmd, ctx(), "full"), D::Allow);
+        // Outside the project: always asked, except full auto.
+        QCOMPARE(p.decide("s", *read, outside, ctx(), "ask"), D::Ask);
+        QCOMPARE(p.decide("s", *edit, outside, ctx(), "auto"), D::Ask);
+        QCOMPARE(p.decide("s", *edit, outside, ctx(), "full"), D::Allow);
+
+        // Session rules: shell per exact command, edits per tool; other sessions unaffected.
+        p.allowForSession("s", *shell, cmd);
+        QCOMPARE(p.decide("s", *shell, cmd, ctx(), "ask"), D::Allow);
+        QCOMPARE(p.decide("s", *shell, QJsonObject{{"command", "rm -rf x"}}, ctx(), "ask"), D::Ask);
+        QCOMPARE(p.decide("other", *shell, cmd, ctx(), "ask"), D::Ask);
+        p.allowForSession("s", *edit, inside);
+        QCOMPARE(p.decide("s", *edit, QJsonObject{{"path", "b.txt"}}, ctx(), "ask"), D::Allow);
+        QCOMPARE(p.decide("s", *edit, outside, ctx(), "ask"), D::Ask); // still asked outside
+
+        QCOMPARE(reg->specs(true).size(), 4); // plan mode: read tools only
+        QCOMPARE(reg->specs(false).size(), 7);
+    }
+};
+
+QTEST_MAIN(TestTools)
+#include "test_tools.moc"

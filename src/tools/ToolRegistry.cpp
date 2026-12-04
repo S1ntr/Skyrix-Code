@@ -1,0 +1,53 @@
+#include "tools/ToolRegistry.h"
+
+#include "tools/FileTools.h"
+#include "tools/ShellTool.h"
+
+namespace skyrix {
+
+void ToolRegistry::add(std::unique_ptr<ITool> tool)
+{
+    if (!tool || find(tool->name()))
+        return;
+    m_tools.push_back(std::move(tool));
+}
+
+ITool *ToolRegistry::find(const QString &name) const
+{
+    for (const auto &t : m_tools)
+        if (t->name() == name)
+            return t.get();
+    return nullptr;
+}
+
+QList<ITool *> ToolRegistry::all() const
+{
+    QList<ITool *> out;
+    for (const auto &t : m_tools)
+        out.append(t.get());
+    return out;
+}
+
+QList<ToolSpec> ToolRegistry::specs(bool readOnly) const
+{
+    QList<ToolSpec> out;
+    for (const auto &t : m_tools)
+        if (!readOnly || t->kind() == ToolKind::Read)
+            out.append(t->spec());
+    return out;
+}
+
+std::unique_ptr<ToolRegistry> ToolRegistry::createDefault()
+{
+    auto r = std::make_unique<ToolRegistry>();
+    r->add(std::make_unique<ReadFileTool>());
+    r->add(std::make_unique<ListDirTool>());
+    r->add(std::make_unique<GlobTool>());
+    r->add(std::make_unique<GrepTool>());
+    r->add(std::make_unique<EditFileTool>());
+    r->add(std::make_unique<WriteFileTool>());
+    r->add(std::make_unique<ShellTool>());
+    return r;
+}
+
+} // namespace skyrix
