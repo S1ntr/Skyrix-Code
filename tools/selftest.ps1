@@ -1,7 +1,8 @@
 # Dev helper: run the app headless with --selftest or --screenshot, print QML log.
 # Usage: tools\selftest.ps1 [-Shot out.png] [-Size 1400x900] [-Theme light] [-Open session:s-tokens] [-Demo]
+# -Script "click 900,120; rclick 900,160; key Ctrl+A": input events sent to the window before the shot (src/ui/DevInput.h).
 # -Demo: separate demo.db with sample usage, projects, sessions and messages.
-param([string]$Shot = "", [string]$Size = "", [string]$Theme = "", [string]$Open = "", [switch]$Demo, [int]$Delay = 0)
+param([string]$Shot = "", [string]$Size = "", [string]$Theme = "", [string]$Open = "", [switch]$Demo, [int]$Delay = 0, [string]$Script = "")
 $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root "build\dev"
 $env:PATH = "C:\Qt\6.8.3\msvc2022_64\bin;$env:PATH"
@@ -13,6 +14,7 @@ if ($Size) { $args += @("--size", $Size) }
 if ($Theme) { $args += @("--theme", $Theme) }
 if ($Open) { $args += @("--open", $Open) }
 if ($Demo) { $args += "--demo-usage" }
+if ($Script) { $args += @("--input", $Script) }
 if ($Delay -gt 0) { $args += @("--shot-delay", "$Delay") }
 $err = Join-Path $bin "selftest.err"
 # Start-Process joins arguments with spaces: quote the ones that contain a space.

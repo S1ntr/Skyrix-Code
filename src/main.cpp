@@ -41,6 +41,7 @@
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
 #include "tools/WebTools.h"
+#include "ui/DevInput.h"
 #include "ui/QmlSingletons.h"
 
 namespace {
@@ -123,8 +124,13 @@ int main(int argc, char *argv[])
         "demo-usage", "Dev: fill a fresh database next to --settings-file with sample usage.");
     QCommandLineOption openOpt(
         "open", "Dev: open at start (palette|about|settings|statusbar|session:<id>).", "overlay");
-    parser.addOptions({screenshotOpt, sizeOpt, delayOpt, themeOpt, selftestOpt, settingsOpt,
-                       openOpt, demoUsageOpt});
+    QCommandLineOption inputOpt(
+        "input",
+        "Dev: real input events before the screenshot, e.g. "
+        "\"click 900,120; rclick 900,160; move 10,10; type abc; key Ctrl+A; wait 300\".",
+        "script");
+    parser.addOptions({inputOpt, screenshotOpt, sizeOpt, delayOpt, themeOpt, selftestOpt,
+                       settingsOpt, openOpt, demoUsageOpt});
     parser.process(app);
 
     const bool devRun = parser.isSet(screenshotOpt) || parser.isSet(selftestOpt);
@@ -285,10 +291,16 @@ int main(int argc, char *argv[])
     if (devRun && window) {
         const QString shotPath = parser.value(screenshotOpt);
         const int delay = parser.isSet(delayOpt) ? parser.value(delayOpt).toInt() : 800;
-        QTimer::singleShot(delay, &app, [window, shotPath] {
+        const auto finish = [window, shotPath] {
             if (!shotPath.isEmpty())
                 window->grabWindow().save(shotPath);
             QCoreApplication::exit(g_warningCount > 0 ? 1 : 0);
+        };
+        QTimer::singleShot(delay, &app, [window, finish, script = parser.value(inputOpt)] {
+            if (script.isEmpty())
+                finish();
+            else
+                skyrix::runDevInput(window, script, finish);
         });
     }
 

@@ -112,7 +112,7 @@ if(WIN32)
   set(SKYRIX_ICON_RC ${CMAKE_BINARY_DIR}/app.rc)
 endif()
 
-qt_add_executable(skyrix_code WIN32 MACOSX_BUNDLE src/main.cpp ${SKYRIX_ICON_RC})
+qt_add_executable(skyrix_code WIN32 MACOSX_BUNDLE src/main.cpp src/ui/DevInput.cpp src/ui/DevInput.h ${SKYRIX_ICON_RC})
 set_target_properties(skyrix_code PROPERTIES OUTPUT_NAME "SkyrixCode")
 if(APPLE)
   set(MACOSX_BUNDLE_ICON_FILE icon.icns)

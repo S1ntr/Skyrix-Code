@@ -281,6 +281,8 @@ Item {
     TapHandler {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onTapped: (point, button) => {
+            // Taps on a row reach this handler too: they are the row's.
+            if (tree.visible && tree.cellAtPosition(tree.contentItem.mapFromItem(root, point.position), true).y >= 0) return
             root.select("")
             if (button === Qt.RightButton) { menu.path = ""; menu.paths = []; menu.popup() }
         }
@@ -294,7 +296,8 @@ Item {
         readonly property bool many: paths.length > 1
         readonly property bool single: item && !many
         readonly property string folder: Files.folderOf(path)
-        SxMenuItem { visible: menu.single; height: visible ? implicitHeight : 0; text: qsTr("Open"); iconName: "file"; onTriggered: Workspace.openFile(menu.path) }
+        readonly property bool isDir: item && folder === path
+        SxMenuItem { visible: menu.single && !menu.isDir; height: visible ? implicitHeight : 0; text: qsTr("Open"); iconName: "file"; onTriggered: Workspace.openFile(menu.path) }
         SxMenuItem { visible: !menu.many; height: visible ? implicitHeight : 0; text: qsTr("New file…"); iconName: "file"; onTriggered: nameDialog.ask("file", menu.folder) }
         SxMenuItem { visible: !menu.many; height: visible ? implicitHeight : 0; text: qsTr("New folder…"); iconName: "folder-plus"; onTriggered: nameDialog.ask("folder", menu.folder) }
         SxMenuSeparator { visible: !menu.many; height: visible ? implicitHeight : 0 }
