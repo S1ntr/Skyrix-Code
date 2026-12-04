@@ -155,6 +155,21 @@ private slots:
         QCOMPARE(r.meta, QString("exit 3"));
     }
 
+    void shellQuoting()
+    {
+        ShellTool shell;
+#ifdef Q_OS_WIN
+        const QString cmd = "Write-Output \"a b\"; $x = \"q 'r'\"; Write-Output $x; Write-Output 'c\"d'";
+#else
+        const QString cmd = "echo \"a b\"; x=\"q 'r'\"; echo $x; echo 'c\"d'";
+#endif
+        const ToolResult r = wait(shell.start({{"command", cmd}}, ctx(), this));
+        QVERIFY2(!r.isError, qPrintable(r.content));
+        QVERIFY2(r.content.contains("a b"), qPrintable(r.content));
+        QVERIFY2(r.content.contains("q 'r'"), qPrintable(r.content));
+        QVERIFY2(r.content.contains("c\"d"), qPrintable(r.content));
+    }
+
     void shellTimeout()
     {
         ShellTool shell;

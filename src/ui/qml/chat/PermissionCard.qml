@@ -33,9 +33,15 @@ Rectangle {
         running: root.visible
     }
 
+    // Never takes focus by itself: the user may be typing in the composer, and a
+    // stray Enter must not approve a command. Keys work once the card is clicked
+    // or tabbed to.
+    activeFocusOnTab: true
+    readonly property bool focused: activeFocus || allowBtn.activeFocus
     Keys.onReturnPressed: root.allow()
+    Keys.onEnterPressed: root.allow()
     Keys.onEscapePressed: root.deny()
-    onActiveChanged: if (active) allowBtn.forceActiveFocus()
+    TapHandler { onTapped: root.forceActiveFocus() }
 
     ColumnLayout {
         id: col
@@ -128,7 +134,7 @@ Rectangle {
             spacing: Theme.spaceSm
             SxLabel {
                 Layout.fillWidth: true
-                text: qsTr("Enter allows · Esc denies")
+                text: root.focused ? qsTr("Enter allows · Esc denies") : ""
                 muted: true
                 font.pixelSize: Theme.fontSizeSm
             }

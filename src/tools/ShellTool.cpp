@@ -99,13 +99,18 @@ ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QO
     });
 
 #ifdef Q_OS_WIN
-    // UTF-8 output regardless of the console code page.
-    const QString script = QStringLiteral("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
-                                          "$OutputEncoding=[System.Text.Encoding]::UTF8; ") +
-                           command;
+    // UTF-8 output regardless of the console code page. -EncodedCommand (base64 of
+    // UTF-16LE) avoids every quoting problem of passing the script as an argument.
+    const QString script =
+        QStringLiteral("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
+                       "$OutputEncoding=[System.Text.Encoding]::UTF8; ") +
+        command;
+    const QByteArray utf16le(reinterpret_cast<const char *>(script.utf16()),
+                             script.size() * qsizetype(sizeof(char16_t)));
     m_proc.start(QStringLiteral("powershell.exe"),
                  {QStringLiteral("-NoLogo"), QStringLiteral("-NoProfile"),
-                  QStringLiteral("-NonInteractive"), QStringLiteral("-Command"), script});
+                  QStringLiteral("-NonInteractive"), QStringLiteral("-EncodedCommand"),
+                  QString::fromLatin1(utf16le.toBase64())});
 #else
     m_proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), command});
 #endif

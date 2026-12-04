@@ -22,8 +22,11 @@ Rectangle {
     color: Theme.bgSurface
     border.width: 1
     border.color: Theme.borderStrong
-    focus: visible
-    onActiveChanged: if (active) { custom.text = ""; root.forceActiveFocus() }
+    // Never takes focus by itself (typing "also…" in the composer must not pick
+    // option A). The A–D keys work once the card is clicked or tabbed to.
+    activeFocusOnTab: true
+    onActiveChanged: if (active) custom.text = ""
+    TapHandler { onTapped: root.forceActiveFocus() }
 
     SxSignalLine {
         anchors.top: parent.top
