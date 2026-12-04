@@ -85,6 +85,7 @@ add_library(skyrix_core STATIC
   src/core/VtScreen.cpp src/core/VtScreen.h
   src/core/Mentions.cpp src/core/Mentions.h
   src/core/Skills.cpp src/core/Skills.h
+  src/core/SkillInstaller.cpp src/core/SkillInstaller.h
   src/tools/SkillTool.cpp src/tools/SkillTool.h
   src/platform/DirWatcher.cpp src/platform/DirWatcher.h
   src/app/AccountsController.cpp src/app/AccountsController.h
