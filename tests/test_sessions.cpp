@@ -10,6 +10,7 @@
 #include "app/TranscriptModel.h"
 #include "core/Database.h"
 #include "core/SessionStore.h"
+#include "core/Skills.h"
 #include "core/UsageStore.h"
 #include "providers/ProviderRegistry.h"
 #include "providers/anthropic/AnthropicProvider.h"
@@ -351,6 +352,43 @@ private slots:
         auto *t = sm2.transcript();
         QCOMPARE(t->data(t->index(t->rowCount() - 1, 0), TranscriptModel::KindRole).toString(),
                  QString("compact"));
+    }
+
+    void skillsInPromptAndSlashInvocation()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        {
+            QDir().mkpath(env.dir.filePath("skills/pdf"));
+            QFile f(env.dir.filePath("skills/pdf/SKILL.md"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("---\nname: pdf\ndescription: Fill PDF forms.\n---\nSteps.\n");
+        }
+        SkillCatalog skills(env.dir.filePath("skills"), {});
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.setSkills(&skills);
+        QVERIFY(sm.tools()->find("skill"));
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        QVERIFY(sm.send("/pdf fill the tax form"));
+        QVERIFY(waitIdle(sm));
+        const QJsonObject body = QJsonDocument::fromJson(env.server.requests()[0].body).object();
+        const QString system = body["system"].isString()
+                                   ? body["system"].toString()
+                                   : QString::fromUtf8(QJsonDocument(body["system"].toArray()).toJson());
+        QVERIFY(system.contains("# Skills"));
+        QVERIFY(system.contains("- pdf: Fill PDF forms."));
+        bool hasTool = false;
+        for (const auto &t : body["tools"].toArray())
+            hasTool |= t.toObject()["name"].toString() == "skill";
+        QVERIFY(hasTool);
+        const QJsonArray content = body["messages"].toArray()[0].toObject()["content"].toArray();
+        QCOMPARE(content.size(), 2);
+        QVERIFY(content[1].toObject()["text"].toString().contains("Use the skill \"pdf\""));
+        // The transcript shows only what the user typed.
+        auto *t = sm.transcript();
+        QCOMPARE(t->data(t->index(0, 0), TranscriptModel::TextRole).toString(),
+                 QString("/pdf fill the tax form"));
     }
 
     void mentionsAttachFiles()

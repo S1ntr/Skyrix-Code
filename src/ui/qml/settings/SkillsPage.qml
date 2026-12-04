@@ -11,7 +11,7 @@ Item {
     property var opened: null // a skill shown with its files
     property string openedFile: "SKILL.md"
 
-    Component.onCompleted: { Skills.projectRoot = Workspace.currentProject ? Workspace.currentProject.path : ""; Skills.refresh() }
+    Component.onCompleted: Skills.refresh()
 
     readonly property var groups: [
         { scope: "project", title: qsTr("Project") },

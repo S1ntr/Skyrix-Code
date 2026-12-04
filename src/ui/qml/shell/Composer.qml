@@ -44,13 +44,33 @@ Rectangle {
     }
     function focusInput() { input.forceActiveFocus() }
 
-    // --- "@" mentions -------------------------------------------------------------
-    // The token being typed at the cursor ({start, query}) or null.
+    // --- "@" mentions and "/" commands ---------------------------------------------
+    // The token being typed at the cursor ({start, query, kind: "@" | "/"}) or null.
+    // "/" only at the start of the message: /compact and the skills.
     property var mention: null
     property int mentionIndex: 0
-    property int mentionDismissedAt: -1 // Esc: no popup again until another "@"
-    // fileCount: search again when the scan of the project arrives
-    readonly property var mentionResults: mention && Files.root.length > 0 && Files.fileCount >= 0 ? Files.search(mention.query, 8) : []
+    property int mentionDismissedAt: -1 // Esc: no popup again until another "@" or "/"
+    // Rows: {label, detail, icon, status, path, isDir, value}. fileCount: search again
+    // when the scan of the project arrives.
+    readonly property var mentionResults: {
+        if (!mention) return []
+        if (mention.kind === "/") return commandResults(mention.query)
+        if (Files.root.length === 0 || Files.fileCount < 0) return []
+        return Files.search(mention.query, 8).map(f => ({
+            label: f.name + (f.isDir ? "/" : ""), detail: f.dir, icon: f.isDir ? "folder" : "file",
+            status: f.status, path: f.path, isDir: f.isDir }))
+    }
+    function commandResults(query) {
+        const q = query.toLowerCase()
+        const all = [{ label: "/compact", detail: qsTr("Summarise the conversation to free context"), icon: "layers", value: "compact" }]
+        const skills = Skills.skills.filter(s => s.enabled && !s.shadowed && s.problem.length === 0)
+                                    .sort((a, b) => a.name.localeCompare(b.name))
+        for (const s of skills)
+            all.push({ label: "/" + s.name, detail: s.description, icon: "sparkle", value: s.name })
+        const starts = all.filter(r => r.value.startsWith(q))
+        const contains = all.filter(r => !r.value.startsWith(q) && (r.value.indexOf(q) >= 0 || r.detail.toLowerCase().indexOf(q) >= 0))
+        return starts.concat(contains).slice(0, 8)
+    }
     property bool mentionPressing: false // a row is being clicked: keep the list until the click lands
     readonly property bool mentionOpen: mention !== null && mentionResults.length > 0
                                         && (input.activeFocus || mentionPressing)
@@ -60,10 +80,15 @@ Rectangle {
         const pos = input.cursorPosition
         let i = pos - 1
         while (i >= 0 && t[i] !== "@" && !/\s/.test(t[i])) i--
-        if (i >= 0 && t[i] === "@" && (i === 0 || /[\s(\[{,;"']/.test(t[i - 1]))) {
-            const q = t.substring(i + 1, pos)
-            if (!mention || mention.start !== i || mention.query !== q) {
-                mention = { start: i, query: q }
+        const at = i >= 0 && t[i] === "@" && (i === 0 || /[\s(\[{,;"']/.test(t[i - 1]))
+        const slash = i < 0 && t[0] === "/" && pos > 0 && !/\s/.test(t.substring(0, pos))
+        if (at || slash) {
+            const start = at ? i : 0
+            const q = t.substring(start + 1, pos)
+            const kind = at ? "@" : "/"
+            if (!mention || mention.start !== start || mention.query !== q || mention.kind !== kind) {
+                if (kind === "/" && (!mention || mention.kind !== "/")) Skills.refresh()
+                mention = { start: start, query: q, kind: kind }
                 mentionIndex = 0
             }
         } else {
@@ -73,6 +98,14 @@ Rectangle {
     }
     function acceptMention(item) {
         if (!mention || !item) return
+        if (mention.kind === "/") {
+            const token = "/" + item.value + " "
+            input.remove(0, input.cursorPosition)
+            input.insert(0, token)
+            input.cursorPosition = token.length
+            mention = null
+            return
+        }
         const plain = !/[\s"]/.test(item.path)
         const token = "@" + (plain ? item.path : "\"" + item.path + "\"") + (item.isDir && plain ? "/" : " ")
         const start = mention.start
@@ -252,29 +285,29 @@ Rectangle {
                         spacing: Theme.spaceSm
                         SxIcon {
                             Layout.alignment: Qt.AlignVCenter
-                            name: row.modelData.isDir ? "folder" : "file"
+                            name: row.modelData.icon
                             size: 14
                             color: row.current ? Theme.textPrimary : Theme.textMuted
                         }
                         SxLabel {
                             Layout.alignment: Qt.AlignVCenter
                             Layout.preferredWidth: Math.min(implicitWidth, row.width * 0.6)
-                            text: row.modelData.name + (row.modelData.isDir ? "/" : "")
+                            text: row.modelData.label
                             color: Theme.textPrimary
                             elide: Text.ElideMiddle
                         }
                         SxLabel {
                             Layout.alignment: Qt.AlignVCenter
                             Layout.fillWidth: true
-                            text: row.modelData.dir
+                            text: row.modelData.detail
                             muted: true
                             font.pixelSize: Theme.fontSizeSm
-                            elide: Text.ElideMiddle
+                            elide: row.modelData.path ? Text.ElideMiddle : Text.ElideRight // paths keep both ends
                         }
                         SxLabel {
                             Layout.alignment: Qt.AlignVCenter
-                            visible: row.modelData.status.length > 0
-                            text: row.modelData.status
+                            visible: (row.modelData.status || "").length > 0
+                            text: row.modelData.status || ""
                             mono: true
                             font.pixelSize: Theme.fontSizeXs
                             font.weight: Theme.fontWeightMedium
@@ -295,6 +328,7 @@ Rectangle {
     Connections {
         target: Workspace
         function onDevOpen(what) {
+            if (what === "slash") { input.forceActiveFocus(); root.setText("/"); return }
             if (what !== "mention") return
             input.forceActiveFocus()
             root.setText("Fix the colours in @design/tokens.json and look at @READ")

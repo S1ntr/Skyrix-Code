@@ -278,6 +278,8 @@ ApplicationWindow {
         folderDialog.item.open()
     }
     Loader { id: folderDialog; active: false; sourceComponent: Component { ProjectFolderDialog {} } }
+    // Skills of the open project (Settings → Skills, "/" in the composer, the agent).
+    Binding { target: Skills; property: "projectRoot"; value: Workspace.currentProject ? Workspace.currentProject.path : "" }
     Timer { id: devTimer; interval: 200; onTriggered: Workspace.devOpen(/^(send|dialog|menu):/.test(win.startupOverlay) ? win.startupOverlay
                                    : win.startupOverlay.substring(win.startupOverlay.indexOf(":") + 1)) }
     Timer { id: sessionHookTimer; interval: 300; onTriggered: Workspace.devOpen(win.startupOverlay.split(":")[2]) }

@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QUuid>
 
@@ -342,7 +343,7 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 const QJsonObject o = b.toObject();
                 const QString type = o.value("type").toString();
                 if (type == QLatin1String("text")) {
-                    if (o.contains("skyrix_mention"))
+                    if (o.contains("skyrix_mention") || o.contains("skyrix_skill"))
                         continue; // attached file: shown as a chip under the message
                     parts << o.value("text").toString();
                 } else if (type == QLatin1String("tool_result")) {
@@ -736,6 +737,16 @@ bool SessionManager::deliver(const QString &sessionId, const QString &text)
                                              {"text", a.block()},
                                              {"skyrix_mention", mentionChip(a)}});
             }
+            // "/skill-name …": the user picked a skill for this request.
+            static const QRegularExpression invoke(QStringLiteral("^/([a-z0-9][a-z0-9-]*)(\\s|$)"));
+            if (const auto match = invoke.match(text); match.hasMatch() && m_skills)
+                if (const auto skill = m_skills->find(match.captured(1), proj->path); skill && skill->usable())
+                    m.content.append(QJsonObject{
+                        {"type", "text"},
+                        {"text", QStringLiteral("Use the skill \"%1\" for this request: load it "
+                                                "first, then follow its instructions.")
+                                     .arg(skill->name)},
+                        {"skyrix_skill", skill->name}});
         }
     }
     if (!m_store.appendMessage(m))
@@ -1681,7 +1692,8 @@ QString SessionManager::rewind(int seq)
                 const QJsonObject o = b.toObject();
                 // What the user typed: not the attached files of its @mentions.
                 if (o.value("type").toString() == QLatin1String("text") &&
-                    !o.contains(QLatin1String("skyrix_mention")))
+                    !o.contains(QLatin1String("skyrix_mention")) &&
+                    !o.contains(QLatin1String("skyrix_skill")))
                     text += o.value("text").toString();
             }
     if (m_runs.contains(id)) {
