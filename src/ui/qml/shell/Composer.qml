@@ -12,14 +12,16 @@ Rectangle {
     property bool large: false
     property string placeholder: qsTr("Describe the change you want")
     signal submitted(string text)
+    signal stopRequested()
     readonly property bool narrow: width < 640
 
     function submit() {
-        if (input.text.trim().length === 0) return
+        if (root.busy || input.text.trim().length === 0) return
         root.submitted(input.text)
         input.text = ""
     }
     function focusInput() { input.forceActiveFocus() }
+    function setText(t) { input.text = t; input.cursorPosition = t.length }
 
     implicitHeight: col.implicitHeight + 2 * Theme.spaceMd
     radius: Theme.radiusXl
@@ -88,7 +90,7 @@ Rectangle {
                 providers: Workspace.providers
                 models: Workspace.models
                 currentId: Workspace.model
-                onPicked: (id) => Workspace.model = id
+                onPicked: (id) => Sessions.model = id
             }
             SxChoiceChip {
                 compact: root.width < 520
@@ -96,7 +98,7 @@ Rectangle {
                 iconName: "gauge"
                 options: Workspace.efforts
                 currentId: Workspace.effort
-                onPicked: (id) => Workspace.effort = id
+                onPicked: (id) => Sessions.effort = id
             }
             SxChoiceChip {
                 compact: root.narrow
@@ -104,7 +106,7 @@ Rectangle {
                 iconName: "shield"
                 options: Workspace.permissions
                 currentId: Workspace.permission
-                onPicked: (id) => Workspace.permission = id
+                onPicked: (id) => Sessions.permission = id
             }
 
             Item { Layout.fillWidth: true }
@@ -115,7 +117,7 @@ Rectangle {
                 implicitWidth: Theme.sizeControlMd
                 Accessible.name: root.busy ? qsTr("Stop") : qsTr("Send")
                 enabled: root.busy || input.text.trim().length > 0
-                onClicked: root.submit()
+                onClicked: root.busy ? root.stopRequested() : root.submit()
                 SxToolTip { visible: parent.hovered; text: root.busy ? qsTr("Stop the agent") : qsTr("Send (Enter)") }
             }
         }

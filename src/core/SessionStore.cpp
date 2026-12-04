@@ -1,0 +1,241 @@
+#include "core/SessionStore.h"
+
+#include <QJsonDocument>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QVariant>
+
+namespace skyrix {
+
+namespace {
+
+QDateTime fromMs(const QVariant &v) { return QDateTime::fromMSecsSinceEpoch(v.toLongLong()); }
+
+SessionRecord readSession(const QSqlQuery &q)
+{
+    SessionRecord s;
+    s.id = q.value(0).toString();
+    s.projectId = q.value(1).toString();
+    s.title = q.value(2).toString();
+    s.model = q.value(3).toString();
+    s.provider = q.value(4).toString();
+    s.effort = q.value(5).toString();
+    s.permission = q.value(6).toString();
+    s.createdAt = fromMs(q.value(7));
+    s.updatedAt = fromMs(q.value(8));
+    return s;
+}
+
+const char *kSessionColumns =
+    "id, project_id, title, model, provider, effort, permission, created_at, updated_at";
+
+} // namespace
+
+SessionStore::SessionStore(QString connectionName) : m_conn(std::move(connectionName)) {}
+
+QList<ProjectRecord> SessionStore::projects() const
+{
+    QList<ProjectRecord> out;
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.exec(QStringLiteral(
+        "SELECT id, name, path, created_at, expanded FROM projects ORDER BY created_at, rowid"));
+    while (q.next())
+        out.append({q.value(0).toString(), q.value(1).toString(), q.value(2).toString(),
+                    fromMs(q.value(3)), q.value(4).toBool()});
+    return out;
+}
+
+std::optional<ProjectRecord> SessionStore::projectByPath(const QString &path) const
+{
+    for (const ProjectRecord &p : projects())
+        if (p.path == path)
+            return p;
+    return std::nullopt;
+}
+
+bool SessionStore::addProject(const ProjectRecord &p)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral(
+        "INSERT INTO projects(id, name, path, created_at, expanded) VALUES(?, ?, ?, ?, ?)"));
+    q.addBindValue(p.id);
+    q.addBindValue(p.name);
+    q.addBindValue(p.path);
+    q.addBindValue(p.createdAt.toMSecsSinceEpoch());
+    q.addBindValue(p.expanded ? 1 : 0);
+    return q.exec();
+}
+
+bool SessionStore::removeProject(const QString &id)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_conn);
+    db.transaction();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "DELETE FROM messages WHERE session_id IN (SELECT id FROM sessions WHERE project_id = ?)"));
+    q.addBindValue(id);
+    bool ok = q.exec();
+    q.prepare(QStringLiteral("DELETE FROM sessions WHERE project_id = ?"));
+    q.addBindValue(id);
+    ok = ok && q.exec();
+    q.prepare(QStringLiteral("DELETE FROM projects WHERE id = ?"));
+    q.addBindValue(id);
+    ok = ok && q.exec();
+    if (ok)
+        return db.commit();
+    db.rollback();
+    return false;
+}
+
+bool SessionStore::setExpanded(const QString &id, bool expanded)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("UPDATE projects SET expanded = ? WHERE id = ?"));
+    q.addBindValue(expanded ? 1 : 0);
+    q.addBindValue(id);
+    return q.exec();
+}
+
+QList<SessionRecord> SessionStore::sessions(const QString &projectId) const
+{
+    QList<SessionRecord> out;
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(
+        QStringLiteral("SELECT %1 FROM sessions WHERE project_id = ? ORDER BY updated_at DESC")
+            .arg(QLatin1String(kSessionColumns)));
+    q.addBindValue(projectId);
+    q.exec();
+    while (q.next())
+        out.append(readSession(q));
+    return out;
+}
+
+std::optional<SessionRecord> SessionStore::session(const QString &id) const
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(
+        QStringLiteral("SELECT %1 FROM sessions WHERE id = ?").arg(QLatin1String(kSessionColumns)));
+    q.addBindValue(id);
+    if (q.exec() && q.next())
+        return readSession(q);
+    return std::nullopt;
+}
+
+bool SessionStore::addSession(const SessionRecord &s)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("INSERT INTO sessions(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                  .arg(QLatin1String(kSessionColumns)));
+    q.addBindValue(s.id);
+    q.addBindValue(s.projectId);
+    q.addBindValue(s.title);
+    q.addBindValue(s.model);
+    q.addBindValue(s.provider);
+    q.addBindValue(s.effort);
+    q.addBindValue(s.permission);
+    q.addBindValue(s.createdAt.toMSecsSinceEpoch());
+    q.addBindValue(s.updatedAt.toMSecsSinceEpoch());
+    return q.exec();
+}
+
+bool SessionStore::updateSession(const SessionRecord &s)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("UPDATE sessions SET title = ?, model = ?, provider = ?, effort = ?,"
+                             " permission = ?, updated_at = ? WHERE id = ?"));
+    q.addBindValue(s.title);
+    q.addBindValue(s.model);
+    q.addBindValue(s.provider);
+    q.addBindValue(s.effort);
+    q.addBindValue(s.permission);
+    q.addBindValue(s.updatedAt.toMSecsSinceEpoch());
+    q.addBindValue(s.id);
+    return q.exec();
+}
+
+bool SessionStore::removeSession(const QString &id)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_conn);
+    db.transaction();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("DELETE FROM messages WHERE session_id = ?"));
+    q.addBindValue(id);
+    bool ok = q.exec();
+    q.prepare(QStringLiteral("DELETE FROM sessions WHERE id = ?"));
+    q.addBindValue(id);
+    ok = ok && q.exec();
+    if (ok)
+        return db.commit();
+    db.rollback();
+    return false;
+}
+
+QList<MessageRecord> SessionStore::messages(const QString &sessionId) const
+{
+    QList<MessageRecord> out;
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("SELECT id, seq, role, provider, content_json, stop_reason, created_at"
+                             " FROM messages WHERE session_id = ? ORDER BY seq"));
+    q.addBindValue(sessionId);
+    q.exec();
+    while (q.next()) {
+        MessageRecord m;
+        m.id = q.value(0).toLongLong();
+        m.sessionId = sessionId;
+        m.seq = q.value(1).toInt();
+        m.role = q.value(2).toString();
+        m.provider = q.value(3).toString();
+        m.content = QJsonDocument::fromJson(q.value(4).toByteArray()).array();
+        m.stopReason = q.value(5).toString();
+        m.createdAt = fromMs(q.value(6));
+        out.append(m);
+    }
+    return out;
+}
+
+bool SessionStore::appendMessage(MessageRecord &m)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = ?"));
+    q.addBindValue(m.sessionId);
+    if (!q.exec() || !q.next())
+        return false;
+    m.seq = q.value(0).toInt() + 1;
+    if (!m.createdAt.isValid())
+        m.createdAt = QDateTime::currentDateTime();
+    q.prepare(QStringLiteral("INSERT INTO messages(session_id, seq, role, provider, content_json,"
+                             " stop_reason, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)"));
+    q.addBindValue(m.sessionId);
+    q.addBindValue(m.seq);
+    q.addBindValue(m.role);
+    q.addBindValue(m.provider);
+    q.addBindValue(QString::fromUtf8(QJsonDocument(m.content).toJson(QJsonDocument::Compact)));
+    q.addBindValue(m.stopReason);
+    q.addBindValue(m.createdAt.toMSecsSinceEpoch());
+    if (!q.exec())
+        return false;
+    m.id = q.lastInsertId().toLongLong();
+    return true;
+}
+
+QString SessionStore::setting(const QString &key, const QString &fallback) const
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("SELECT value FROM app_settings WHERE key = ?"));
+    q.addBindValue(key);
+    if (q.exec() && q.next())
+        return q.value(0).toString();
+    return fallback;
+}
+
+bool SessionStore::setSetting(const QString &key, const QString &value)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("INSERT INTO app_settings(key, value) VALUES(?, ?)"
+                             " ON CONFLICT(key) DO UPDATE SET value = excluded.value"));
+    q.addBindValue(key);
+    q.addBindValue(value);
+    return q.exec();
+}
+
+} // namespace skyrix

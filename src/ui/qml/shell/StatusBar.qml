@@ -82,7 +82,7 @@ Rectangle {
         Row {
             spacing: Theme.spaceXs
             SxIcon { name: "git-branch"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
-            Seg { text: Workspace.currentProject ? Workspace.currentProject.branch : "–"; mono: true }
+            Seg { text: Workspace.currentProject && Workspace.currentProject.branch ? Workspace.currentProject.branch : "–"; mono: true }
         }
     }
     Component {
@@ -90,7 +90,7 @@ Rectangle {
         Row {
             spacing: Theme.spaceXs + 1
             SxIcon { name: "cpu"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
-            Seg { text: Workspace.model; mono: true }
+            Seg { text: Workspace.model || qsTr("No model"); mono: true }
         }
     }
     Component {

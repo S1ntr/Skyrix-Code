@@ -1,0 +1,75 @@
+#pragma once
+
+#include <QDateTime>
+#include <QJsonArray>
+#include <QList>
+#include <QString>
+
+#include <optional>
+
+namespace skyrix {
+
+struct ProjectRecord {
+    QString id;
+    QString name;
+    QString path;
+    QDateTime createdAt;
+    bool expanded = true;
+};
+
+struct SessionRecord {
+    QString id;
+    QString projectId;
+    QString title;
+    QString model;
+    QString provider;
+    QString effort;
+    QString permission;
+    QDateTime createdAt;
+    QDateTime updatedAt;
+};
+
+// One provider-native turn. `content` is stored exactly as sent/received
+// (for Anthropic: the Messages API content block array) and never edited.
+struct MessageRecord {
+    qint64 id = 0;
+    QString sessionId;
+    int seq = 0;
+    QString role; // user | assistant
+    QString provider;
+    QJsonArray content;
+    QString stopReason;
+    QDateTime createdAt;
+};
+
+// SQLite persistence for projects, sessions and their message history.
+// Messages are append-only: thinking blocks are bound to the conversation and
+// earlier turns are resent verbatim.
+class SessionStore {
+public:
+    explicit SessionStore(QString connectionName);
+
+    QList<ProjectRecord> projects() const; // in creation order
+    std::optional<ProjectRecord> projectByPath(const QString &path) const;
+    bool addProject(const ProjectRecord &p);
+    bool removeProject(const QString &id); // cascades to sessions + messages
+    bool setExpanded(const QString &id, bool expanded);
+
+    QList<SessionRecord> sessions(const QString &projectId) const; // most recent first
+    std::optional<SessionRecord> session(const QString &id) const;
+    bool addSession(const SessionRecord &s);
+    bool updateSession(const SessionRecord &s); // title, run settings, updated_at
+    bool removeSession(const QString &id);
+
+    QList<MessageRecord> messages(const QString &sessionId) const; // seq order
+    // Assigns id and the next seq of the session.
+    bool appendMessage(MessageRecord &m);
+
+    QString setting(const QString &key, const QString &fallback = {}) const;
+    bool setSetting(const QString &key, const QString &value);
+
+private:
+    QString m_conn;
+};
+
+} // namespace skyrix

@@ -2,37 +2,23 @@ pragma Singleton
 import QtQuick
 import Skyrix
 
-// UI state for projects → sessions and the composer's run settings.
-// Mock data until the C++ SessionManager (phase 2) takes over; the shape of this
-// object is the contract the shell is built against.
+// UI facade over the C++ `Sessions` service (projects → sessions, transcript,
+// run settings) plus UI-only lists. QML reads state here and calls Sessions
+// through these functions; it never touches the database or network.
 QtObject {
     id: ws
 
     // A project is a destination: a folder the agent works in. Sessions live under it.
-    property var projects: [
-        { id: "skyrix", name: "Skyrix Code", path: "~/Desktop/Skyrix/Projects/Skyrix Code", branch: "main", expanded: true,
-          sessions: [
-              { id: "s-tokens",   title: "Design system tokens",      agent: "claude-opus-5-5", time: "2m",  running: true },
-              { id: "s-provider", title: "Provider registry",          agent: "claude-sonnet-5-5", time: "2h",  running: false },
-              { id: "s-pty",      title: "Terminal spike with ConPTY", agent: "gpt-5", time: "Wed", running: false }
-          ] },
-        { id: "web", name: "Skyrix Website", path: "~/Projects/skyrix-web", branch: "redesign", expanded: true,
-          sessions: [
-              { id: "s-hero",  title: "Landing page hero",   agent: "claude-opus-5-5", time: "1d", running: false },
-              { id: "s-blog",  title: "Blog MDX pipeline",   agent: "gpt-5", time: "3d", running: false }
-          ] },
-        { id: "billing", name: "Billing API", path: "~/work/billing-api", branch: "main", expanded: false,
-          sessions: [
-              { id: "s-stripe", title: "Stripe webhook retries", agent: "claude-sonnet-5-5", time: "1w", running: false }
-          ] }
-    ]
+    readonly property var projects: Sessions.projects
 
     // Dev/screenshot hook: asks a popover ("model", "destination") to open.
     signal devOpen(string what)
+    // Asks the shell to show the folder picker.
+    signal addProjectRequested()
 
-    property string currentProjectId: "skyrix"
+    readonly property string currentProjectId: Sessions.currentProjectId
     // Empty = drafting a new session in the current project.
-    property string currentSessionId: ""
+    readonly property string currentSessionId: Sessions.currentSessionId
 
     readonly property var currentProject: projectById(currentProjectId)
     readonly property var currentSession: sessionById(currentSessionId)
@@ -55,25 +41,14 @@ QtObject {
         if (words.length === 1) return words[0].substring(0, 2).toUpperCase()
         return (words[0][0] + words[1][0]).toUpperCase()
     }
-    function setExpanded(id, expanded) {
-        projects = projects.map(p => p.id === id ? Object.assign({}, p, { expanded: expanded }) : p)
-    }
-    function newSession(projectId) {
-        currentProjectId = projectId
-        currentSessionId = ""
-        setExpanded(projectId, true)
-    }
-    function openSession(sessionId) {
-        const p = projectOfSession(sessionId)
-        if (!p) return
-        currentProjectId = p.id
-        currentSessionId = sessionId
-    }
+    function setExpanded(id, expanded) { Sessions.setExpanded(id, expanded) }
+    function newSession(projectId) { Sessions.newSession(projectId) }
+    function openSession(sessionId) { Sessions.openSession(sessionId) }
 
     // --- Run settings chosen in the composer -------------------------------
-    property string model: "claude-opus-5-5"
-    property string effort: "high"
-    property string permission: "ask"
+    readonly property string model: Sessions.model
+    readonly property string effort: Sessions.effort
+    readonly property string permission: Sessions.permission
 
     // Models come only from connected providers' APIs (Settings → Providers).
     readonly property var models: Providers.models

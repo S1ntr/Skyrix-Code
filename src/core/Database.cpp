@@ -1,5 +1,6 @@
 #include "core/Database.h"
 
+#include <QList>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 
@@ -35,7 +36,8 @@ bool Database::migrate()
         " id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, day TEXT NOT NULL,"
         " provider TEXT NOT NULL, model TEXT NOT NULL, project TEXT, session TEXT,"
         " input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,"
-        " cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0,"
+        " cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL "
+        "DEFAULT 0,"
         " cost_usd REAL)",
         "CREATE INDEX IF NOT EXISTS usage_at ON usage(at)",
         "CREATE INDEX IF NOT EXISTS usage_day ON usage(day)",
@@ -50,7 +52,48 @@ bool Database::migrate()
     for (const char *s : statements)
         if (!q.exec(QString::fromLatin1(s)))
             return false;
-    return true;
+
+    // Versioned migrations: each step runs once, in order, gated by user_version.
+    // Never edit a released step; append a new one instead.
+    static const QList<QList<const char *>> steps = {
+        // 1: projects, sessions, provider-native message history (append-only).
+        {
+            "CREATE TABLE IF NOT EXISTS projects ("
+            " id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE,"
+            " created_at INTEGER NOT NULL, expanded INTEGER NOT NULL DEFAULT 1)",
+            "CREATE TABLE IF NOT EXISTS sessions ("
+            " id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE "
+            "CASCADE,"
+            " title TEXT NOT NULL, model TEXT, provider TEXT, effort TEXT, permission TEXT,"
+            " created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project_id, updated_at)",
+            "CREATE TABLE IF NOT EXISTS messages ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,"
+            " seq INTEGER NOT NULL, role TEXT NOT NULL, provider TEXT, content_json TEXT NOT NULL,"
+            " stop_reason TEXT, created_at INTEGER NOT NULL, UNIQUE(session_id, seq))",
+            "CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)",
+        },
+    };
+    if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
+        return false;
+    const int version = q.value(0).toInt();
+    QSqlDatabase db = QSqlDatabase::database(m_conn);
+    for (int v = version; v < steps.size(); ++v) {
+        db.transaction();
+        for (const char *s : steps[v]) {
+            if (!q.exec(QString::fromLatin1(s))) {
+                db.rollback();
+                return false;
+            }
+        }
+        if (!q.exec(QStringLiteral("PRAGMA user_version=%1").arg(v + 1))) {
+            db.rollback();
+            return false;
+        }
+        db.commit();
+    }
+    return q.exec(QStringLiteral("PRAGMA foreign_keys=ON"));
 }
 
 } // namespace skyrix

@@ -180,6 +180,7 @@ ApplicationWindow {
         anchors.fill: parent
         onSettingsRequested: settings.openPage("appearance")
         onCollapseRequested: win.toggleLeft()
+        onAddProjectRequested: win.addProject()
     }
     RightPanel {
         id: rightContent
@@ -214,7 +215,13 @@ ApplicationWindow {
     Connections {
         target: Workspace
         function onDevOpen(what) { if (what === "settings:providers") settings.openPage("providers") }
+        function onAddProjectRequested() { win.addProject() }
     }
+    function addProject() {
+        folderDialog.active = true
+        folderDialog.item.open()
+    }
+    Loader { id: folderDialog; active: false; sourceComponent: Component { ProjectFolderDialog {} } }
     Timer { id: devTimer; interval: 200; onTriggered: Workspace.devOpen(win.startupOverlay.substring(win.startupOverlay.indexOf(":") + 1)) }
     CommandPalette { id: palette }
     SettingsDialog { id: settings }

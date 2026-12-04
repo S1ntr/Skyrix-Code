@@ -16,9 +16,10 @@
 #include <QFileInfo>
 #include <QNetworkAccessManager>
 
-#include "app/ProvidersController.h"
-#include "app/StatsController.h"
 #include "app/MarkdownService.h"
+#include "app/ProvidersController.h"
+#include "app/SessionManager.h"
+#include "app/StatsController.h"
 #include "core/Database.h"
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
@@ -34,7 +35,8 @@ QtMessageHandler g_previousHandler = nullptr;
 void countingHandler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
 {
     // Offscreen platform on Windows has no font dir; environment noise, not a UI defect.
-    const bool envNoise = msg.startsWith(QLatin1String("QFontDatabase: Cannot find font directory"));
+    const bool envNoise =
+        msg.startsWith(QLatin1String("QFontDatabase: Cannot find font directory"));
     if (!envNoise && (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg))
         ++g_warningCount;
     if (g_previousHandler)
@@ -76,10 +78,10 @@ int main(int argc, char *argv[])
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Skyrix/assets/icon/icon-256.png")));
 
     // Bundled UI + code fonts (OFL, third_party/fonts) so the design is identical on every OS.
-    const QStringList fonts = {
-        "IBMPlexSans-Regular.ttf", "IBMPlexSans-Medium.ttf", "IBMPlexSans-SemiBold.ttf",
-        "IBMPlexSans-Bold.ttf", "IBMPlexSans-Italic.ttf", "JetBrainsMono-Regular.ttf",
-        "JetBrainsMono-Medium.ttf", "JetBrainsMono-SemiBold.ttf"};
+    const QStringList fonts = {"IBMPlexSans-Regular.ttf",  "IBMPlexSans-Medium.ttf",
+                               "IBMPlexSans-SemiBold.ttf", "IBMPlexSans-Bold.ttf",
+                               "IBMPlexSans-Italic.ttf",   "JetBrainsMono-Regular.ttf",
+                               "JetBrainsMono-Medium.ttf", "JetBrainsMono-SemiBold.ttf"};
     for (const QString &f : fonts)
         QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/") + f);
     QFont uiFont(QStringLiteral("IBM Plex Sans"));
@@ -95,9 +97,12 @@ int main(int argc, char *argv[])
     QCommandLineOption themeOpt("theme", "Dev: dark|light|highContrast.", "mode");
     QCommandLineOption selftestOpt("selftest", "Load UI, quit; exit 1 on any QML warning.");
     QCommandLineOption settingsOpt("settings-file", "Dev: layout state INI path.", "path");
-    QCommandLineOption demoUsageOpt("demo-usage", "Dev: fill a fresh database next to --settings-file with sample usage.");
-    QCommandLineOption openOpt("open", "Dev: open at start (palette|about|settings|statusbar|session:<id>).", "overlay");
-    parser.addOptions({screenshotOpt, sizeOpt, themeOpt, selftestOpt, settingsOpt, openOpt, demoUsageOpt});
+    QCommandLineOption demoUsageOpt(
+        "demo-usage", "Dev: fill a fresh database next to --settings-file with sample usage.");
+    QCommandLineOption openOpt(
+        "open", "Dev: open at start (palette|about|settings|statusbar|session:<id>).", "overlay");
+    parser.addOptions(
+        {screenshotOpt, sizeOpt, themeOpt, selftestOpt, settingsOpt, openOpt, demoUsageOpt});
     parser.process(app);
 
     const bool devRun = parser.isSet(screenshotOpt) || parser.isSet(selftestOpt);
@@ -129,7 +134,8 @@ int main(int argc, char *argv[])
     auto secrets = skyrix::createPlatformSecretStore();
     skyrix::ProviderRegistry registry;
     registry.add(std::make_unique<skyrix::anthropic::Provider>(&nam));
-    skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(), &registry);
+    skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(),
+                                          &registry);
     skyrix::StatsController stats(database.connectionName());
     if (parser.isSet(demoUsageOpt))
         stats.seedDemo();
@@ -137,13 +143,21 @@ int main(int argc, char *argv[])
         providers.load(); // network refresh only for real runs
     skyrix::qml::ProvidersSingleton::instance = &providers;
     skyrix::qml::StatsSingleton::instance = &stats;
+    skyrix::SessionManager sessions(database.connectionName(), &registry, &stats);
+    if (parser.isSet(demoUsageOpt))
+        sessions.seedDemo();
+    sessions.ensureModel();
+    QObject::connect(&providers, &skyrix::ProvidersController::changed, &sessions,
+                     &skyrix::SessionManager::ensureModel);
+    skyrix::qml::SessionsSingleton::instance = &sessions;
     skyrix::MarkdownService markdown;
     skyrix::qml::MarkdownSingleton::instance = &markdown;
     skyrix::qml::WindowChromeSingleton::instance = &windowChrome;
 
     QQmlApplicationEngine engine;
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
-                     [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
+    QObject::connect(
+        &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+        [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
     QVariantMap initial;
     if (parser.isSet(themeOpt))
         initial.insert("startupTheme", parser.value(themeOpt));

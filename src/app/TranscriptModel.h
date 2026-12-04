@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QSet>
 #include <QTimer>
 
 namespace skyrix {
@@ -12,7 +13,14 @@ class TranscriptModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 public:
-    enum Role { KindRole = Qt::UserRole + 1, TextRole, StreamingRole, TitleRole, MetaRole, IconRole };
+    enum Role {
+        KindRole = Qt::UserRole + 1,
+        TextRole,
+        StreamingRole,
+        TitleRole,
+        MetaRole,
+        IconRole
+    };
     struct Item {
         QString kind; // user | assistant | thinking | tool | error | notice
         QString text;

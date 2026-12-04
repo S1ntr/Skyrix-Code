@@ -8,6 +8,8 @@ Rectangle {
     property string name
     property int size: 20
     property bool active: false
+    // Shown instead of letters (e.g. "folder-plus" when there is no project yet).
+    property string iconName: ""
 
     implicitWidth: size
     implicitHeight: size
@@ -16,8 +18,16 @@ Rectangle {
     border.width: 1
     border.color: active ? Theme.borderStrong : Theme.border
 
+    SxIcon {
+        anchors.centerIn: parent
+        visible: root.iconName.length > 0
+        name: root.iconName
+        size: Math.round(root.size * 0.5)
+        color: root.active ? Theme.textPrimary : Theme.textSecondary
+    }
     SxLabel {
         anchors.centerIn: parent
+        visible: root.iconName.length === 0
         text: Workspace.monogram(root.name)
         font.pixelSize: Math.round(root.size * 0.42)
         font.weight: Theme.fontWeightSemibold

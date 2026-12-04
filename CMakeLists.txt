@@ -60,6 +60,9 @@ add_library(skyrix_core STATIC
   src/app/ProvidersController.cpp src/app/ProvidersController.h
   src/app/StatsController.cpp src/app/StatsController.h
   src/app/MarkdownService.cpp src/app/MarkdownService.h
+  src/app/TranscriptModel.cpp src/app/TranscriptModel.h
+  src/app/SessionManager.cpp src/app/SessionManager.h
+  src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/Markdown.cpp src/core/Markdown.h
   src/core/SyntaxHighlighter.cpp src/core/SyntaxHighlighter.h
 )
@@ -140,6 +143,8 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/SettingsDialog.qml
     src/ui/qml/shell/SidebarRow.qml
     src/ui/qml/shell/StatusBar.qml
+    src/ui/qml/shell/ProjectFolderDialog.qml
+    src/ui/qml/chat/Transcript.qml
   RESOURCES
     assets/icon/icon-64.png
     assets/icon/icon-128.png

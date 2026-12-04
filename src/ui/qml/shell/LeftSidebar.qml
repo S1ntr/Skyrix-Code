@@ -141,6 +141,15 @@ Rectangle {
                 width: parent.width - 2 * Theme.spaceSm
                 spacing: Theme.spaceSm
 
+                // Empty state: sessions always run inside a project folder.
+                SidebarRow {
+                    visible: Workspace.projects.length === 0
+                    width: tree.width
+                    iconName: "folder-plus"
+                    text: qsTr("Add a project folder")
+                    onClicked: root.addProjectRequested()
+                }
+
                 Repeater {
                     model: Workspace.projects
                     delegate: Column {
@@ -154,6 +163,26 @@ Rectangle {
                             current: Workspace.currentProjectId === projectBlock.modelData.id
                             onClicked: Workspace.setExpanded(projectBlock.modelData.id, !projectBlock.modelData.expanded)
                             onNewSessionClicked: Workspace.newSession(projectBlock.modelData.id)
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: projectMenu.popup()
+                            }
+                            SxMenu {
+                                id: projectMenu
+                                SxMenuItem {
+                                    text: qsTr("New session")
+                                    iconName: "plus"
+                                    onTriggered: Workspace.newSession(projectBlock.modelData.id)
+                                }
+                                SxMenuSeparator {}
+                                // Forgets the project and its sessions; files on disk stay untouched.
+                                SxMenuItem {
+                                    text: qsTr("Remove from Skyrix")
+                                    iconName: "trash"
+                                    destructive: true
+                                    onTriggered: Sessions.removeProject(projectBlock.modelData.id)
+                                }
+                            }
                         }
 
                         // Draft row while composing a new session in this project.
@@ -182,6 +211,19 @@ Rectangle {
                                 active: Workspace.currentSessionId === modelData.id
                                 last: index === projectBlock.modelData.sessions.length - 1
                                 onClicked: Workspace.openSession(modelData.id)
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    onTapped: sessionMenu.popup()
+                                }
+                                SxMenu {
+                                    id: sessionMenu
+                                    SxMenuItem {
+                                        text: qsTr("Delete session")
+                                        iconName: "trash"
+                                        destructive: true
+                                        onTriggered: Sessions.deleteSession(modelData.id)
+                                    }
+                                }
                             }
                         }
                     }

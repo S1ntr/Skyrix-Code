@@ -6,12 +6,13 @@
 #include <QJSEngine>
 #include <QQmlEngine>
 
+#include "app/MarkdownService.h"
+#include "app/ProvidersController.h"
+#include "app/SessionManager.h"
+#include "app/StatsController.h"
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
 #include "platform/WindowChrome.h"
-#include "app/ProvidersController.h"
-#include "app/StatsController.h"
-#include "app/MarkdownService.h"
 
 namespace skyrix::qml {
 
@@ -96,6 +97,19 @@ struct MarkdownSingleton {
 public:
     static inline skyrix::MarkdownService *instance = nullptr;
     static skyrix::MarkdownService *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct SessionsSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::SessionManager)
+    QML_NAMED_ELEMENT(Sessions)
+    QML_SINGLETON
+public:
+    static inline skyrix::SessionManager *instance = nullptr;
+    static skyrix::SessionManager *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

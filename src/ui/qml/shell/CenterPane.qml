@@ -29,12 +29,13 @@ Rectangle {
                 tooltip: qsTr("Show sidebar")
                 onClicked: root.toggleLeft()
             }
-            SxMonogram { name: root.project ? root.project.name : "?"; size: 18 }
+            SxMonogram { visible: root.project !== null; name: root.project ? root.project.name : ""; size: 18 }
             SxLabel {
+                visible: root.project !== null
                 text: root.project ? root.project.name : ""
                 secondary: true
             }
-            SxLabel { text: "/"; muted: true }
+            SxLabel { visible: root.project !== null; text: "/"; muted: true }
             SxLabel {
                 text: root.session ? root.session.title : qsTr("New session")
                 font.weight: Theme.fontWeightMedium

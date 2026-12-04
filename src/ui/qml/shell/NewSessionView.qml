@@ -34,22 +34,22 @@ Item {
             hoverEnabled: true
             leftPadding: Theme.spaceMd
             rightPadding: Theme.spaceMd
-            onClicked: picker.open()
+            onClicked: Workspace.projects.length > 0 ? picker.open() : Workspace.addProjectRequested()
             contentItem: RowLayout {
                 spacing: Theme.spaceMd
-                SxMonogram { name: root.project ? root.project.name : "?"; size: 32; active: true }
+                SxMonogram { name: root.project ? root.project.name : ""; iconName: root.project ? "" : "folder-plus"; size: 32; active: true }
                 ColumnLayout {
                     spacing: 2
                     Layout.fillWidth: true
                     RowLayout {
                         spacing: Theme.spaceSm
                         SxLabel {
-                            text: root.project ? root.project.name : qsTr("Choose a project")
+                            text: root.project ? root.project.name : qsTr("Add a project folder")
                             font.weight: Theme.fontWeightSemibold
                             font.pixelSize: Theme.fontSizeLg
                         }
                         Row {
-                            visible: root.project !== null
+                            visible: root.project !== null && root.project.branch.length > 0
                             spacing: Theme.spaceXxs + 1
                             SxIcon { name: "git-branch"; size: 12; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
                             SxLabel { text: root.project ? root.project.branch : ""; mono: true; muted: true; font.pixelSize: Theme.fontSizeXs }
@@ -65,7 +65,7 @@ Item {
                     }
                 }
                 SxLabel {
-                    text: qsTr("Change")
+                    text: root.project ? qsTr("Change") : qsTr("Browse…")
                     secondary: !dest.hovered
                     font.pixelSize: Theme.fontSizeSm
                     font.weight: Theme.fontWeightMedium
@@ -128,6 +128,7 @@ Item {
                         width: picker.width - 2 * Theme.spaceXs
                         iconName: "folder-plus"
                         text: qsTr("Add project folder…")
+                        onClicked: { picker.close(); Workspace.addProjectRequested() }
                     }
                 }
                 background: SxPopupBackground { radius: Theme.radiusLg }
@@ -135,9 +136,11 @@ Item {
         }
 
         Composer {
+            id: composer
             width: parent.width
             large: true
             enabled: root.project !== null
+            onSubmitted: (text) => Sessions.send(text)
         }
 
         Column {
@@ -153,8 +156,10 @@ Item {
                 delegate: SidebarRow {
                     required property var modelData
                     width: hero.width
+                    enabled: root.project !== null
                     iconName: modelData.icon
                     text: modelData.text
+                    onClicked: { composer.setText(modelData.text); composer.focusInput() }
                 }
             }
         }
