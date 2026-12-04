@@ -1,0 +1,49 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QTimer>
+
+namespace skyrix {
+
+// Display items of the open session, derived from stored provider-native turns
+// and from live agent events. Text deltas are coalesced (~25 Hz) so the
+// Markdown view is not re-laid out on every token.
+class TranscriptModel : public QAbstractListModel {
+    Q_OBJECT
+    Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+public:
+    enum Role { KindRole = Qt::UserRole + 1, TextRole, StreamingRole, TitleRole, MetaRole, IconRole };
+    struct Item {
+        QString kind; // user | assistant | thinking | tool | error | notice
+        QString text;
+        bool streaming = false;
+        QString title;
+        QString meta;
+        QString icon;
+    };
+
+    explicit TranscriptModel(QObject *parent = nullptr);
+
+    void reset(const QList<Item> &items);
+    int append(const Item &item);
+    // Appends text to item `row`; UI update is batched.
+    void appendText(int row, const QString &text);
+    void setStreaming(int row, bool streaming);
+    void setMeta(int row, const QString &meta);
+    void flush();
+    const Item &at(int row) const { return m_items.at(row); }
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+signals:
+    void countChanged();
+
+private:
+    QList<Item> m_items;
+    QSet<int> m_dirty;
+    QTimer m_flush;
+};
+
+} // namespace skyrix
