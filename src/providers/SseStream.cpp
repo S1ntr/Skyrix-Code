@@ -37,7 +37,7 @@ QPair<QString, QString> SseStream::parseHttpError(int status, const QByteArray &
     const QJsonDocument doc = QJsonDocument::fromJson(body);
     QJsonObject root = doc.object();
     if (doc.isArray()) // Gemini sometimes wraps the error in an array
-        root = doc.array().first().toObject();
+        root = doc.array().at(0).toObject(); // safe when empty
     const QJsonValue errVal = root.value("error");
     const QJsonObject err = errVal.toObject();
     QString message = err.value("message").toString();

@@ -749,6 +749,15 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
                 r.project = p->path;
         r.session = sessionId;
         r.usage = u;
+        // Spend only where the provider API reports prices (e.g. OpenRouter).
+        if (IProvider *p = m_registry ? m_registry->provider(run.provider) : nullptr)
+            for (const ModelInfo &mi : p->models())
+                if (mi.id == run.model && mi.pricingKnown)
+                    r.costUsd =
+                        (u.inputTokens * mi.pricing.input + u.outputTokens * mi.pricing.output +
+                         u.cacheReadTokens * mi.pricing.cacheRead +
+                         u.cacheWriteTokens * mi.pricing.cacheWrite) /
+                        1e6;
         m_stats->record(r);
     }
 

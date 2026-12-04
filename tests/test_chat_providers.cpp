@@ -174,6 +174,32 @@ private slots:
         QCOMPARE(r.events.last().text, QStringLiteral("Incorrect API key"));
     }
 
+    void openRouterReasoningOnlyWhereSupported()
+    {
+        FakeHttpServer server;
+        server.enqueue(
+            {200, {{"Content-Type", "text/event-stream"}}, fixture("openai_chat_stream.sse")});
+        server.enqueue(
+            {200, {{"Content-Type", "text/event-stream"}}, fixture("openai_chat_stream.sse")});
+        QNetworkAccessManager nam;
+        openai::CompatProvider p(&nam, *findProviderSpec("openrouter"));
+        p.setBaseUrl(server.baseUrl());
+        p.setApiKey("sk-or");
+        const ProviderSpec spec = *findProviderSpec("openrouter");
+        const QJsonObject page{
+            {"data", QJsonArray{QJsonObject{{"id", "a/reasoner"},
+                                            {"supported_parameters", QJsonArray{"reasoning"}},
+                                            {"pricing", QJsonObject{{"prompt", "0.000001"}}}},
+                                QJsonObject{{"id", "b/plain"}}}}};
+        p.setModels(parseModels(spec, page, nullptr));
+        QVERIFY(run(p.stream(request("a/reasoner"), this)).ok);
+        QVERIFY(run(p.stream(request("b/plain"), this)).ok);
+        QVERIFY(QJsonDocument::fromJson(server.requests()[0].body).object().contains("reasoning"));
+        QVERIFY(!QJsonDocument::fromJson(server.requests()[1].body).object().contains("reasoning"));
+        QCOMPARE(SseStream::parseHttpError(500, "[]").first,
+                 QStringLiteral("http_500")); // no assert
+    }
+
     void keylessProviderNeedsModels()
     {
         QNetworkAccessManager nam;

@@ -236,7 +236,13 @@ bool CompatProvider::isConfigured() const
 
 ProviderStream *CompatProvider::stream(const ChatRequest &request, QObject *parent)
 {
-    const QJsonObject body = buildBody(request, m_compat);
+    CompatOptions opts = m_compat;
+    bool effort = false;
+    for (const ModelInfo &m : m_models)
+        if (m.id == request.model)
+            effort = m.supportsEffort;
+    opts.reasoningParam = opts.reasoningParam && effort; // only where the API says it is accepted
+    const QJsonObject body = buildBody(request, opts);
     QNetworkRequest req = authorizedRequest(m_spec, m_spec.chatPath, m_apiKey, {}, m_baseUrl);
     auto *s = new SseStream(
         m_nam, req, QJsonDocument(body).toJson(QJsonDocument::Compact),

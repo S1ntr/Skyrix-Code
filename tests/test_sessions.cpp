@@ -201,6 +201,27 @@ private slots:
         QCOMPARE(sm2.transcript()->rowCount(), 6);
     }
 
+    void recordsCostWhenProviderReportsPrices()
+    {
+        Env env;
+        ModelInfo m;
+        m.id = "claude-opus-5-5";
+        m.provider = "anthropic";
+        m.pricingKnown = true;
+        m.pricing = {2.0, 10.0, 0, 0}; // USD per million tokens
+        env.registry.provider("anthropic")->setModels({m});
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("hi"));
+        QVERIFY(waitIdle(sm));
+        const UsageTotals tot =
+            UsageStore(env.db.connectionName()).totals(QDateTime::fromMSecsSinceEpoch(0));
+        QVERIFY(tot.costComplete);
+        QVERIFY(qAbs(tot.costUsd - (50 * 2.0 + 12 * 10.0) / 1e6) < 1e-12);
+    }
+
     void toolTurnIsNotPersisted()
     {
         Env env;

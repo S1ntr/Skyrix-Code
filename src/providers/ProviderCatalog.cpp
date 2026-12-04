@@ -247,6 +247,12 @@ QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, 
             info.pricing.cacheRead = pricing.value("input_cache_read").toString().toDouble() * 1e6;
             info.pricing.cacheWrite = pricing.value("input_cache_write").toString().toDouble() * 1e6;
             info.pricingKnown = true;
+            // Reasoning effort only where OpenRouter says the model accepts it.
+            if (m.value("supported_parameters").toArray().contains(QJsonValue("reasoning"))) {
+                info.supportsEffort = true;
+                info.effortLevels = {QStringLiteral("low"), QStringLiteral("medium"),
+                                     QStringLiteral("high")};
+            }
         } else if (spec.id == "groq") {
             info.contextWindow = m.value("context_window").toInteger();
             info.maxOutputTokens = m.value("max_completion_tokens").toInteger();
