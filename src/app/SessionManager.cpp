@@ -16,6 +16,7 @@
 #include "tools/AskUserTool.h"
 #include "tools/ShellTool.h"
 
+#include <QProcess>
 #include <QStandardPaths>
 #include <QSysInfo>
 
@@ -1648,13 +1649,32 @@ void SessionManager::seedDemo()
         const QString theme = root + QStringLiteral("/tools/gen_theme.py");
         QDir().mkpath(root + QStringLiteral("/design"));
         QDir().mkpath(root + QStringLiteral("/tools"));
-        QDir().mkpath(root + QStringLiteral("/.git"));
-        CheckpointStore::writeState(root + QStringLiteral("/.git/HEAD"), true,
-                                    "ref: refs/heads/main\n");
         CheckpointStore::writeState(
             tokens, true,
             "{\n  \"bgApp\": \"#0B1220\",\n  \"bgSidebar\": \"#0F172A\",\n"
             "  \"textMuted\": \"#64748B\",\n  \"accent\": \"#3B8BFF\"\n}\n");
+        CheckpointStore::writeState(root + QStringLiteral("/README.md"), true, "# Skyrix Code\n");
+        CheckpointStore::writeState(root + QStringLiteral("/src/main.cpp"), true,
+                                    "int main() { return 0; }\n");
+        CheckpointStore::writeState(root + QStringLiteral("/src/app/SessionManager.cpp"), true,
+                                    "// demo\n");
+        // A real repository when git is installed, so the Files panel shows git status.
+        const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
+        auto runGit = [&](const QStringList &args) {
+            QProcess p;
+            p.setWorkingDirectory(root);
+            p.start(git, args);
+            return p.waitForFinished(10000) && p.exitCode() == 0;
+        };
+        const bool repo = !git.isEmpty() && runGit({"init", "-q", "-b", "main"}) &&
+                          runGit({"add", "."}) &&
+                          runGit({"-c", "user.name=Skyrix", "-c", "user.email=demo@skyrix.invalid",
+                                  "commit", "-q", "-m", "Initial"});
+        if (!repo) {
+            QDir().mkpath(root + QStringLiteral("/.git"));
+            CheckpointStore::writeState(root + QStringLiteral("/.git/HEAD"), true,
+                                        "ref: refs/heads/main\n");
+        }
         QFile::remove(theme);
         m_checkpoints.snapshot(s, 1, tokens);
         m_checkpoints.snapshot(s, 1, theme);

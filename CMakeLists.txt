@@ -73,6 +73,8 @@ add_library(skyrix_core STATIC
   src/core/TextDiff.cpp src/core/TextDiff.h
   src/core/CheckpointStore.cpp src/core/CheckpointStore.h
   src/core/AccountStore.cpp src/core/AccountStore.h
+  src/core/FileIndex.cpp src/core/FileIndex.h
+  src/app/FileTreeModel.cpp src/app/FileTreeModel.h
   src/app/AccountsController.cpp src/app/AccountsController.h
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h
@@ -154,6 +156,8 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/Composer.qml
     src/ui/qml/shell/LeftSidebar.qml
     src/ui/qml/shell/RightPanel.qml
+    src/ui/qml/panels/FilesPanel.qml
+    src/ui/qml/panels/SessionPanel.qml
     src/ui/qml/shell/SessionRow.qml
     src/ui/qml/shell/ProjectRow.qml
     src/ui/qml/shell/NewSessionView.qml

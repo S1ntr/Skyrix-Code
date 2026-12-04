@@ -6,10 +6,11 @@
 #include <QJSEngine>
 #include <QQmlEngine>
 
+#include "app/AccountsController.h"
+#include "app/FileTreeModel.h"
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
-#include "app/AccountsController.h"
 #include "app/StatsController.h"
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
@@ -124,6 +125,19 @@ struct AccountsSingleton {
 public:
     static inline skyrix::AccountsController *instance = nullptr;
     static skyrix::AccountsController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct FilesSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::FileTreeModel)
+    QML_NAMED_ELEMENT(Files)
+    QML_SINGLETON
+public:
+    static inline skyrix::FileTreeModel *instance = nullptr;
+    static skyrix::FileTreeModel *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

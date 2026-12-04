@@ -17,11 +17,13 @@
 #include <QNetworkAccessManager>
 
 #include "app/AccountsController.h"
+#include "app/FileTreeModel.h"
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
 #include "app/StatsController.h"
 #include "core/Database.h"
+#include "core/FileIndex.h"
 #include "core/SessionStore.h"
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
@@ -201,6 +203,15 @@ int main(int argc, char *argv[])
     if (!devRun)
         accounts.refreshAll(); // status from each CLI's own `auth status`
     skyrix::qml::AccountsSingleton::instance = &accounts;
+    skyrix::GitFileIndex fileIndex;
+    skyrix::FileTreeModel files(&fileIndex);
+    // A finished agent turn may have changed files.
+    QObject::connect(&sessions, &skyrix::SessionManager::runningChanged, &files,
+                     [&files, &sessions] {
+                         if (!sessions.running())
+                             files.refreshSoon();
+                     });
+    skyrix::qml::FilesSingleton::instance = &files;
     skyrix::MarkdownService markdown;
     skyrix::qml::MarkdownSingleton::instance = &markdown;
     skyrix::qml::WindowChromeSingleton::instance = &windowChrome;

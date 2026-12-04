@@ -1,0 +1,135 @@
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "app/FileTreeModel.h"
+#include "core/FileIndex.h"
+
+using namespace skyrix;
+
+class TestFiles : public QObject {
+    Q_OBJECT
+
+    static void write(const QString &path, const QByteArray &text)
+    {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(text);
+    }
+    template <size_t N> static QByteArray raw(const char (&s)[N]) { return QByteArray(s, N - 1); }
+    static bool git(const QString &dir, const QStringList &args)
+    {
+        QProcess p;
+        p.setWorkingDirectory(dir);
+        p.start(QStandardPaths::findExecutable("git"), args);
+        return p.waitForFinished(15000) && p.exitCode() == 0;
+    }
+    static FileScan scanOf(GitFileIndex &index, const QString &root)
+    {
+        FileScan out;
+        bool done = false;
+        index.scan(root, [&](const FileScan &s) {
+            out = s;
+            done = true;
+        });
+        QTest::qWaitFor([&] { return done; }, 15000);
+        return out;
+    }
+
+private slots:
+    void parsers()
+    {
+        QCOMPARE(GitFileIndex::parseLsFiles(raw("b.txt\0src/a.cpp\0b.txt\0")),
+                 QStringList({"b.txt", "src/a.cpp"}));
+        const QByteArray status =
+            raw(" M src/a.cpp\0?? new/\0R  to.txt\0from.txt\0A  added.h\0UU c.txt\0");
+        const auto s = GitFileIndex::parseStatus(status);
+        QCOMPARE(s.value("src/a.cpp"), QString("M"));
+        QCOMPARE(s.value("new"), QString("U"));
+        QCOMPARE(s.value("to.txt"), QString("R"));
+        QVERIFY(!s.contains("from.txt"));
+        QCOMPARE(s.value("added.h"), QString("A"));
+        QCOMPARE(s.value("c.txt"), QString("C"));
+    }
+
+    void walkSkipsHeavyFolders()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("src/main.cpp"), "x");
+        write(dir.filePath("node_modules/pkg/index.js"), "x");
+        write(dir.filePath("README.md"), "x");
+        const FileScan s = GitFileIndex::walk(dir.path(), 100);
+        QCOMPARE(s.files, QStringList({"README.md", "src/main.cpp"}));
+        QVERIFY(!s.git);
+        QCOMPARE(GitFileIndex::walk(dir.path(), 1).truncated, true);
+    }
+
+    void gitRepositoryRespectsIgnoreAndStatus()
+    {
+        if (QStandardPaths::findExecutable("git").isEmpty())
+            QSKIP("git is not installed");
+        QTemporaryDir dir;
+        const QString root = dir.path();
+        QVERIFY(git(root, {"init", "-q"}));
+        write(root + "/.gitignore", "build/\n");
+        write(root + "/src/a.cpp", "int a;\n");
+        write(root + "/build/out.obj", "x");
+        QVERIFY(git(root, {"add", "."}));
+        QVERIFY(
+            git(root, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"}));
+        write(root + "/src/a.cpp", "int a = 1;\n");
+        write(root + "/notes.txt", "new\n");
+
+        GitFileIndex index;
+        const FileScan s = scanOf(index, root);
+        QVERIFY(s.git);
+        QCOMPARE(s.files, QStringList({".gitignore", "notes.txt", "src/a.cpp"}));
+        QCOMPARE(s.status.value("src/a.cpp"), QString("M"));
+        QCOMPARE(s.status.value("notes.txt"), QString("U"));
+
+        // Not a repository: walked directly.
+        QTemporaryDir plain;
+        write(plain.filePath("x.txt"), "x");
+        const FileScan p = scanOf(index, plain.path());
+        QVERIFY(!p.git);
+        QCOMPARE(p.files, QStringList({"x.txt"}));
+    }
+
+    void modelBuildsSortedTreeWithStatus()
+    {
+        FileTreeModel m(nullptr);
+        FileScan s;
+        s.root = "/p";
+        s.git = true;
+        s.files = {"b.txt", "src/z.cpp", "src/A.h", "docs/readme.md", "a.txt"};
+        s.status = {{"src/z.cpp", "M"}};
+        m.apply(s);
+        QCOMPARE(m.rowCount(), 4);
+        // Folders first, then files, case-insensitive.
+        QStringList top;
+        for (int r = 0; r < m.rowCount(); ++r)
+            top << m.data(m.index(r, 0), Qt::DisplayRole).toString();
+        QCOMPARE(top, QStringList({"docs", "src", "a.txt", "b.txt"}));
+        const QModelIndex src = m.index(1, 0);
+        QVERIFY(m.hasChildren(src));
+        QCOMPARE(m.data(src, FileTreeModel::StatusRole).toString(), QString("*"));
+        QCOMPARE(m.data(m.index(0, 0, src), Qt::DisplayRole).toString(), QString("A.h"));
+        const QModelIndex z = m.indexOfPath("src/z.cpp");
+        QVERIFY(z.isValid());
+        QCOMPARE(m.parent(z), src);
+        QCOMPARE(m.data(z, FileTreeModel::StatusRole).toString(), QString("M"));
+        QCOMPARE(m.data(z, FileTreeModel::IconRole).toString(), QString("file"));
+        QCOMPARE(m.pathOf(z), QString("src/z.cpp"));
+        QCOMPARE(m.changedCount(), 1);
+
+        // The same scan again does not reset the view.
+        QSignalSpy reset(&m, &QAbstractItemModel::modelReset);
+        m.apply(s);
+        QCOMPARE(reset.size(), 0);
+    }
+};
+
+QTEST_MAIN(TestFiles)
+#include "test_files.moc"
