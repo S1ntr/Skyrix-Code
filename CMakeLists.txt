@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+﻿cmake_minimum_required(VERSION 3.25)
 project(SkyrixCode VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -80,12 +80,17 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxToastHost.qml
     src/ui/qml/components/SxProgressRing.qml
     src/ui/qml/components/SxTree.qml
+    src/ui/qml/components/SxSignalLine.qml
+    src/ui/qml/components/SxSignalDot.qml
+    src/ui/qml/components/SxKeycap.qml
+    src/ui/qml/components/SxPopupBackground.qml
     src/ui/qml/shell/ActivityBar.qml
     src/ui/qml/shell/CenterPane.qml
     src/ui/qml/shell/CommandPalette.qml
     src/ui/qml/shell/Composer.qml
     src/ui/qml/shell/LeftSidebar.qml
     src/ui/qml/shell/RightPanel.qml
+    src/ui/qml/shell/SessionRow.qml
     src/ui/qml/shell/SidebarRow.qml
     src/ui/qml/shell/StatusBar.qml
   RESOURCES
@@ -94,6 +99,14 @@ qt_add_qml_module(skyrix_code
     assets/icon/icon-256.png
     ${SKYRIX_ICONS}
 )
+# Bundled fonts (OFL), loaded at startup from :/fonts/.
+file(GLOB SKYRIX_FONTS CONFIGURE_DEPENDS third_party/fonts/*/*.ttf)
+foreach(_f ${SKYRIX_FONTS})
+  get_filename_component(_n ${_f} NAME)
+  set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS ${_n})
+endforeach()
+qt_add_resources(skyrix_code "fonts" PREFIX "/fonts" FILES ${SKYRIX_FONTS})
+
 # qmltyperegistrations includes QmlSingletons.h by bare name.
 target_include_directories(skyrix_code PRIVATE src/ui)
 target_link_libraries(skyrix_code PRIVATE skyrix_core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)

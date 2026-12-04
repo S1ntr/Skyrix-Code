@@ -2,34 +2,35 @@ import QtQuick
 import QtQuick.Templates as T
 import Skyrix
 
-// Text button. variant: "primary" | "secondary" | "ghost" | "danger"
+// variant: "primary" (light-on-dark, the one main action) | "secondary" | "ghost" | "danger"
+// Blue is reserved for the signal, so no variant is accent-filled.
 T.Button {
     id: root
     property string variant: "secondary"
     property string iconName: ""
+    property string shortcut: ""
 
-    readonly property color _fg: variant === "primary" ? Theme.textOnAccent
+    readonly property color _fg: variant === "primary" ? Theme.primaryText
                                : variant === "danger" ? Theme.danger
+                               : variant === "ghost" && !hovered ? Theme.textSecondary
                                : Theme.textPrimary
     readonly property color _bg: {
-        // Disabled keeps the resting color; `opacity` conveys the state.
-        if (!enabled) return variant === "primary" ? Theme.accent
-                           : variant === "ghost" ? "transparent" : Theme.bgElevated
-        if (variant === "primary") return down ? Theme.accentToken : hovered ? Theme.accentHover : Theme.accent
+        if (variant === "primary") return enabled && (hovered || down) ? Theme.primaryHover : Theme.primaryFill
+        if (!enabled) return variant === "ghost" ? "transparent" : Theme.bgSurface
         if (variant === "ghost") return down ? Theme.bgActive : hovered ? Theme.bgHover : "transparent"
-        if (variant === "danger") return down ? Theme.bgActive : hovered ? Theme.bgHover : Theme.bgElevated
-        return down ? Theme.bgActive : hovered ? Theme.bgHover : Theme.bgElevated
+        return down ? Theme.bgActive : hovered ? Theme.bgHover : Theme.bgSurface
     }
 
     implicitHeight: Theme.sizeControlMd
     implicitWidth: Math.max(implicitHeight, implicitContentWidth + leftPadding + rightPadding)
-    leftPadding: Theme.spaceMd
-    rightPadding: Theme.spaceMd
-    spacing: Theme.spaceSm
+    leftPadding: text.length > 0 ? Theme.spaceMd - (iconName.length > 0 ? 2 : 0) : Theme.spaceSm
+    rightPadding: text.length > 0 ? Theme.spaceMd : Theme.spaceSm
+    spacing: Theme.spaceSm - 2
     font.pixelSize: Theme.fontSizeMd
     font.weight: Theme.fontWeightMedium
     focusPolicy: Qt.TabFocus
-    opacity: enabled ? 1 : 0.5
+    hoverEnabled: true
+    opacity: enabled ? 1 : 0.4
 
     contentItem: Row {
         spacing: root.spacing
@@ -40,18 +41,24 @@ T.Button {
             anchors.verticalCenter: parent.verticalCenter
         }
         SxLabel {
+            visible: root.text.length > 0
             text: root.text
             font: root.font
             color: root._fg
             anchors.verticalCenter: parent.verticalCenter
         }
+        SxKeycap {
+            visible: root.shortcut.length > 0
+            sequence: root.shortcut
+            anchors.verticalCenter: parent.verticalCenter
+        }
     }
 
     background: Rectangle {
-        radius: Theme.radiusMd
+        radius: Theme.radiusSm
         color: root._bg
         border.width: root.visualFocus ? 2 : (root.variant === "secondary" || root.variant === "danger" ? 1 : 0)
-        border.color: root.visualFocus ? Theme.focusRing : Theme.border
+        border.color: root.visualFocus ? Theme.focusRing : Theme.borderStrong
         Behavior on color { ColorAnimation { duration: Theme.motionFast } }
     }
 }

@@ -1,4 +1,4 @@
-import QtQuick
+﻿import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Templates as T
@@ -18,6 +18,8 @@ ApplicationWindow {
 
     // Set from C++ (--theme) for screenshots; empty = persisted value.
     property string startupTheme: ""
+    // Set from C++ (--open palette|about) for screenshots.
+    property string startupOverlay: ""
 
     readonly property bool compact: width < Theme.breakpointCompact
     readonly property bool medium: width < Theme.breakpointMedium
@@ -62,6 +64,8 @@ ApplicationWindow {
         rightTab = LayoutState.value("rightTab", "browser")
         const s = LayoutState.value("split")
         if (s) split.restoreState(s)
+        if (startupOverlay === "palette") palette.open()
+        else if (startupOverlay === "about") about.open()
     }
     onClosing: saveLayout()
 
@@ -108,7 +112,7 @@ ApplicationWindow {
 
                 handle: Rectangle {
                     implicitWidth: 1
-                    color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accent : Theme.border
+                    color: SplitHandle.pressed ? Theme.focusRing : SplitHandle.hovered ? Theme.borderStrong : "transparent"
                     // Wider invisible grab area.
                     containmentMask: Item { x: -3; width: 7; height: split.height }
                 }
@@ -123,7 +127,8 @@ ApplicationWindow {
                 CenterPane {
                     SplitView.fillWidth: true
                     SplitView.minimumWidth: Theme.sizeCenterMin
-                    showLeftToggle: true
+                    leftCollapsed: win.compact || !win.leftVisible
+                    busy: false
                     onToggleLeft: win.toggleLeft()
                     onToggleRight: win.toggleRight()
                 }
@@ -155,6 +160,7 @@ ApplicationWindow {
         parent: win.compact ? leftDrawer.contentItem : leftSlot
         anchors.fill: parent
         onNewSessionRequested: Commands.trigger("app.newSession")
+        onCollapseRequested: win.toggleLeft()
     }
     RightPanel {
         id: rightContent

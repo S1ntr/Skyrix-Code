@@ -32,7 +32,7 @@ T.Dialog {
     header: SxLabel {
         text: root.title
         visible: root.title.length > 0
-        font.pixelSize: Theme.fontSizeLg
+        font.pixelSize: Theme.fontSizeXl
         font.weight: Theme.fontWeightSemibold
         leftPadding: Theme.spaceXl
         rightPadding: Theme.spaceXl
@@ -55,10 +55,5 @@ T.Dialog {
         }
     }
 
-    background: Rectangle {
-        color: Theme.bgElevated
-        radius: Theme.radiusXl
-        border.width: 1
-        border.color: Theme.borderStrong
-    }
+    background: SxPopupBackground { radius: Theme.radiusXl }
 }

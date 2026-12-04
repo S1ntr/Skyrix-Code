@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Templates as T
 import Skyrix
 
-// Chat area + composer. Placeholder until the agent runtime (phase 2).
+// Session canvas. Empty session: the composer is the hero, centred.
+// With messages (phase 2) the composer docks at the bottom of the chat column.
 Rectangle {
     id: root
     color: Theme.bgApp
-    property bool showLeftToggle: true
-    property bool showRightToggle: true
+    property bool leftCollapsed: false
+    property bool hasMessages: false
+    property bool busy: false
     signal toggleLeft()
     signal toggleRight()
 
@@ -20,80 +21,95 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.sizeTitleBar
-            Layout.leftMargin: Theme.spaceSm
+            Layout.leftMargin: Theme.spaceMd
             Layout.rightMargin: Theme.spaceSm
             spacing: Theme.spaceSm
             SxIconButton {
+                visible: root.leftCollapsed
                 iconName: "panel-left"
-                tooltip: qsTr("Toggle sidebar (Ctrl+B)")
-                visible: root.showLeftToggle
+                tooltip: qsTr("Show sidebar")
                 onClicked: root.toggleLeft()
             }
             SxLabel {
-                text: qsTr("Design system tokens")
+                text: qsTr("New session")
                 font.weight: Theme.fontWeightMedium
-                Layout.fillWidth: true
             }
+            SxSignalDot { visible: root.busy; running: root.busy; size: 6 }
+            Item { Layout.fillWidth: true }
             SxIconButton {
                 iconName: "panel-right"
-                tooltip: qsTr("Toggle right panel (Ctrl+Alt+B)")
-                visible: root.showRightToggle
+                tooltip: qsTr("Toggle side panel")
                 onClicked: root.toggleRight()
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
-        // Empty state
+        // Empty state: the composer is the most characteristic object here.
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
             Column {
-                anchors.centerIn: parent
-                width: Math.min(parent.width - 2 * Theme.spaceXl, 520)
-                spacing: Theme.spaceLg
+                id: hero
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -Theme.spaceXxxl
+                width: Math.min(parent.width - 2 * Theme.spaceXl, 680)
+                spacing: Theme.spaceXl
 
-                Image {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    source: "qrc:/qt/qml/Skyrix/assets/icon/icon-128.png"
-                    sourceSize: Qt.size(56, 56)
-                    opacity: 0.95
-                }
-                SxLabel {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: qsTr("What are we building?")
-                    font.pixelSize: Theme.fontSize2xl
-                    font.weight: Theme.fontWeightSemibold
-                }
-                SxLabel {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    secondary: true
-                    text: qsTr("Pick an agent, describe the task, and Skyrix will plan, edit and verify it with you.")
-                }
-                Flow {
+                Column {
                     width: parent.width
                     spacing: Theme.spaceSm
+                    SxLabel {
+                        width: parent.width
+                        text: qsTr("New session in skyrix-code")
+                        font.pixelSize: Theme.fontSize3xl
+                        font.weight: Theme.fontWeightSemibold
+                        font.letterSpacing: -0.6
+                    }
+                    SxLabel {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                        secondary: true
+                        font.pixelSize: Theme.fontSizeLg
+                        lineHeight: 1.4
+                        text: qsTr("Describe a change. The agent plans it, edits the files and runs the checks, asking before it touches anything.")
+                    }
+                }
+
+                Composer {
+                    width: parent.width
+                    large: true
+                    busy: root.busy
+                }
+
+                Column {
+                    width: parent.width
+                    spacing: Theme.spaceXxs
+                    SxLabel {
+                        height: 24
+                        text: qsTr("Start from")
+                        muted: true
+                        font.pixelSize: Theme.fontSizeSm
+                        font.weight: Theme.fontWeightMedium
+                        leftPadding: Theme.spaceSm + 2
+                    }
                     Repeater {
-                        model: [qsTr("Explain this codebase"), qsTr("Fix failing tests"),
-                                qsTr("Add a settings screen"), qsTr("Review my diff")]
-                        delegate: SxButton {
-                            required property string modelData
-                            text: modelData
-                            iconName: "sparkle"
+                        model: [
+                            { icon: "search",   text: qsTr("Explain how this codebase is structured") },
+                            { icon: "activity", text: qsTr("Find out why the tests fail and fix them") },
+                            { icon: "git-branch", text: qsTr("Review the changes on this branch") }
+                        ]
+                        delegate: SidebarRow {
+                            required property var modelData
+                            width: hero.width
+                            iconName: modelData.icon
+                            text: modelData.text
                         }
                     }
                 }
             }
-        }
-
-        Composer {
-            Layout.fillWidth: true
-            Layout.maximumWidth: 860
-            Layout.alignment: Qt.AlignHCenter
-            Layout.margins: Theme.spaceLg
         }
     }
 }

@@ -5,11 +5,14 @@ import Skyrix
 T.TextField {
     id: root
     property string iconName: ""
+    property string shortcut: ""
+    // "outlined" (default) or "plain" (no chrome, used inside palette header)
+    property string variant: "outlined"
 
     implicitWidth: 240
     implicitHeight: Theme.sizeControlMd
-    leftPadding: iconName.length > 0 ? Theme.spaceMd + Theme.sizeIconMd + Theme.spaceSm : Theme.spaceMd
-    rightPadding: Theme.spaceMd
+    leftPadding: iconName.length > 0 ? Theme.spaceSm + Theme.sizeIconSm + Theme.spaceSm : Theme.spaceMd
+    rightPadding: shortcut.length > 0 ? keycap.width + Theme.spaceMd : Theme.spaceMd
     color: Theme.textPrimary
     placeholderTextColor: Theme.textMuted
     selectionColor: Theme.accentMuted
@@ -18,6 +21,7 @@ T.TextField {
     font.family: Theme.fontUiResolved
     verticalAlignment: TextInput.AlignVCenter
     selectByMouse: true
+    hoverEnabled: true
 
     SxLabel {
         x: root.leftPadding
@@ -32,15 +36,27 @@ T.TextField {
     SxIcon {
         visible: root.iconName.length > 0
         name: root.iconName
-        x: Theme.spaceMd
+        size: Theme.sizeIconSm
+        x: root.variant === "plain" ? Theme.spaceSm + Theme.spaceMd : Theme.spaceSm + 1
         anchors.verticalCenter: parent.verticalCenter
         color: Theme.textMuted
     }
 
+    SxKeycap {
+        id: keycap
+        visible: root.shortcut.length > 0 && !root.activeFocus
+        sequence: root.shortcut
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.spaceSm
+        anchors.verticalCenter: parent.verticalCenter
+    }
+
     background: Rectangle {
-        radius: Theme.radiusMd
-        color: Theme.bgInput
-        border.width: root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? Theme.focusRing : root.hovered ? Theme.borderStrong : Theme.border
+        visible: root.variant === "outlined"
+        radius: Theme.radiusSm
+        color: root.activeFocus ? Theme.bgInput : root.hovered ? Theme.bgHover : Theme.bgInput
+        border.width: 1
+        border.color: root.activeFocus ? Theme.focusRing : Theme.border
+        Behavior on border.color { ColorAnimation { duration: Theme.motionFast } }
     }
 }

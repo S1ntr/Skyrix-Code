@@ -30,17 +30,15 @@ T.MenuItem {
             color: root.destructive ? Theme.danger : Theme.textPrimary
         }
         Item { width: Theme.spaceXl; height: 1; visible: root.shortcutText.length > 0 }
-        SxLabel {
+        SxKeycap {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.shortcutText
+            sequence: root.shortcutText
             visible: root.shortcutText.length > 0
-            muted: true
-            font.pixelSize: Theme.fontSizeSm
         }
     }
 
     background: Rectangle {
-        radius: Theme.radiusMd
+        radius: Theme.radiusSm
         color: root.highlighted || root.hovered ? Theme.bgHover : "transparent"
     }
 }

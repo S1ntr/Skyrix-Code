@@ -1,5 +1,6 @@
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -31,17 +32,17 @@ void countingHandler(QtMsgType type, const QMessageLogContext &ctx, const QStrin
 void registerDefaultCommands(skyrix::CommandRegistry &r)
 {
     const QList<skyrix::Command> commands = {
-        {"view.toggleLeftSidebar", "Toggle Sidebar", "View", "Ctrl+B"},
-        {"view.toggleRightPanel", "Toggle Right Panel", "View", "Ctrl+Alt+B"},
-        {"view.browser", "Show Browser", "View", ""},
-        {"view.terminal", "Show Terminal", "View", ""},
-        {"view.files", "Show Files", "View", ""},
-        {"view.session", "Show Session", "View", ""},
-        {"theme.dark", "Dark", "Theme", ""},
-        {"theme.light", "Light", "Theme", ""},
-        {"theme.highContrast", "High Contrast", "Theme", ""},
-        {"app.newSession", "New Session", "Session", "Ctrl+N"},
-        {"app.settings", "Open Settings", "Preferences", "Ctrl+,"},
+        {"view.toggleLeftSidebar", "Toggle sidebar", "View", "Ctrl+B"},
+        {"view.toggleRightPanel", "Toggle side panel", "View", "Ctrl+Alt+B"},
+        {"view.browser", "Show browser", "View", ""},
+        {"view.terminal", "Show terminal", "View", ""},
+        {"view.files", "Show files", "View", ""},
+        {"view.session", "Show session details", "View", ""},
+        {"theme.dark", "Use dark theme", "Theme", ""},
+        {"theme.light", "Use light theme", "Theme", ""},
+        {"theme.highContrast", "Use high contrast theme", "Theme", ""},
+        {"app.newSession", "New session", "Session", "Ctrl+N"},
+        {"app.settings", "Open settings", "Preferences", "Ctrl+,"},
         {"help.about", "About Skyrix Code", "Help", ""},
     };
     for (const auto &c : commands)
@@ -61,6 +62,18 @@ int main(int argc, char *argv[])
     app.setOrganizationName(QStringLiteral("Skyrix"));
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Skyrix/assets/icon/icon-256.png")));
 
+    // Bundled UI + code fonts (OFL, third_party/fonts) so the design is identical on every OS.
+    const QStringList fonts = {
+        "IBMPlexSans-Regular.ttf", "IBMPlexSans-Medium.ttf", "IBMPlexSans-SemiBold.ttf",
+        "IBMPlexSans-Bold.ttf", "IBMPlexSans-Italic.ttf", "JetBrainsMono-Regular.ttf",
+        "JetBrainsMono-Medium.ttf", "JetBrainsMono-SemiBold.ttf"};
+    for (const QString &f : fonts)
+        QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/") + f);
+    QFont uiFont(QStringLiteral("IBM Plex Sans"));
+    uiFont.setPixelSize(13);
+    uiFont.setHintingPreference(QFont::PreferNoHinting);
+    QGuiApplication::setFont(uiFont);
+
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addVersionOption();
@@ -69,7 +82,8 @@ int main(int argc, char *argv[])
     QCommandLineOption themeOpt("theme", "Dev: dark|light|highContrast.", "mode");
     QCommandLineOption selftestOpt("selftest", "Load UI, quit; exit 1 on any QML warning.");
     QCommandLineOption settingsOpt("settings-file", "Dev: layout state INI path.", "path");
-    parser.addOptions({screenshotOpt, sizeOpt, themeOpt, selftestOpt, settingsOpt});
+    QCommandLineOption openOpt("open", "Dev: open overlay at start (palette|about).", "overlay");
+    parser.addOptions({screenshotOpt, sizeOpt, themeOpt, selftestOpt, settingsOpt, openOpt});
     parser.process(app);
 
     const bool devRun = parser.isSet(screenshotOpt) || parser.isSet(selftestOpt);
@@ -92,8 +106,13 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
+    QVariantMap initial;
     if (parser.isSet(themeOpt))
-        engine.setInitialProperties({{"startupTheme", parser.value(themeOpt)}});
+        initial.insert("startupTheme", parser.value(themeOpt));
+    if (parser.isSet(openOpt))
+        initial.insert("startupOverlay", parser.value(openOpt));
+    if (!initial.isEmpty())
+        engine.setInitialProperties(initial);
     engine.loadFromModule("Skyrix", "Main");
     if (engine.rootObjects().isEmpty())
         return -1;

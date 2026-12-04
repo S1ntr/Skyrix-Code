@@ -1,7 +1,7 @@
 import QtQuick
 import Skyrix
 
-// Vertical icon strip on the right edge, switches right-panel tabs.
+// Vertical icon strip on the right edge; switches side-panel tabs.
 Rectangle {
     id: root
     property string currentTab: "browser"
@@ -16,7 +16,7 @@ Rectangle {
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: Theme.spaceSm
+        anchors.topMargin: (Theme.sizeTitleBar - Theme.sizeControlLg) / 2
         spacing: Theme.spaceXs
 
         Repeater {
@@ -35,12 +35,13 @@ Rectangle {
 
                 Rectangle {
                     width: 2
-                    height: parent.height - Theme.spaceMd
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: parent.right
+                    height: 16
                     radius: 1
-                    color: Theme.accent
-                    visible: slot.isActive
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    color: Theme.textPrimary
+                    opacity: slot.isActive ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
                 }
                 SxIconButton {
                     anchors.centerIn: parent

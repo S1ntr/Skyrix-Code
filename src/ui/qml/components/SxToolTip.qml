@@ -27,7 +27,7 @@ T.ToolTip {
 
     background: Rectangle {
         color: Theme.bgElevated
-        radius: Theme.radiusMd
+        radius: Theme.radiusSm
         border.width: 1
         border.color: Theme.borderStrong
     }

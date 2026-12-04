@@ -32,10 +32,5 @@ T.Menu {
         currentIndex: root.currentIndex
     }
 
-    background: Rectangle {
-        color: Theme.bgElevated
-        radius: Theme.radiusLg
-        border.width: 1
-        border.color: Theme.borderStrong
-    }
+    background: SxPopupBackground { radius: Theme.radiusLg }
 }

@@ -2,15 +2,15 @@ import QtQuick
 import QtQuick.Shapes
 import Skyrix
 
-// Circular progress (0..1). Used for usage rings in the status bar.
-// value < 0 renders an empty "unknown" ring.
+// Circular progress (0..1) for usage limits. Neutral until it matters:
+// ≥80 % warning, ≥95 % danger. value < 0 = unknown (track only).
 Item {
     id: root
     property real value: 0
     property int size: 16
-    property real thickness: 2.5
+    property real thickness: 2
     property color trackColor: Theme.bgActive
-    property color fillColor: value >= 0.95 ? Theme.danger : value >= 0.8 ? Theme.warning : Theme.accent
+    property color fillColor: value >= 0.95 ? Theme.danger : value >= 0.8 ? Theme.warning : Theme.textSecondary
 
     implicitWidth: size
     implicitHeight: size
