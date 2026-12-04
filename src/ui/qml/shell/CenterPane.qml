@@ -7,14 +7,10 @@ Rectangle {
     id: root
     color: Theme.bgApp
     property bool leftCollapsed: false
-    // Side panel state for the panel icons in the top bar.
-    property string panelTab: "browser"
-    property string panelBottomTab: ""
     property bool panelOpen: true
     signal toggleLeft()
-    signal panelClicked(string tab)
-    signal panelPlaced(string pane, string tab)
-    signal splitRequested()
+    signal panelClicked(string panel)
+    signal togglePanel()
 
     readonly property var project: Workspace.currentProject
     readonly property var session: Workspace.currentSession
@@ -51,12 +47,9 @@ Rectangle {
             PanelCluster {
                 visible: !root.panelOpen
                 Layout.alignment: Qt.AlignVCenter
-                currentTab: root.panelTab
-                bottomTab: root.panelBottomTab
                 panelOpen: false
-                onTabClicked: (tab) => root.panelClicked(tab)
-                onTabPlaced: (pane, tab) => root.panelPlaced(pane, tab)
-                onSplitToggled: root.splitRequested()
+                onPanelClicked: (panel) => root.panelClicked(panel)
+                onToggled: root.togglePanel()
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }

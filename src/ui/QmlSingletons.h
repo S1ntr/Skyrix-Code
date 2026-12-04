@@ -16,6 +16,7 @@
 #include "app/StatsController.h"
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
+#include "core/PanelLayout.h"
 #include "platform/WindowChrome.h"
 
 namespace skyrix::qml {
@@ -49,6 +50,19 @@ struct LayoutStateSingleton {
 public:
     static inline skyrix::LayoutStateStore *instance = nullptr;
     static skyrix::LayoutStateStore *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct PanelsSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::PanelLayout)
+    QML_NAMED_ELEMENT(Panels)
+    QML_SINGLETON
+public:
+    static inline skyrix::PanelLayout *instance = nullptr;
+    static skyrix::PanelLayout *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

@@ -1,176 +1,208 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Templates as T
 import Skyrix
 
-// Side panel: one pane, or two stacked (e.g. terminal above, browser below). Each
-// panel is created once and moved into the pane that shows it, and the whole panel
-// is reparented between the SplitView slot and the drawer, so state survives.
+// Side panel: the open panels share it (Panels, C++, decides where each one sits).
+// Every panel is created once and only positioned or hidden, so its state survives;
+// the whole side panel is reparented between the SplitView slot and the drawer.
+// Drag a panel by its header to put it beside, above or below another one.
 Rectangle {
     id: root
-    property string tab: "browser"      // upper pane
-    property string bottomTab: ""        // lower pane, "" = not split
-    signal tabPicked(string pane, string tab) // pane: "top" | "bottom"
-    signal panelClicked(string tab)            // an icon in the top bar
-    signal splitRequested()
-    signal splitClosed()
+    signal panelClicked(string panel) // an icon in the top bar
+    signal hideRequested()
     color: Theme.bgApp
-
-    readonly property var tabs: ({
-        browser:  { title: qsTr("Browser"),  icon: "globe",    empty: qsTr("No page open") },
-        terminal: { title: qsTr("Terminal"), icon: "terminal", empty: qsTr("No terminal running") },
-        files:    { title: qsTr("Files"),    icon: "folder" },
-        editor:   { title: qsTr("Editor"),   icon: "file" },
-        session:  { title: qsTr("Session"),  icon: "activity" }
-    })
-    readonly property var order: ["browser", "terminal", "files", "editor", "session"]
-    function shown(t) { return t === root.tab || t === root.bottomTab }
-    function slotFor(t) { return t === root.tab ? topPane.body : t === root.bottomTab ? bottomPane.body : holder }
-
-    // Split ratio survives restarts.
-    function saveState() { return split.saveState() }
-    function restoreState(s) { split.restoreState(s) }
 
     // Divider from the chat: starts below the top bar (the bar's own line runs under the icons).
     Rectangle { y: Theme.sizeTitleBar; width: 1; height: parent.height - Theme.sizeTitleBar; color: Theme.border }
 
     // Top bar: the panel controls sit at the window's right edge (PanelCluster).
-    Item {
-        id: topBar
-        anchors.left: parent.left
+    PanelCluster {
         anchors.right: parent.right
-        anchors.leftMargin: 1
-        height: Theme.sizeTitleBar
-        PanelCluster {
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.spaceSm
-            anchors.verticalCenter: parent.verticalCenter
-            currentTab: root.tab
-            bottomTab: root.bottomTab
-            panelOpen: true
-            onTabClicked: (tab) => root.panelClicked(tab)
-            onTabPlaced: (pane, tab) => root.tabPicked(pane, tab)
-            onSplitToggled: root.bottomTab.length > 0 ? root.splitClosed() : root.splitRequested()
-        }
+        anchors.rightMargin: Theme.spaceSm
+        y: (Theme.sizeTitleBar - height) / 2
+        panelOpen: true
+        onPanelClicked: (panel) => root.panelClicked(panel)
+        onToggled: root.hideRequested()
     }
-
     Rectangle { y: Theme.sizeTitleBar; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: Theme.border }
 
-    SplitView {
-        id: split
+    Item {
+        id: area
         anchors.fill: parent
         anchors.topMargin: Theme.sizeTitleBar + 1
         anchors.leftMargin: 1
-        orientation: Qt.Vertical
-        handle: Rectangle {
-            implicitHeight: 1
-            color: SplitHandle.pressed ? Theme.focusRing : SplitHandle.hovered ? Theme.borderStrong : Theme.border
-            containmentMask: Item { y: -3; height: 7; width: split.width }
+
+        readonly property var geometry: {
+            Panels.revision // re-evaluates on every layout change
+            return Panels.arrange(Math.floor(width), Math.floor(height))
         }
-        Pane {
-            id: topPane
-            which: "top"
-            tab: root.tab
-            SplitView.fillHeight: true
-            SplitView.minimumHeight: 140
+
+        Frame {
+            panel: "browser"; title: qsTr("Browser"); icon: "globe"
+            BrowserPanel { anchors.fill: parent }
         }
-        Pane {
-            id: bottomPane
-            which: "bottom"
-            tab: root.bottomTab
-            visible: root.bottomTab.length > 0
-            SplitView.preferredHeight: split.height / 2
-            SplitView.minimumHeight: 140
+        Frame {
+            id: terminalFrame
+            panel: "terminal"; title: qsTr("Terminal"); icon: "terminal"
+            TerminalPanel { anchors.fill: parent; active: terminalFrame.visible }
         }
-    }
+        Frame {
+            id: filesFrame
+            panel: "files"; title: qsTr("Files"); icon: "folder"
+            refreshable: Files.root.length > 0
+            onRefreshRequested: filesPanel.refresh()
+            FilesPanel { id: filesPanel; anchors.fill: parent; active: filesFrame.visible }
+        }
+        Frame {
+            panel: "editor"; title: qsTr("Editor"); icon: "file"
+            EditorPanel { anchors.fill: parent }
+        }
+        Frame {
+            panel: "session"; title: qsTr("Session"); icon: "activity"
+            SessionPanel { anchors.fill: parent }
+        }
 
-    // Panels live here when no pane shows them.
-    Item {
-        id: holder
-        visible: false
-        BrowserPanel { parent: root.slotFor("browser"); anchors.fill: parent }
-        TerminalPanel { id: terminalPanel; parent: root.slotFor("terminal"); anchors.fill: parent; active: root.shown("terminal") && root.visible }
-        FilesPanel { id: filesPanel; parent: root.slotFor("files"); anchors.fill: parent; active: root.shown("files") && root.visible }
-        EditorPanel { parent: root.slotFor("editor"); anchors.fill: parent }
-        SessionPanel { parent: root.slotFor("session"); anchors.fill: parent }
-    }
-
-    component Pane: Item {
-        id: pane
-        property string which
-        property string tab
-        readonly property alias body: bodyItem
-        readonly property var info: root.tabs[tab] || root.tabs.browser
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: Theme.sizeControlMd + Theme.spaceSm
-                Layout.leftMargin: Theme.spaceSm
-                Layout.rightMargin: Theme.spaceSm
-                spacing: Theme.spaceXs
-
-                // Which panel this pane shows.
-                T.AbstractButton {
-                    id: picker
-                    implicitHeight: Theme.sizeControlSm + 2
-                    implicitWidth: pickRow.implicitWidth + 2 * Theme.spaceSm
+        // Lines between panels, with a wider grab area. The model is a count: moving a
+        // line must not recreate the one under the pointer.
+        Repeater {
+            model: area.geometry.handles.length
+            delegate: Item {
+                id: handle
+                required property int index
+                readonly property var info: area.geometry.handles[index] || ({ x: 0, y: 0, width: 0, height: 0, vertical: false, index: -1, id: "" })
+                x: info.x; y: info.y; width: info.width; height: info.height
+                z: 10
+                Rectangle {
+                    anchors.fill: parent
+                    color: grab.pressed ? Theme.focusRing : grab.containsMouse ? Theme.borderStrong : Theme.border
+                }
+                MouseArea {
+                    id: grab
+                    anchors.centerIn: parent
+                    width: handle.info.vertical ? 7 : parent.width
+                    height: handle.info.vertical ? parent.height : 7
                     hoverEnabled: true
-                    Accessible.name: pane.info.title
-                    onClicked: pickMenu.popup(picker, 0, picker.height + Theme.spaceXs)
-                    contentItem: Item {
-                        Row {
-                            id: pickRow
-                            anchors.centerIn: parent
-                            spacing: Theme.spaceXs + 1
-                            SxIcon { name: pane.info.icon; size: Theme.sizeIconSm; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
-                            SxLabel { text: pane.info.title; font.weight: Theme.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
-                            SxIcon { name: "chevron-down"; size: 12; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                    preventStealing: true
+                    cursorShape: handle.info.vertical ? Qt.SplitHCursor : Qt.SplitVCursor
+                    onPositionChanged: (mouse) => {
+                        if (!pressed) return
+                        const p = mapToItem(area, mouse.x, mouse.y)
+                        if (handle.info.vertical) Panels.resizeColumn(handle.info.index, p.x, area.width)
+                        else Panels.resizeRow(handle.info.id, p.y, area.height)
+                    }
+                }
+            }
+        }
+
+        // Where a dragged panel lands.
+        Rectangle {
+            id: dropMark
+            opacity: 0.75
+            property string target
+            property string edge
+            readonly property var cell: area.geometry.panels[target]
+            visible: target.length > 0 && cell !== undefined
+            z: 20
+            x: visible ? cell.x + (edge === "right" ? cell.width / 2 : 0) + 4 : 0
+            y: visible ? cell.y + (edge === "bottom" ? cell.height / 2 : 0) + 4 : 0
+            width: visible ? cell.width / (edge === "left" || edge === "right" ? 2 : 1) - 8 : 0
+            height: visible ? cell.height / (edge === "top" || edge === "bottom" ? 2 : 1) - 8 : 0
+            radius: Theme.radiusMd
+            color: Theme.accentMuted
+            border.width: 1
+            border.color: Theme.focusRing
+            function follow(panel, p) {
+                for (const id in area.geometry.panels) {
+                    const c = area.geometry.panels[id]
+                    if (id === panel || p.x < c.x || p.y < c.y || p.x >= c.x + c.width || p.y >= c.y + c.height) continue
+                    const fx = (p.x - c.x) / c.width
+                    const beside = Panels.columns < Panels.maxColumns || Panels.aloneInColumn(panel)
+                    edge = beside && fx < 0.25 ? "left" : beside && fx > 0.75 ? "right"
+                         : (p.y - c.y) / c.height < 0.5 ? "top" : "bottom"
+                    target = id
+                    return
+                }
+                target = ""
+            }
+        }
+    }
+
+    component Frame: Item {
+        id: frame
+        property string panel
+        property string title
+        property string icon
+        property bool refreshable: false
+        signal refreshRequested()
+        default property alias content: body.data
+        readonly property var cell: area.geometry.panels[panel]
+
+        visible: cell !== undefined
+        x: cell ? cell.x : 0
+        y: cell ? cell.y : 0
+        width: cell ? cell.width : 400
+        height: cell ? cell.height : 400
+        opacity: dragger.active ? 0.5 : 1
+
+        Item {
+            id: header
+            width: parent.width
+            height: Theme.sizeControlMd + Theme.spaceSm
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.spaceMd
+                anchors.rightMargin: Theme.spaceSm
+                spacing: Theme.spaceXs
+                // Icon and title: the drag handle (the buttons stay out of it).
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    SxIcon { id: headIcon; anchors.verticalCenter: parent.verticalCenter; name: frame.icon; size: Theme.sizeIconSm; color: Theme.textMuted }
+                    SxLabel {
+                        anchors.left: headIcon.right
+                        anchors.leftMargin: Theme.spaceXs + Theme.spaceXxs
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: frame.title
+                        font.weight: Theme.fontWeightMedium
+                    }
+                    DragHandler {
+                        id: dragger
+                        target: null
+                        enabled: Panels.panels.length > 1
+                        onCentroidChanged: if (active) dropMark.follow(frame.panel, area.mapFromItem(null, centroid.scenePosition))
+                        onActiveChanged: {
+                            if (active) return
+                            const to = dropMark.target
+                            dropMark.target = ""
+                            if (to.length > 0) Panels.move(frame.panel, to, dropMark.edge)
                         }
-                    }
-                    background: Rectangle {
-                        radius: Theme.radiusSm
-                        color: pickMenu.visible ? Theme.bgActive : picker.hovered ? Theme.bgHover : "transparent"
+                        onCanceled: dropMark.target = ""
                     }
                 }
-                SxMenu {
-                    id: pickMenu
-                    SxMenuItem { text: root.tabs.browser.title; iconName: root.tabs.browser.icon; choice: true; selected: pane.tab === "browser"; onTriggered: root.tabPicked(pane.which, "browser") }
-                    SxMenuItem { text: root.tabs.terminal.title; iconName: root.tabs.terminal.icon; choice: true; selected: pane.tab === "terminal"; onTriggered: root.tabPicked(pane.which, "terminal") }
-                    SxMenuItem { text: root.tabs.files.title; iconName: root.tabs.files.icon; choice: true; selected: pane.tab === "files"; onTriggered: root.tabPicked(pane.which, "files") }
-                    SxMenuItem { text: root.tabs.editor.title; iconName: root.tabs.editor.icon; choice: true; selected: pane.tab === "editor"; onTriggered: root.tabPicked(pane.which, "editor") }
-                    SxMenuItem { text: root.tabs.session.title; iconName: root.tabs.session.icon; choice: true; selected: pane.tab === "session"; onTriggered: root.tabPicked(pane.which, "session") }
-                }
-
-                Item { Layout.fillWidth: true }
-
                 SxIconButton {
-                    visible: pane.tab === "files" && Files.root.length > 0
+                    visible: frame.refreshable
                     iconName: "refresh"
                     size: Theme.sizeControlSm + 2
                     iconSize: Theme.sizeIconSm
                     tooltip: qsTr("Refresh")
-                    onClicked: filesPanel.refresh()
+                    onClicked: frame.refreshRequested()
                 }
                 SxIconButton {
-                    visible: pane.which === "bottom"
                     iconName: "x"
                     size: Theme.sizeControlSm + 2
                     iconSize: Theme.sizeIconSm
-                    tooltip: qsTr("Close pane")
-                    onClicked: root.splitClosed()
+                    tooltip: qsTr("Close %1").arg(frame.title.toLowerCase())
+                    onClicked: Panels.close(frame.panel)
                 }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
-            Item {
-                id: bodyItem
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-            }
+        }
+        Rectangle { y: header.height; width: parent.width; height: 1; color: Theme.border }
+        Item {
+            id: body
+            anchors.fill: parent
+            anchors.topMargin: header.height + 1
+            clip: true
         }
     }
 }

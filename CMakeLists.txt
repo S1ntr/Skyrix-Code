@@ -45,6 +45,7 @@ add_library(skyrix_core STATIC
   src/core/FuzzyMatcher.cpp src/core/FuzzyMatcher.h
   src/core/CommandRegistry.cpp src/core/CommandRegistry.h
   src/core/LayoutStateStore.cpp src/core/LayoutStateStore.h
+  src/core/PanelLayout.cpp src/core/PanelLayout.h
   src/platform/WindowChrome.cpp src/platform/WindowChrome.h
   src/agent/AgentEvent.h
   src/providers/ProviderTypes.h
@@ -169,7 +170,6 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml
     src/ui/qml/state/Prefs.qml
-    src/ui/qml/shell/PanelSwitcher.qml
     src/ui/qml/shell/PanelCluster.qml
     src/ui/qml/shell/CenterPane.qml
     src/ui/qml/shell/CommandPalette.qml

@@ -71,7 +71,7 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
                 sendMouse(w, QEvent::MouseButtonDblClick, a, Qt::LeftButton, Qt::LeftButton);
                 sendMouse(w, QEvent::MouseButtonRelease, a, Qt::LeftButton, Qt::NoButton);
             });
-        } else if (verb == QLatin1String("drag")) {
+        } else if (verb == QLatin1String("drag") || verb == QLatin1String("hold")) {
             const QPointF b = pointOf(rest.section(QLatin1Char(' '), 1, 1));
             add([=] { sendMouse(w, QEvent::MouseMove, a, Qt::NoButton, Qt::NoButton); });
             add([=] { sendMouse(w, QEvent::MouseButtonPress, a, Qt::LeftButton, Qt::LeftButton); });
@@ -80,6 +80,8 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
                     sendMouse(w, QEvent::MouseMove, a + (b - a) * (i / 10.0), Qt::NoButton,
                               Qt::LeftButton);
                 });
+            if (verb == QLatin1String("hold"))
+                continue;
             add([=] { sendMouse(w, QEvent::MouseButtonRelease, b, Qt::LeftButton, Qt::NoButton); },
                 250);
         } else if (verb == QLatin1String("wheel")) {

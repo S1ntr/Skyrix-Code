@@ -30,6 +30,7 @@
 #include "app/StatsController.h"
 #include "core/Database.h"
 #include "core/FileIndex.h"
+#include "core/PanelLayout.h"
 #include "core/SessionStore.h"
 #include "core/SkillInstaller.h"
 #include "core/Skills.h"
@@ -69,7 +70,6 @@ void registerDefaultCommands(skyrix::CommandRegistry &r)
         {"view.terminal", "Show terminal", "View", ""},
         {"view.files", "Show files", "View", ""},
         {"view.editor", "Show editor", "View", ""},
-        {"view.splitPanel", "Split side panel", "View", ""},
         {"view.session", "Show session details", "View", ""},
         {"theme.dark", "Use dark theme", "Theme", ""},
         {"theme.light", "Use light theme", "Theme", ""},
@@ -149,6 +149,8 @@ int main(int argc, char *argv[])
     skyrix::LayoutStateStore layoutState(settingsFile);
     skyrix::qml::CommandsSingleton::instance = &commands;
     skyrix::qml::LayoutStateSingleton::instance = &layoutState;
+    skyrix::PanelLayout panels;
+    skyrix::qml::PanelsSingleton::instance = &panels;
     skyrix::WindowChrome windowChrome;
 
     // App data lives next to the layout settings (dev runs keep their own copy).

@@ -25,41 +25,54 @@ ApplicationWindow {
     readonly property bool medium: width < Theme.breakpointMedium
     property bool leftVisible: true
     property bool rightVisible: true
-    property string rightTab: "browser"
-    property string rightBottomTab: "" // lower pane of the side panel, "" = not split
+    // Open panels side by side: as many columns as fit next to the chat.
+    readonly property int rightSpace: width - (compact || !leftVisible ? 0 : leftSlot.width + 1) - Theme.sizeCenterMin - 1
+    Binding {
+        target: Panels
+        property: "maxColumns"
+        value: win.medium ? 1 : Math.max(1, Math.floor((win.rightSpace + 1) / (Theme.sizeRightPanelMin + 1)))
+    }
 
     function toggleLeft() {
         if (compact) leftDrawer.visible ? leftDrawer.close() : leftDrawer.open()
         else leftVisible = !leftVisible
     }
+    readonly property bool rightOpen: medium ? rightDrawer.visible : rightVisible
+    function setRight(open) {
+        if (medium) open ? rightDrawer.open() : rightDrawer.close()
+        else rightVisible = open
+    }
+    property string lastPanel: "files" // reopened when the side panel is shown empty
     function toggleRight() {
-        if (medium) rightDrawer.visible ? rightDrawer.close() : rightDrawer.open()
-        else rightVisible = !rightVisible
+        if (!rightOpen && Panels.panels.length === 0) Panels.open(lastPanel)
+        setRight(!rightOpen)
     }
-    function showRightTab(tab) {
-        const open = medium ? rightDrawer.visible : rightVisible
-        if (open && (rightTab === tab || rightBottomTab === tab)) {
-            toggleRight()
-            return
+    // Opens a panel (below or beside the others) or, when it is open, leaves it there.
+    function showPanel(panel) {
+        Panels.open(panel)
+        setRight(true)
+    }
+    // The side panel widens for a new column (leaving the chat comfortable room) and
+    // gives the width back with it.
+    property int rightColumns: -1
+    function fitColumns() {
+        const n = Panels.columns
+        if (n === rightColumns || n === 0) return
+        const before = rightColumns
+        rightColumns = n
+        if (before < 1 || medium || !rightVisible) return
+        const w = rightSlot.width
+        const column = w / before
+        rightSlot.SplitView.preferredWidth = Math.max(Theme.sizeRightPanelMin * n,
+            Math.min(rightSpace - 100, n > before ? w + (n - before) * Math.min(column, Theme.sizeRightPanelDefault) : column * n))
+    }
+    Connections {
+        target: Panels
+        function onChanged() {
+            if (Panels.panels.length === 0) win.setRight(false) // the last one closed
+            else win.lastPanel = Panels.panels[Panels.panels.length - 1]
+            Qt.callLater(win.fitColumns)
         }
-        if (rightBottomTab !== tab) rightTab = tab
-        if (medium) rightDrawer.open()
-        else rightVisible = true
-    }
-    // Puts a panel in the upper or lower pane; a panel shown in the other pane swaps.
-    function placeRightTab(pane, tab) {
-        if (pane === "bottom") {
-            if (tab === rightTab) rightTab = rightBottomTab.length > 0 ? rightBottomTab : (tab === "terminal" ? "browser" : "terminal")
-            rightBottomTab = tab
-        } else {
-            if (tab === rightBottomTab) rightBottomTab = rightTab
-            rightTab = tab
-        }
-        if (medium) rightDrawer.open()
-        else rightVisible = true
-    }
-    function splitRight() {
-        placeRightTab("bottom", rightTab === "terminal" ? "browser" : "terminal")
     }
     function setTheme(mode) {
         Theme.mode = mode
@@ -69,9 +82,7 @@ ApplicationWindow {
     function saveLayout() {
         LayoutState.setValue("leftVisible", leftVisible)
         LayoutState.setValue("rightVisible", rightVisible)
-        LayoutState.setValue("rightTab", rightTab)
-        LayoutState.setValue("rightBottomTab", rightBottomTab)
-        LayoutState.setValue("rightSplit", rightContent.saveState())
+        LayoutState.setValue("panels", Panels.save())
         LayoutState.setValue("split", split.saveState())
         LayoutState.sync()
     }
@@ -80,10 +91,11 @@ ApplicationWindow {
         Theme.mode = startupTheme.length > 0 ? startupTheme : LayoutState.globalValue("theme", "dark")
         leftVisible = LayoutState.boolValue("leftVisible", true)
         rightVisible = LayoutState.boolValue("rightVisible", true)
-        rightTab = LayoutState.value("rightTab", "browser")
-        rightBottomTab = LayoutState.value("rightBottomTab", "")
-        const rs = LayoutState.value("rightSplit")
-        if (rs) rightContent.restoreState(rs)
+        const ps = LayoutState.value("panels")
+        if (ps) Panels.restore(ps)
+        else Panels.open("files")
+        if (Panels.panels.length === 0) rightVisible = false
+        rightColumns = Panels.columns
         const s = LayoutState.value("split")
         if (s) split.restoreState(s)
         applyChrome()
@@ -94,10 +106,10 @@ ApplicationWindow {
         else if (startupOverlay === "statusbar:drag") { settings.openPage("statusbar"); devTimer.start() }
         else if (startupOverlay.indexOf("panel:") === 0) {
             const p = startupOverlay.split(":")
-            rightTab = p[1]
-            rightBottomTab = p[1] === "split" ? "" : rightBottomTab
-            if (p[1] === "split") { rightTab = "files"; rightBottomTab = "editor" }
-            if (p[1] === "hidden") rightTab = "files"
+            // panel:<name>[,<name>…], panel:split (files + editor), panel:hidden
+            const open = p[1] === "split" ? ["files", "editor"] : p[1] === "hidden" ? ["files"] : p[1].split(",")
+            Panels.restore("")
+            for (const name of open) Panels.open(name)
             rightVisible = p[1] !== "hidden"
             devTimer.start()
         }
@@ -136,12 +148,11 @@ ApplicationWindow {
             switch (id) {
             case "view.toggleLeftSidebar": win.toggleLeft(); break
             case "view.toggleRightPanel": win.toggleRight(); break
-            case "view.browser": win.showRightTab("browser"); break
-            case "view.terminal": win.showRightTab("terminal"); break
-            case "view.files": win.showRightTab("files"); break
-            case "view.editor": win.showRightTab("editor"); break
-            case "view.splitPanel": win.splitRight(); break
-            case "view.session": win.showRightTab("session"); break
+            case "view.browser":
+            case "view.terminal":
+            case "view.files":
+            case "view.editor":
+            case "view.session": win.showPanel(id.substring(5)); break
             case "theme.dark": win.setTheme("dark"); break
             case "theme.light": win.setTheme("light"); break
             case "theme.highContrast": win.setTheme("highContrast"); break
@@ -195,17 +206,14 @@ ApplicationWindow {
                     SplitView.minimumWidth: Theme.sizeCenterMin
                     leftCollapsed: win.compact || !win.leftVisible
                     onToggleLeft: win.toggleLeft()
-                    panelTab: win.rightTab
-                    panelBottomTab: win.rightBottomTab
-                    panelOpen: win.medium ? rightDrawer.visible : win.rightVisible
-                    onPanelClicked: (tab) => win.showRightTab(tab)
-                    onPanelPlaced: (pane, tab) => win.placeRightTab(pane, tab)
-                    onSplitRequested: win.splitRight()
+                    panelOpen: win.rightOpen
+                    onPanelClicked: (panel) => win.showPanel(panel)
+                    onTogglePanel: win.toggleRight()
                 }
                 Item {
                     id: rightSlot
                     visible: !win.medium && win.rightVisible
-                    SplitView.minimumWidth: Theme.sizeRightPanelMin
+                    SplitView.minimumWidth: Theme.sizeRightPanelMin * Math.max(1, Panels.columns)
                     SplitView.preferredWidth: Theme.sizeRightPanelDefault
                 }
             }
@@ -231,12 +239,8 @@ ApplicationWindow {
         id: rightContent
         parent: win.medium ? rightDrawer.contentItem : rightSlot
         anchors.fill: parent
-        tab: win.rightTab
-        bottomTab: win.rightBottomTab
-        onTabPicked: (pane, tab) => win.placeRightTab(pane, tab)
-        onPanelClicked: (tab) => win.showRightTab(tab)
-        onSplitRequested: win.splitRight()
-        onSplitClosed: win.rightBottomTab = ""
+        onPanelClicked: (panel) => win.showPanel(panel)
+        onHideRequested: win.setRight(false)
     }
 
     T.Drawer {
@@ -245,6 +249,8 @@ ApplicationWindow {
         width: Math.min(300, win.width * 0.85)
         height: win.height
         interactive: win.compact
+        enter: Transition { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
+        exit: Transition { NumberAnimation { duration: Theme.motionFast; easing.type: Easing.OutCubic } }
         contentItem: Item {}
         background: Rectangle { color: Theme.bgSidebar }
         T.Overlay.modal: Rectangle { color: Theme.bgOverlay }
@@ -255,6 +261,8 @@ ApplicationWindow {
         width: Math.min(420, win.width * 0.9)
         height: win.height
         interactive: false
+        enter: Transition { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
+        exit: Transition { NumberAnimation { duration: Theme.motionFast; easing.type: Easing.OutCubic } }
         contentItem: Item {}
         background: Rectangle { color: Theme.bgSurface }
         T.Overlay.modal: Rectangle { color: Theme.bgOverlay }
@@ -267,11 +275,7 @@ ApplicationWindow {
         function onDevOpen(what) { if (what === "settings:providers") settings.openPage("providers") }
         function onAddProjectRequested() { win.addProject() }
         function onToastRequested(text, kind) { toasts.show(text, kind) }
-        function onPanelRequested(tab) {
-            if (win.rightBottomTab !== tab) win.rightTab = tab
-            if (win.medium) rightDrawer.open()
-            else win.rightVisible = true
-        }
+        function onPanelRequested(panel) { win.showPanel(panel) }
     }
     function addProject() {
         folderDialog.active = true
