@@ -1,18 +1,212 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Templates as T
+import Skyrix
 
 ApplicationWindow {
-    id: root
-    width: 1280
-    height: 800
+    id: win
+    width: 1440
+    height: 900
+    minimumWidth: 640
+    minimumHeight: 480
     visible: true
     title: "Skyrix Code"
-    color: "#0e1015"
+    color: Theme.bgApp
+    font.family: Theme.fontUiResolved
+    font.pixelSize: Theme.fontSizeMd
 
-    Label {
-        anchors.centerIn: parent
-        text: "Skyrix Code"
-        color: "#e6e8ee"
-        font.pixelSize: 28
+    // Set from C++ (--theme) for screenshots; empty = persisted value.
+    property string startupTheme: ""
+
+    readonly property bool compact: width < Theme.breakpointCompact
+    readonly property bool medium: width < Theme.breakpointMedium
+    property bool leftVisible: true
+    property bool rightVisible: true
+    property string rightTab: "browser"
+
+    function toggleLeft() {
+        if (compact) leftDrawer.visible ? leftDrawer.close() : leftDrawer.open()
+        else leftVisible = !leftVisible
+    }
+    function toggleRight() {
+        if (medium) rightDrawer.visible ? rightDrawer.close() : rightDrawer.open()
+        else rightVisible = !rightVisible
+    }
+    function showRightTab(tab) {
+        if (rightTab === tab && (medium ? rightDrawer.visible : rightVisible)) {
+            toggleRight()
+            return
+        }
+        rightTab = tab
+        if (medium) rightDrawer.open()
+        else rightVisible = true
+    }
+    function setTheme(mode) {
+        Theme.mode = mode
+        LayoutState.setGlobalValue("theme", mode)
+    }
+
+    function saveLayout() {
+        LayoutState.setValue("leftVisible", leftVisible)
+        LayoutState.setValue("rightVisible", rightVisible)
+        LayoutState.setValue("rightTab", rightTab)
+        LayoutState.setValue("split", split.saveState())
+        LayoutState.sync()
+    }
+
+    Component.onCompleted: {
+        Theme.mode = startupTheme.length > 0 ? startupTheme : LayoutState.globalValue("theme", "dark")
+        leftVisible = LayoutState.boolValue("leftVisible", true)
+        rightVisible = LayoutState.boolValue("rightVisible", true)
+        rightTab = LayoutState.value("rightTab", "browser")
+        const s = LayoutState.value("split")
+        if (s) split.restoreState(s)
+    }
+    onClosing: saveLayout()
+
+    Connections {
+        target: Commands
+        function onTriggered(id) {
+            switch (id) {
+            case "view.toggleLeftSidebar": win.toggleLeft(); break
+            case "view.toggleRightPanel": win.toggleRight(); break
+            case "view.browser": win.showRightTab("browser"); break
+            case "view.terminal": win.showRightTab("terminal"); break
+            case "view.files": win.showRightTab("files"); break
+            case "view.session": win.showRightTab("session"); break
+            case "theme.dark": win.setTheme("dark"); break
+            case "theme.light": win.setTheme("light"); break
+            case "theme.highContrast": win.setTheme("highContrast"); break
+            case "app.newSession": toasts.show(qsTr("Sessions arrive in phase 2"), "info"); break
+            case "app.settings": toasts.show(qsTr("Settings arrive in phase 2"), "info"); break
+            case "help.about": about.open(); break
+            }
+        }
+    }
+
+    Shortcut { sequences: ["Ctrl+K", "Ctrl+Shift+P"]; onActivated: palette.open() }
+    Shortcut { sequence: "Ctrl+B"; onActivated: win.toggleLeft() }
+    Shortcut { sequence: "Ctrl+Alt+B"; onActivated: win.toggleRight() }
+    Shortcut { sequence: "Ctrl+N"; onActivated: Commands.trigger("app.newSession") }
+    Shortcut { sequence: "Ctrl+,"; onActivated: Commands.trigger("app.settings") }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            SplitView {
+                id: split
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                orientation: Qt.Horizontal
+
+                handle: Rectangle {
+                    implicitWidth: 1
+                    color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accent : Theme.border
+                    // Wider invisible grab area.
+                    containmentMask: Item { x: -3; width: 7; height: split.height }
+                }
+
+                Item {
+                    id: leftSlot
+                    visible: !win.compact && win.leftVisible
+                    SplitView.minimumWidth: Theme.sizeSidebarMin
+                    SplitView.preferredWidth: Theme.sizeSidebarDefault
+                    SplitView.maximumWidth: 420
+                }
+                CenterPane {
+                    SplitView.fillWidth: true
+                    SplitView.minimumWidth: Theme.sizeCenterMin
+                    showLeftToggle: true
+                    onToggleLeft: win.toggleLeft()
+                    onToggleRight: win.toggleRight()
+                }
+                Item {
+                    id: rightSlot
+                    visible: !win.medium && win.rightVisible
+                    SplitView.minimumWidth: Theme.sizeRightPanelMin
+                    SplitView.preferredWidth: Theme.sizeRightPanelDefault
+                }
+            }
+
+            ActivityBar {
+                Layout.fillHeight: true
+                currentTab: win.rightTab
+                panelOpen: win.medium ? rightDrawer.visible : win.rightVisible
+                onTabClicked: (tab) => win.showRightTab(tab)
+            }
+        }
+
+        StatusBar {
+            Layout.fillWidth: true
+            onPaletteRequested: palette.open()
+        }
+    }
+
+    // Panel contents are created once and reparented on breakpoint changes.
+    LeftSidebar {
+        id: leftContent
+        parent: win.compact ? leftDrawer.contentItem : leftSlot
+        anchors.fill: parent
+        onNewSessionRequested: Commands.trigger("app.newSession")
+    }
+    RightPanel {
+        id: rightContent
+        parent: win.medium ? rightDrawer.contentItem : rightSlot
+        anchors.fill: parent
+        tab: win.rightTab
+    }
+
+    T.Drawer {
+        id: leftDrawer
+        edge: Qt.LeftEdge
+        width: Math.min(300, win.width * 0.85)
+        height: win.height
+        interactive: win.compact
+        contentItem: Item {}
+        background: Rectangle { color: Theme.bgSidebar }
+        T.Overlay.modal: Rectangle { color: Theme.bgOverlay }
+    }
+    T.Drawer {
+        id: rightDrawer
+        edge: Qt.RightEdge
+        width: Math.min(420, win.width * 0.9)
+        height: win.height
+        interactive: false
+        contentItem: Item {}
+        background: Rectangle { color: Theme.bgSurface }
+        T.Overlay.modal: Rectangle { color: Theme.bgOverlay }
+    }
+    onCompactChanged: if (!compact) leftDrawer.close()
+    onMediumChanged: if (!medium) rightDrawer.close()
+
+    CommandPalette { id: palette }
+
+    SxDialog {
+        id: about
+        title: qsTr("About Skyrix Code")
+        SxLabel {
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            secondary: true
+            text: qsTr("Native AI coding environment. Qt %1.").arg("6")
+        }
+        footerActions: [
+            SxButton { text: qsTr("Close"); variant: "primary"; onClicked: about.close() }
+        ]
+    }
+
+    SxToastHost {
+        id: toasts
+        anchors.fill: parent
+        anchors.bottomMargin: Theme.sizeStatusBar
+        z: 100
     }
 }

@@ -7,18 +7,40 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Plan targets Qt 6.12; 6.8 LTS accepted until 6.12 is installed.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Test)
+# Plan targets Qt 6.12; 6.8 LTS accepted until 6.12 is available.
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg Test)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 qt_standard_project_setup(REQUIRES 6.8)
 
 enable_testing()
 
-# Core library (grows with each phase); linked by app and tests.
-add_library(skyrix_core STATIC src/core/AppInfo.cpp src/core/AppInfo.h)
+# --- Design tokens -> Theme.qml (configure time, re-runs when inputs change) ---
+set(SKYRIX_TOKENS ${CMAKE_SOURCE_DIR}/design/tokens.json)
+set(SKYRIX_THEME_GEN ${CMAKE_SOURCE_DIR}/tools/gen_theme.py)
+set(SKYRIX_THEME_QML ${CMAKE_BINARY_DIR}/generated/Theme.qml)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/generated)
+execute_process(
+  COMMAND ${Python3_EXECUTABLE} ${SKYRIX_THEME_GEN} ${SKYRIX_TOKENS} ${SKYRIX_THEME_QML}
+  RESULT_VARIABLE _gen_rc)
+if(NOT _gen_rc EQUAL 0)
+  message(FATAL_ERROR "Theme generation failed (${_gen_rc})")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SKYRIX_TOKENS} ${SKYRIX_THEME_GEN})
+set_source_files_properties(${SKYRIX_THEME_QML} PROPERTIES
+  QT_QML_SINGLETON_TYPE TRUE
+  QT_RESOURCE_ALIAS design/Theme.qml)
+
+# --- Core library: C++ services, no QML/UI dependency ---
+add_library(skyrix_core STATIC
+  src/core/AppInfo.cpp src/core/AppInfo.h
+  src/core/FuzzyMatcher.cpp src/core/FuzzyMatcher.h
+  src/core/CommandRegistry.cpp src/core/CommandRegistry.h
+  src/core/LayoutStateStore.cpp src/core/LayoutStateStore.h
+)
 target_include_directories(skyrix_core PUBLIC src)
 target_link_libraries(skyrix_core PUBLIC Qt6::Core)
 
-# Application
+# --- Application ---
 set(SKYRIX_ICON_RC "")
 if(WIN32)
   configure_file(assets/icon/app.rc.in ${CMAKE_BINARY_DIR}/app.rc @ONLY)
@@ -33,12 +55,47 @@ if(APPLE)
   target_sources(skyrix_code PRIVATE assets/icon/icon.icns)
 endif()
 
+file(GLOB SKYRIX_ICONS RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS assets/icons/*.svg)
+
 qt_add_qml_module(skyrix_code
   URI Skyrix
   VERSION 1.0
-  QML_FILES src/ui/qml/Main.qml
-  RESOURCES assets/icon/icon-256.png
+  SOURCES
+    src/ui/QmlSingletons.h
+  QML_FILES
+    src/ui/qml/Main.qml
+    ${SKYRIX_THEME_QML}
+    src/ui/qml/components/SxIcon.qml
+    src/ui/qml/components/SxLabel.qml
+    src/ui/qml/components/SxButton.qml
+    src/ui/qml/components/SxIconButton.qml
+    src/ui/qml/components/SxToolTip.qml
+    src/ui/qml/components/SxTextField.qml
+    src/ui/qml/components/SxTabBar.qml
+    src/ui/qml/components/SxTabButton.qml
+    src/ui/qml/components/SxMenu.qml
+    src/ui/qml/components/SxMenuItem.qml
+    src/ui/qml/components/SxMenuSeparator.qml
+    src/ui/qml/components/SxDialog.qml
+    src/ui/qml/components/SxToastHost.qml
+    src/ui/qml/components/SxProgressRing.qml
+    src/ui/qml/components/SxTree.qml
+    src/ui/qml/shell/ActivityBar.qml
+    src/ui/qml/shell/CenterPane.qml
+    src/ui/qml/shell/CommandPalette.qml
+    src/ui/qml/shell/Composer.qml
+    src/ui/qml/shell/LeftSidebar.qml
+    src/ui/qml/shell/RightPanel.qml
+    src/ui/qml/shell/SidebarRow.qml
+    src/ui/qml/shell/StatusBar.qml
+  RESOURCES
+    assets/icon/icon-64.png
+    assets/icon/icon-128.png
+    assets/icon/icon-256.png
+    ${SKYRIX_ICONS}
 )
-target_link_libraries(skyrix_code PRIVATE skyrix_core Qt6::Quick Qt6::QuickControls2)
+# qmltyperegistrations includes QmlSingletons.h by bare name.
+target_include_directories(skyrix_code PRIVATE src/ui)
+target_link_libraries(skyrix_code PRIVATE skyrix_core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 
 add_subdirectory(tests)

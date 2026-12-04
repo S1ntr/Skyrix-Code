@@ -1,0 +1,48 @@
+#pragma once
+
+// Exposes C++ core services to QML as singletons of module `Skyrix`.
+// main.cpp owns the instances and sets them before the engine loads QML.
+
+#include <QJSEngine>
+#include <QQmlEngine>
+
+#include "core/CommandRegistry.h"
+#include "core/LayoutStateStore.h"
+
+namespace skyrix::qml {
+
+template <typename T> T *exposeInstance(T *instance, QJSEngine *engine)
+{
+    Q_ASSERT(instance);
+    Q_ASSERT(engine->thread() == instance->thread());
+    QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
+    return instance;
+}
+
+struct CommandsSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::CommandRegistry)
+    QML_NAMED_ELEMENT(Commands)
+    QML_SINGLETON
+public:
+    static inline skyrix::CommandRegistry *instance = nullptr;
+    static skyrix::CommandRegistry *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct LayoutStateSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::LayoutStateStore)
+    QML_NAMED_ELEMENT(LayoutState)
+    QML_SINGLETON
+public:
+    static inline skyrix::LayoutStateStore *instance = nullptr;
+    static skyrix::LayoutStateStore *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+} // namespace skyrix::qml
