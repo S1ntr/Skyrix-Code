@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
 #include <QUrl>
@@ -926,6 +927,19 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         }
         break;
     case T::PermissionRequest:
+        if (!e.toolId.isEmpty()) { // Claude Code asks; the user answers
+            if (m_cliAllowed.value(sessionId).contains(cliAllowKey(e.toolName, e.input))) {
+                if (run.stream)
+                    run.stream->answerPermission(e.toolId, true, {});
+                break;
+            }
+            run.cliApprovals.append({e.toolId, e.toolName, e.input});
+            run.awaitingApproval = true;
+            run.status = tr("Waiting for your approval");
+            if (sessionId == m_currentSession)
+                emit permissionChanged();
+            break;
+        }
         addNotice(sessionId,
                   tr("Claude Code was not allowed to run: %1. Switch to Auto-edit or Full "
                      "auto to let it.")
@@ -1006,8 +1020,11 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
         return;
     }
 
+    const bool hadPrompt = !it->cliApprovals.isEmpty();
     const Run run = std::move(*it);
     m_runs.erase(it);
+    if (hadPrompt && sessionId == m_currentSession)
+        emit permissionChanged();
     addChangesCard(sessionId, run.turnSeq);
     if (ok && stopReason == QLatin1String("max_tokens"))
         addNotice(sessionId, tr("The response reached the output limit."));
@@ -1217,6 +1234,30 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
 QVariantMap SessionManager::permissionRequest() const
 {
     const auto it = m_runs.constFind(m_currentSession);
+    if (it != m_runs.constEnd() && !it->cliApprovals.isEmpty()) {
+        const Run::CliApproval &a = it->cliApprovals.first();
+        const QString n = a.tool.toLower();
+        const char *kind = n == QLatin1String("bash") ? "execute"
+                           : n.contains(QLatin1String("edit")) || n == QLatin1String("write")
+                               ? "edit"
+                           : n.startsWith(QLatin1String("web")) ? "network"
+                                                                : "read";
+        QString preview = a.input.value("command").toString();
+        if (preview.isEmpty())
+            preview = a.input.value("new_string").toString(a.input.value("content").toString());
+        if (preview.isEmpty())
+            preview = QString::fromUtf8(QJsonDocument(a.input).toJson(QJsonDocument::Indented));
+        const QString path = a.input.value("file_path").toString();
+        const bool outside =
+            !path.isEmpty() &&
+            !isInsideProject(it->ctx, QDir(it->ctx.projectRoot).absoluteFilePath(path));
+        return {{"id", a.id},
+                {"tool", a.tool},
+                {"title", cliToolItem(a.tool, a.input).title},
+                {"preview", preview.left(4000)},
+                {"kind", QString::fromLatin1(kind)},
+                {"outside", outside}};
+    }
     if (m_currentSession.isEmpty() || it == m_runs.constEnd() || !it->awaitingApproval ||
         it->callIndex < 0 || it->callIndex >= it->calls.size())
         return {};
@@ -1300,6 +1341,24 @@ void SessionManager::approve(const QString &scope)
     auto it = m_runs.find(m_currentSession);
     if (it == m_runs.end() || !it->awaitingApproval)
         return;
+    if (!it->cliApprovals.isEmpty()) {
+        const Run::CliApproval a = it->cliApprovals.first();
+        if (scope == QLatin1String("session"))
+            m_cliAllowed[m_currentSession].insert(cliAllowKey(a.tool, a.input));
+        // Edits get a checkpoint first, so the turn ends with a changes card and undo.
+        const QString path =
+            a.input.value("file_path").toString(a.input.value("notebook_path").toString());
+        const QString n = a.tool.toLower();
+        if (!path.isEmpty() && (n.contains(QLatin1String("edit")) || n == QLatin1String("write"))) {
+            if (it->turnSeq <= 0)
+                it->turnSeq = lastUserTurnSeq(m_currentSession);
+            m_checkpoints.snapshot(
+                m_currentSession, it->turnSeq,
+                QDir::cleanPath(QDir(it->ctx.projectRoot).absoluteFilePath(path)));
+        }
+        answerCli(m_currentSession, true, {});
+        return;
+    }
     const Run::Call &call = it->calls[it->callIndex];
     if (scope == QLatin1String("session"))
         if (const ITool *tool = m_tools->find(call.name))
@@ -1312,12 +1371,42 @@ void SessionManager::deny()
     auto it = m_runs.find(m_currentSession);
     if (it == m_runs.end() || !it->awaitingApproval)
         return;
+    if (!it->cliApprovals.isEmpty()) {
+        answerCli(m_currentSession, false,
+                  tr("The user denied this tool call. Do not retry it unchanged; ask or propose "
+                     "another approach."));
+        return;
+    }
     it->awaitingApproval = false;
     emit permissionChanged();
     finishTool(m_currentSession,
                {tr("The user denied this tool call. Do not retry it unchanged; ask or propose "
                    "another approach."),
                 true, tr("denied")});
+}
+
+QString SessionManager::cliAllowKey(const QString &tool, const QJsonObject &input)
+{
+    // Commands are allowed one by one; other tools for the whole session.
+    return tool.compare(QLatin1String("Bash"), Qt::CaseInsensitive) == 0
+               ? tool + QLatin1Char('\n') + input.value("command").toString()
+               : tool;
+}
+
+void SessionManager::answerCli(const QString &sessionId, bool allow, const QString &message)
+{
+    auto it = m_runs.find(sessionId);
+    if (it == m_runs.end() || it->cliApprovals.isEmpty())
+        return;
+    const Run::CliApproval a = it->cliApprovals.takeFirst();
+    it->awaitingApproval = !it->cliApprovals.isEmpty();
+    it->status = it->awaitingApproval ? tr("Waiting for your approval") : tr("Working");
+    if (it->stream)
+        it->stream->answerPermission(a.id, allow, message);
+    if (sessionId == m_currentSession) {
+        emit permissionChanged();
+        emit runningChanged();
+    }
 }
 
 // --- Changes, undo, rewind -----------------------------------------------------

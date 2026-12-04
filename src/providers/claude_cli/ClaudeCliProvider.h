@@ -12,6 +12,7 @@
 #include "platform/ProcessTree.h"
 #include "providers/IProvider.h"
 #include "providers/anthropic/AnthropicDecoder.h"
+#include "providers/claude_cli/PermissionBridge.h"
 
 namespace skyrix::claudecli {
 
@@ -97,6 +98,9 @@ public:
     ~Stream() override;
     void start();
     void cancel() override;
+    void answerPermission(const QString &requestId, bool allow, const QString &message) override;
+    // Ask mode: prompts go to the user through this bridge (owned by the stream).
+    void setBridge(PermissionBridge *bridge);
 
 private:
     void onStdout();
@@ -114,6 +118,7 @@ private:
     QByteArray m_buffer;
     QByteArray m_stderr;
     LineDecoder m_decoder;
+    PermissionBridge *m_bridge = nullptr;
     bool m_sawOutput = false;
     bool m_done = false;
 };
@@ -155,8 +160,9 @@ public:
     static QString permissionModeFor(const QString &skyrixMode);
     static QString cliModel(const QString &modelId); // "sub:claude:opus" → "opus"
     // Arguments for one turn (session: resume or create).
+    // `bridgeConfig`: --mcp-config of a running PermissionBridge (Ask mode), empty = none.
     static QStringList arguments(const ChatRequest &request, const QString &cliSessionId,
-                                 bool resume);
+                                 bool resume, const QString &bridgeConfig = {});
     // First turn in a CLI session of a conversation that already has history
     // (other model, other account): the earlier conversation as plain text.
     static QByteArray promptFor(const ChatRequest &request, bool freshSession);
@@ -166,6 +172,8 @@ public:
     static QString historyKey(const QJsonArray &messages, qsizetype count);
     // Dev (--demo-usage): list the plan's models but never run a turn.
     void setTurnsDisabled(bool off) { m_turnsDisabled = off; }
+    // Ask mode answers prompts through the user (MCP bridge); off = refuse and report.
+    void setPromptBridgeEnabled(bool on) { m_bridgeEnabled = on; }
 
 private:
     void readHelp() const; // once per executable
@@ -175,6 +183,7 @@ private:
     SessionStoreFn m_setSession;
     std::function<void(const LimitReport &)> m_limitSink;
     bool m_turnsDisabled = false;
+    bool m_bridgeEnabled = true;
     mutable QStringList m_aliases;
     mutable QStringList m_effortLevels;
     mutable QString m_helpFor;

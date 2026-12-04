@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QTimer>
 #include <QVariantList>
 
@@ -190,6 +191,13 @@ private:
         // Model source runs its own tools (official CLI): rows of the calls it reports.
         bool cliTools = false;
         QHash<QString, int> cliToolRows;
+        // Claude Code prompts waiting for the user (Ask mode via the MCP bridge), oldest first.
+        struct CliApproval {
+            QString id;
+            QString tool;
+            QJsonObject input;
+        };
+        QList<CliApproval> cliApprovals;
     };
 
     struct Queued {
@@ -238,6 +246,10 @@ private:
     QHash<QString, QList<Queued>> m_queues; // session id → queued messages (in memory)
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault();
     PermissionService m_permissions;
+    // "Allow for this session" for Claude Code prompts: tool name, or Bash + command.
+    QHash<QString, QSet<QString>> m_cliAllowed;
+    static QString cliAllowKey(const QString &tool, const QJsonObject &input);
+    void answerCli(const QString &sessionId, bool allow, const QString &message);
     CheckpointStore m_checkpoints;
     int m_changesRevision = 0;
     QTimer m_clock;

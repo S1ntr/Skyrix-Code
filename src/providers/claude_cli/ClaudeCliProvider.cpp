@@ -297,8 +297,12 @@ void Stream::onStdout()
         if (line.isEmpty())
             continue;
         m_sawOutput = true;
-        for (const AgentEvent &e : m_decoder.consume(line))
+        for (const AgentEvent &e : m_decoder.consume(line)) {
+            // With the bridge the user decided each denial; no "switch mode" hint.
+            if (m_bridge && e.type == AgentEvent::Type::PermissionRequest && e.toolId.isEmpty())
+                continue;
             emit event(e);
+        }
         if (m_decoder.finished()) {
             finishOnce(!m_decoder.failed());
             return;
@@ -341,10 +345,38 @@ void Stream::finishOnce(bool ok)
     limits.accountId = m_account.id;
     if (m_limitSink && (limits.fiveHour >= 0 || limits.weekly >= 0))
         m_limitSink(limits);
+    if (m_bridge)
+        m_bridge->denyAll(tr("The turn ended."));
     const QJsonArray content = ok ? m_decoder.assistantContent() : QJsonArray();
     if (m_outcomeSink)
         m_outcomeSink({ok, m_sawOutput, m_decoder.sessionId(), content});
     emit finished(ok, content, m_decoder.stopReason());
+}
+
+void Stream::setBridge(PermissionBridge *bridge)
+{
+    m_bridge = bridge;
+    bridge->setParent(this);
+    connect(
+        bridge, &PermissionBridge::requested, this,
+        [this](const QString &id, const QString &tool, const QJsonObject &input, const QString &) {
+            if (m_done) {
+                m_bridge->respond(id, false, tr("The turn ended."));
+                return;
+            }
+            AgentEvent e;
+            e.type = AgentEvent::Type::PermissionRequest;
+            e.toolId = id;
+            e.toolName = tool;
+            e.input = input;
+            emit event(e);
+        });
+}
+
+void Stream::answerPermission(const QString &requestId, bool allow, const QString &message)
+{
+    if (m_bridge)
+        m_bridge->respond(requestId, allow, message);
 }
 
 void Stream::cancel()
@@ -352,6 +384,8 @@ void Stream::cancel()
     if (m_done)
         return;
     m_done = true;
+    if (m_bridge)
+        m_bridge->denyAll(tr("The user stopped the turn."));
     CliProcess *cli = std::exchange(m_cli, nullptr);
     cli->release(0);
     emit finished(false, {}, {});
@@ -448,8 +482,9 @@ QString Provider::cliModel(const QString &modelId)
 }
 
 QStringList Provider::arguments(const ChatRequest &request, const QString &cliSessionId,
-                                bool resume)
+                                bool resume, const QString &bridgeConfig)
 {
+    const bool bridged = !bridgeConfig.isEmpty() && request.permissionMode == QLatin1String("ask");
     QStringList args{QStringLiteral("-p"),
                      QStringLiteral("--output-format"),
                      QStringLiteral("stream-json"),
@@ -458,7 +493,11 @@ QStringList Provider::arguments(const ChatRequest &request, const QString &cliSe
                      QStringLiteral("--model"),
                      cliModel(request.model),
                      QStringLiteral("--permission-mode"),
-                     permissionModeFor(request.permissionMode)};
+                     bridged ? QStringLiteral("manual")
+                             : permissionModeFor(request.permissionMode)};
+    if (bridged)
+        args << QStringLiteral("--mcp-config") << bridgeConfig
+             << QStringLiteral("--permission-prompt-tool") << PermissionBridge::toolName();
     if (request.permissionMode == QLatin1String("full"))
         args << QStringLiteral("--allow-dangerously-skip-permissions");
     if (!request.effort.isEmpty())
@@ -531,8 +570,23 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             setSession(key, QString()); // the CLI could not resume it: start over next time
         }
     };
-    auto *s = new Stream(acc, arguments(request, cliSession, resume), promptFor(request, !resume),
-                         request.workingDirectory, m_limitSink, onOutcome, parent);
+    // Ask: Claude Code's prompts come to the user (falls back to refusing them).
+    PermissionBridge *bridge = nullptr;
+    if (m_bridgeEnabled && request.permissionMode == QLatin1String("ask") &&
+        !acc.executable.isEmpty()) {
+        bridge = new PermissionBridge;
+        if (bridge->listen()) {
+            acc.env.insert(QStringLiteral("MCP_TOOL_TIMEOUT"), QStringLiteral("86400000"));
+        } else {
+            delete bridge;
+            bridge = nullptr;
+        }
+    }
+    auto *s = new Stream(
+        acc, arguments(request, cliSession, resume, bridge ? bridge->mcpConfig() : QString()),
+        promptFor(request, !resume), request.workingDirectory, m_limitSink, onOutcome, parent);
+    if (bridge)
+        s->setBridge(bridge);
     QTimer::singleShot(0, s, &Stream::start);
     return s;
 }

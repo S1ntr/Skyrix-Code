@@ -623,6 +623,92 @@ private slots:
         QCOMPARE(h[1].toObject()["content"].toArray().size(), 1);
     }
 
+    void cliPromptsGoToTheApprovalCard()
+    {
+        // Claude Code (Ask mode, via the bridge) asks; the card shows it; the answer goes
+        // back to the stream; "for this session" answers the same command next time.
+        struct AskStream : ProviderStream {
+            using ProviderStream::ProviderStream;
+            QStringList answers;
+            void cancel() override {}
+            void answerPermission(const QString &id, bool allow, const QString &) override
+            {
+                answers << id + (allow ? "=allow" : "=deny");
+                if (answers.size() == 3)
+                    emit finished(true, QJsonArray{QJsonObject{{"type", "text"}, {"text", "ok"}}},
+                                  "end_turn");
+            }
+            void ask(const QString &id, const QString &tool, const QJsonObject &input)
+            {
+                AgentEvent e;
+                e.type = AgentEvent::Type::PermissionRequest;
+                e.toolId = id;
+                e.toolName = tool;
+                e.input = input;
+                emit event(e);
+            }
+        };
+        struct AskProvider : IProvider {
+            QPointer<AskStream> current;
+            QString id() const override { return "cli-ask"; }
+            QString displayName() const override { return "CLI"; }
+            QList<ModelInfo> models() const override
+            {
+                ModelInfo m;
+                m.id = "sub:ask:a";
+                m.provider = "cli-ask";
+                return {m};
+            }
+            bool isConfigured() const override { return true; }
+            void setApiKey(const QString &) override {}
+            void setModels(QList<ModelInfo>) override {}
+            void setBaseUrl(const QString &) override {}
+            bool runsOwnTools() const override { return true; }
+            void testConnection(std::function<void(bool, QString)> done) override
+            {
+                done(true, {});
+            }
+            ProviderStream *stream(const ChatRequest &, QObject *parent) override
+            {
+                current = new AskStream(parent);
+                AskStream *s = current;
+                QTimer::singleShot(0, s,
+                                   [s] { s->ask("1", "Bash", QJsonObject{{"command", "ls"}}); });
+                return s;
+            }
+        };
+        QTemporaryDir dir;
+        Database db(dir.filePath("a.db"), "sessions-ask");
+        ProviderRegistry registry;
+        auto owned = std::make_unique<AskProvider>();
+        AskProvider *cli = owned.get();
+        registry.add(std::move(owned));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        sm.ensureModel();
+        sm.addProject(dir.filePath("proj"));
+        QSignalSpy changed(&sm, &SessionManager::permissionChanged);
+        QVERIFY(sm.send("list files"));
+        QTRY_VERIFY(!sm.permissionRequest().isEmpty());
+        QVariantMap req = sm.permissionRequest();
+        QCOMPARE(req["title"].toString(), QString("Bash ls"));
+        QCOMPARE(req["kind"].toString(), QString("execute"));
+        QCOMPARE(req["preview"].toString(), QString("ls"));
+        sm.approve("session");
+        QCOMPARE(cli->current->answers, QStringList({"1=allow"}));
+        QVERIFY(sm.permissionRequest().isEmpty());
+
+        cli->current->ask("2", "Bash", QJsonObject{{"command", "ls"}}); // allowed for the session
+        QCOMPARE(cli->current->answers, QStringList({"1=allow", "2=allow"}));
+        cli->current->ask("3", "Write", QJsonObject{{"file_path", "a.txt"}, {"content", "x"}});
+        QCOMPARE(sm.permissionRequest()["kind"].toString(), QString("edit"));
+        sm.deny();
+        QVERIFY(waitIdle(sm));
+        QVERIFY(sm.permissionRequest().isEmpty());
+        QVERIFY(changed.size() >= 3);
+    }
+
     void claudePlanResumesThroughStorage()
     {
         // Two turns through the real Claude plan provider (fake CLI) and SQLite: the

@@ -1,8 +1,11 @@
+#include <QElapsedTimer>
 #include <QSignalSpy>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "providers/claude_cli/ClaudeCliProvider.h"
+#include "providers/claude_cli/PermissionBridge.h"
 
 using namespace skyrix;
 using namespace skyrix::claudecli;
@@ -76,6 +79,61 @@ class TestClaudeCli : public QObject {
         QFile f(m_dir.filePath(name));
         f.open(QIODevice::ReadOnly);
         return QString::fromUtf8(f.readAll()).trimmed();
+    }
+
+    // Minimal MCP-over-HTTP client for the bridge tests.
+    static void send(QTcpSocket &s, const QString &path, const QJsonObject &msg)
+    {
+        const QByteArray body = QJsonDocument(msg).toJson(QJsonDocument::Compact);
+        s.write("POST " + path.toLatin1() +
+                " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+                "Accept: application/json, text/event-stream\r\nContent-Length: " +
+                QByteArray::number(body.size()) + "\r\n\r\n" + body);
+    }
+    static bool readHttp(QTcpSocket &s, int &status, QByteArray &body, int timeoutMs = 3000)
+    {
+        static QByteArray pending;
+        QElapsedTimer t;
+        t.start();
+        do {
+            pending += s.readAll();
+            const qsizetype he = pending.indexOf("\r\n\r\n");
+            if (he >= 0) {
+                qsizetype length = 0;
+                const qsizetype cl = pending.indexOf("Content-Length: ");
+                if (cl >= 0 && cl < he)
+                    length = pending.mid(cl + 16, pending.indexOf('\r', cl) - cl - 16).toLongLong();
+                if (pending.size() >= he + 4 + length) {
+                    status = pending.mid(9, 3).toInt();
+                    body = pending.mid(he + 4, length);
+                    pending.remove(0, he + 4 + length);
+                    return true;
+                }
+            }
+            QTest::qWait(10);
+        } while (t.elapsed() < timeoutMs);
+        return false;
+    }
+    static QJsonObject json(const QByteArray &b) { return QJsonDocument::fromJson(b).object(); }
+    static QJsonObject call(int id, const QString &tool, const QJsonObject &input,
+                            const QString &useId)
+    {
+        QJsonObject args{{"tool_name", tool}, {"input", input}};
+        if (!useId.isEmpty())
+            args.insert("tool_use_id", useId);
+        return {{"jsonrpc", "2.0"},
+                {"id", id},
+                {"method", "tools/call"},
+                {"params", QJsonObject{{"name", "approve"}, {"arguments", args}}}};
+    }
+    // The decision inside a tools/call result: one text block holding JSON.
+    static QJsonObject decision(const QByteArray &body)
+    {
+        const QJsonArray content = json(body)["result"].toObject()["content"].toArray();
+        if (content.size() != 1 ||
+            content[0].toObject()["type"].toString() != QLatin1String("text"))
+            return {};
+        return json(content[0].toObject()["text"].toString().toUtf8());
     }
 
 private slots:
@@ -320,6 +378,95 @@ private slots:
         QCOMPARE(finished.first().at(0).toBool(), false);
         QVERIFY(readFile("args.txt").contains("--resume gone"));
         QVERIFY(sessions.value("claude:acc-2:s2").isEmpty());
+    }
+
+    void bridgeSpeaksMcpAndWaitsForTheUser()
+    {
+        PermissionBridge bridge;
+        QVERIFY(bridge.listen());
+        const QJsonObject cfg = QJsonDocument::fromJson(bridge.mcpConfig().toUtf8()).object();
+        const QJsonObject server = cfg["mcpServers"].toObject()["skyrix"].toObject();
+        QCOMPARE(server["type"].toString(), QString("http"));
+        const QUrl url(server["url"].toString());
+        QCOMPARE(url.host(), QString("127.0.0.1"));
+        QCOMPARE(PermissionBridge::toolName(), QString("mcp__skyrix__approve"));
+
+        QTcpSocket sock;
+        sock.connectToHost(QHostAddress::LocalHost, quint16(url.port()));
+        QVERIFY(sock.waitForConnected(3000));
+        const QString path = url.path();
+        int status = 0;
+        QByteArray body;
+
+        send(sock, "/mcp/wrong", {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "initialize"}});
+        QVERIFY(readHttp(sock, status, body));
+        QCOMPARE(status, 404); // wrong secret
+
+        send(sock, path,
+             {{"jsonrpc", "2.0"},
+              {"id", 1},
+              {"method", "initialize"},
+              {"params", QJsonObject{{"protocolVersion", "2025-06-18"}}}});
+        QVERIFY(readHttp(sock, status, body));
+        QCOMPARE(status, 200);
+        QCOMPARE(json(body)["result"].toObject()["protocolVersion"].toString(),
+                 QString("2025-06-18"));
+
+        send(sock, path, {{"jsonrpc", "2.0"}, {"method", "notifications/initialized"}});
+        QVERIFY(readHttp(sock, status, body));
+        QCOMPARE(status, 202);
+
+        send(sock, path, {{"jsonrpc", "2.0"}, {"id", 2}, {"method", "tools/list"}});
+        QVERIFY(readHttp(sock, status, body));
+        QCOMPARE(
+            json(body)["result"].toObject()["tools"].toArray()[0].toObject()["name"].toString(),
+            QString("approve"));
+
+        // The call waits until the user answers.
+        QSignalSpy asked(&bridge, &PermissionBridge::requested);
+        send(sock, path, call(3, "Bash", QJsonObject{{"command", "ls"}}, "tu9"));
+        QTRY_COMPARE(asked.size(), 1);
+        QCOMPARE(asked[0][1].toString(), QString("Bash"));
+        QCOMPARE(asked[0][2].toJsonObject()["command"].toString(), QString("ls"));
+        QCOMPARE(asked[0][3].toString(), QString("tu9"));
+        QVERIFY(!readHttp(sock, status, body, 150)); // still open
+        bridge.respond(asked[0][0].toString(), true);
+        QVERIFY(readHttp(sock, status, body));
+        const QJsonObject allow = decision(body);
+        QCOMPARE(allow["behavior"].toString(), QString("allow"));
+        QCOMPARE(allow["updatedInput"].toObject()["command"].toString(), QString("ls"));
+
+        // Still open when the turn ends: denied with the reason.
+        send(sock, path, call(4, "Write", QJsonObject{{"file_path", "a"}}, {}));
+        QTRY_COMPARE(asked.size(), 2);
+        QCOMPARE(bridge.pendingCount(), 1);
+        bridge.denyAll("ended");
+        QVERIFY(readHttp(sock, status, body));
+        const QJsonObject deny = decision(body);
+        QCOMPARE(deny["behavior"].toString(), QString("deny"));
+        QCOMPARE(deny["message"].toString(), QString("ended"));
+        QCOMPARE(bridge.pendingCount(), 0);
+    }
+
+    void askModeUsesTheBridge()
+    {
+        ChatRequest r;
+        r.model = "sub:claude:opus";
+        r.permissionMode = "ask";
+        const QStringList bridged = Provider::arguments(r, "u", false, "{\"mcpServers\":{}}");
+        QCOMPARE(bridged.mid(bridged.indexOf("--permission-mode"), 2),
+                 QStringList({"--permission-mode", "manual"}));
+        QCOMPARE(bridged.mid(bridged.indexOf("--permission-prompt-tool"), 2),
+                 QStringList({"--permission-prompt-tool", "mcp__skyrix__approve"}));
+        QVERIFY(bridged.contains("--mcp-config"));
+        // Without a bridge Ask refuses and reports.
+        const QStringList plain = Provider::arguments(r, "u", false);
+        QCOMPARE(plain.mid(plain.indexOf("--permission-mode"), 2),
+                 QStringList({"--permission-mode", "dontAsk"}));
+        QVERIFY(!plain.contains("--permission-prompt-tool"));
+        // Other modes never use it.
+        r.permissionMode = "auto";
+        QVERIFY(!Provider::arguments(r, "u", false, "{}").contains("--permission-prompt-tool"));
     }
 
     void demoNeverRunsTurns()

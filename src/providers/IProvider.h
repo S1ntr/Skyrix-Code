@@ -17,6 +17,14 @@ class ProviderStream : public QObject {
 public:
     using QObject::QObject;
     virtual void cancel() = 0;
+    // Answers a PermissionRequest event that carries a toolId (CLI sources whose
+    // prompts Skyrix answers). Others ignore it.
+    virtual void answerPermission(const QString &requestId, bool allow, const QString &message)
+    {
+        Q_UNUSED(requestId);
+        Q_UNUSED(allow);
+        Q_UNUSED(message);
+    }
 
 signals:
     void event(const skyrix::AgentEvent &event);
