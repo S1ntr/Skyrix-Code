@@ -19,7 +19,8 @@ struct Lang {
     bool caseInsensitive = false;
     bool markup = false; // HTML/XML: tags, attributes
     bool diff = false;
-    bool keyLike = false; // YAML/TOML: "key:" highlighted
+    bool keyLike = false;  // YAML/TOML: "key:" highlighted
+    bool markdown = false; // line-based: headings, fences, inline code, lists, quotes, links
 };
 
 QSet<QString> words(const char *s)
@@ -259,6 +260,7 @@ const QHash<QString, Lang> &languages()
             Lang l;
             l.name = "Markdown";
             l.stringDelims = "`";
+            l.markdown = true;
             t.insert("markdown", l);
         }
         return t;
@@ -403,6 +405,74 @@ void tokMarkup(const QString &code, const Lang &lang, Out &out)
         }
         const qsizetype next = code.indexOf('<', i);
         i = next < 0 ? n : next;
+    }
+}
+
+void tokMarkdown(const QString &code, Out &out)
+{
+    bool fence = false;
+    qsizetype start = 0;
+    while (start <= code.size()) {
+        qsizetype end = code.indexOf('\n', start);
+        if (end < 0)
+            end = code.size();
+        const QStringView line = QStringView(code).mid(start, end - start);
+        const QStringView trimmed = line.trimmed();
+        if (trimmed.startsWith(u"```") || trimmed.startsWith(u"~~~")) {
+            out.add(SyntaxToken::Punctuation, start, line.size());
+            fence = !fence;
+        } else if (fence) {
+            out.add(SyntaxToken::String, start, line.size());
+        } else if (trimmed.startsWith(u'#')) {
+            out.add(SyntaxToken::Keyword, start, line.size());
+        } else if (trimmed.startsWith(u'>')) {
+            out.add(SyntaxToken::Comment, start, line.size());
+        } else {
+            qsizetype i = 0;
+            while (i < line.size() && line[i].isSpace())
+                ++i;
+            // List marker: "-", "*", "+", "1." / "1)", optional task box.
+            qsizetype m = i;
+            if (m < line.size() && (line[m] == '-' || line[m] == '*' || line[m] == '+') &&
+                m + 1 < line.size() && line[m + 1] == ' ') {
+                m += 1;
+            } else {
+                while (m < line.size() && line[m].isDigit())
+                    ++m;
+                if (m > i && m < line.size() && (line[m] == '.' || line[m] == ')'))
+                    ++m;
+                else
+                    m = i;
+            }
+            if (m > i) {
+                if (line.mid(m).startsWith(u" [ ]") || line.mid(m).startsWith(u" [x]") ||
+                    line.mid(m).startsWith(u" [X]"))
+                    m += 4;
+                out.add(SyntaxToken::Punctuation, start + i, m - i);
+                i = m;
+            }
+            // Inline: `code`, [text](url), **/__ markers.
+            while (i < line.size()) {
+                const QChar c = line[i];
+                if (c == '`') {
+                    qsizetype k = line.indexOf(u'`', i + 1);
+                    k = k < 0 ? line.size() : k + 1;
+                    out.add(SyntaxToken::String, start + i, k - i);
+                    i = k;
+                } else if (c == ']' && i + 1 < line.size() && line[i + 1] == '(') {
+                    qsizetype k = line.indexOf(u')', i + 2);
+                    k = k < 0 ? line.size() : k + 1;
+                    out.add(SyntaxToken::Function, start + i + 1, k - i - 1);
+                    i = k;
+                } else if ((c == '*' || c == '_') && i + 1 < line.size() && line[i + 1] == c) {
+                    out.add(SyntaxToken::Punctuation, start + i, 2);
+                    i += 2;
+                } else {
+                    ++i;
+                }
+            }
+        }
+        start = end + 1;
     }
 }
 
@@ -564,6 +634,8 @@ QList<SyntaxToken> tokenize(const QString &code, const QString &language)
         tokDiff(code, out);
     else if (it->markup)
         tokMarkup(code, *it, out);
+    else if (it->markdown)
+        tokMarkdown(code, out);
     else
         tokCode(code, *it, out);
     return tokens;

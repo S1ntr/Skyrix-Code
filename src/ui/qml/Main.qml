@@ -1,4 +1,4 @@
-﻿import QtQuick
+import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Templates as T
@@ -26,6 +26,7 @@ ApplicationWindow {
     property bool leftVisible: true
     property bool rightVisible: true
     property string rightTab: "browser"
+    property string rightBottomTab: "" // lower pane of the side panel, "" = not split
 
     function toggleLeft() {
         if (compact) leftDrawer.visible ? leftDrawer.close() : leftDrawer.open()
@@ -36,13 +37,29 @@ ApplicationWindow {
         else rightVisible = !rightVisible
     }
     function showRightTab(tab) {
-        if (rightTab === tab && (medium ? rightDrawer.visible : rightVisible)) {
+        const open = medium ? rightDrawer.visible : rightVisible
+        if (open && (rightTab === tab || rightBottomTab === tab)) {
             toggleRight()
             return
         }
-        rightTab = tab
+        if (rightBottomTab !== tab) rightTab = tab
         if (medium) rightDrawer.open()
         else rightVisible = true
+    }
+    // Puts a panel in the upper or lower pane; a panel shown in the other pane swaps.
+    function placeRightTab(pane, tab) {
+        if (pane === "bottom") {
+            if (tab === rightTab) rightTab = rightBottomTab.length > 0 ? rightBottomTab : (tab === "terminal" ? "browser" : "terminal")
+            rightBottomTab = tab
+        } else {
+            if (tab === rightBottomTab) rightBottomTab = rightTab
+            rightTab = tab
+        }
+        if (medium) rightDrawer.open()
+        else rightVisible = true
+    }
+    function splitRight() {
+        placeRightTab("bottom", rightTab === "terminal" ? "browser" : "terminal")
     }
     function setTheme(mode) {
         Theme.mode = mode
@@ -53,6 +70,8 @@ ApplicationWindow {
         LayoutState.setValue("leftVisible", leftVisible)
         LayoutState.setValue("rightVisible", rightVisible)
         LayoutState.setValue("rightTab", rightTab)
+        LayoutState.setValue("rightBottomTab", rightBottomTab)
+        LayoutState.setValue("rightSplit", rightContent.saveState())
         LayoutState.setValue("split", split.saveState())
         LayoutState.sync()
     }
@@ -62,6 +81,9 @@ ApplicationWindow {
         leftVisible = LayoutState.boolValue("leftVisible", true)
         rightVisible = LayoutState.boolValue("rightVisible", true)
         rightTab = LayoutState.value("rightTab", "browser")
+        rightBottomTab = LayoutState.value("rightBottomTab", "")
+        const rs = LayoutState.value("rightSplit")
+        if (rs) rightContent.restoreState(rs)
         const s = LayoutState.value("split")
         if (s) split.restoreState(s)
         applyChrome()
@@ -70,7 +92,14 @@ ApplicationWindow {
         else if (startupOverlay === "settings") settings.openPage("appearance")
         else if (startupOverlay === "statusbar") settings.openPage("statusbar")
         else if (startupOverlay === "statusbar:drag") { settings.openPage("statusbar"); devTimer.start() }
-        else if (startupOverlay.indexOf("panel:") === 0) { rightTab = startupOverlay.split(":")[1]; rightVisible = true; devTimer.start() }
+        else if (startupOverlay.indexOf("panel:") === 0) {
+            const p = startupOverlay.split(":")
+            rightTab = p[1]
+            rightBottomTab = p[1] === "split" ? "" : rightBottomTab
+            if (p[1] === "split") { rightTab = "files"; rightBottomTab = "editor" }
+            rightVisible = true
+            devTimer.start()
+        }
         else if (startupOverlay === "providers") settings.openPage("providers")
         else if (startupOverlay.indexOf("providers:") === 0) { settings.openPage("providers"); devTimer.start() }
         else if (startupOverlay === "statistics") settings.openPage("statistics")
@@ -171,8 +200,10 @@ ApplicationWindow {
             ActivityBar {
                 Layout.fillHeight: true
                 currentTab: win.rightTab
+                bottomTab: win.rightBottomTab
                 panelOpen: win.medium ? rightDrawer.visible : win.rightVisible
                 onTabClicked: (tab) => win.showRightTab(tab)
+                onTabPlaced: (pane, tab) => win.placeRightTab(pane, tab)
             }
         }
 
@@ -197,6 +228,10 @@ ApplicationWindow {
         parent: win.medium ? rightDrawer.contentItem : rightSlot
         anchors.fill: parent
         tab: win.rightTab
+        bottomTab: win.rightBottomTab
+        onTabPicked: (pane, tab) => win.placeRightTab(pane, tab)
+        onSplitRequested: win.splitRight()
+        onSplitClosed: win.rightBottomTab = ""
     }
 
     T.Drawer {
@@ -227,7 +262,7 @@ ApplicationWindow {
         function onDevOpen(what) { if (what === "settings:providers") settings.openPage("providers") }
         function onAddProjectRequested() { win.addProject() }
         function onPanelRequested(tab) {
-            win.rightTab = tab
+            if (win.rightBottomTab !== tab) win.rightTab = tab
             if (win.medium) rightDrawer.open()
             else win.rightVisible = true
         }

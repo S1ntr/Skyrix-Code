@@ -15,7 +15,7 @@ Item {
     Connections {
         target: Workspace
         function onDevOpen(what) {
-            if (what.indexOf("editor") !== 0) return
+            if (what.indexOf("editor") !== 0 && what !== "split") return
             Editor.open(what === "editor:code" ? "src/main.cpp" : "README.md")
             root.preview = what === "editor:preview"
         }

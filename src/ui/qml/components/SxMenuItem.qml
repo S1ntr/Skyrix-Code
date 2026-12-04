@@ -7,6 +7,9 @@ T.MenuItem {
     property string iconName: ""
     property string shortcutText: ""
     property bool destructive: false
+    // A choice list (not a toggle): `selected` marks the current one with a check.
+    property bool choice: false
+    property bool selected: false
 
     implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
     implicitHeight: Theme.sizeControlMd
@@ -34,6 +37,14 @@ T.MenuItem {
             anchors.verticalCenter: parent.verticalCenter
             sequence: root.shortcutText
             visible: root.shortcutText.length > 0
+        }
+        Item { width: Theme.spaceXl; height: 1; visible: root.choice }
+        SxIcon {
+            anchors.verticalCenter: parent.verticalCenter
+            name: "check"
+            visible: root.choice
+            opacity: root.selected ? 1 : 0
+            color: Theme.textPrimary
         }
     }
 

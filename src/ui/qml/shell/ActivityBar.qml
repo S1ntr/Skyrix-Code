@@ -5,8 +5,10 @@ import Skyrix
 Rectangle {
     id: root
     property string currentTab: "browser"
+    property string bottomTab: ""
     property bool panelOpen: true
     signal tabClicked(string tab)
+    signal tabPlaced(string pane, string tab) // right-click: open above / below
 
     implicitWidth: Theme.sizeActivityBar
     color: Theme.bgSidebar
@@ -32,7 +34,7 @@ Rectangle {
                 required property var modelData
                 width: Theme.sizeActivityBar
                 height: Theme.sizeControlLg
-                readonly property bool isActive: root.panelOpen && root.currentTab === modelData.tab
+                readonly property bool isActive: root.panelOpen && (root.currentTab === modelData.tab || root.bottomTab === modelData.tab)
 
                 Rectangle {
                     width: 2
@@ -52,6 +54,15 @@ Rectangle {
                     tooltip: slot.modelData.tip
                     active: slot.isActive
                     onClicked: root.tabClicked(slot.modelData.tab)
+                }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: placeMenu.popup()
+                }
+                SxMenu {
+                    id: placeMenu
+                    SxMenuItem { text: qsTr("Open above"); iconName: "panel-right"; onTriggered: root.tabPlaced("top", slot.modelData.tab) }
+                    SxMenuItem { text: qsTr("Open below"); iconName: "panel-bottom"; onTriggered: root.tabPlaced("bottom", slot.modelData.tab) }
                 }
             }
         }

@@ -127,6 +127,13 @@ private slots:
         QCOMPARE(colorAt(0, 8), QString("#0000ff")); // 1
         QCOMPARE(colorAt(1, 2), QString("#00ff00")); // comment spans two lines
         QCOMPARE(colorAt(2, 0), QString("#ff0000")); // return
+        // Markdown: headings and code, never capitalised words.
+        const QList<SyntaxToken> md = tokenize("# Title\nNative `code` text\n", "markdown");
+        QCOMPARE(md.size(), 2);
+        QCOMPARE(md[0].kind, SyntaxToken::Keyword);
+        QCOMPARE(md[0].length, 7);
+        QCOMPARE(md[1].kind, SyntaxToken::String);
+        QCOMPARE(md[1].start, 15);
         // Unknown language: plain.
         h.setLanguage("");
         QCOMPARE(colorAt(0, 0), QString());
