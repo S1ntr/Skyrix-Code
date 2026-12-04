@@ -42,7 +42,6 @@ Flickable {
                 Layout.fillWidth: true
                 spacing: Theme.spaceXs
                 SxLabel { text: qsTr("Statistics"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
-                SxLabel { text: qsTr("Token counts come from each provider's own usage report, per request."); secondary: true }
             }
             SxSegmented {
                 options: [{ id: "7", label: qsTr("7 days") }, { id: "30", label: qsTr("30 days") },
@@ -171,14 +170,6 @@ Flickable {
             }
         }
 
-        SxLabel {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
-            muted: true
-            font.pixelSize: Theme.fontSizeSm
-            text: qsTr("Costs are not estimated: most providers, Anthropic included, do not report prices through their API. Where a provider reports cost per request, it will appear here.")
-        }
     }
 
     component Tile: Rectangle {

@@ -87,13 +87,22 @@ T.Button {
         }
         y: openUp ? -height - Theme.spaceXs : root.height + Theme.spaceXs
         width: 500
-        height: 380
-        implicitHeight: 380
+        // As tall as the full list needs (up to 380), fixed while open so it never jumps
+        // when filtering; a short list leaves no empty block below.
+        property int fitHeight: 380
+        function fit() {
+            if (root.models.length === 0) { fitHeight = 260; return }
+            const rows = root.providers.length * 28 + root.models.length * 42 + 2 * Theme.spaceXs
+            const nav = (root.providers.length + 1) * (Theme.sizeControlMd + Theme.spaceXxs) + 2 * Theme.spaceXs
+            fitHeight = Math.min(380, 44 + 1 + Math.max(rows, nav))
+        }
+        height: fitHeight
+        implicitHeight: fitHeight
         margins: Theme.spaceSm // stay inside the window
         padding: 0
         focus: true
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
-        onAboutToShow: { placeForOpen(); root.query = ""; search.text = ""; search.forceActiveFocus() }
+        onAboutToShow: { fit(); placeForOpen(); root.query = ""; search.text = ""; search.forceActiveFocus() }
 
         enter: Transition {
             ParallelAnimation {

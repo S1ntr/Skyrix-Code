@@ -24,15 +24,6 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Theme.spaceXs
         SxLabel { text: qsTr("Providers"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
-        SxLabel {
-            width: parent.width
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
-            secondary: true
-            text: page.kind === "model"
-                  ? qsTr("Connect the AI providers Skyrix can run models on. Models, context windows and limits are read from each provider's API.")
-                  : qsTr("Web search for the agent. DuckDuckGo works without setup; add a key for faster, more reliable results.")
-        }
     }
 
     // Section switch: two large tabs, so it is obvious there are two lists here.

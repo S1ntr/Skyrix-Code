@@ -13,13 +13,6 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Theme.spaceXs
         SxLabel { text: qsTr("Agent accounts"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
-        SxLabel {
-            width: parent.width
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
-            secondary: true
-            text: qsTr("Use your subscription plans as model sources. Add several accounts per service and pick the one Skyrix uses; sign-in happens in the service's own app.")
-        }
     }
 
     Flickable {

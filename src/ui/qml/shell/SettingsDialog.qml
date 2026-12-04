@@ -111,7 +111,7 @@ T.Dialog {
         spacing: Theme.spaceXs
         width: parent ? parent.width : 0
         SxLabel { text: parent.title; font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
-        SxLabel { width: parent.width; text: parent.subtitle; secondary: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+        SxLabel { visible: text.length > 0; width: parent.width; text: parent.subtitle; secondary: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
     }
 
     // --- Appearance -------------------------------------------------------
@@ -119,7 +119,7 @@ T.Dialog {
         id: appearancePage
         Column {
             spacing: Theme.spaceXl
-            PageTitle { title: qsTr("Appearance"); subtitle: qsTr("Theme applies to every project and window.") }
+            PageTitle { title: qsTr("Appearance") }
             Row {
                 spacing: Theme.spaceMd
                 Repeater {
@@ -233,7 +233,6 @@ T.Dialog {
             PageTitle {
                 Layout.fillWidth: true
                 title: qsTr("Status bar")
-                subtitle: qsTr("Choose what the bar at the bottom of the window shows. Drag items in the preview or rows below to change the order.")
             }
 
             // Live preview
