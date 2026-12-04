@@ -51,15 +51,23 @@ bool EditorController::looksBinary(const QByteArray &head)
 QString EditorController::languageFor(const QString &fileName)
 {
     const QString ext = QFileInfo(fileName).suffix().toLower();
-    static const QHash<QString, QString> map{
-        {"cpp", "cpp"},   {"cc", "cpp"},      {"cxx", "cpp"},   {"h", "cpp"},     {"hpp", "cpp"},
-        {"c", "c"},       {"py", "python"},   {"js", "javascript"}, {"mjs", "javascript"},
-        {"ts", "typescript"}, {"tsx", "typescript"}, {"jsx", "javascript"}, {"json", "json"},
-        {"qml", "qml"},   {"rs", "rust"},     {"go", "go"},     {"java", "java"}, {"kt", "kotlin"},
-        {"cs", "csharp"}, {"rb", "ruby"},     {"php", "php"},   {"sh", "bash"},   {"ps1", "powershell"},
-        {"md", "markdown"}, {"markdown", "markdown"}, {"yml", "yaml"}, {"yaml", "yaml"},
-        {"toml", "toml"}, {"xml", "xml"},     {"html", "html"}, {"css", "css"},   {"sql", "sql"},
-        {"cmake", "cmake"}};
+    static const QHash<QString, QString> map{{"cpp", "cpp"},           {"cc", "cpp"},
+                                             {"cxx", "cpp"},           {"h", "cpp"},
+                                             {"hpp", "cpp"},           {"c", "c"},
+                                             {"py", "python"},         {"js", "javascript"},
+                                             {"mjs", "javascript"},    {"ts", "typescript"},
+                                             {"tsx", "typescript"},    {"jsx", "javascript"},
+                                             {"json", "json"},         {"qml", "qml"},
+                                             {"rs", "rust"},           {"go", "go"},
+                                             {"java", "java"},         {"kt", "kotlin"},
+                                             {"cs", "csharp"},         {"rb", "ruby"},
+                                             {"php", "php"},           {"sh", "bash"},
+                                             {"ps1", "powershell"},    {"md", "markdown"},
+                                             {"markdown", "markdown"}, {"yml", "yaml"},
+                                             {"yaml", "yaml"},         {"toml", "toml"},
+                                             {"xml", "xml"},           {"html", "html"},
+                                             {"css", "css"},           {"sql", "sql"},
+                                             {"cmake", "cmake"}};
     if (QFileInfo(fileName).fileName() == QLatin1String("CMakeLists.txt"))
         return QStringLiteral("cmake");
     return map.value(ext);
@@ -75,7 +83,8 @@ void EditorController::load(Doc &d)
     if (!fi.exists()) {
         d.problem = tr("The file no longer exists.");
     } else if (fi.size() > kMaxBytes) {
-        d.problem = tr("The file is too large to open here (%1 MB).").arg(fi.size() / (1024 * 1024));
+        d.problem =
+            tr("The file is too large to open here (%1 MB).").arg(fi.size() / (1024 * 1024));
     } else if (!f.open(QIODevice::ReadOnly)) {
         d.problem = tr("The file cannot be read: %1").arg(f.errorString());
     } else {
@@ -137,38 +146,17 @@ QVariantList EditorController::documents() const
     return out;
 }
 
-QString EditorController::path() const
-{
-    return cur() ? cur()->path : QString();
-}
-QString EditorController::text() const
-{
-    return cur() ? cur()->text : QString();
-}
-bool EditorController::dirty() const
-{
-    return cur() && cur()->text != cur()->saved;
-}
+QString EditorController::path() const { return cur() ? cur()->path : QString(); }
+QString EditorController::text() const { return cur() ? cur()->text : QString(); }
+bool EditorController::dirty() const { return cur() && cur()->text != cur()->saved; }
 bool EditorController::markdown() const
 {
     return cur() && languageFor(cur()->path) == QLatin1String("markdown");
 }
-QString EditorController::language() const
-{
-    return cur() ? languageFor(cur()->path) : QString();
-}
-bool EditorController::readOnly() const
-{
-    return !cur() || !cur()->problem.isEmpty();
-}
-QString EditorController::problem() const
-{
-    return cur() ? cur()->problem : QString();
-}
-bool EditorController::changedOnDisk() const
-{
-    return cur() && cur()->changedOnDisk;
-}
+QString EditorController::language() const { return cur() ? languageFor(cur()->path) : QString(); }
+bool EditorController::readOnly() const { return !cur() || !cur()->problem.isEmpty(); }
+QString EditorController::problem() const { return cur() ? cur()->problem : QString(); }
+bool EditorController::changedOnDisk() const { return cur() && cur()->changedOnDisk; }
 
 bool EditorController::anyDirty() const
 {

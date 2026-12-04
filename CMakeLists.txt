@@ -76,6 +76,7 @@ add_library(skyrix_core STATIC
   src/core/FileIndex.cpp src/core/FileIndex.h
   src/app/FileTreeModel.cpp src/app/FileTreeModel.h
   src/app/EditorController.cpp src/app/EditorController.h
+  src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h
   src/app/AccountsController.cpp src/app/AccountsController.h
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h
@@ -114,6 +115,7 @@ qt_add_qml_module(skyrix_code
   VERSION 1.0
   SOURCES
     src/ui/QmlSingletons.h
+    src/ui/CodeHighlighter.cpp src/ui/CodeHighlighter.h
   QML_FILES
     src/ui/qml/Main.qml
     ${SKYRIX_THEME_QML}

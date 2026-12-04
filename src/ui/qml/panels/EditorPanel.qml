@@ -11,12 +11,12 @@ Item {
     onProjectPathChanged: Editor.root = projectPath
     Component.onCompleted: Editor.root = projectPath
     property bool preview: false
-    // Dev hook (--open panel:editor[:preview]): the demo README.
+    // Dev hook (--open panel:editor[:preview|:code]): a demo file.
     Connections {
         target: Workspace
         function onDevOpen(what) {
             if (what.indexOf("editor") !== 0) return
-            Editor.open("README.md")
+            Editor.open(what === "editor:code" ? "src/main.cpp" : "README.md")
             root.preview = what === "editor:preview"
         }
     }
@@ -24,11 +24,13 @@ Item {
 
     // Text arrives from C++ only on open/switch/reload; typing goes back via edit().
     property bool loading: false
+    property string loadedPath: ""
     Connections {
         target: Editor
         function onTextReloaded() {
             root.loading = true
             area.text = Editor.text
+            root.loadedPath = Editor.path
             root.loading = false
             area.cursorPosition = 0
             flick.contentX = 0
@@ -236,9 +238,21 @@ Item {
                     selectionColor: Theme.bgActive
                     selectedTextColor: Theme.textPrimary
                     tabStopDistance: fontMetrics.averageCharacterWidth * 4
-                    onTextChanged: if (!root.loading) Editor.edit(text)
+                    // Only typing in the file that is shown counts (a tab switch or a
+                    // repaint by the highlighter also reports textChanged).
+                    onTextChanged: if (!root.loading && root.loadedPath === Editor.path) Editor.edit(text)
                     onCursorRectangleChanged: flick.ensureVisible(cursorRectangle)
                     FontMetrics { id: fontMetrics; font: area.font }
+                    CodeHighlighter {
+                        document: area.textDocument
+                        language: Editor.language
+                        colors: ({
+                            text: "" + Theme.synText, keyword: "" + Theme.synKeyword, type: "" + Theme.synType,
+                            string: "" + Theme.synString, number: "" + Theme.synNumber, comment: "" + Theme.synComment,
+                            function: "" + Theme.synFunction, punctuation: "" + Theme.synPunctuation,
+                            added: "" + Theme.synAdded, removed: "" + Theme.synRemoved
+                        })
+                    }
                     Keys.onPressed: (event) => {
                         if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_S) {
                             Editor.save()

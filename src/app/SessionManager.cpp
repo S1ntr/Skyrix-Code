@@ -1660,7 +1660,12 @@ void SessionManager::seedDemo()
             "## Layout\n\n- `src/core` services\n- `src/ui/qml` interface\n- [ ] Terminal panel\n"
             "- [x] Files panel\n\n> Colour appears only as the signal.\n");
         CheckpointStore::writeState(root + QStringLiteral("/src/main.cpp"), true,
-                                    "int main() { return 0; }\n");
+                                    "#include <QGuiApplication>\n\n// Skyrix Code entry point.\n"
+                                    "int main(int argc, char *argv[])\n{\n"
+                                    "    QGuiApplication app(argc, argv);\n"
+                                    "    const QString name = QStringLiteral(\"Skyrix\");\n"
+                                    "    if (argc > 1)\n        return 2;\n"
+                                    "    return app.exec();\n}\n");
         CheckpointStore::writeState(root + QStringLiteral("/src/app/SessionManager.cpp"), true,
                                     "// demo\n");
         // A real repository when git is installed, so the Files panel shows git status.

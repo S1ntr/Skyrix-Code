@@ -3,6 +3,10 @@
 #include <QtTest>
 
 #include "app/EditorController.h"
+#include "core/DocumentHighlighter.h"
+
+#include <QTextBlock>
+#include <QTextDocument>
 
 using namespace skyrix;
 
@@ -100,6 +104,32 @@ private slots:
         e.reload();
         QCOMPARE(e.text(), QString("three\n"));
         QVERIFY(!e.changedOnDisk());
+    }
+
+    void highlightsWholeDocument()
+    {
+        QTextDocument doc;
+        doc.setPlainText("int a = 1; /* start\nstill comment */\nreturn a;\n");
+        DocumentHighlighter h(&doc);
+        h.setColors({{"keyword", QColor("#ff0000")},
+                     {"comment", QColor("#00ff00")},
+                     {"type", QColor("#ff00ff")},
+                     {"number", QColor("#0000ff")}});
+        h.setLanguage("cpp");
+        auto colorAt = [&](int block, int pos) {
+            const QTextBlock b = doc.findBlockByNumber(block);
+            for (const QTextLayout::FormatRange &r : b.layout()->formats())
+                if (pos >= r.start && pos < r.start + r.length)
+                    return r.format.foreground().color().name();
+            return QString();
+        };
+        QCOMPARE(colorAt(0, 0), QString("#ff00ff")); // int (type)
+        QCOMPARE(colorAt(0, 8), QString("#0000ff")); // 1
+        QCOMPARE(colorAt(1, 2), QString("#00ff00")); // comment spans two lines
+        QCOMPARE(colorAt(2, 0), QString("#ff0000")); // return
+        // Unknown language: plain.
+        h.setLanguage("");
+        QCOMPARE(colorAt(0, 0), QString());
     }
 };
 
