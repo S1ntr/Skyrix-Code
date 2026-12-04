@@ -164,7 +164,7 @@ Rectangle {
                             width: parent.width
                             title: qsTr("New session")
                             time: qsTr("draft")
-                            agent: Workspace.labelOf(Workspace.agents, Workspace.agent)
+                            agent: Workspace.model
                             active: true
                             last: projectBlock.modelData.sessions.length === 0
                         }

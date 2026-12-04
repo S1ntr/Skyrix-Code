@@ -9,7 +9,7 @@ QtObject {
     // Everything the status bar can show. Order and visibility are the user's.
     readonly property var statusCatalog: [
         { id: "branch",  label: qsTr("Git branch"),        hint: qsTr("Branch of the current project") },
-        { id: "agent",   label: qsTr("Agent and model"),   hint: qsTr("What runs the current session") },
+        { id: "agent",   label: qsTr("Model"),             hint: qsTr("Model of the current session") },
         { id: "context", label: qsTr("Context window"),    hint: qsTr("How full the session context is") },
         { id: "claude",  label: qsTr("Claude usage"),      hint: qsTr("5-hour and weekly subscription limits") },
         { id: "codex",   label: qsTr("Codex usage"),       hint: qsTr("ChatGPT plan rate limits") },

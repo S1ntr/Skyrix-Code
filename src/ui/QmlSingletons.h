@@ -11,6 +11,7 @@
 #include "platform/WindowChrome.h"
 #include "app/ProvidersController.h"
 #include "app/StatsController.h"
+#include "app/MarkdownService.h"
 
 namespace skyrix::qml {
 
@@ -82,6 +83,19 @@ struct StatsSingleton {
 public:
     static inline skyrix::StatsController *instance = nullptr;
     static skyrix::StatsController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct MarkdownSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::MarkdownService)
+    QML_NAMED_ELEMENT(Markdown)
+    QML_SINGLETON
+public:
+    static inline skyrix::MarkdownService *instance = nullptr;
+    static skyrix::MarkdownService *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

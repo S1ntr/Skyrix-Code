@@ -14,7 +14,37 @@ Item {
         { kind: "tool", icon: "file-diff", title: "design/tokens.json", meta: "+42  −18" },
         { kind: "tool", icon: "terminal",  title: "python tools/gen_theme.py", meta: qsTr("done") },
         { kind: "tool", icon: "play",      title: "ctest --preset local", meta: qsTr("5 passed") },
-        { kind: "agent", text: qsTr("Tokens are updated and all tests pass. Muted text is #7A7A7A, which keeps 4.6:1 contrast on the canvas. Next I'm checking the light theme.") }
+        { kind: "agent", text: "## Done: graphite palette
+
+Tokens are updated and **all tests pass**. Muted text is `#7A7A7A`, which keeps *4.6:1* contrast on the canvas.
+
+| Token | Dark | Contrast |
+|:------|:-----|-------:|
+| `textPrimary` | #EDEDED | 15.8:1 |
+| `textSecondary` | #A1A1A1 | 7.9:1 |
+| `textMuted` | #7A7A7A | 4.6:1 |
+
+What changed:
+
+1. Backgrounds are achromatic, ~~slate~~ removed
+2. The gradient moved to `signalStart` / `signalEnd`
+   - used only for agent activity
+   - and for focus
+3. <u>Primary buttons</u> are light on dark
+
+- [x] Dark theme
+- [ ] Light theme
+
+> Contrast is measured against `bgApp`, not the sidebar.
+
+```python
+def contrast(a: str, b: str) -> float:
+    \"\"\"WCAG contrast ratio between two hex colours.\"\"\"
+    la, lb = luminance(a), luminance(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)  # 4.5 = AA
+```
+
+Next I'm checking the light theme." }
     ]
 
     ColumnLayout {
@@ -101,12 +131,8 @@ Item {
     }
     Component {
         id: agentMsg
-        SxLabel {
-            text: parent && parent.msg ? parent.msg.text : ""
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
-            font.pixelSize: Theme.fontSizeLg
-            lineHeight: 1.5
+        MarkdownView {
+            markdown: parent && parent.msg ? parent.msg.text : ""
         }
     }
     Component {

@@ -80,7 +80,7 @@ T.ItemDelegate {
 
     SxToolTip {
         visible: root.hovered
-        text: root.agent + (root.running ? qsTr(" is working on this session") : "")
+        text: root.running ? qsTr("Skyrix is working on this session (%1)").arg(root.agent) : root.agent
         delay: 900
     }
 }

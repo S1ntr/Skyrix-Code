@@ -12,18 +12,18 @@ QtObject {
     property var projects: [
         { id: "skyrix", name: "Skyrix Code", path: "~/Desktop/Skyrix/Projects/Skyrix Code", branch: "main", expanded: true,
           sessions: [
-              { id: "s-tokens",   title: "Design system tokens",      agent: "Skyrix",      time: "2m",  running: true },
-              { id: "s-provider", title: "Provider registry",          agent: "Claude Code", time: "2h",  running: false },
-              { id: "s-pty",      title: "Terminal spike with ConPTY", agent: "Codex",       time: "Wed", running: false }
+              { id: "s-tokens",   title: "Design system tokens",      agent: "claude-opus-5-5", time: "2m",  running: true },
+              { id: "s-provider", title: "Provider registry",          agent: "claude-sonnet-5-5", time: "2h",  running: false },
+              { id: "s-pty",      title: "Terminal spike with ConPTY", agent: "gpt-5", time: "Wed", running: false }
           ] },
         { id: "web", name: "Skyrix Website", path: "~/Projects/skyrix-web", branch: "redesign", expanded: true,
           sessions: [
-              { id: "s-hero",  title: "Landing page hero",   agent: "Skyrix", time: "1d", running: false },
-              { id: "s-blog",  title: "Blog MDX pipeline",   agent: "Codex",  time: "3d", running: false }
+              { id: "s-hero",  title: "Landing page hero",   agent: "claude-opus-5-5", time: "1d", running: false },
+              { id: "s-blog",  title: "Blog MDX pipeline",   agent: "gpt-5", time: "3d", running: false }
           ] },
         { id: "billing", name: "Billing API", path: "~/work/billing-api", branch: "main", expanded: false,
           sessions: [
-              { id: "s-stripe", title: "Stripe webhook retries", agent: "Claude Code", time: "1w", running: false }
+              { id: "s-stripe", title: "Stripe webhook retries", agent: "claude-sonnet-5-5", time: "1w", running: false }
           ] }
     ]
 
@@ -71,17 +71,10 @@ QtObject {
     }
 
     // --- Run settings chosen in the composer -------------------------------
-    property string agent: "skyrix"
     property string model: "claude-opus-5-5"
     property string effort: "high"
     property string permission: "ask"
 
-    readonly property var agents: [
-        { id: "skyrix", label: "Skyrix agent", hint: qsTr("Built-in agent, any API provider") },
-        { id: "claude", label: "Claude Code",  hint: qsTr("Your Claude subscription via the official CLI") },
-        { id: "codex",  label: "Codex",        hint: qsTr("Your ChatGPT plan via codex app-server") },
-        { id: "gemini", label: "Gemini CLI",   hint: qsTr("Agent Client Protocol") }
-    ]
     // Models come only from connected providers' APIs (Settings → Providers).
     readonly property var models: Providers.models
     readonly property var providers: {

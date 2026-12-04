@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(SkyrixCode VERSION 0.1.0 LANGUAGES CXX)
+project(SkyrixCode VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,11 @@ set_source_files_properties(${SKYRIX_THEME_QML} PROPERTIES
   QT_QML_SINGLETON_TYPE TRUE
   QT_RESOURCE_ALIAS design/Theme.qml)
 
+# --- Third party: md4c (Markdown parser, MIT, vendored) ---
+add_library(md4c STATIC third_party/md4c/md4c.c)
+target_include_directories(md4c PUBLIC third_party/md4c)
+set_target_properties(md4c PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+
 # --- Core library: C++ services, no QML/UI dependency ---
 add_library(skyrix_core STATIC
   src/core/AppInfo.cpp src/core/AppInfo.h
@@ -54,9 +59,12 @@ add_library(skyrix_core STATIC
   src/core/UsageStore.cpp src/core/UsageStore.h
   src/app/ProvidersController.cpp src/app/ProvidersController.h
   src/app/StatsController.cpp src/app/StatsController.h
+  src/app/MarkdownService.cpp src/app/MarkdownService.h
+  src/core/Markdown.cpp src/core/Markdown.h
+  src/core/SyntaxHighlighter.cpp src/core/SyntaxHighlighter.h
 )
 target_include_directories(skyrix_core PUBLIC src)
-target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql)
+target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql PRIVATE md4c)
 if(WIN32)
   target_link_libraries(skyrix_core PRIVATE dwmapi crypt32 advapi32)
 endif()
@@ -115,6 +123,8 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/ProvidersPage.qml
     src/ui/qml/settings/ActivityHeatmap.qml
     src/ui/qml/settings/StatisticsPage.qml
+    src/ui/qml/chat/MarkdownView.qml
+    src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml
     src/ui/qml/state/Prefs.qml
     src/ui/qml/shell/ActivityBar.qml

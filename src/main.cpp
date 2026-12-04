@@ -18,6 +18,7 @@
 
 #include "app/ProvidersController.h"
 #include "app/StatsController.h"
+#include "app/MarkdownService.h"
 #include "core/Database.h"
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
@@ -136,6 +137,8 @@ int main(int argc, char *argv[])
         providers.load(); // network refresh only for real runs
     skyrix::qml::ProvidersSingleton::instance = &providers;
     skyrix::qml::StatsSingleton::instance = &stats;
+    skyrix::MarkdownService markdown;
+    skyrix::qml::MarkdownSingleton::instance = &markdown;
     skyrix::qml::WindowChromeSingleton::instance = &windowChrome;
 
     QQmlApplicationEngine engine;

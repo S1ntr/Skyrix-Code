@@ -1,0 +1,85 @@
+#include <QtTest>
+
+#include "core/Markdown.h"
+#include "core/SyntaxHighlighter.h"
+
+using namespace skyrix;
+
+class TestMarkdown : public QObject {
+    Q_OBJECT
+    static QVariantMap at(const QVariantList &l, int i) { return l.value(i).toMap(); }
+
+private slots:
+    void inlineFormatting()
+    {
+        const auto b = parseMarkdown("**bold** *it* ~~gone~~ <u>under</u> `code` [link](https://x.dev) <script>x</script>");
+        QCOMPARE(b.size(), 1);
+        const QString h = at(b, 0).value("html").toString();
+        QVERIFY(h.contains("<b>bold</b>"));
+        QVERIFY(h.contains("<i>it</i>"));
+        QVERIFY(h.contains("<s>gone</s>"));
+        QVERIFY(h.contains("<u>under</u>"));
+        QVERIFY(h.contains("font-family:'JetBrains Mono'"));
+        QVERIFY(h.contains("href=\"https://x.dev\""));
+        QVERIFY(!h.contains("<script>"));       // raw HTML is shown as text
+        QVERIFY(h.contains("&lt;script&gt;"));
+    }
+
+    void blocks()
+    {
+        const auto b = parseMarkdown(
+            "# Title\n\nPara one.\n\n- a\n- b\n  1. inner\n- [x] done\n- [ ] todo\n\n"
+            "> quoted *text*\n\n| Name | Count |\n|:-----|------:|\n| x | 1 |\n| y | 2 |\n\n"
+            "```cpp\nint main() { return 0; }\n```\n\n---\n");
+        QCOMPARE(at(b, 0).value("type").toString(), QStringLiteral("h"));
+        QCOMPARE(at(b, 0).value("level").toInt(), 1);
+        QCOMPARE(at(b, 1).value("type").toString(), QStringLiteral("p"));
+        const QVariantMap list = at(b, 2);
+        QCOMPARE(list.value("type").toString(), QStringLiteral("list"));
+        const QVariantList items = list.value("items").toList();
+        QCOMPARE(items.size(), 4);
+        QCOMPARE(items[0].toMap().value("html").toString(), QStringLiteral("a"));
+        const QVariantList nested = items[1].toMap().value("blocks").toList();
+        QCOMPARE(nested.size(), 1);
+        QVERIFY(nested[0].toMap().value("ordered").toBool());
+        QCOMPARE(items[2].toMap().value("task").toInt(), 1);
+        QCOMPARE(items[3].toMap().value("task").toInt(), 0);
+        QCOMPARE(at(b, 3).value("type").toString(), QStringLiteral("quote"));
+        const QVariantMap table = at(b, 4);
+        QCOMPARE(table.value("type").toString(), QStringLiteral("table"));
+        QCOMPARE(table.value("header").toList().size(), 2);
+        QCOMPARE(table.value("rows").toList().size(), 2);
+        QCOMPARE(table.value("align").toList()[1].toString(), QStringLiteral("right"));
+        const QVariantMap code = at(b, 5);
+        QCOMPARE(code.value("lang").toString(), QStringLiteral("cpp"));
+        QCOMPARE(code.value("code").toString(), QStringLiteral("int main() { return 0; }"));
+        QCOMPARE(at(b, 6).value("type").toString(), QStringLiteral("hr"));
+    }
+
+    void unsafeLinksNeutralised()
+    {
+        const QString h = at(parseMarkdown("[x](javascript:alert(1))"), 0).value("html").toString();
+        QVERIFY(!h.contains("javascript:"));
+    }
+
+    void highlighter()
+    {
+        SyntaxColors c{"#t", "#k", "#ty", "#s", "#n", "#c", "#f", "#p", "#a", "#r"};
+        const QString h = highlightCode("int x = 42; // hi <b>\nreturn foo(\"s\");", "cpp", c);
+        QVERIFY(h.contains("color:#ty\">int"));
+        QVERIFY(h.contains("color:#n\">42"));
+        QVERIFY(h.contains("color:#c\">//&nbsp;hi&nbsp;&lt;b&gt;"));
+        QVERIFY(h.contains("color:#k\">return"));
+        QVERIFY(h.contains("color:#f\">foo"));
+        QVERIFY(h.contains("color:#s\">&quot;s&quot;"));
+        QVERIFY(h.contains("<br/>"));
+        const QString d = highlightCode("+add\n-del", "diff", c);
+        QVERIFY(d.contains("color:#a\">+add"));
+        QVERIFY(d.contains("color:#r\">-del"));
+        QCOMPARE(languageDisplayName("ts"), QStringLiteral("TypeScript"));
+        QVERIFY(highlightCode("<x>", "nope", c).contains("&lt;x&gt;"));
+    }
+};
+
+QTEST_APPLESS_MAIN(TestMarkdown)
+#include "test_markdown.moc"

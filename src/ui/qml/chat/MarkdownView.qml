@@ -1,0 +1,310 @@
+import QtQuick
+import QtQuick.Layouts
+import Skyrix
+
+// Renders Markdown (GFM) as native Qt Quick blocks: headings, paragraphs with
+// inline formatting, lists (nested, ordered, tasks), quotes, tables, rules and
+// highlighted code blocks. Either set `markdown`, or pass parsed `blocks`.
+Column {
+    id: root
+    property string markdown: ""
+    property var blocks: parsedBlocks
+    property real fontSize: Theme.fontSizeLg
+    property color textColor: Theme.textPrimary
+
+    readonly property var inlineStyle: ({
+        codeFg: "" + Theme.textPrimary,
+        codeBg: "" + Theme.codeInlineBg,
+        link: "" + Theme.accent,
+        mono: Theme.fontMonoResolved
+    })
+    readonly property var parsedBlocks: markdown.length > 0 ? Markdown.parse(markdown, inlineStyle) : []
+
+    spacing: Theme.spaceMd
+
+    Repeater {
+        model: root.blocks
+        delegate: Loader {
+            id: blockLoader
+            required property var modelData
+            required property int index
+            width: root.width
+            sourceComponent: {
+                switch (modelData.type) {
+                case "h": return heading
+                case "code": return code
+                case "quote": return quote
+                case "list": return list
+                case "table": return table
+                case "hr": return rule
+                }
+                return paragraph
+            }
+            property var block: modelData
+        }
+    }
+
+    component RichText: TextEdit {
+        textFormat: TextEdit.RichText
+        wrapMode: TextEdit.Wrap
+        readOnly: true
+        selectByMouse: true
+        persistentSelection: false
+        color: root.textColor
+        selectionColor: Theme.accentMuted
+        selectedTextColor: Theme.textPrimary
+        font.family: Theme.fontUiResolved
+        font.pixelSize: root.fontSize
+        onLinkActivated: (link) => Qt.openUrlExternally(link)
+        HoverHandler { cursorShape: parent.hoveredLink.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor }
+    }
+
+    Component {
+        id: paragraph
+        RichText {
+            text: parent ? parent.block.html : ""
+        }
+    }
+
+    Component {
+        id: heading
+        Item {
+            readonly property var b: parent ? parent.block : ({})
+            implicitHeight: h.implicitHeight + (b.level <= 2 ? Theme.spaceXs : 0)
+            RichText {
+                id: h
+                width: parent.width
+                y: parent.b.level <= 2 ? Theme.spaceXs : 0
+                text: parent.b.html || ""
+                font.pixelSize: parent.b.level === 1 ? Theme.fontSize2xl : parent.b.level === 2 ? Theme.fontSizeXl + 1 : parent.b.level === 3 ? Theme.fontSizeXl - 1 : root.fontSize
+                font.weight: Theme.fontWeightSemibold
+            }
+        }
+    }
+
+    Component {
+        id: code
+        CodeBlock {
+            language: parent ? parent.block.lang : ""
+            code: parent ? parent.block.code : ""
+        }
+    }
+
+    Component {
+        id: rule
+        Item {
+            implicitHeight: Theme.spaceSm * 2 + 1
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.border }
+        }
+    }
+
+    Component {
+        id: quote
+        Item {
+            readonly property var b: parent ? parent.block : ({})
+            implicitHeight: inner.implicitHeight
+            Rectangle { width: 2; height: parent.height; radius: 1; color: Theme.borderStrong }
+            Loader {
+                id: inner
+                x: Theme.spaceMd + 2
+                width: parent.width - x
+                source: "MarkdownView.qml"
+                onLoaded: { item.blocks = Qt.binding(() => parent.b.blocks); item.textColor = Theme.textSecondary; item.width = Qt.binding(() => inner.width) }
+            }
+        }
+    }
+
+    Component {
+        id: list
+        Column {
+            id: lst
+            readonly property var b: parent ? parent.block : ({})
+            spacing: Theme.spaceXs + 1
+            Repeater {
+                model: lst.b.items
+                delegate: Item {
+                    id: li
+                    required property var modelData
+                    required property int index
+                    width: lst.width
+                    implicitHeight: Math.max(marker.implicitHeight, body.implicitHeight)
+                    readonly property real gutter: lst.b.ordered ? 26 : 18
+
+                    Item {
+                        id: marker
+                        width: li.gutter
+                        implicitHeight: root.fontSize * 1.5
+                        // checkbox / number / bullet
+                        Rectangle {
+                            visible: li.modelData.task >= 0
+                            width: 13; height: 13; radius: 3
+                            y: (root.fontSize * 1.5 - height) / 2
+                            color: li.modelData.task === 1 ? Theme.primaryFill : "transparent"
+                            border.width: 1
+                            border.color: li.modelData.task === 1 ? Theme.primaryFill : Theme.borderStrong
+                            SxIcon { anchors.centerIn: parent; visible: li.modelData.task === 1; name: "check"; size: 11; color: Theme.primaryText }
+                        }
+                        SxLabel {
+                            visible: li.modelData.task < 0 && lst.b.ordered
+                            text: (lst.b.start + li.index) + "."
+                            color: Theme.textSecondary
+                            font.pixelSize: root.fontSize
+                            font.features: { "tnum": 1 }
+                            height: root.fontSize * 1.5
+                        }
+                        Rectangle {
+                            visible: li.modelData.task < 0 && !lst.b.ordered
+                            width: 5; height: 5; radius: 2.5
+                            x: 4
+                            y: (root.fontSize * 1.5 - height) / 2
+                            color: Theme.textSecondary
+                        }
+                    }
+                    Column {
+                        id: body
+                        x: li.gutter
+                        width: li.width - li.gutter
+                        spacing: Theme.spaceXs
+                        RichText {
+                            width: parent.width
+                            text: li.modelData.html
+                            visible: text.length > 0
+                            color: li.modelData.task === 1 ? Theme.textSecondary : root.textColor
+                        }
+                        Loader {
+                            active: li.modelData.blocks.length > 0
+                            width: parent.width
+                            source: "MarkdownView.qml"
+                            onLoaded: { item.blocks = Qt.binding(() => li.modelData.blocks); item.width = Qt.binding(() => width); item.spacing = Theme.spaceXs }
+                                    }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: table
+        Flickable {
+            id: tf
+            readonly property var b: parent ? parent.block : ({})
+            readonly property int cols: b.header ? b.header.length : 0
+            readonly property var allRows: {
+                const out = [{ cells: b.header || [], header: true }]
+                for (const r of (b.rows || [])) out.push({ cells: r, header: false })
+                return out
+            }
+            readonly property real pad: Theme.spaceMd
+            // Column widths from measured cell text, capped so long cells wrap.
+            readonly property var colWidths: {
+                const w = []
+                for (let c = 0; c < cols; ++c) w.push(48)
+                for (let i = 0; i < meas.count; ++i) {
+                    const it = meas.itemAt(i)
+                    if (!it) continue
+                    const c = i % cols
+                    w[c] = Math.max(w[c], Math.min(it.implicitWidth, 320))
+                }
+                return w.map(x => Math.ceil(x) + 2 * pad)
+            }
+            readonly property real tableWidth: colWidths.reduce((a, x) => a + x, 0)
+
+            implicitHeight: frame.height
+            contentWidth: frame.width
+            contentHeight: frame.height
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            interactive: contentWidth > width
+
+            // Hidden measuring texts, one per cell (row-major).
+            Repeater {
+                id: meas
+                model: {
+                    const flat = []
+                    for (const r of tf.allRows) for (let c = 0; c < tf.cols; ++c) flat.push({ html: r.cells[c] || "", header: r.header })
+                    return flat
+                }
+                delegate: Text {
+                    required property var modelData
+                    visible: false
+                    textFormat: Text.RichText
+                    text: modelData.html
+                    font.family: Theme.fontUiResolved
+                    font.pixelSize: root.fontSize - 1
+                    font.weight: modelData.header ? Theme.fontWeightSemibold : Theme.fontWeightRegular
+                }
+            }
+
+            Rectangle {
+                id: frame
+                width: Math.max(tf.tableWidth, tf.width)
+                height: rowsCol.height
+                radius: Theme.radiusLg
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.border
+                clip: true
+
+                Column {
+                    id: rowsCol
+                    width: parent.width
+                    Repeater {
+                        model: tf.allRows
+                        delegate: Item {
+                            id: rowItem
+                            required property var modelData
+                            required property int index
+                            property real h: 34
+                            width: rowsCol.width
+                            height: h
+                            function update() {
+                                let m = 34
+                                for (let i = 0; i < cellsRep.count; ++i) {
+                                    const it = cellsRep.itemAt(i)
+                                    if (it) m = Math.max(m, it.need)
+                                }
+                                h = m
+                            }
+                            Rectangle { anchors.fill: parent; color: Theme.bgSurface; visible: rowItem.modelData.header }
+                            Rectangle {
+                                anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border
+                                visible: rowItem.index < tf.allRows.length - 1
+                            }
+                            Repeater {
+                                id: cellsRep
+                                model: tf.cols
+                                delegate: Item {
+                                    required property int index
+                                    readonly property real need: cellText.implicitHeight + 2 * Theme.spaceSm
+                                    onNeedChanged: rowItem.update()
+                                    x: { let s = 0; for (let c = 0; c < index; ++c) s += tf.colWidths[c]; return s }
+                                    width: index === tf.cols - 1 ? rowItem.width - x : tf.colWidths[index]
+                                    height: rowItem.h
+                                    TextEdit {
+                                        id: cellText
+                                        x: tf.pad
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 2 * tf.pad
+                                        textFormat: TextEdit.RichText
+                                        wrapMode: TextEdit.Wrap
+                                        readOnly: true
+                                        selectByMouse: true
+                                        text: rowItem.modelData.cells[index] || ""
+                                        color: Theme.textPrimary
+                                        font.family: Theme.fontUiResolved
+                                        font.pixelSize: root.fontSize - 1
+                                        font.weight: rowItem.modelData.header ? Theme.fontWeightSemibold : Theme.fontWeightRegular
+                                        horizontalAlignment: tf.b.align[index] === "right" ? TextEdit.AlignRight
+                                                           : tf.b.align[index] === "center" ? TextEdit.AlignHCenter : TextEdit.AlignLeft
+                                        onLinkActivated: (link) => Qt.openUrlExternally(link)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

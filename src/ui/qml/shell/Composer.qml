@@ -83,14 +83,6 @@ Rectangle {
             SxIconButton { iconName: "paperclip"; tooltip: qsTr("Attach files or images"); size: Theme.sizeControlSm + 2; iconSize: Theme.sizeIconSm }
             Rectangle { implicitWidth: 1; implicitHeight: 14; color: Theme.border; Layout.leftMargin: Theme.spaceXs; Layout.rightMargin: Theme.spaceXs }
 
-            SxChoiceChip {
-                compact: root.narrow
-                title: qsTr("Agent")
-                iconName: "bot"
-                options: Workspace.agents
-                currentId: Workspace.agent
-                onPicked: (id) => Workspace.agent = id
-            }
             SxModelPicker {
                 compact: root.width < 460
                 providers: Workspace.providers

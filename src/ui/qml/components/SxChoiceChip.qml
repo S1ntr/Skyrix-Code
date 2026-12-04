@@ -64,6 +64,8 @@ T.Button {
         border.color: Theme.focusRing
     }
 
+    Connections { target: Workspace; function onDevOpen(what) { if (what === "chip:" + root.title.toLowerCase()) pop.open() } }
+
     T.Popup {
         id: pop
         // Decided when opening: mapToItem() is not a reactive binding.
@@ -78,6 +80,9 @@ T.Button {
         y: openUp ? -height - Theme.spaceXs : root.height + Theme.spaceXs
         x: 0
         width: 280
+        // Explicit size: a Popup sized only implicitly gave its background zero height.
+        height: optionsCol.implicitHeight + 2 * Theme.spaceXs
+        implicitHeight: height
         padding: Theme.spaceXs
         focus: true
         onAboutToShow: placeForOpen()
@@ -92,6 +97,7 @@ T.Button {
         exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.motionFast } }
 
         contentItem: Column {
+            id: optionsCol
             spacing: 0
             SxLabel {
                 visible: root.title.length > 0

@@ -89,9 +89,8 @@ Rectangle {
         id: agentItem
         Row {
             spacing: Theme.spaceXs + 1
-            SxIcon { name: "bot"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
-            Seg { text: Workspace.labelOf(Workspace.agents, Workspace.agent) }
-            Seg { text: Workspace.model; mono: true; color: Theme.textMuted }
+            SxIcon { name: "cpu"; size: 13; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+            Seg { text: Workspace.model; mono: true }
         }
     }
     Component {

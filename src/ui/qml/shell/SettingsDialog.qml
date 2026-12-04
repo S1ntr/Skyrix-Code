@@ -33,7 +33,7 @@ T.Dialog {
         { id: "statusbar",  label: qsTr("Status bar"), icon: "panel-bottom" },
         { id: "providers",  label: qsTr("Providers"),  icon: "plug" },
         { id: "statistics", label: qsTr("Statistics"), icon: "chart" },
-        { id: "agents",     label: qsTr("Agents"),     icon: "bot" }
+        { id: "subscriptions", label: qsTr("Subscriptions"), icon: "key" }
     ]
 
     contentItem: RowLayout {
@@ -97,7 +97,7 @@ T.Dialog {
                 sourceComponent: root.page === "appearance" ? appearancePage
                                : root.page === "statusbar" ? statusPage
                                : root.page === "providers" ? providersPage
-                               : root.page === "statistics" ? statisticsPage : agentsPage
+                               : root.page === "statistics" ? statisticsPage : subscriptionsPage
             }
         }
     }
@@ -293,10 +293,14 @@ T.Dialog {
     Component { id: providersPage; ProvidersPage {} }
     Component { id: statisticsPage; StatisticsPage {} }
     Component {
-        id: agentsPage
+        id: subscriptionsPage
         Column {
             spacing: Theme.spaceLg
-            PageTitle { title: qsTr("Agents"); subtitle: qsTr("Skyrix runs its own agent and can host the official Claude Code, Codex and Gemini CLIs. You sign in to each CLI yourself; Skyrix never sees those credentials.") }
+            PageTitle {
+                title: qsTr("Subscriptions")
+                subtitle: qsTr("Use a Claude Pro/Max or ChatGPT plan instead of an API key. You sign in through the provider's own official app (Claude Code or Codex) in Skyrix's terminal; Skyrix never sees or stores those credentials. Sessions still look and work like any Skyrix session.")
+            }
+            SxLabel { text: qsTr("Available in a later step of this phase plan (phase 5)."); muted: true }
         }
     }
 }
