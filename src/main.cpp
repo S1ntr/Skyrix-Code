@@ -155,6 +155,8 @@ int main(int argc, char *argv[])
     sessions.ensureModel();
     QObject::connect(&providers, &skyrix::ProvidersController::changed, &sessions,
                      &skyrix::SessionManager::ensureModel);
+    QObject::connect(&providers, &skyrix::ProvidersController::changed, &sessions,
+                     &skyrix::SessionManager::contextChanged); // context windows come from the API
     skyrix::qml::SessionsSingleton::instance = &sessions;
     skyrix::MarkdownService markdown;
     skyrix::qml::MarkdownSingleton::instance = &markdown;

@@ -4,7 +4,8 @@ import QtQuick.Templates as T
 import Skyrix
 
 // User-arranged status bar: items, order and visibility come from Prefs
-// (Settings → Status bar). Values are placeholders until UsageService (phase 6).
+// (Settings → Status bar). Only real data: anything not known shows "–" with a
+// tooltip that says why (subscription limits arrive with Agent accounts, phase 5).
 Rectangle {
     id: root
     implicitHeight: Theme.sizeStatusBar
@@ -71,10 +72,13 @@ Rectangle {
     component Usage: Row {
         id: usage
         property string label
-        property real value
+        property real value: -1 // < 0: unknown
+        property string hint
         spacing: Theme.spaceXs + 1
-        SxProgressRing { value: usage.value; size: 12; thickness: 2; anchors.verticalCenter: parent.verticalCenter }
+        SxProgressRing { value: Math.max(0, usage.value); size: 12; thickness: 2; anchors.verticalCenter: parent.verticalCenter }
         Seg { text: usage.label + " " + (usage.value >= 0 ? Math.round(usage.value * 100) + "%" : "–") }
+        HoverHandler { id: usageHover }
+        SxToolTip { visible: usageHover.hovered && usage.hint.length > 0; text: usage.hint }
     }
 
     Component {
@@ -96,18 +100,41 @@ Rectangle {
     Component {
         id: contextItem
         Row {
+            id: ctx
+            readonly property real tokens: Sessions.contextTokens
+            readonly property real window: Sessions.contextWindow
+            readonly property bool known: tokens >= 0 && window > 0
+            readonly property real fraction: known ? Math.min(1, tokens / window) : 0
+            function compact(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n) }
             spacing: Theme.spaceXs + 1
             Rectangle {
                 width: 32; height: 4; radius: 2
                 color: Theme.bgActive
                 anchors.verticalCenter: parent.verticalCenter
-                Rectangle { width: parent.width * 0.42; height: parent.height; radius: 2; color: Theme.textSecondary }
+                Rectangle {
+                    width: parent.width * ctx.fraction; height: parent.height; radius: 2
+                    color: ctx.fraction > 0.9 ? Theme.danger : ctx.fraction > 0.75 ? Theme.warning : Theme.textSecondary
+                }
             }
-            Seg { text: qsTr("Context 42%") }
+            Seg { text: ctx.known ? qsTr("Context %1%").arg(Math.round(ctx.fraction * 100)) : qsTr("Context –") }
+            HoverHandler { id: ctxHover }
+            SxToolTip {
+                visible: ctxHover.hovered
+                text: ctx.known ? qsTr("%1 of %2 tokens used by the last request").arg(ctx.compact(ctx.tokens)).arg(ctx.compact(ctx.window))
+                    : ctx.tokens < 0 ? qsTr("No request in this session yet")
+                    : qsTr("The provider does not report this model's context window")
+            }
         }
     }
-    Component { id: claudeItem; Row { spacing: Theme.spaceMd; Usage { label: qsTr("Claude 5h"); value: 0.34 } Usage { label: qsTr("week"); value: 0.81 } } }
-    Component { id: codexItem; Usage { label: "Codex"; value: -1 } }
+    Component {
+        id: claudeItem
+        Row {
+            spacing: Theme.spaceMd
+            Usage { label: qsTr("Claude 5h"); hint: qsTr("Connect a Claude subscription in Settings → Agent accounts to see its limits") }
+            Usage { label: qsTr("week"); hint: qsTr("Connect a Claude subscription in Settings → Agent accounts to see its limits") }
+        }
+    }
+    Component { id: codexItem; Usage { label: "Codex"; hint: qsTr("Connect a ChatGPT plan in Settings → Agent accounts to see its limits") } }
     Component {
         id: spendItem
         Seg {

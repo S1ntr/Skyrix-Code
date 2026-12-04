@@ -74,7 +74,6 @@ T.ItemDelegate {
             height: parent.height
             radius: Theme.radiusSm
             color: root.active ? Theme.bgActive : root.hovered ? Theme.bgHover : "transparent"
-            Behavior on color { ColorAnimation { duration: Theme.motionFast } }
         }
     }
 

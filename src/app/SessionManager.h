@@ -46,6 +46,11 @@ class SessionManager : public QObject {
     // A question from the agent (ask_user) in the current session, or empty:
     // {id, question, options: [{key, label, description, tag}], allowCustom}.
     Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged)
+    // Context use of the current session: tokens of the latest model call (prompt +
+    // output, -1 when unknown) and the model's context window from the provider API
+    // (0 when the provider does not report it).
+    Q_PROPERTY(qint64 contextTokens READ contextTokens NOTIFY contextChanged)
+    Q_PROPERTY(qint64 contextWindow READ contextWindow NOTIFY contextChanged)
     // Run settings of the current session (a new session takes the last used ones).
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY runSettingsChanged)
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY runSettingsChanged)
@@ -66,6 +71,8 @@ public:
     QVariantList queue() const;
     QVariantMap permissionRequest() const;
     QVariantMap question() const;
+    qint64 contextTokens() const;
+    qint64 contextWindow() const;
 
     QString model() const { return m_model; }
     QString effort() const { return m_effort; }
@@ -130,6 +137,7 @@ signals:
     void runSettingsChanged();
     void permissionChanged();
     void questionChanged();
+    void contextChanged();
 
 private:
     struct Run {

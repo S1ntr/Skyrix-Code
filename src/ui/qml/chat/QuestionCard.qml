@@ -69,14 +69,19 @@ Rectangle {
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                implicitHeight: Math.max(40, optRow.implicitHeight + 2 * Theme.spaceSm)
+                // Templates delegates have no padding of their own: set all four sides,
+                // and size from the content so multi-line descriptions never clip.
+                implicitHeight: optRow.implicitHeight + topPadding + bottomPadding
                 hoverEnabled: true
-                leftPadding: Theme.spaceSm
+                topPadding: Theme.spaceSm + 2
+                bottomPadding: Theme.spaceSm + 2
+                leftPadding: Theme.spaceMd
                 rightPadding: Theme.spaceMd
                 onClicked: root.choose(index)
                 contentItem: RowLayout {
                     id: optRow
                     spacing: Theme.spaceMd
+                    // Aligned with the label's first line, not the whole option.
                     SxKeycap { Layout.alignment: Qt.AlignTop; Layout.topMargin: 1; sequence: opt.modelData.key }
                     ColumnLayout {
                         Layout.fillWidth: true

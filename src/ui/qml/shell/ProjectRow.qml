@@ -70,6 +70,5 @@ T.ItemDelegate {
     background: Rectangle {
         radius: Theme.radiusSm
         color: root.hovered ? Theme.bgHover : "transparent"
-        Behavior on color { ColorAnimation { duration: Theme.motionFast } }
     }
 }

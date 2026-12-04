@@ -218,6 +218,18 @@ bool SessionStore::appendMessage(MessageRecord &m)
     return true;
 }
 
+qint64 SessionStore::lastContextTokens(const QString &sessionId) const
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral(
+        "SELECT input_tokens + cache_read_tokens + cache_write_tokens + output_tokens"
+        " FROM usage WHERE session = ? ORDER BY at DESC, id DESC LIMIT 1"));
+    q.addBindValue(sessionId);
+    if (q.exec() && q.next())
+        return q.value(0).toLongLong();
+    return -1;
+}
+
 QString SessionStore::setting(const QString &key, const QString &fallback) const
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));

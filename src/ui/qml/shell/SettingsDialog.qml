@@ -34,7 +34,7 @@ T.Dialog {
         { id: "statusbar",  label: qsTr("Status bar"), icon: "panel-bottom" },
         { id: "providers",  label: qsTr("Providers"),  icon: "plug" },
         { id: "statistics", label: qsTr("Statistics"), icon: "chart" },
-        { id: "subscriptions", label: qsTr("Subscriptions"), icon: "key" }
+        { id: "subscriptions", label: qsTr("Agent accounts"), icon: "key" }
     ]
 
     contentItem: RowLayout {
@@ -298,10 +298,16 @@ T.Dialog {
         Column {
             spacing: Theme.spaceLg
             PageTitle {
-                title: qsTr("Subscriptions")
-                subtitle: qsTr("Use a Claude Pro/Max or ChatGPT plan instead of an API key. You sign in through the provider's own official app (Claude Code or Codex) in Skyrix's terminal; Skyrix never sees or stores those credentials. Sessions still look and work like any Skyrix session.")
+                title: qsTr("Agent accounts")
+                subtitle: qsTr("Use your Claude Pro/Max, ChatGPT, Gemini or OpenCode plans instead of an API key, with several accounts per service and a one-click switch. You sign in with the service's own official app (Claude Code, Codex, Gemini CLI, OpenCode) in Skyrix's terminal, by Google or email as that app offers; Skyrix never sees or stores those credentials. Sessions still look and work like any Skyrix session.")
             }
-            SxLabel { text: qsTr("Available in a later step of this phase plan (phase 5)."); muted: true }
+            SxLabel {
+                width: parent.width
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                text: qsTr("Coming with the terminal panel: signing in needs it. Until then the status bar shows “–” for plan limits.")
+                muted: true
+            }
         }
     }
 }

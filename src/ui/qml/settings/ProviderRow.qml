@@ -21,7 +21,6 @@ Rectangle {
     color: formOpen || confirmingRemove ? Theme.bgSurface : hover.hovered ? Theme.bgHover : "transparent"
     border.width: formOpen || confirmingRemove ? 1 : 0
     border.color: Theme.border
-    Behavior on color { ColorAnimation { duration: Theme.motionFast } }
     HoverHandler { id: hover }
 
     onCheckingChanged: if (!checking && p.status === "connected") { editing = false; keyField.text = "" }

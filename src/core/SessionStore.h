@@ -65,6 +65,9 @@ public:
     // Assigns id and the next seq of the session.
     bool appendMessage(MessageRecord &m);
 
+    // Prompt + output tokens of the session's latest model call (usage table), -1 if none.
+    qint64 lastContextTokens(const QString &sessionId) const;
+
     QString setting(const QString &key, const QString &fallback = {}) const;
     bool setSetting(const QString &key, const QString &value);
 

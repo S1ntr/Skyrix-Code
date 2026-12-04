@@ -75,6 +75,8 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::questionChanged);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
+    connect(this, &SessionManager::runSettingsChanged, this, &SessionManager::contextChanged);
     m_clock.start();
 }
 
@@ -865,6 +867,8 @@ void SessionManager::recordUsage(const QString &sessionId, const Run &run)
                              u.cacheWriteTokens * mi.pricing.cacheWrite) /
                             1e6;
     m_stats->record(r);
+    if (sessionId == m_currentSession)
+        emit contextChanged();
 }
 
 void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonArray &content,
@@ -1111,6 +1115,21 @@ QVariantMap SessionManager::permissionRequest() const
             {"preview", tool->preview(call.input, it->ctx)},
             {"kind", QString::fromLatin1(kind)},
             {"outside", outside}};
+}
+
+qint64 SessionManager::contextTokens() const
+{
+    return m_currentSession.isEmpty() ? -1 : m_store.lastContextTokens(m_currentSession);
+}
+
+qint64 SessionManager::contextWindow() const
+{
+    if (!m_registry || m_model.isEmpty())
+        return 0;
+    for (const ModelInfo &m : m_registry->allModels())
+        if (m.id == m_model)
+            return m.contextWindow;
+    return 0;
 }
 
 QVariantMap SessionManager::question() const
