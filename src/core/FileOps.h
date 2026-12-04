@@ -19,9 +19,9 @@ public:
         QString to;   // Created/Moved: the relative path now; Trashed: where it lies in the trash
     };
     struct Result {
-        QStringList paths;      // created/moved items, relative
-        QString error;          // empty = ok
-        QList<Change> changes;  // what happened (also before an error)
+        QStringList paths;     // created/moved items, relative
+        QString error;         // empty = ok
+        QList<Change> changes; // what happened (also before an error)
         bool ok() const { return error.isEmpty(); }
     };
 

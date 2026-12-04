@@ -238,9 +238,11 @@ FileOps::Result FileOps::undo(const QList<Change> &changes) const
             if (!QFileInfo::exists(a))
                 break; // already gone
             if (!QFile::moveToTrash(a)) {
-                const bool gone = QFileInfo(a).isDir() ? QDir(a).removeRecursively() : QFile::remove(a);
+                const bool gone =
+                    QFileInfo(a).isDir() ? QDir(a).removeRecursively() : QFile::remove(a);
                 if (!gone)
-                    return {r.paths, tr("“%1” could not be removed.").arg(QFileInfo(a).fileName()), {}};
+                    return {
+                        r.paths, tr("“%1” could not be removed.").arg(QFileInfo(a).fileName()), {}};
             }
             break;
         }
@@ -249,14 +251,18 @@ FileOps::Result FileOps::undo(const QList<Change> &changes) const
             const QString source = it->kind == Change::Moved ? absolute(it->to) : it->to;
             const QString target = absolute(it->from);
             if (!QFileInfo::exists(source) && !QFileInfo(source).isSymLink())
-                return {r.paths, tr("“%1” is no longer there.").arg(QFileInfo(target).fileName()), {}};
+                return {
+                    r.paths, tr("“%1” is no longer there.").arg(QFileInfo(target).fileName()), {}};
             if (QFileInfo::exists(target))
                 return {r.paths, tr("“%1” already exists.").arg(QFileInfo(target).fileName()), {}};
             QDir().mkpath(QFileInfo(target).absolutePath());
             if (!QDir().rename(source, target)) {
                 if (!copyRecursively(source, target))
-                    return {r.paths, tr("“%1” could not be restored.").arg(QFileInfo(target).fileName()), {}};
-                QFileInfo(source).isDir() ? QDir(source).removeRecursively() : QFile::remove(source);
+                    return {r.paths,
+                            tr("“%1” could not be restored.").arg(QFileInfo(target).fileName()),
+                            {}};
+                QFileInfo(source).isDir() ? QDir(source).removeRecursively()
+                                          : QFile::remove(source);
             }
             r.paths << it->from;
             break;

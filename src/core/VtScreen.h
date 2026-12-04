@@ -20,8 +20,8 @@ struct VtCell {
     char32_t ch = U' ';
     uint32_t fg = 0;
     uint32_t bg = 0;
-    uint8_t attrs = 0;  // VtScreen::Attr bits
-    uint8_t width = 1;  // 2 = left half of a wide character, 0 = right half (skip when drawing)
+    uint8_t attrs = 0; // VtScreen::Attr bits
+    uint8_t width = 1; // 2 = left half of a wide character, 0 = right half (skip when drawing)
     bool operator==(const VtCell &o) const
     {
         return ch == o.ch && fg == o.fg && bg == o.bg && attrs == o.attrs && width == o.width;
@@ -80,7 +80,16 @@ private:
         Pen pen;
         bool pendingWrap = false;
     };
-    enum class State { Ground, Escape, EscapeIntermediate, Csi, Osc, OscEscape, Ignore, IgnoreEscape };
+    enum class State {
+        Ground,
+        Escape,
+        EscapeIntermediate,
+        Csi,
+        Osc,
+        OscEscape,
+        Ignore,
+        IgnoreEscape
+    };
 
     void handle(char32_t c);
     void print(char32_t c);

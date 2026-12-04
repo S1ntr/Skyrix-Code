@@ -3,7 +3,6 @@
 #include <QClipboard>
 #include <QCursor>
 #include <QDir>
-#include <cmath>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
@@ -11,6 +10,7 @@
 #include <QPainter>
 #include <QStyleHints>
 #include <QWheelEvent>
+#include <cmath>
 
 #include <algorithm>
 
@@ -20,7 +20,8 @@ namespace {
 constexpr int kScrollStep = 3;
 QColor blend(const QColor &a, const QColor &b, qreal t)
 {
-    return QColor::fromRgbF(a.redF() * (1 - t) + b.redF() * t, a.greenF() * (1 - t) + b.greenF() * t,
+    return QColor::fromRgbF(a.redF() * (1 - t) + b.redF() * t,
+                            a.greenF() * (1 - t) + b.greenF() * t,
                             a.blueF() * (1 - t) + b.blueF() * t);
 }
 bool isWordChar(char32_t c)
@@ -193,9 +194,11 @@ void TerminalView::start()
     connect(m_pty.get(), &IPty::output, this, &TerminalView::onOutput);
     connect(m_pty.get(), &IPty::finished, this, [this](int code) {
         m_exited = true;
-        m_screen.feed(QStringLiteral("\r\n\x1b[2m[Process exited with code %1 — press any key to restart]\x1b[0m")
-                          .arg(code)
-                          .toUtf8());
+        m_screen.feed(
+            QStringLiteral(
+                "\r\n\x1b[2m[Process exited with code %1 — press any key to restart]\x1b[0m")
+                .arg(code)
+                .toUtf8());
         m_repaint.start();
         emit runningChanged();
         emit finished(code);
@@ -349,12 +352,14 @@ void TerminalView::paint(QPainter *p)
         c = 0;
         while (c < n) {
             const VtCell &cell = line.cells[size_t(c)];
-            if (cell.width == 0 || (cell.ch == U' ' && !(cell.attrs & (VtScreen::Underline | VtScreen::Strike)))) {
+            if (cell.width == 0 ||
+                (cell.ch == U' ' && !(cell.attrs & (VtScreen::Underline | VtScreen::Strike)))) {
                 ++c;
                 continue;
             }
             const bool inv = cell.attrs & VtScreen::Inverse;
-            QColor fg = inv ? (cell.bg == 0 ? m_bg : resolve(cell.bg, false)) : resolve(cell.fg, true);
+            QColor fg =
+                inv ? (cell.bg == 0 ? m_bg : resolve(cell.bg, false)) : resolve(cell.fg, true);
             if (cell.attrs & VtScreen::Dim)
                 fg = blend(fg, m_bg, 0.45);
             QString run;
@@ -397,7 +402,8 @@ void TerminalView::paint(QPainter *p)
                 if (cell.ch != U' ') {
                     p->setFont(m_font);
                     p->setPen(m_bg);
-                    p->drawText(QPointF(box.x(), box.y() + m_ascent), QString::fromUcs4(&cell.ch, 1));
+                    p->drawText(QPointF(box.x(), box.y() + m_ascent),
+                                QString::fromUcs4(&cell.ch, 1));
                 }
             }
         } else {
@@ -433,7 +439,8 @@ QByteArray TerminalView::encodeKey(QKeyEvent *e) const
         return QByteArray(app ? "\x1bO" : "\x1b[") + letter;
     };
     auto tilde = [&](int n) {
-        return QByteArray("\x1b[") + QByteArray::number(n) + (m > 1 ? ";" + QByteArray::number(m) : QByteArray()) + "~";
+        return QByteArray("\x1b[") + QByteArray::number(n) +
+               (m > 1 ? ";" + QByteArray::number(m) : QByteArray()) + "~";
     };
     auto fn = [&](char ss3, int n) {
         if (ss3 && m == 1)
@@ -563,7 +570,8 @@ void TerminalView::keyPressEvent(QKeyEvent *e)
         selectAll();
         return;
     }
-    if (shift && !m_screen.alternateScreen() && (key == Qt::Key_PageUp || key == Qt::Key_PageDown)) {
+    if (shift && !m_screen.alternateScreen() &&
+        (key == Qt::Key_PageUp || key == Qt::Key_PageDown)) {
         scrollBy(key == Qt::Key_PageUp ? m_screen.rows() - 1 : -(m_screen.rows() - 1));
         return;
     }
@@ -593,7 +601,8 @@ void TerminalView::inputMethodEvent(QInputMethodEvent *e)
 QVariant TerminalView::inputMethodQuery(Qt::InputMethodQuery q) const
 {
     if (q == Qt::ImCursorRectangle)
-        return QRectF(m_screen.cursorColumn() * m_cellW, m_screen.cursorRow() * m_cellH, m_cellW, m_cellH);
+        return QRectF(m_screen.cursorColumn() * m_cellW, m_screen.cursorRow() * m_cellH, m_cellW,
+                      m_cellH);
     return QQuickPaintedItem::inputMethodQuery(q);
 }
 
@@ -639,7 +648,8 @@ void TerminalView::selectAll()
 
 QString TerminalView::selectedText() const
 {
-    return m_hasSelection ? m_screen.text(m_selA.line, m_selA.col, m_selB.line, m_selB.col) : QString();
+    return m_hasSelection ? m_screen.text(m_selA.line, m_selA.col, m_selB.line, m_selB.col)
+                          : QString();
 }
 
 void TerminalView::copy()
@@ -654,7 +664,8 @@ void TerminalView::paste()
     QString t = QGuiApplication::clipboard()->text();
     if (t.isEmpty())
         return;
-    t.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(QLatin1Char('\n'), QLatin1Char('\r'));
+    t.replace(QStringLiteral("\r\n"), QStringLiteral("\n"))
+        .replace(QLatin1Char('\n'), QLatin1Char('\r'));
     QByteArray bytes = t.toUtf8();
     if (m_screen.bracketedPaste())
         bytes = "\x1b[200~" + bytes + "\x1b[201~";
@@ -679,21 +690,23 @@ void TerminalView::scrollBy(int lines)
     }
 }
 
-void TerminalView::sendMouse(int button, bool press, bool motion, const QPointF &pt, Qt::KeyboardModifiers m)
+void TerminalView::sendMouse(int button, bool press, bool motion, const QPointF &pt,
+                             Qt::KeyboardModifiers m)
 {
     if (!m_pty || !m_pty->running())
         return;
     const int x = std::clamp(int(pt.x() / m_cellW), 0, m_screen.columns() - 1) + 1;
     const int y = std::clamp(int(pt.y() / m_cellH), 0, m_screen.rows() - 1) + 1;
-    int b = button + (motion ? 32 : 0) + ((m & Qt::ShiftModifier) ? 4 : 0) + ((m & Qt::AltModifier) ? 8 : 0) +
-            ((m & Qt::ControlModifier) ? 16 : 0);
+    int b = button + (motion ? 32 : 0) + ((m & Qt::ShiftModifier) ? 4 : 0) +
+            ((m & Qt::AltModifier) ? 8 : 0) + ((m & Qt::ControlModifier) ? 16 : 0);
     if (m_screen.sgrMouse()) {
-        m_pty->write("\x1b[<" + QByteArray::number(b) + ';' + QByteArray::number(x) + ';' + QByteArray::number(y) +
-                     (press ? 'M' : 'm'));
+        m_pty->write("\x1b[<" + QByteArray::number(b) + ';' + QByteArray::number(x) + ';' +
+                     QByteArray::number(y) + (press ? 'M' : 'm'));
     } else if (x <= 223 && y <= 223) {
         if (!press && button < 64)
             b = 3 + (b & ~3 & ~64); // release without button info
-        m_pty->write("\x1b[M" + QByteArray(1, char(32 + b)) + QByteArray(1, char(32 + x)) + QByteArray(1, char(32 + y)));
+        m_pty->write("\x1b[M" + QByteArray(1, char(32 + b)) + QByteArray(1, char(32 + x)) +
+                     QByteArray(1, char(32 + y)));
     }
 }
 
@@ -728,8 +741,10 @@ void TerminalView::mouseMoveEvent(QMouseEvent *e)
 {
     if (m_mouseReporting) {
         if (m_screen.mouseMode() >= 1002)
-            sendMouse(e->buttons() & Qt::LeftButton ? 0 : e->buttons() & Qt::RightButton ? 2 : 1, true, true,
-                      e->position(), e->modifiers());
+            sendMouse(e->buttons() & Qt::LeftButton    ? 0
+                      : e->buttons() & Qt::RightButton ? 2
+                                                       : 1,
+                      true, true, e->position(), e->modifiers());
         return;
     }
     if (!m_selecting)
@@ -780,15 +795,18 @@ void TerminalView::mouseDoubleClickEvent(QMouseEvent *e)
 void TerminalView::wheelEvent(QWheelEvent *e)
 {
     const int ticks = e->angleDelta().y() / 120 != 0 ? e->angleDelta().y() / 120
-                                                      : (e->angleDelta().y() > 0 ? 1 : e->angleDelta().y() < 0 ? -1 : 0);
+                                                     : (e->angleDelta().y() > 0   ? 1
+                                                        : e->angleDelta().y() < 0 ? -1
+                                                                                  : 0);
     if (ticks == 0)
         return;
     if (m_screen.mouseMode() != 0 && !(e->modifiers() & Qt::ShiftModifier)) {
         for (int i = 0; i < std::abs(ticks); ++i)
             sendMouse(ticks > 0 ? 64 : 65, true, false, e->position(), e->modifiers());
     } else if (m_screen.alternateScreen()) {
-        const QByteArray arrow = m_screen.applicationCursorKeys() ? (ticks > 0 ? "\x1bOA" : "\x1bOB")
-                                                                   : (ticks > 0 ? "\x1b[A" : "\x1b[B");
+        const QByteArray arrow = m_screen.applicationCursorKeys()
+                                     ? (ticks > 0 ? "\x1bOA" : "\x1bOB")
+                                     : (ticks > 0 ? "\x1b[A" : "\x1b[B");
         for (int i = 0; i < std::abs(ticks) * kScrollStep; ++i)
             sendKey(arrow);
     } else {

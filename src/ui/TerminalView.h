@@ -26,7 +26,8 @@ class TerminalView : public QQuickPaintedItem {
     Q_PROPERTY(int fontPixelSize READ fontPixelSize WRITE setFontPixelSize NOTIFY fontChanged)
     Q_PROPERTY(QColor foreground READ foreground WRITE setForeground NOTIFY colorsChanged)
     Q_PROPERTY(QColor background READ background WRITE setBackground NOTIFY colorsChanged)
-    Q_PROPERTY(QColor selectionColor READ selectionColor WRITE setSelectionColor NOTIFY colorsChanged)
+    Q_PROPERTY(
+        QColor selectionColor READ selectionColor WRITE setSelectionColor NOTIFY colorsChanged)
     Q_PROPERTY(QColor cursorColor READ cursorColor WRITE setCursorColor NOTIFY colorsChanged)
     // 16 ANSI colours (0-7 normal, 8-15 bright).
     Q_PROPERTY(QVariantList palette READ palette WRITE setPalette NOTIFY colorsChanged)
