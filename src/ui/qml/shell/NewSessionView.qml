@@ -185,6 +185,7 @@ Item {
         }
 
         Column {
+            visible: root.project !== null // starters only make sense in a folder
             width: parent.width
             spacing: 0
             topPadding: Theme.spaceXs

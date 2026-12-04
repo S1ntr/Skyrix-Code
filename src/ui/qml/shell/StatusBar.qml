@@ -17,6 +17,23 @@ Rectangle {
     signal moveRequested(int from, int to) // preview drag, indexes into `items`
 
     property int dropIndex: -1
+    // Dev hook (--open statusbar:drag): a frozen drag for screenshots.
+    property int devDragIndex: -1
+    property real devDragDx: 0
+    Connections {
+        target: Workspace
+        function onDevOpen(what) {
+            if (what !== "drag" || !root.preview) return
+            let from = -1, to = -1
+            for (let i = 0; i < root.items.length; ++i) {
+                if (root.items[i].id === "claude") from = i
+                if (root.items[i].id === "spend") to = i
+            }
+            root.devDragIndex = from
+            root.devDragDx = 60
+            root.dropIndex = to
+        }
+    }
     // Index of the shown item under x (bar coordinates), nearest one at the ends.
     function slotAt(x, self) {
         let best = self, bestDist = Infinity
@@ -38,7 +55,7 @@ Rectangle {
         height: parent.height - 8
         y: 4
         radius: 1
-        x: target ? bar.x + (root.draggingFrom() < root.dropIndex ? target.x + target.width + Theme.spaceLg / 2 : target.x - Theme.spaceLg / 2) - 1 : 0
+        x: target ? bar.x + (root.draggingFrom() < root.dropIndex ? target.x + target.width + bar.spacing / 2 : target.x - bar.spacing / 2) - 1 : 0
         gradient: Gradient {
             GradientStop { position: 0; color: Theme.signalStart }
             GradientStop { position: 1; color: Theme.signalEnd }
@@ -60,7 +77,7 @@ Rectangle {
         anchors.topMargin: root.preview ? 0 : 1
         anchors.leftMargin: Theme.spaceMd
         anchors.rightMargin: Theme.spaceSm
-        spacing: Theme.spaceLg
+        spacing: root.preview ? Theme.spaceMd : Theme.spaceLg
 
         Repeater {
             id: rep
@@ -72,9 +89,9 @@ Rectangle {
                 active: modelData.visible
                 visible: active
                 Layout.alignment: Qt.AlignVCenter
-                z: drag.pressed ? 1 : 0
-                opacity: drag.pressed ? 0.8 : 1
-                transform: Translate { x: drag.pressed ? drag.dx : 0 }
+                readonly property bool dragged: drag.pressed || root.devDragIndex === index
+                z: dragged ? 1 : 0
+                transform: Translate { x: drag.pressed ? drag.dx : slot.dragged ? root.devDragDx : 0 }
                 sourceComponent: {
                     switch (modelData.id) {
                     case "branch": return branchItem
@@ -86,6 +103,20 @@ Rectangle {
                     case "palette": return paletteItem
                     }
                     return null
+                }
+                // Lifted look while dragged: covers the items it passes over.
+                Rectangle {
+                    visible: slot.dragged
+                    z: -1
+                    anchors.fill: parent
+                    anchors.leftMargin: -Theme.spaceSm
+                    anchors.rightMargin: -Theme.spaceSm
+                    anchors.topMargin: -3
+                    anchors.bottomMargin: -3
+                    radius: Theme.radiusSm
+                    color: Theme.bgElevated
+                    border.width: 1
+                    border.color: Theme.borderStrong
                 }
                 // Preview in Settings: drag an item sideways to move it.
                 MouseArea {
