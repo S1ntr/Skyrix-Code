@@ -10,6 +10,7 @@ skyrix_add_test(test_commandregistry)
 skyrix_add_test(test_layoutstate)
 skyrix_add_test(test_sse)
 skyrix_add_test(test_anthropic)
+skyrix_add_test(test_anthropic_transport)
 
 # UI smoke test: loads the full QML app offscreen, fails on any QML warning.
 add_test(NAME ui_selftest

@@ -8,7 +8,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Plan targets Qt 6.12; 6.8 LTS accepted until 6.12 is available.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml Quick QuickControls2 Svg Test)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -45,9 +45,12 @@ add_library(skyrix_core STATIC
   src/providers/anthropic/AnthropicModels.cpp src/providers/anthropic/AnthropicModels.h
   src/providers/anthropic/AnthropicRequest.cpp src/providers/anthropic/AnthropicRequest.h
   src/providers/anthropic/AnthropicDecoder.cpp src/providers/anthropic/AnthropicDecoder.h
+  src/providers/IProvider.h
+  src/providers/ProviderRegistry.cpp src/providers/ProviderRegistry.h
+  src/providers/anthropic/AnthropicProvider.cpp src/providers/anthropic/AnthropicProvider.h
 )
 target_include_directories(skyrix_core PUBLIC src)
-target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui)
+target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql)
 if(WIN32)
   target_link_libraries(skyrix_core PRIVATE dwmapi)
 endif()

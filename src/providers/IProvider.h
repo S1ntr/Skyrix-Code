@@ -1,0 +1,41 @@
+#pragma once
+
+#include <QJsonArray>
+#include <QObject>
+#include <QString>
+
+#include <functional>
+
+#include "agent/AgentEvent.h"
+#include "providers/ProviderTypes.h"
+
+namespace skyrix {
+
+// One in-flight model call. Emits Skyrix events, then exactly one finished().
+class ProviderStream : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    virtual void cancel() = 0;
+
+signals:
+    void event(const skyrix::AgentEvent &event);
+    // ok: the response completed. assistantContent: provider-native assistant turn
+    // to append to history (empty when !ok — partial turns are never resent).
+    void finished(bool ok, const QJsonArray &assistantContent, const QString &stopReason);
+};
+
+class IProvider {
+public:
+    virtual ~IProvider() = default;
+    virtual QString id() const = 0;
+    virtual QString displayName() const = 0;
+    virtual QList<ModelInfo> models() const = 0;
+    virtual bool isConfigured() const = 0;
+    virtual void setApiKey(const QString &key) = 0;
+    virtual ProviderStream *stream(const ChatRequest &request, QObject *parent) = 0;
+    // Cheap authenticated call; callback(ok, message).
+    virtual void testConnection(std::function<void(bool, QString)> done) = 0;
+};
+
+} // namespace skyrix
