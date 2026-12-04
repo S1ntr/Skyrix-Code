@@ -81,6 +81,7 @@ add_library(skyrix_core STATIC
   src/app/EditorController.cpp src/app/EditorController.h
   src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h
   src/platform/Pty.cpp src/platform/Pty.h
+  src/core/VtScreen.cpp src/core/VtScreen.h
   src/platform/DirWatcher.cpp src/platform/DirWatcher.h
   src/app/AccountsController.cpp src/app/AccountsController.h
   src/tools/Tool.h
