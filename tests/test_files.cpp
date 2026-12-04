@@ -5,6 +5,7 @@
 
 #include "app/FileTreeModel.h"
 #include "core/FileIndex.h"
+#include "platform/DirWatcher.h"
 
 using namespace skyrix;
 
@@ -95,6 +96,26 @@ private slots:
         const FileScan p = scanOf(index, plain.path());
         QVERIFY(!p.git);
         QCOMPARE(p.files, QStringList({"x.txt"}));
+    }
+
+    void watcherSeesChangesDeepInTheTree()
+    {
+        QVERIFY(DirWatcher::relevant("src/a.cpp"));
+        QVERIFY(DirWatcher::relevant(".git/index"));
+        QVERIFY(!DirWatcher::relevant(".git/objects/ab/cdef"));
+        QTemporaryDir dir;
+        QDir().mkpath(dir.filePath("a/b/c"));
+        DirWatcher w;
+        QSignalSpy changed(&w, &DirWatcher::changed);
+        w.setRoot(dir.path());
+        QTest::qWait(200);
+        write(dir.filePath("a/b/c/new.txt"), "x");
+        QTRY_VERIFY_WITH_TIMEOUT(!changed.isEmpty(), 5000);
+        QStringList all;
+        for (const auto &args : changed)
+            all << args.at(0).toStringList();
+        QVERIFY2(all.join(',').contains("new.txt") || all.contains("*") || all.contains("a/b/c"),
+                 qPrintable(all.join(',')));
     }
 
     void modelBuildsSortedTreeWithStatus()

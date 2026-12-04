@@ -20,8 +20,7 @@ FileTreeModel::FileTreeModel(IFileIndex *index, QObject *parent)
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(400);
     connect(&m_debounce, &QTimer::timeout, this, &FileTreeModel::refresh);
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &FileTreeModel::refreshSoon);
-    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &FileTreeModel::refreshSoon);
+    connect(&m_watcher, &DirWatcher::changed, this, &FileTreeModel::refreshSoon);
 }
 
 FileTreeModel::~FileTreeModel() = default;
@@ -58,18 +57,8 @@ void FileTreeModel::refreshSoon() { m_debounce.start(); }
 
 void FileTreeModel::watch()
 {
-    // The root folder and git's index catch most changes; deeper edits come with
-    // finished agent turns and manual refresh.
-    if (!m_watcher.directories().isEmpty())
-        m_watcher.removePaths(m_watcher.directories());
-    if (!m_watcher.files().isEmpty())
-        m_watcher.removePaths(m_watcher.files());
-    if (m_root.isEmpty())
-        return;
-    m_watcher.addPath(m_root);
-    const QString gitIndex = m_root + QStringLiteral("/.git/index");
-    if (QFileInfo::exists(gitIndex))
-        m_watcher.addPath(gitIndex);
+    if (m_watcher.root() != m_root)
+        m_watcher.setRoot(m_root);
 }
 
 void FileTreeModel::apply(const FileScan &scan)

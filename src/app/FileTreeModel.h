@@ -1,13 +1,13 @@
 #pragma once
 
 #include <QAbstractItemModel>
-#include <QFileSystemWatcher>
 #include <QTimer>
 
 #include <memory>
 #include <vector>
 
 #include "core/FileIndex.h"
+#include "platform/DirWatcher.h"
 
 namespace skyrix {
 
@@ -37,7 +37,7 @@ public:
     int changedCount() const { return int(m_scan.status.size()); }
 
     Q_INVOKABLE void refresh();
-    // Debounced refresh (file watcher, finished agent turns).
+    // Debounced refresh (any change under the root, finished agent turns).
     Q_INVOKABLE void refreshSoon();
     Q_INVOKABLE QString pathOf(const QModelIndex &index) const;
     Q_INVOKABLE QModelIndex indexOfPath(const QString &relativePath) const;
@@ -81,7 +81,7 @@ private:
     QHash<QString, Node *> m_byPath;
     bool m_loading = false;
     int m_generation = 0;
-    QFileSystemWatcher m_watcher;
+    DirWatcher m_watcher; // the whole tree
     QTimer m_debounce;
 };
 

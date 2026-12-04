@@ -141,7 +141,9 @@ void GitFileIndex::scan(const QString &root, std::function<void(const FileScan &
         auto *st = new QProcess(self);
         st->setWorkingDirectory(cleanRoot);
         st->setProgram(git);
-        st->setArguments({"-c", "core.quotepath=off", "status", "--porcelain=v1", "-z"});
+        // No index refresh: writing .git/index would wake the watcher again.
+        st->setArguments(
+            {"--no-optional-locks", "-c", "core.quotepath=off", "status", "--porcelain=v1", "-z"});
         QObject::connect(st, &QProcess::finished, st, [st, scan, done](int c) {
             st->deleteLater();
             if (c == 0)
