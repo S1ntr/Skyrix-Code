@@ -50,6 +50,9 @@ public:
     // The model source runs its own tools (an official CLI): Skyrix sends none and
     // only shows the calls it reports.
     virtual bool runsOwnTools() const { return false; }
+    // Such a source can also call Skyrix's own tools (side chat, browser, language servers,
+    // subagents) over Skyrix's MCP bridge.
+    virtual bool acceptsHostTools() const { return false; }
     // What fills a conversation's context, as the source itself counts it (an official
     // CLI over its control protocol: no turn, no quota). `done` gets the breakdown (see
     // claudecli::ContextProbe::detailFrom), empty when it failed; called on `context`'s

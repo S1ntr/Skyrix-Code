@@ -1396,6 +1396,7 @@ private slots:
             ChatRequest last;
             QPointer<OpenStream> current;
             QString id() const override { return "cli-host"; }
+            bool acceptsHostTools() const override { return true; }
             QString displayName() const override { return "CLI"; }
             QList<ModelInfo> models() const override
             {

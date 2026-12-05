@@ -36,7 +36,7 @@ const QHash<QString, Entry> &table()
             {QT_TRANSLATE_NOOP("skyrix", "Read"), QT_TRANSLATE_NOOP("skyrix", "Reading"), false});
         add({"write_file", "write"},
             {QT_TRANSLATE_NOOP("skyrix", "Wrote"), QT_TRANSLATE_NOOP("skyrix", "Writing"), false});
-        add({"edit_file", "edit", "multiedit", "notebookedit"},
+        add({"edit_file", "edit", "multiedit", "notebookedit", "apply_patch"},
             {QT_TRANSLATE_NOOP("skyrix", "Edited"), QT_TRANSLATE_NOOP("skyrix", "Editing"), false});
         add({"list_dir", "ls"},
             {QT_TRANSLATE_NOOP("skyrix", "Listed"), QT_TRANSLATE_NOOP("skyrix", "Listing"), false});
@@ -183,6 +183,15 @@ QString cliEditMeta(const QString &name, const QJsonObject &input)
                   e.toObject().value("new_string").toString());
     } else if (n == QLatin1String("write")) {
         count(QString(), input.value("content").toString());
+    } else if (n == QLatin1String("apply_patch")) { // Codex: unified diffs of the files
+        for (const QString &line : input.value("diff").toString().split(QLatin1Char('\n'))) {
+            if (line.startsWith(QLatin1String("+++")) || line.startsWith(QLatin1String("---")))
+                continue;
+            if (line.startsWith(QLatin1Char('+')))
+                ++added;
+            else if (line.startsWith(QLatin1Char('-')))
+                ++removed;
+        }
     } else {
         return {};
     }

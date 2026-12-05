@@ -451,6 +451,9 @@ void AccountsController::probeCodex(const QString &id, bool status)
                 if (info.signedIn) {
                     acc->email = info.email;
                     acc->plan = info.plan;
+                    if (!info.models.isEmpty()) // the models the ChatGPT plan source offers
+                        acc->models = QString::fromUtf8(
+                            QJsonDocument(info.models).toJson(QJsonDocument::Compact));
                 }
                 acc->checkedAt = QDateTime::currentDateTime();
                 m_store.update(*acc);
@@ -609,6 +612,36 @@ void AccountsController::seedDemo()
     add("demo-home", "Personal", "me@home.example", "pro", false, 0.05, 0.22, 1);
     add("demo-team", "", "team@company.example", "max", false, -1, -1, 2);
     add("demo-old", "", "old@home.example", "free", false, -1, -1, 3); // the plan ran out
+    // A ChatGPT plan (Codex), its models as `model/list` reports them.
+    {
+        QJsonArray codexModels;
+        for (const char *m : {"gpt-6.2-sol|GPT-6.2-Sol", "gpt-6.2-astra|GPT-6.2-Astra"})
+            codexModels.append(
+                QJsonObject{{"model", QString::fromLatin1(m).section(QLatin1Char('|'), 0, 0)},
+                            {"displayName", QString::fromLatin1(m).section(QLatin1Char('|'), 1)},
+                            {"hidden", false},
+                            {"inputModalities", QJsonArray{"text", "image"}},
+                            {"supportedReasoningEfforts",
+                             QJsonArray{QJsonObject{{"reasoningEffort", "low"}},
+                                        QJsonObject{{"reasoningEffort", "medium"}},
+                                        QJsonObject{{"reasoningEffort", "high"}},
+                                        QJsonObject{{"reasoningEffort", "xhigh"}}}}});
+        AgentAccount c;
+        c.id = QStringLiteral("demo-codex");
+        c.service = QStringLiteral("codex");
+        c.email = QStringLiteral("dev@company.example");
+        c.plan = QStringLiteral("plus");
+        c.configDir = QDir::cleanPath(m_dataDir + QStringLiteral("/accounts/codex/") + c.id);
+        c.signedIn = true;
+        c.active = true;
+        c.createdAt = now.addSecs(4);
+        c.fiveHour = 0.12;
+        c.weekly = 0.4;
+        c.fiveHourResets = now.addSecs(3 * 3600);
+        c.weeklyResets = now.addDays(5);
+        c.models = QString::fromUtf8(QJsonDocument(codexModels).toJson(QJsonDocument::Compact));
+        m_store.add(c);
+    }
     emit changed();
 }
 

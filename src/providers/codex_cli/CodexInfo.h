@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
@@ -20,6 +21,7 @@ struct CodexAccountInfo {
     double fiveHour = -1; // used share of the 5-hour window, 0..1; < 0 unknown
     double weekly = -1;
     QDateTime fiveHourResets, weeklyResets;
+    QJsonArray models; // `model/list` data (asked once signed in)
 };
 
 // account/read result → signed in, email, plan.
@@ -48,6 +50,7 @@ private:
     QByteArray m_buffer;
     CodexAccountInfo m_info;
     bool m_account = false, m_limits = false, m_done = false;
+    void askModels();
 };
 
 } // namespace skyrix::codexcli

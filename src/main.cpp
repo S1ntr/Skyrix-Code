@@ -30,11 +30,11 @@
 #include "app/AttachmentsController.h"
 #include "app/EditorController.h"
 #include "app/FileTreeModel.h"
-#include "app/ProjectDiffModel.h"
 #include "app/LanguageController.h"
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
 #include "app/PluginsController.h"
+#include "app/ProjectDiffModel.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
 #include "app/SettingsSearchController.h"
@@ -57,6 +57,7 @@
 #include "providers/ProviderRegistry.h"
 #include "providers/anthropic/AnthropicProvider.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
+#include "providers/codex_cli/CodexProvider.h"
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
 #include "providers/openai/Responses.h"
@@ -275,6 +276,35 @@ int main(int argc, char *argv[])
         });
         claudePlan->setTurnsDisabled(parser.isSet(demoUsageOpt));
         registry.add(std::move(claudePlan));
+    }
+    {
+        // ChatGPT (Codex) plans: turns over the official `codex app-server`, as the active account.
+        auto codexPlan = std::make_unique<skyrix::codexcli::Provider>();
+        codexPlan->setAccountSource([&accounts] {
+            skyrix::codexcli::AccountRef ref;
+            if (const auto a = accounts.activeAccount(QStringLiteral("codex"))) {
+                ref.id = a->id;
+                ref.executable = accounts.executable(QStringLiteral("codex"));
+                ref.env = accounts.environmentFor(*a);
+                ref.signedIn = a->signedIn;
+                ref.plan = a->plan;
+                ref.models = a->models;
+            }
+            return ref;
+        });
+        codexPlan->setSessionMap(
+            [&cliSessions](const QString &key) {
+                return cliSessions.setting(QStringLiteral("cli.session.") + key);
+            },
+            [&cliSessions](const QString &key, const QString &value) {
+                cliSessions.setSetting(QStringLiteral("cli.session.") + key, value);
+            });
+        codexPlan->setLimitSink([&accounts](const skyrix::codexcli::LimitReport &r) {
+            accounts.reportUsage(r.accountId, r.fiveHour, r.weekly, r.fiveHourResets,
+                                 r.weeklyResets);
+        });
+        codexPlan->setTurnsDisabled(parser.isSet(demoUsageOpt));
+        registry.add(std::move(codexPlan));
     }
     skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(),
                                           &registry);

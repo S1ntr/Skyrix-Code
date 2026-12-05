@@ -3150,6 +3150,30 @@
         <source>oauth.callbackPort is not a port</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>The user declined this command.</source>
+        <translation>Uživatel tento příkaz zamítl.</translation>
+    </message>
+    <message>
+        <source>The user declined this change.</source>
+        <translation>Uživatel tuto změnu zamítl.</translation>
+    </message>
+    <message>
+        <source>Could not apply the change: %1</source>
+        <translation>Změnu se nepodařilo použít: %1</translation>
+    </message>
+    <message>
+        <source>Changed %1</source>
+        <translation>Změněno: %1</translation>
+    </message>
+    <message>
+        <source>The turn was stopped.</source>
+        <translation>Kolo bylo zastaveno.</translation>
+    </message>
+    <message>
+        <source>Codex reported an error.</source>
+        <translation>Codex nahlásil chybu.</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -6351,6 +6375,25 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>The user stopped the turn.</source>
         <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::codexcli::Stream</name>
+    <message>
+        <source>Codex exited (code %1) before finishing the turn.</source>
+        <translation>Codex skončil (kód %1) před dokončením kola.</translation>
+    </message>
+    <message>
+        <source>Could not start Codex: %1</source>
+        <translation>Codex se nepodařilo spustit: %1</translation>
+    </message>
+    <message>
+        <source>No signed-in ChatGPT account. Add one in Settings → Subscriptions.</source>
+        <translation>Žádný přihlášený účet ChatGPT. Přidejte ho v Nastavení → Předplatná.</translation>
+    </message>
+    <message>
+        <source>Codex did not open the conversation.</source>
+        <translation>Codex konverzaci neotevřel.</translation>
     </message>
 </context>
 </TS>

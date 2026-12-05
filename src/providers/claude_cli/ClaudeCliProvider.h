@@ -147,6 +147,7 @@ public:
     void setModels(QList<ModelInfo>) override {}
     void setBaseUrl(const QString &) override {}
     bool runsOwnTools() const override { return true; }
+    bool acceptsHostTools() const override { return true; }
     ProviderStream *stream(const ChatRequest &request, QObject *parent) override;
     bool probeContext(const QString &sessionKey, const QString &model, const QString &workingDir,
                       QObject *context, std::function<void(const QVariantMap &)> done) override;

@@ -114,9 +114,25 @@ void CodexInfoRequest::onReadyRead()
             m_limits = true;
             if (m.contains("result"))
                 readCodexLimits(m.value("result").toObject(), m_info); // an API key has none
-            return done();
+            askModels();
+        } else if (id >= 4) {
+            // The models this account can run, page by page (nothing is sent to a model).
+            const QJsonObject r = m.value("result").toObject();
+            for (const auto &v : r.value("data").toArray())
+                m_info.models.append(v);
+            const QString next = r.value("nextCursor").toString();
+            if (next.isEmpty() || id >= 12)
+                return done();
+            send({{"id", id + 1},
+                  {"method", "model/list"},
+                  {"params", QJsonObject{{"cursor", next}}}});
         }
     }
+}
+
+void CodexInfoRequest::askModels()
+{
+    send({{"id", 4}, {"method", "model/list"}, {"params", QJsonObject{}}});
 }
 
 void CodexInfoRequest::done()

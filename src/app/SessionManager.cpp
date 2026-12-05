@@ -288,7 +288,9 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
         return o;
     };
 
-    const bool cliPictures = targetProvider == QLatin1String("claude-subscription");
+    // Official CLIs read pictures by path themselves.
+    const bool cliPictures = targetProvider == QLatin1String("claude-subscription") ||
+                             targetProvider == QLatin1String("codex-subscription");
     QJsonArray out;
     for (const MessageRecord &m : messages) {
         const bool foreign = m.role == QLatin1String("assistant") && !targetProvider.isEmpty() &&
@@ -1482,7 +1484,8 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         }
         req.allowedTools = cliRules(m_permissions.rules(), QStringLiteral("allow"));
         req.disallowedTools = cliRules(m_permissions.rules(), QStringLiteral("deny"));
-        offerHostTools(sessionId, req, side, mode, root);
+        if (provider->acceptsHostTools())
+            offerHostTools(sessionId, req, side, mode, root);
     }
     req.sessionKey = sessionId;
     req.workingDirectory = QDir::cleanPath(proj->path);
