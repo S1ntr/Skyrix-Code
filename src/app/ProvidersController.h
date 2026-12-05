@@ -41,6 +41,8 @@ public:
     // Clears a failed check without touching a key that is already saved.
     Q_INVOKABLE void dismissError(const QString &id);
     Q_INVOKABLE QString providerName(const QString &id) const;
+    // A readable name for a model id no source lists right now ("sub:claude:opus" → "Claude Opus").
+    Q_INVOKABLE QString modelName(const QString &id) const;
     // Connected web search providers with their keys, for the web_search tool.
     QList<SearchEndpoint> searchEndpoints() const;
     // How the composer offers thinking for a model of `provider`: {kind, off} with kind =

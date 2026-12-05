@@ -7,6 +7,7 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 
+#include "core/ModelNames.h"
 #include "platform/SecretStore.h"
 #include "providers/ProviderConnector.h"
 #include "providers/ProviderRegistry.h"
@@ -264,6 +265,8 @@ void ProvidersController::dismissError(const QString &id)
     }
     emit changed();
 }
+
+QString ProvidersController::modelName(const QString &id) const { return modelNameFromId(id); }
 
 QString ProvidersController::providerName(const QString &id) const
 {

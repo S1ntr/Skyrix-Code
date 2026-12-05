@@ -56,14 +56,19 @@ T.Button {
             SxIcon { name: "cpu"; size: Theme.sizeIconSm; color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
             SxLabel {
                 visible: !root.compact
-                text: root.current ? root.current.label : root.models.length > 0 ? root.currentId : qsTr("No model")
-                mono: root.current ? root.current.mono : root.models.length > 0 // a raw model id; "No model" is UI text
+                // A model the sources do not offer now (e.g. another account's): its name, not the raw id.
+                text: root.current ? root.current.label : root.currentId.length > 0 ? Providers.modelName(root.currentId) : qsTr("No model")
+                mono: root.current ? root.current.mono : false
                 font.pixelSize: Theme.fontSizeSm
                 color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textSecondary
                 anchors.verticalCenter: parent.verticalCenter
             }
             SxIcon { name: "chevron-down"; size: 12; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
         }
+    }
+    SxToolTip {
+        visible: root.hovered && !pop.visible && !root.current && root.currentId.length > 0
+        text: qsTr("Not offered by your connected sources right now (e.g. the active account). Pick another model, or switch accounts in Settings.")
     }
     background: Rectangle {
         radius: Theme.radiusSm
