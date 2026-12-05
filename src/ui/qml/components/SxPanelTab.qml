@@ -61,7 +61,7 @@ T.AbstractButton {
                     focusPolicy: Qt.NoFocus
                     onClicked: root.closeRequested()
                     Accessible.name: qsTr("Close")
-                    contentItem: Item { SxIcon { anchors.centerIn: parent; name: "x"; size: 12; color: close.hovered ? Theme.textPrimary : Theme.textMuted } }
+                    contentItem: Item { SxIcon { anchors.centerIn: parent; name: "x"; size: Theme.sizeIconSm; color: close.hovered ? Theme.textPrimary : Theme.textMuted } }
                     background: Rectangle { radius: Theme.radiusXs; color: close.hovered ? Theme.bgHover : "transparent" }
                 }
             }
