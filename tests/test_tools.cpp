@@ -8,6 +8,7 @@
 #include "core/Database.h"
 #include "core/PermissionService.h"
 #include "core/TextDiff.h"
+#include "tools/BackgroundProcesses.h"
 #include "tools/FileTools.h"
 #include "tools/ShellTool.h"
 #include "tools/ToolRegistry.h"
@@ -158,6 +159,52 @@ private slots:
         QVERIFY2(r.content.contains(QString::fromUtf8("žluťoučký")), qPrintable(r.content));
         QVERIFY(r.isError);
         QCOMPARE(r.meta, QString("exit 3"));
+    }
+
+    void shellInTheBackground()
+    {
+        BackgroundProcesses bg;
+        ShellTool shell(&bg);
+        ShellOutputTool output(&bg);
+        ShellKillTool killer(&bg);
+        QVERIFY(shell.inputSchema()["properties"].toObject().contains("background"));
+        QVERIFY(!ShellTool().inputSchema()["properties"].toObject().contains("background"));
+#ifdef Q_OS_WIN
+        const QString quick = "Write-Output 'ready'";
+        const QString cmd = "Start-Sleep -Seconds 30";
+#else
+        const QString quick = "echo ready";
+        const QString cmd = "sleep 30";
+#endif
+        // Returns at once with an id; the output waits for shell_output.
+        ToolResult r = wait(shell.start({{"command", quick}, {"background", true}}, ctx(), this));
+        QVERIFY2(!r.isError, qPrintable(r.content));
+        QCOMPARE(r.meta, QString("background bg1"));
+        QCOMPARE(bg.list("s1").size(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!bg.list("s1")[0].running, 15000);
+        r = wait(output.start({{"id", "bg1"}}, ctx(), this));
+        QVERIFY2(r.content.contains("ready"), qPrintable(r.content));
+        QVERIFY2(r.content.contains("exited with code 0"), qPrintable(r.content));
+        r = wait(output.start({{"id", "bg1"}}, ctx(), this));
+        QVERIFY2(!r.content.contains("ready"), qPrintable(r.content)); // already read
+
+        // A long one: still running, waits when asked, stopped by shell_kill.
+        r = wait(shell.start({{"command", cmd}, {"background", true}}, ctx(), this));
+        QCOMPARE(r.meta, QString("background bg2"));
+        r = wait(output.start({{"id", "bg2"}, {"wait_ms", 100}}, ctx(), this));
+        QVERIFY2(r.content.contains("still running"), qPrintable(r.content));
+        // Another session's process is not visible.
+        QVERIFY(wait(output.start({{"id", "bg2"}}, {ctx().projectRoot, "s2"}, this)).isError);
+        r = wait(killer.start({{"id", "bg2"}}, ctx(), this));
+        QVERIFY(!r.isError);
+        QVERIFY(!bg.list("s1")[1].running);
+        QVERIFY(wait(killer.start({{"id", "bg9"}}, ctx(), this)).isError);
+
+        // A session's processes end with it.
+        r = wait(shell.start({{"command", cmd}, {"background", true}}, ctx(), this));
+        QCOMPARE(bg.list("s1").size(), 3);
+        bg.killSession("s1");
+        QVERIFY(bg.list("s1").isEmpty());
     }
 
     void shellQuoting()

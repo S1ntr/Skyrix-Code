@@ -2,7 +2,10 @@
 
 #include <QJsonArray>
 
+#include "tools/BackgroundProcesses.h"
+
 #include <algorithm>
+#include <functional>
 
 namespace skyrix {
 
@@ -26,13 +29,16 @@ QString ShellTool::description() const
 
 QJsonObject ShellTool::inputSchema() const
 {
-    return {{"type", "object"},
-            {"properties",
-             QJsonObject{{"command",
-                          QJsonObject{{"type", "string"}, {"description", "The command to run."}}},
-                         {"timeout_ms", QJsonObject{{"type", "integer"},
-                                                    {"description", "Timeout in milliseconds."}}}}},
-            {"required", QJsonArray{"command"}}};
+    QJsonObject props{
+        {"command", QJsonObject{{"type", "string"}, {"description", "The command to run."}}},
+        {"timeout_ms",
+         QJsonObject{{"type", "integer"}, {"description", "Timeout in milliseconds."}}}};
+    if (m_background)
+        props.insert("background",
+                     QJsonObject{{"type", "boolean"},
+                                 {"description", "Keep it running in the background (dev servers, "
+                                                 "watchers): returns an id at once."}});
+    return {{"type", "object"}, {"properties", props}, {"required", QJsonArray{"command"}}};
 }
 
 QString ShellTool::title(const QJsonObject &input) const
@@ -56,8 +62,136 @@ QString ShellTool::truncateOutput(const QString &text, int maxChars)
            text.right(keep);
 }
 
+void ShellTool::startShell(QProcess &proc, ProcessTree &tree, const QString &command)
+{
+#ifdef Q_OS_WIN
+    tree.attach(proc); // a timeout or Stop ends everything the command started
+    // UTF-8 output regardless of the console code page. -EncodedCommand (base64 of
+    // UTF-16LE) avoids every quoting problem of passing the script as an argument.
+    const QString script = QStringLiteral("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
+                                          "$OutputEncoding=[System.Text.Encoding]::UTF8; ") +
+                           command;
+    const QByteArray utf16le(reinterpret_cast<const char *>(script.utf16()),
+                             script.size() * qsizetype(sizeof(char16_t)));
+    proc.start(QStringLiteral("powershell.exe"),
+               {QStringLiteral("-NoLogo"), QStringLiteral("-NoProfile"),
+                QStringLiteral("-NonInteractive"), QStringLiteral("-EncodedCommand"),
+                QString::fromLatin1(utf16le.toBase64())});
+#else
+    Q_UNUSED(tree);
+    proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), command});
+#endif
+}
+
+namespace {
+
+// Computes its result after a delay (shell_output waiting for more output).
+class LaterJob : public ToolJob {
+public:
+    LaterJob(int delayMs, std::function<ToolResult()> result, QObject *parent)
+        : ToolJob(parent), m_result(std::move(result))
+    {
+        QTimer::singleShot(delayMs, this, [this] {
+            if (!m_cancelled)
+                emit finished(m_result());
+        });
+    }
+    void cancel() override { m_cancelled = true; }
+
+private:
+    std::function<ToolResult()> m_result;
+    bool m_cancelled = false;
+};
+
+} // namespace
+
+QString ShellOutputTool::description() const
+{
+    return QStringLiteral(
+        "Read what a background command (started with shell and background: true) printed "
+        "since the last read, and whether it still runs. wait_ms (at most 30000) waits first, "
+        "e.g. for a server to start.");
+}
+
+QJsonObject ShellOutputTool::inputSchema() const
+{
+    return {{"type", "object"},
+            {"properties",
+             QJsonObject{{"id", QJsonObject{{"type", "string"},
+                                            {"description", "The id shell returned, e.g. bg1."}}},
+                         {"wait_ms", QJsonObject{{"type", "integer"},
+                                                 {"description", "Wait before reading (ms)."}}}}},
+            {"required", QJsonArray{"id"}}};
+}
+
+QString ShellOutputTool::title(const QJsonObject &input) const
+{
+    return input.value("id").toString();
+}
+
+ToolJob *ShellOutputTool::start(const QJsonObject &input, const ToolContext &ctx, QObject *parent)
+{
+    const QString id = input.value("id").toString();
+    const int wait = std::clamp(input.value("wait_ms").toInt(0), 0, 30000);
+    IBackgroundProcesses *bg = m_background;
+    const QString session = ctx.sessionId;
+    return new LaterJob(
+        wait,
+        [bg, id, session] {
+            if (const auto out = bg->read(id, session))
+                return ToolResult{*out, false, id};
+            return ToolResult{QObject::tr("No background command %1 in this session.").arg(id),
+                              true, QObject::tr("unknown id")};
+        },
+        parent);
+}
+
+QString ShellKillTool::description() const
+{
+    return QStringLiteral("Stop a background command started with shell (and everything it "
+                          "started), e.g. a dev server that is no longer needed.");
+}
+
+QJsonObject ShellKillTool::inputSchema() const
+{
+    return {{"type", "object"},
+            {"properties",
+             QJsonObject{{"id", QJsonObject{{"type", "string"},
+                                            {"description", "The id shell returned, e.g. bg1."}}}}},
+            {"required", QJsonArray{"id"}}};
+}
+
+QString ShellKillTool::title(const QJsonObject &input) const
+{
+    return input.value("id").toString();
+}
+
+ToolJob *ShellKillTool::start(const QJsonObject &input, const ToolContext &ctx, QObject *parent)
+{
+    const QString id = input.value("id").toString();
+    if (!m_background->kill(id, ctx.sessionId))
+        return new ImmediateJob({QObject::tr("No background command %1 in this session.").arg(id),
+                                 true, QObject::tr("unknown id")},
+                                parent);
+    return new ImmediateJob({QObject::tr("Stopped %1.").arg(id), false, QObject::tr("stopped")},
+                            parent);
+}
+
 ToolJob *ShellTool::start(const QJsonObject &input, const ToolContext &ctx, QObject *parent)
 {
+    if (m_background && input.value("background").toBool()) {
+        QString error;
+        const QString id = m_background->start(input.value("command").toString(), ctx.projectRoot,
+                                               ctx.sessionId, &error);
+        if (id.isEmpty())
+            return new ImmediateJob({error, true, QObject::tr("not started")}, parent);
+        return new ImmediateJob(
+            {QObject::tr("Started in the background as %1. Read its output with shell_output "
+                         "(id %1), stop it with shell_kill.")
+                 .arg(id),
+             false, QObject::tr("background %1").arg(id)},
+            parent);
+    }
     const int timeout = std::clamp(input.value("timeout_ms").toInt(120000), 1000, 600000);
     return new ShellJob(input.value("command").toString(), ctx.projectRoot, timeout, parent);
 }
@@ -98,22 +232,7 @@ ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QO
         killTree();
     });
 
-#ifdef Q_OS_WIN
-    m_tree.attach(m_proc); // a timeout or Stop ends everything the command started
-    // UTF-8 output regardless of the console code page. -EncodedCommand (base64 of
-    // UTF-16LE) avoids every quoting problem of passing the script as an argument.
-    const QString script = QStringLiteral("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
-                                          "$OutputEncoding=[System.Text.Encoding]::UTF8; ") +
-                           command;
-    const QByteArray utf16le(reinterpret_cast<const char *>(script.utf16()),
-                             script.size() * qsizetype(sizeof(char16_t)));
-    m_proc.start(QStringLiteral("powershell.exe"),
-                 {QStringLiteral("-NoLogo"), QStringLiteral("-NoProfile"),
-                  QStringLiteral("-NonInteractive"), QStringLiteral("-EncodedCommand"),
-                  QString::fromLatin1(utf16le.toBase64())});
-#else
-    m_proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), command});
-#endif
+    ShellTool::startShell(m_proc, m_tree, command);
     m_proc.closeWriteChannel(); // no stdin: commands must not wait for input
     m_timeout.start();
 }

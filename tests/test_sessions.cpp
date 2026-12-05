@@ -579,7 +579,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 11); // + todo
+                 13); // + shell_output, shell_kill and todo
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
@@ -832,7 +832,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 8); // read-only tools + todo
+                 9); // read tools, web, ask_user, shell_output and todo
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(
