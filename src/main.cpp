@@ -27,18 +27,16 @@
 #include <QNetworkAccessManager>
 
 #include "app/AccountsController.h"
+#include "app/AttachmentsController.h"
 #include "app/EditorController.h"
 #include "app/FileTreeModel.h"
 #include "app/MarkdownService.h"
+#include "app/McpController.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
 #include "app/SettingsSearchController.h"
 #include "app/SkillsController.h"
 #include "app/StatsController.h"
-#include "app/AttachmentsController.h"
-#include "app/McpController.h"
-#include "mcp/McpDemoServer.h"
-#include "mcp/McpHost.h"
 #include "core/Database.h"
 #include "core/FileIndex.h"
 #include "core/PanelLayout.h"
@@ -46,6 +44,8 @@
 #include "core/SettingsIndex.h"
 #include "core/SkillInstaller.h"
 #include "core/Skills.h"
+#include "mcp/McpDemoServer.h"
+#include "mcp/McpHost.h"
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
 #include "providers/ProviderRegistry.h"
@@ -53,6 +53,7 @@
 #include "providers/claude_cli/ClaudeCliProvider.h"
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
+#include "providers/openai/Responses.h"
 #include "tools/WebTools.h"
 #include "ui/DevInput.h"
 #include "ui/QmlSingletons.h"
@@ -181,8 +182,12 @@ int main(int argc, char *argv[])
     skyrix::ProviderRegistry registry;
     registry.add(std::make_unique<skyrix::anthropic::Provider>(&nam));
     registry.add(std::make_unique<skyrix::gemini::Provider>(&nam));
+    // OpenAI itself speaks the Responses API; the rest of the OpenAI-compatible family Chat
+    // Completions. Registered first: the registry keeps the first provider of an id.
+    if (const skyrix::ProviderSpec *openAi = skyrix::findProviderSpec(QStringLiteral("openai")))
+        registry.add(std::make_unique<skyrix::openai::ResponsesProvider>(&nam, *openAi));
     for (const skyrix::ProviderSpec &spec : skyrix::providerSpecs())
-        if (!spec.chatPath.isEmpty())
+        if (!spec.chatPath.isEmpty() && !registry.provider(spec.id))
             registry.add(std::make_unique<skyrix::openai::CompatProvider>(&nam, spec));
     // Accounts exist before any provider asks for one (Claude plan runs as the active account).
     skyrix::AccountsController accounts(database.connectionName(), dataDir);
@@ -271,8 +276,7 @@ int main(int argc, char *argv[])
                              : QFileInfo(userSkills).absolutePath() + QStringLiteral("/mcp.json");
     skyrix::SessionStore mcpSettings(database.connectionName());
     skyrix::McpHost mcpHost(
-        &nam, QString(),
-        [&mcpSettings](const QString &key) { return mcpSettings.setting(key); },
+        &nam, QString(), [&mcpSettings](const QString &key) { return mcpSettings.setting(key); },
         [&mcpSettings](const QString &key, const QString &value) {
             mcpSettings.setSetting(key, value);
         });
@@ -286,12 +290,14 @@ int main(int argc, char *argv[])
                 f.write(QJsonDocument(QJsonObject{{"mcpServers", servers}}).toJson());
         };
         write(mcpUser,
-              {{"skyrix-demo", QJsonObject{{"command", self},
-                                           {"args", QJsonArray{"--mcp-demo-server"}}}},
+              {{"skyrix-demo",
+                QJsonObject{{"command", self}, {"args", QJsonArray{"--mcp-demo-server"}}}},
                {"docs", QJsonObject{{"type", "http"}, {"url", "http://127.0.0.1:9/mcp"}}}});
         const QString project = dataDir + QStringLiteral("/demo-mcp/project.json");
-        write(project, {{"github", QJsonObject{{"command", "npx"},
-                                               {"args", QJsonArray{"-y", "@modelcontextprotocol/server-github"}}}}});
+        write(project,
+              {{"github",
+                QJsonObject{{"command", "npx"},
+                            {"args", QJsonArray{"-y", "@modelcontextprotocol/server-github"}}}}});
         mcpHost.setDemoProjectConfig(project);
     }
     mcpHost.setUserConfigPath(mcpUser);

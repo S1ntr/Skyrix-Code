@@ -8,6 +8,7 @@
 #include "providers/SseParser.h"
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
+#include "providers/openai/Responses.h"
 
 using namespace skyrix;
 using Type = AgentEvent::Type;
@@ -374,6 +375,257 @@ private slots:
         QCOMPARE(use["input"].toObject()["pattern"].toString(), QStringLiteral("**/*.cpp"));
         QCOMPARE(use["thoughtSignature"].toString(), QStringLiteral("FSIG"));
         QVERIFY(!use["id"].toString().isEmpty());
+    }
+
+    // --- OpenAI Responses API ---------------------------------------------------
+
+    static QJsonArray responsesHistory()
+    {
+        const QJsonObject reasoning{{"id", "rs_0"},
+                                    {"type", "reasoning"},
+                                    {"summary", QJsonArray()},
+                                    {"encrypted_content", "E0"}};
+        return QJsonArray{
+            QJsonObject{{"role", "user"},
+                        {"content",
+                         QJsonArray{QJsonObject{{"type", "text"}, {"text", "look"}},
+                                    QJsonObject{{"type", "image"},
+                                                {"source", QJsonObject{{"type", "base64"},
+                                                                       {"media_type", "image/png"},
+                                                                       {"data", "AAAA"}}}}}}},
+            QJsonObject{{"role", "assistant"},
+                        {"content",
+                         QJsonArray{QJsonObject{{"type", "thinking"}, {"thinking", "plan"}},
+                                    QJsonObject{{"type", "openai_reasoning"}, {"item", reasoning}},
+                                    QJsonObject{{"type", "text"}, {"text", "Reading."}},
+                                    QJsonObject{{"type", "tool_use"},
+                                                {"id", "call_x"},
+                                                {"name", "read_file"},
+                                                {"input", QJsonObject{{"path", "a"}}}}}}},
+            QJsonObject{{"role", "user"},
+                        {"content", QJsonArray{QJsonObject{{"type", "tool_result"},
+                                                           {"tool_use_id", "call_x"},
+                                                           {"content", "data"}},
+                                               QJsonObject{{"type", "text"}, {"text", "next"}}}}}};
+    }
+
+    void responsesBody()
+    {
+        ChatRequest r;
+        r.model = "gpt-5";
+        r.system = "Be brief.";
+        r.messages = responsesHistory();
+        r.tools = {ToolSpec{"read_file", "Reads a file", QJsonObject{{"type", "object"}}}};
+        r.maxTokens = 64000;
+        ModelInfo plain; // nothing known: no reasoning, no output limit
+        QJsonObject b = openai::buildResponsesBody(r, plain);
+        QCOMPARE(b["model"].toString(), QStringLiteral("gpt-5"));
+        QCOMPARE(b["instructions"].toString(), QStringLiteral("Be brief."));
+        QCOMPARE(b["store"].toBool(true), false);
+        QVERIFY(b["stream"].toBool());
+        QVERIFY(!b.contains("reasoning"));
+        QVERIFY(!b.contains("max_output_tokens"));
+        QVERIFY(!b.contains("include"));
+        const QJsonObject tool = b["tools"].toArray()[0].toObject();
+        QCOMPARE(tool["type"].toString(), QStringLiteral("function"));
+        QCOMPARE(tool["name"].toString(), QStringLiteral("read_file"));
+        QCOMPARE(tool["parameters"].toObject()["type"].toString(), QStringLiteral("object"));
+        QCOMPARE(tool["strict"].toBool(true), false);
+        QVERIFY(!tool.contains("function"));
+
+        const QJsonArray in = b["input"].toArray();
+        QCOMPARE(in.size(), 6);
+        // user: text + picture as content parts
+        const QJsonArray parts = in[0].toObject()["content"].toArray();
+        QCOMPARE(parts[0].toObject()["type"].toString(), QStringLiteral("input_text"));
+        QCOMPARE(parts[1].toObject()["type"].toString(), QStringLiteral("input_image"));
+        QCOMPARE(parts[1].toObject()["image_url"].toString(),
+                 QStringLiteral("data:image/png;base64,AAAA"));
+        // assistant: reasoning item verbatim (thinking text not resent), text, call
+        QCOMPARE(in[1].toObject()["type"].toString(), QStringLiteral("reasoning"));
+        QCOMPARE(in[1].toObject()["encrypted_content"].toString(), QStringLiteral("E0"));
+        QCOMPARE(in[2].toObject()["role"].toString(), QStringLiteral("assistant"));
+        QCOMPARE(in[2].toObject()["content"].toString(), QStringLiteral("Reading."));
+        QCOMPARE(in[3].toObject()["type"].toString(), QStringLiteral("function_call"));
+        QCOMPARE(in[3].toObject()["call_id"].toString(), QStringLiteral("call_x"));
+        QCOMPARE(QJsonDocument::fromJson(in[3].toObject()["arguments"].toString().toUtf8())
+                     .object()["path"]
+                     .toString(),
+                 QStringLiteral("a"));
+        // user: tool output first, then the text
+        QCOMPARE(in[4].toObject()["type"].toString(), QStringLiteral("function_call_output"));
+        QCOMPARE(in[4].toObject()["call_id"].toString(), QStringLiteral("call_x"));
+        QCOMPARE(in[4].toObject()["output"].toString(), QStringLiteral("data"));
+        QCOMPARE(in[5].toObject()["content"].toArray()[0].toObject()["text"].toString(),
+                 QStringLiteral("next"));
+
+        // Effort and the output limit only from the model's metadata.
+        ModelInfo reasoner;
+        reasoner.supportsEffort = true;
+        reasoner.effortLevels = {"low", "medium", "high"};
+        reasoner.maxOutputTokens = 32000;
+        r.effort = "max"; // not offered: falls back to high
+        b = openai::buildResponsesBody(r, reasoner);
+        QCOMPARE(b["reasoning"].toObject()["effort"].toString(), QStringLiteral("high"));
+        QCOMPARE(b["reasoning"].toObject()["summary"].toString(), QStringLiteral("auto"));
+        QCOMPARE(b["max_output_tokens"].toInteger(), 32000);
+        QCOMPARE(b["include"].toArray()[0].toString(),
+                 QStringLiteral("reasoning.encrypted_content"));
+        r.effort = "off";
+        QVERIFY(!openai::buildResponsesBody(r, reasoner).contains("reasoning"));
+    }
+
+    void responsesDecoderText()
+    {
+        openai::ResponsesDecoder d;
+        const QList<AgentEvent> ev = decode(d, fixture("openai_responses_text.sse"));
+        QVERIFY(d.finished());
+        QCOMPARE(ev.first().type, Type::MessageStart);
+        QCOMPARE(ev.first().model, QStringLiteral("gpt-5"));
+        QCOMPARE(joined(ev, Type::ThinkingDelta),
+                 QStringLiteral("Look at the file.\n\nThen answer."));
+        QCOMPARE(joined(ev, Type::TextDelta), QStringLiteral("Hello world."));
+        QCOMPARE(d.stopReason(), QStringLiteral("end_turn"));
+        QCOMPARE(d.usage().inputTokens, 30);
+        QCOMPARE(d.usage().cacheReadTokens, 10);
+        QCOMPARE(d.usage().outputTokens, 9);
+        QCOMPARE(ev.last().type, Type::MessageStop);
+        int starts = 0, stops = 0;
+        for (const AgentEvent &e : ev) {
+            starts += e.type == Type::BlockStart;
+            stops += e.type == Type::BlockStop;
+        }
+        QCOMPARE(starts, 2); // one thinking block (two summary parts), one text block
+        QCOMPARE(stops, 2);
+        const QJsonArray c = d.assistantContent();
+        QCOMPARE(c.size(), 3);
+        QCOMPARE(c[0].toObject()["type"].toString(), QStringLiteral("thinking"));
+        QCOMPARE(c[1].toObject()["type"].toString(), QStringLiteral("openai_reasoning"));
+        QCOMPARE(c[1].toObject()["item"].toObject()["encrypted_content"].toString(),
+                 QStringLiteral("ENC123"));
+        QCOMPARE(c[2].toObject()["text"].toString(), QStringLiteral("Hello world."));
+    }
+
+    void responsesDecoderToolsRoundTrip()
+    {
+        openai::ResponsesDecoder d;
+        const QList<AgentEvent> ev = decode(d, fixture("openai_responses_tools.sse"));
+        QVERIFY(d.finished());
+        QCOMPARE(d.stopReason(), QStringLiteral("tool_use"));
+        QStringList names;
+        for (const AgentEvent &e : ev)
+            if (e.type == Type::BlockStart && e.blockKind == QLatin1String("tool_use"))
+                names << e.toolName;
+        QCOMPARE(names, QStringList({"read_file", "list_dir"}));
+        const QJsonArray c = d.assistantContent();
+        QCOMPARE(c.size(), 3); // reasoning without summary: only the item
+        QCOMPARE(c[0].toObject()["type"].toString(), QStringLiteral("openai_reasoning"));
+        QCOMPARE(c[1].toObject()["id"].toString(), QStringLiteral("call_a"));
+        QCOMPARE(c[1].toObject()["input"].toObject()["path"].toString(), QStringLiteral("a.txt"));
+        QCOMPARE(c[2].toObject()["id"].toString(), QStringLiteral("call_b"));
+
+        // The stored turn goes back in the order it came: reasoning, then both calls.
+        ChatRequest r;
+        r.model = "gpt-5";
+        r.messages =
+            QJsonArray{QJsonObject{{"role", "user"}, {"content", "go"}},
+                       QJsonObject{{"role", "assistant"}, {"content", c}},
+                       QJsonObject{{"role", "user"},
+                                   {"content", QJsonArray{QJsonObject{{"type", "tool_result"},
+                                                                      {"tool_use_id", "call_a"},
+                                                                      {"content", "A"}},
+                                                          QJsonObject{{"type", "tool_result"},
+                                                                      {"tool_use_id", "call_b"},
+                                                                      {"content", "B"}}}}}};
+        const QJsonArray in = openai::buildResponsesBody(r, ModelInfo())["input"].toArray();
+        QCOMPARE(in.size(), 6);
+        QCOMPARE(in[0].toObject()["content"].toString(), QStringLiteral("go"));
+        QCOMPARE(in[1].toObject()["encrypted_content"].toString(), QStringLiteral("ENC2"));
+        QCOMPARE(in[2].toObject()["call_id"].toString(), QStringLiteral("call_a"));
+        QCOMPARE(in[3].toObject()["call_id"].toString(), QStringLiteral("call_b"));
+        QCOMPARE(in[4].toObject()["output"].toString(), QStringLiteral("A"));
+        QCOMPARE(in[5].toObject()["output"].toString(), QStringLiteral("B"));
+    }
+
+    void responsesIncompleteAndFailed()
+    {
+        openai::ResponsesDecoder d;
+        decode(d, fixture("openai_responses_end.sse"));
+        QVERIFY(d.finished());
+        QCOMPARE(d.stopReason(), QStringLiteral("max_tokens"));
+        QCOMPARE(d.assistantContent()[0].toObject()["text"].toString(), QStringLiteral("Partial"));
+
+        // A failed response is an error, retryable while nothing was shown.
+        openai::ResponsesDecoder f;
+        auto event = [](const QJsonObject &o) {
+            SseEvent e;
+            e.data = QJsonDocument(o).toJson(QJsonDocument::Compact);
+            return e;
+        };
+        f.consume(event({{"type", "response.created"}, {"response", QJsonObject{{"id", "r"}}}}));
+        const QList<AgentEvent> ev = f.consume(
+            event({{"type", "response.failed"},
+                   {"response", QJsonObject{{"error", QJsonObject{{"code", "rate_limit_exceeded"},
+                                                                  {"message", "Slow down"}}}}}}));
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].type, Type::Error);
+        QCOMPARE(ev[0].errorType, QStringLiteral("rate_limit_error"));
+        QCOMPARE(ev[0].text, QStringLiteral("Slow down"));
+        QVERIFY(ev[0].retryable);
+        QVERIFY(!f.finished());
+        const QList<AgentEvent> ev2 =
+            f.consume(event({{"type", "error"}, {"code", "server_error"}, {"message", "Oops"}}));
+        QCOMPARE(ev2[0].errorType, QStringLiteral("overloaded_error"));
+        QVERIFY(ev2[0].retryable);
+        // A request the API rejects is not sent again.
+        const QList<AgentEvent> ev3 = f.consume(event(
+            {{"type", "error"}, {"code", "context_length_exceeded"}, {"message", "Too long"}}));
+        QVERIFY(!ev3[0].retryable);
+    }
+
+    void responsesTransport()
+    {
+        FakeHttpServer server;
+        server.enqueue(
+            {200, {{"Content-Type", "text/event-stream"}}, fixture("openai_responses_text.sse")});
+        QNetworkAccessManager nam;
+        openai::ResponsesProvider p(&nam, *findProviderSpec("openai"));
+        p.setBaseUrl(server.baseUrl());
+        p.setApiKey("sk-oa");
+        QVERIFY(p.isConfigured());
+        QCOMPARE(p.id(), QStringLiteral("openai"));
+        const Run r = run(p.stream(request("gpt-5"), this));
+        QVERIFY(r.done);
+        QVERIFY(r.ok);
+        QCOMPARE(r.stop, QStringLiteral("end_turn"));
+        QCOMPARE(r.content.size(), 3);
+        QCOMPARE(server.requests().first().path, QByteArray("/v1/responses"));
+        QCOMPARE(server.requests().first().headers.value("authorization"),
+                 QByteArray("Bearer sk-oa"));
+        const QJsonObject body = QJsonDocument::fromJson(server.requests().first().body).object();
+        QVERIFY(body.contains("input"));
+        QVERIFY(!body.contains("messages"));
+    }
+
+    void responsesReasoningStaysWithOpenAi()
+    {
+        QList<MessageRecord> msgs(2);
+        msgs[0].role = "user";
+        msgs[0].content = QJsonArray{QJsonObject{{"type", "text"}, {"text", "q"}}};
+        msgs[1].role = "assistant";
+        msgs[1].provider = "openai";
+        msgs[1].content = QJsonArray{
+            QJsonObject{{"type", "openai_reasoning"},
+                        {"item", QJsonObject{{"type", "reasoning"}, {"encrypted_content", "E"}}}},
+            QJsonObject{{"type", "text"}, {"text", "a"}}};
+        QCOMPARE(
+            SessionManager::buildHistory(msgs, "openai")[1].toObject()["content"].toArray().size(),
+            2);
+        // Another provider never sees the item.
+        const QJsonArray c =
+            SessionManager::buildHistory(msgs, "anthropic")[1].toObject()["content"].toArray();
+        QCOMPARE(c.size(), 1);
+        QCOMPARE(c[0].toObject()["type"].toString(), QStringLiteral("text"));
     }
 
     void historyAcrossProviders()

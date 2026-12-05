@@ -1,0 +1,8 @@
+data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_3","status":"in_progress","model":"gpt-4.1"}}
+
+data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"msg_3","type":"message","role":"assistant","content":[]}}
+
+data: {"type":"response.output_text.delta","sequence_number":2,"item_id":"msg_3","output_index":0,"content_index":0,"delta":"Partial"}
+
+data: {"type":"response.incomplete","sequence_number":3,"response":{"id":"resp_3","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":5,"output_tokens":16}}}
+

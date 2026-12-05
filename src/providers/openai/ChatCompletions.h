@@ -79,7 +79,7 @@ public:
     void testConnection(std::function<void(bool, QString)> done) override;
     void setTransportOptions(TransportOptions o) { m_options = o; }
 
-private:
+protected:
     QNetworkAccessManager *m_nam;
     ProviderSpec m_spec;
     CompatOptions m_compat;
