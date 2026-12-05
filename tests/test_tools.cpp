@@ -350,8 +350,9 @@ private slots:
         ToolResult r = wait(fetch.start({{"url", server.baseUrl() + "/page"}}, ctx(), this));
         QVERIFY2(!r.isError, qPrintable(r.content));
         QVERIFY(r.content.contains("# Title"));
-        QVERIFY2(r.content.contains("world & more."),
-                 qPrintable(r.content)); // bold needs real fonts
+        // Bold comes out as **world** only with real fonts (not on the offscreen platform).
+        QVERIFY2(r.content.contains("**world** & more.") || r.content.contains("world & more."),
+                 qPrintable(r.content));
         QVERIFY(r.content.contains("- one"));
         QVERIFY(!r.content.contains("alert"));
         r = wait(fetch.start({{"url", server.baseUrl() + "/missing"}}, ctx(), this));
