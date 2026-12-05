@@ -135,7 +135,9 @@ void SkillsController::clearPreview()
     m_state.clear();
     m_previewMap.clear();
     m_package = {};
+    m_progress.clear();
     emit previewChanged();
+    emit progressChanged();
 }
 
 void SkillsController::install()
@@ -144,8 +146,7 @@ void SkillsController::install()
         return;
     const int generation = ++m_generation;
     m_state = QStringLiteral("installing");
-    m_previewMap.insert(QStringLiteral("done"), int(m_package.files.size()));
-    m_previewMap.insert(QStringLiteral("total"), int(m_package.listing.size()));
+    setProgress(int(m_package.files.size()), int(m_package.listing.size()), false);
     emit previewChanged();
     QPointer<SkillsController> self(this);
     m_installer->fetch(
@@ -153,9 +154,7 @@ void SkillsController::install()
         [self, generation](int done, int total) {
             if (!self || generation != self->m_generation)
                 return;
-            self->m_previewMap.insert(QStringLiteral("done"), done);
-            self->m_previewMap.insert(QStringLiteral("total"), total);
-            emit self->previewChanged();
+            self->setProgress(done, total, false);
         },
         [self, generation](const SkillPackage &pkg) {
             if (!self || generation != self->m_generation)
@@ -165,8 +164,7 @@ void SkillsController::install()
                 return;
             }
             // Downloaded: the files are written off the UI thread.
-            self->m_previewMap.insert(QStringLiteral("writing"), true);
-            emit self->previewChanged();
+            self->setProgress(int(pkg.files.size()), int(pkg.listing.size()), true);
             self->m_installer->install(
                 pkg, [self, generation, name = pkg.name](const QString &, const QString &error) {
                     if (self && generation == self->m_generation)
@@ -177,12 +175,18 @@ void SkillsController::install()
         });
 }
 
+void SkillsController::setProgress(int done, int total, bool writing)
+{
+    m_progress = total > 0 ? QVariantMap{{"done", done}, {"total", total}, {"writing", writing}}
+                           : QVariantMap();
+    emit progressChanged();
+}
+
 void SkillsController::installFinished(const QString &error, const QString &name)
 {
     if (!error.isEmpty()) {
         m_state = QStringLiteral("ready");
-        m_previewMap.remove(QStringLiteral("done"));
-        m_previewMap.remove(QStringLiteral("writing"));
+        setProgress(0, 0, false);
         emit previewChanged();
         emit failed(error);
         return;

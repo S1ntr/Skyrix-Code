@@ -36,6 +36,10 @@ T.Dialog {
     }
 
     function openResult(hit) {
+        if (page === hit.page) { // reload: a filter typed on the page could hide the option
+            pageLoader.active = false
+            pageLoader.active = true
+        }
         page = hit.page
         pendingAnchor = hit.anchor
         revealTimer.restart() // after the page has loaded and laid out

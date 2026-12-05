@@ -21,8 +21,11 @@ class SkillsController : public QObject {
     // Install flow: "" | "loading" | "ready" | "choose" | "error" | "installing"
     Q_PROPERTY(QString previewState READ previewState NOTIFY previewChanged)
     // {name, description, license, source, files: [{path, size}], size, skillMd, update,
-    // choices: [{name, path}], error, done, total (while installing)}
+    // choices: [{name, path}], error}
     Q_PROPERTY(QVariantMap preview READ preview NOTIFY previewChanged)
+    // While installing: {done, total, writing}. Apart from `preview` so a progress tick does
+    // not hand QML the whole file list again.
+    Q_PROPERTY(QVariantMap progress READ progress NOTIFY progressChanged)
 
 public:
     SkillsController(SkillCatalog *catalog, ISkillInstaller *installer, QString settingsFile,
@@ -34,6 +37,7 @@ public:
     QString userDir() const { return m_catalog->userDir(); }
     QString previewState() const { return m_state; }
     QVariantMap preview() const { return m_previewMap; }
+    QVariantMap progress() const { return m_progress; }
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void previewLink(const QString &link);
@@ -59,6 +63,7 @@ public:
 signals:
     void changed();
     void previewChanged();
+    void progressChanged();
     void failed(const QString &message);
     void installed(const QString &name);
 
@@ -76,6 +81,8 @@ private:
     QString m_state;
     SkillPackage m_package;
     QVariantMap m_previewMap;
+    QVariantMap m_progress;
+    void setProgress(int done, int total, bool writing);
     int m_generation = 0;
 };
 
