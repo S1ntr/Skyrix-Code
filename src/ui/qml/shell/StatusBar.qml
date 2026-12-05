@@ -71,6 +71,17 @@ Rectangle {
 
     Rectangle { width: parent.width; height: 1; color: Theme.border; visible: !root.preview }
 
+    // Whether item `index` still fits next to the ones before it and the buttons on the right.
+    function fits(index, width, count) {
+        const buttons = 2 * (Theme.sizeControlSm - 2) + 2 * bar.spacing
+        let used = 0
+        for (let i = 0; i <= index && i < count; ++i) {
+            const it = rep.itemAt(i)
+            if (it && it.active) used += it.implicitWidth + bar.spacing
+        }
+        return used <= width - buttons
+    }
+
     RowLayout {
         id: bar
         anchors.fill: parent
@@ -87,7 +98,8 @@ Rectangle {
                 required property var modelData
                 required property int index
                 active: modelData.visible
-                visible: active
+                // Too narrow for all: the last items (by the user's order) step aside.
+                visible: active && (root.preview || root.fits(index, bar.width, rep.count))
                 Layout.alignment: Qt.AlignVCenter
                 readonly property bool dragged: drag.pressed || root.devDragIndex === index
                 z: dragged ? 1 : 0
