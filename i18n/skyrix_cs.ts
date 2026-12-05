@@ -109,7 +109,11 @@
     </message>
     <message numerus="yes">
         <source>%n accounts</source>
-        <translation><numerusform>%n účet</numerusform><numerusform>%n účty</numerusform><numerusform>%n účtů</numerusform></translation>
+        <translation>
+            <numerusform>%n účet</numerusform>
+            <numerusform>%n účty</numerusform>
+            <numerusform>%n účtů</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -145,6 +149,37 @@
     <message>
         <source>More</source>
         <translation>Více</translation>
+    </message>
+</context>
+<context>
+    <name>AdvancedPage</name>
+    <message>
+        <source>Advanced</source>
+        <translation>Pokročilé</translation>
+    </message>
+    <message>
+        <source>Settings that change how much the agent may do on its own.</source>
+        <translation>Nastavení, která určují, kolik smí agent udělat sám.</translation>
+    </message>
+    <message>
+        <source>Allow Full auto</source>
+        <translation>Povolit Plně automaticky</translation>
+    </message>
+    <message>
+        <source>Adds Full auto to the permission modes: the agent edits files and runs commands without asking. Your Always block rules still apply. Off by default.</source>
+        <translation>Přidá režim Plně automaticky: agent upravuje soubory a spouští příkazy bez ptaní. Vaše pravidla Vždy blokovat platí dál. Ve výchozím stavu vypnuto.</translation>
+    </message>
+    <message>
+        <source>In Full auto nothing waits for you: a wrong command can delete files or push changes. Use it in a copy of the project or a branch you can throw away.</source>
+        <translation>V režimu Plně automaticky nic nečeká na vás: chybný příkaz může smazat soubory nebo odeslat změny. Používejte ho v kopii projektu nebo ve větvi, kterou můžete zahodit.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Full auto is available in the permission menu of the composer.</source>
+        <translation>Plně automaticky je teď v nabídce oprávnění v composeru.</translation>
     </message>
 </context>
 <context>
@@ -320,7 +355,11 @@
     </message>
     <message numerus="yes">
         <source>%n files edited</source>
-        <translation><numerusform>Upraven %n soubor</numerusform><numerusform>Upraveny %n soubory</numerusform><numerusform>Upraveno %n souborů</numerusform></translation>
+        <translation>
+            <numerusform>Upraven %n soubor</numerusform>
+            <numerusform>Upraveny %n soubory</numerusform>
+            <numerusform>Upraveno %n souborů</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -681,7 +720,7 @@
         <translation>Dostupné, když je agent nečinný.</translation>
     </message>
     <message>
-        <source>Connect this model's provider to compact.</source>
+        <source>Connect this model&apos;s provider to compact.</source>
         <translation>Pro zhutnění připojte poskytovatele tohoto modelu.</translation>
     </message>
     <message>
@@ -904,7 +943,11 @@
     </message>
     <message numerus="yes">
         <source>Delete %n items?</source>
-        <translation><numerusform>Smazat %n položku?</numerusform><numerusform>Smazat %n položky?</numerusform><numerusform>Smazat %n položek?</numerusform></translation>
+        <translation>
+            <numerusform>Smazat %n položku?</numerusform>
+            <numerusform>Smazat %n položky?</numerusform>
+            <numerusform>Smazat %n položek?</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -966,7 +1009,7 @@
         <translation>%1 aktivní</translation>
     </message>
     <message>
-        <source>The project's hook needs approval</source>
+        <source>The project&apos;s hook needs approval</source>
         <translation>Hook projektu čeká na schválení</translation>
     </message>
     <message>
@@ -994,7 +1037,7 @@
         <translation>projekt</translation>
     </message>
     <message>
-        <source>Stop the project's hooks</source>
+        <source>Stop the project&apos;s hooks</source>
         <translation>Zastavit hooky projektu</translation>
     </message>
     <message>
@@ -1062,16 +1105,28 @@
         <translation>Zobrazí se tu jeho složka, změny v Gitu, kontext a agenti.</translation>
     </message>
     <message numerus="yes">
-        <source>The project's %n hooks need approval</source>
-        <translation><numerusform>Hook projektu čeká na schválení</numerusform><numerusform>%n hooky projektu čekají na schválení</numerusform><numerusform>%n hooků projektu čeká na schválení</numerusform></translation>
+        <source>The project&apos;s %n hooks need approval</source>
+        <translation>
+            <numerusform>Hook projektu čeká na schválení</numerusform>
+            <numerusform>%n hooky projektu čekají na schválení</numerusform>
+            <numerusform>%n hooků projektu čeká na schválení</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n tools</source>
-        <translation><numerusform>%n nástroj</numerusform><numerusform>%n nástroje</numerusform><numerusform>%n nástrojů</numerusform></translation>
+        <translation>
+            <numerusform>%n nástroj</numerusform>
+            <numerusform>%n nástroje</numerusform>
+            <numerusform>%n nástrojů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n changed files</source>
-        <translation><numerusform>%n změněný soubor</numerusform><numerusform>%n změněné soubory</numerusform><numerusform>%n změněných souborů</numerusform></translation>
+        <translation>
+            <numerusform>%n změněný soubor</numerusform>
+            <numerusform>%n změněné soubory</numerusform>
+            <numerusform>%n změněných souborů</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -1159,6 +1214,34 @@
     <message>
         <source>Delete</source>
         <translation>Smazat</translation>
+    </message>
+    <message>
+        <source>Name and color…</source>
+        <translation>Název a barva…</translation>
+    </message>
+    <message>
+        <source>Name and color</source>
+        <translation>Název a barva</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Název</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Barva</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Výchozí</translation>
+    </message>
+    <message>
+        <source>Own color, e.g. #7C3AED</source>
+        <translation>Vlastní barva, např. #7C3AED</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Uložit</translation>
     </message>
 </context>
 <context>
@@ -1376,7 +1459,11 @@
     </message>
     <message numerus="yes">
         <source>%n tools</source>
-        <translation><numerusform>%n nástroj</numerusform><numerusform>%n nástroje</numerusform><numerusform>%n nástrojů</numerusform></translation>
+        <translation>
+            <numerusform>%n nástroj</numerusform>
+            <numerusform>%n nástroje</numerusform>
+            <numerusform>%n nástrojů</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -1551,7 +1638,7 @@
         <translation>Nad rámec režimu oprávnění se nic neblokuje.</translation>
     </message>
     <message>
-        <source>Nothing runs without the permission mode's say.</source>
+        <source>Nothing runs without the permission mode&apos;s say.</source>
         <translation>Nic neproběhne bez souhlasu režimu oprávnění.</translation>
     </message>
     <message>
@@ -1783,7 +1870,23 @@
     </message>
     <message numerus="yes">
         <source>%n models</source>
-        <translation><numerusform>%n model</numerusform><numerusform>%n modely</numerusform><numerusform>%n modelů</numerusform></translation>
+        <translation>
+            <numerusform>%n model</numerusform>
+            <numerusform>%n modely</numerusform>
+            <numerusform>%n modelů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete provider</source>
+        <translation>Smazat poskytovatele</translation>
+    </message>
+    <message>
+        <source>Delete %1? Its address and key are removed; sessions on its models stop working.</source>
+        <translation>Smazat %1? Odebere se adresa i klíč; relace s jeho modely přestanou fungovat.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Smazat</translation>
     </message>
 </context>
 <context>
@@ -1801,7 +1904,7 @@
         <translation>Hledat poskytovatele</translation>
     </message>
     <message>
-        <source>Secure key storage unavailable: keys can't be saved</source>
+        <source>Secure key storage unavailable: keys can&apos;t be saved</source>
         <translation>Zabezpečené úložiště klíčů není dostupné: klíče nelze uložit</translation>
     </message>
     <message>
@@ -1819,6 +1922,106 @@
     <message>
         <source>No provider matches “%1”.</source>
         <translation>„%1“ neodpovídá žádný poskytovatel.</translation>
+    </message>
+    <message>
+        <source>Add provider</source>
+        <translation>Přidat poskytovatele</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>New provider</source>
+        <translation>Nový poskytovatel</translation>
+    </message>
+    <message>
+        <source>Create provider</source>
+        <translation>Vytvořit poskytovatele</translation>
+    </message>
+    <message>
+        <source>Provider</source>
+        <translation>Poskytovatel</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Název</translation>
+    </message>
+    <message>
+        <source>Shown in the model picker and in usage.</source>
+        <translation>Zobrazí se ve výběru modelu a ve využití.</translation>
+    </message>
+    <message>
+        <source>e.g. My server</source>
+        <translation>např. Můj server</translation>
+    </message>
+    <message>
+        <source>API</source>
+        <translation>API</translation>
+    </message>
+    <message>
+        <source>OpenAI-compatible</source>
+        <translation>Kompatibilní s OpenAI</translation>
+    </message>
+    <message>
+        <source>Chat Completions with a model list: vLLM, LiteLLM, Together, Fireworks and most local servers.</source>
+        <translation>Chat Completions se seznamem modelů: vLLM, LiteLLM, Together, Fireworks a většina lokálních serverů.</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Připojení</translation>
+    </message>
+    <message>
+        <source>Base URL</source>
+        <translation>Základní URL</translation>
+    </message>
+    <message>
+        <source>Starts with http:// or https://</source>
+        <translation>Začíná http:// nebo https://</translation>
+    </message>
+    <message>
+        <source>The address before /chat/completions, usually ending in /v1.</source>
+        <translation>Adresa před /chat/completions, obvykle končí /v1.</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>API klíč</translation>
+    </message>
+    <message>
+        <source>Optional. Leave empty for a server without a key; keys stay in the system&apos;s secure storage.</source>
+        <translation>Nepovinné. U serveru bez klíče nechte prázdné; klíče zůstávají v zabezpečeném úložišti systému.</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Nepovinné</translation>
+    </message>
+    <message>
+        <source>Hide key</source>
+        <translation>Skrýt klíč</translation>
+    </message>
+    <message>
+        <source>Show key</source>
+        <translation>Zobrazit klíč</translation>
+    </message>
+    <message>
+        <source>Connect any server that speaks the OpenAI or Anthropic API. Its models load from the server automatically.</source>
+        <translation>Připojte libovolný server s OpenAI nebo Anthropic API. Jeho modely se načtou ze serveru automaticky.</translation>
+    </message>
+    <message>
+        <source>Anthropic-compatible</source>
+        <translation>Kompatibilní s Anthropic</translation>
+    </message>
+    <message>
+        <source>Messages API with a model list: gateways and proxies in front of Claude, and servers that copy its API.</source>
+        <translation>Messages API se seznamem modelů: brány a proxy před Claude a servery, které jeho API napodobují.</translation>
+    </message>
+    <message>
+        <source>Requests go to %1%2</source>
+        <translation>Požadavky půjdou na %1%2</translation>
+    </message>
+    <message>
+        <source>The address before /v1/messages, without /v1.</source>
+        <translation>Adresa před /v1/messages, bez /v1.</translation>
     </message>
 </context>
 <context>
@@ -1868,7 +2071,7 @@
         <translation>Na této adrese nic neodpovídá. Běží %1?</translation>
     </message>
     <message>
-        <source>Couldn't reach %1: %2</source>
+        <source>Couldn&apos;t reach %1: %2</source>
         <translation>Nelze se spojit s %1: %2</translation>
     </message>
     <message>
@@ -1973,7 +2176,7 @@
     </message>
     <message>
         <source>not attached (too much attached already); read it with a tool</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>could not be read</source>
@@ -2025,15 +2228,15 @@
     </message>
     <message>
         <source>[A picture that is no longer available: %1]</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>[The tool returned a picture; this model cannot see it.]</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>[The user attached a picture; this model cannot see pictures.]</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>not valid JSON (%1)</source>
@@ -2044,7 +2247,7 @@
         <translation>očekáván objekt JSON</translation>
     </message>
     <message>
-        <source>unknown type "%1"</source>
+        <source>unknown type &quot;%1&quot;</source>
         <translation>neznámý typ „%1“</translation>
     </message>
     <message>
@@ -2081,7 +2284,11 @@
     </message>
     <message numerus="yes">
         <source>[%n picture(s) could not be read]</source>
-        <translation><numerusform>[%n obrázek nelze přečíst]</numerusform><numerusform>[%n obrázky nelze přečíst]</numerusform><numerusform>[%n obrázků nelze přečíst]</numerusform></translation>
+        <translation>
+            <numerusform>[%n obrázek nelze přečíst]</numerusform>
+            <numerusform>[%n obrázky nelze přečíst]</numerusform>
+            <numerusform>[%n obrázků nelze přečíst]</numerusform>
+        </translation>
     </message>
     <message>
         <source>[Picture %1 (%2), attached]</source>
@@ -2112,11 +2319,11 @@
         <translation>(žádný výstup)</translation>
     </message>
     <message>
-        <source>Tool "%1" of the MCP server "%2".</source>
+        <source>Tool &quot;%1&quot; of the MCP server &quot;%2&quot;.</source>
         <translation>Nástroj „%1“ MCP serveru „%2“.</translation>
     </message>
     <message>
-        <source>The MCP server "%1" is not running.</source>
+        <source>The MCP server &quot;%1&quot; is not running.</source>
         <translation>MCP server „%1“ neběží.</translation>
     </message>
     <message>
@@ -2141,7 +2348,7 @@
     </message>
     <message>
         <source>%1 is a directory; use list_dir.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>File is too large (%1 MB).</source>
@@ -2187,7 +2394,7 @@
     </message>
     <message>
         <source>old_string is empty; use write_file to create a file.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>old_string and new_string are identical.</source>
@@ -2199,7 +2406,7 @@
     </message>
     <message>
         <source>old_string occurs %1 times; add context to make it unique or set replace_all.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Edited %1.</source>
@@ -2279,7 +2486,7 @@
     </message>
     <message>
         <source>Started in the background as %1. Read its output with shell_output (id %1), stop it with shell_kill.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>background %1</source>
@@ -2354,7 +2561,7 @@
         <translation>selhalo</translation>
     </message>
     <message>
-        <source>Results from %1 for "%2":
+        <source>Results from %1 for &quot;%2&quot;:
 
 %3</source>
         <translation>Výsledky z %1 pro „%2“:
@@ -2426,7 +2633,7 @@
         <translation>Zadejte název větve.</translation>
     </message>
     <message>
-        <source>Unknown action "%1" (list, create, switch).</source>
+        <source>Unknown action &quot;%1&quot; (list, create, switch).</source>
         <translation>Neznámá akce „%1“ (list, create, switch).</translation>
     </message>
     <message>
@@ -2438,7 +2645,7 @@
         <translation>Zadejte název pull requestu.</translation>
     </message>
     <message>
-        <source>Unknown action "%1" (create, view, list).</source>
+        <source>Unknown action &quot;%1&quot; (create, view, list).</source>
         <translation>Neznámá akce „%1“ (create, view, list).</translation>
     </message>
     <message>
@@ -2459,7 +2666,7 @@
     </message>
     <message>
         <source>The GitHub CLI (gh) is not installed. The user can install it from cli.github.com and sign in with `gh auth login`.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>[binary %1, %2 KB]</source>
@@ -2484,7 +2691,7 @@
         <translation>MCP není k dispozici.</translation>
     </message>
     <message>
-        <source>No MCP servers. Project servers go in %1, the user's in %2.</source>
+        <source>No MCP servers. Project servers go in %1, the user&apos;s in %2.</source>
         <translation>Žádné MCP servery. Servery projektu patří do %1, uživatelské do %2.</translation>
     </message>
     <message>
@@ -2508,7 +2715,7 @@
         <translation>vašich serverů (všechny projekty)</translation>
     </message>
     <message>
-        <source>this project's .mcp.json</source>
+        <source>this project&apos;s .mcp.json</source>
         <translation>souboru .mcp.json tohoto projektu</translation>
     </message>
     <message>
@@ -2523,7 +2730,7 @@
     </message>
     <message>
         <source>Added and running. Its tools: %1. They are available from your next step on as mcp__%2__&lt;tool&gt;.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>running</source>
@@ -2535,7 +2742,7 @@
     </message>
     <message>
         <source>Added; it is still starting. Check with mcp_servers.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>starting</source>
@@ -2579,51 +2786,99 @@
     </message>
     <message numerus="yes">
         <source>Planned %n steps</source>
-        <translation><numerusform>Naplánován %n krok</numerusform><numerusform>Naplánovány %n kroky</numerusform><numerusform>Naplánováno %n kroků</numerusform></translation>
+        <translation>
+            <numerusform>Naplánován %n krok</numerusform>
+            <numerusform>Naplánovány %n kroky</numerusform>
+            <numerusform>Naplánováno %n kroků</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>listing cut at %n entries</source>
-        <translation><numerusform>výpis zkrácen na %n položku</numerusform><numerusform>výpis zkrácen na %n položky</numerusform><numerusform>výpis zkrácen na %n položek</numerusform></translation>
+        <translation>
+            <numerusform>výpis zkrácen na %n položku</numerusform>
+            <numerusform>výpis zkrácen na %n položky</numerusform>
+            <numerusform>výpis zkrácen na %n položek</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>the file has only %n lines</source>
-        <translation><numerusform>soubor má jen %n řádek</numerusform><numerusform>soubor má jen %n řádky</numerusform><numerusform>soubor má jen %n řádků</numerusform></translation>
+        <translation>
+            <numerusform>soubor má jen %n řádek</numerusform>
+            <numerusform>soubor má jen %n řádky</numerusform>
+            <numerusform>soubor má jen %n řádků</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n lines</source>
-        <translation><numerusform>%n řádek</numerusform><numerusform>%n řádky</numerusform><numerusform>%n řádků</numerusform></translation>
+        <translation>
+            <numerusform>%n řádek</numerusform>
+            <numerusform>%n řádky</numerusform>
+            <numerusform>%n řádků</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>… (truncated at %n entries)</source>
-        <translation><numerusform>… (zkráceno na %n položku)</numerusform><numerusform>… (zkráceno na %n položky)</numerusform><numerusform>… (zkráceno na %n položek)</numerusform></translation>
+        <translation>
+            <numerusform>… (zkráceno na %n položku)</numerusform>
+            <numerusform>… (zkráceno na %n položky)</numerusform>
+            <numerusform>… (zkráceno na %n položek)</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n entries</source>
-        <translation><numerusform>%n položka</numerusform><numerusform>%n položky</numerusform><numerusform>%n položek</numerusform></translation>
+        <translation>
+            <numerusform>%n položka</numerusform>
+            <numerusform>%n položky</numerusform>
+            <numerusform>%n položek</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n files</source>
-        <translation><numerusform>%n soubor</numerusform><numerusform>%n soubory</numerusform><numerusform>%n souborů</numerusform></translation>
+        <translation>
+            <numerusform>%n soubor</numerusform>
+            <numerusform>%n soubory</numerusform>
+            <numerusform>%n souborů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n matches</source>
-        <translation><numerusform>%n shoda</numerusform><numerusform>%n shody</numerusform><numerusform>%n shod</numerusform></translation>
+        <translation>
+            <numerusform>%n shoda</numerusform>
+            <numerusform>%n shody</numerusform>
+            <numerusform>%n shod</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n results</source>
-        <translation><numerusform>%n výsledek</numerusform><numerusform>%n výsledky</numerusform><numerusform>%n výsledků</numerusform></translation>
+        <translation>
+            <numerusform>%n výsledek</numerusform>
+            <numerusform>%n výsledky</numerusform>
+            <numerusform>%n výsledků</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n changes</source>
-        <translation><numerusform>%n změna</numerusform><numerusform>%n změny</numerusform><numerusform>%n změn</numerusform></translation>
+        <translation>
+            <numerusform>%n změna</numerusform>
+            <numerusform>%n změny</numerusform>
+            <numerusform>%n změn</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n commits</source>
-        <translation><numerusform>%n commit</numerusform><numerusform>%n commity</numerusform><numerusform>%n commitů</numerusform></translation>
+        <translation>
+            <numerusform>%n commit</numerusform>
+            <numerusform>%n commity</numerusform>
+            <numerusform>%n commitů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n servers</source>
-        <translation><numerusform>%n server</numerusform><numerusform>%n servery</numerusform><numerusform>%n serverů</numerusform></translation>
+        <translation>
+            <numerusform>%n server</numerusform>
+            <numerusform>%n servery</numerusform>
+            <numerusform>%n serverů</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -2904,7 +3159,11 @@
     </message>
     <message numerus="yes">
         <source>An agent is working in %n session(s). Restarting stops it.</source>
-        <translation><numerusform>Agent pracuje v %n relaci. Restart ho zastaví.</numerusform><numerusform>Agent pracuje v %n relacích. Restart ho zastaví.</numerusform><numerusform>Agent pracuje v %n relacích. Restart ho zastaví.</numerusform></translation>
+        <translation>
+            <numerusform>Agent pracuje v %n relaci. Restart ho zastaví.</numerusform>
+            <numerusform>Agent pracuje v %n relacích. Restart ho zastaví.</numerusform>
+            <numerusform>Agent pracuje v %n relacích. Restart ho zastaví.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Restart anyway</source>
@@ -2960,6 +3219,10 @@
         <source>Comfortable</source>
         <comment>density</comment>
         <translation>Vzdušná</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Pokročilé</translation>
     </message>
 </context>
 <context>
@@ -3061,7 +3324,11 @@
     </message>
     <message numerus="yes">
         <source>%n file(s)</source>
-        <translation><numerusform>%n soubor</numerusform><numerusform>%n soubory</numerusform><numerusform>%n souborů</numerusform></translation>
+        <translation>
+            <numerusform>%n soubor</numerusform>
+            <numerusform>%n soubory</numerusform>
+            <numerusform>%n souborů</numerusform>
+        </translation>
     </message>
     <message>
         <source>Back to skills</source>
@@ -3169,7 +3436,7 @@
         <translation>Měsíční rozpočet API</translation>
     </message>
     <message>
-        <source>API keys only, plans don't count</source>
+        <source>API keys only, plans don&apos;t count</source>
         <translation>Jen API klíče, tarify se nepočítají</translation>
     </message>
     <message>
@@ -3225,16 +3492,24 @@
         <translation>Využití exportováno</translation>
     </message>
     <message>
-        <source>Couldn't write the file</source>
+        <source>Couldn&apos;t write the file</source>
         <translation>Soubor se nepodařilo zapsat</translation>
     </message>
     <message numerus="yes">
         <source>%n active days this year</source>
-        <translation><numerusform>Letos %n aktivní den</numerusform><numerusform>Letos %n aktivní dny</numerusform><numerusform>Letos %n aktivních dní</numerusform></translation>
+        <translation>
+            <numerusform>Letos %n aktivní den</numerusform>
+            <numerusform>Letos %n aktivní dny</numerusform>
+            <numerusform>Letos %n aktivních dní</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n-day streak</source>
-        <translation><numerusform>%n den v řadě</numerusform><numerusform>%n dny v řadě</numerusform><numerusform>%n dní v řadě</numerusform></translation>
+        <translation>
+            <numerusform>%n den v řadě</numerusform>
+            <numerusform>%n dny v řadě</numerusform>
+            <numerusform>%n dní v řadě</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -3288,7 +3563,7 @@
         <translation>V této relaci zatím žádný požadavek</translation>
     </message>
     <message>
-        <source>The provider does not report this model's context window</source>
+        <source>The provider does not report this model&apos;s context window</source>
         <translation>Poskytovatel neuvádí kontextové okno tohoto modelu</translation>
     </message>
     <message>
@@ -3448,7 +3723,11 @@
     </message>
     <message numerus="yes">
         <source>All %n step(s) done</source>
-        <translation><numerusform>Hotovo: %n krok</numerusform><numerusform>Hotovo: všechny %n kroky</numerusform><numerusform>Hotovo: všech %n kroků</numerusform></translation>
+        <translation>
+            <numerusform>Hotovo: %n krok</numerusform>
+            <numerusform>Hotovo: všechny %n kroky</numerusform>
+            <numerusform>Hotovo: všech %n kroků</numerusform>
+        </translation>
     </message>
     <message>
         <source>To-do list</source>
@@ -3519,7 +3798,11 @@
     </message>
     <message numerus="yes">
         <source>%n failed</source>
-        <translation><numerusform>%n selhalo</numerusform><numerusform>%n selhala</numerusform><numerusform>%n selhalo</numerusform></translation>
+        <translation>
+            <numerusform>%n selhalo</numerusform>
+            <numerusform>%n selhala</numerusform>
+            <numerusform>%n selhalo</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -3534,7 +3817,11 @@
     </message>
     <message numerus="yes">
         <source>%n requests</source>
-        <translation><numerusform>%n požadavek</numerusform><numerusform>%n požadavky</numerusform><numerusform>%n požadavků</numerusform></translation>
+        <translation>
+            <numerusform>%n požadavek</numerusform>
+            <numerusform>%n požadavky</numerusform>
+            <numerusform>%n požadavků</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -3634,7 +3921,7 @@
         <source># Subagents
 Delegate a self-contained task with the `agent` tool when it would fill your context with searching, or when several independent tasks can run at once (call `agent` several times in one response: they run in parallel). A subagent starts without this conversation: give it everything it needs in `prompt`. Only its final report comes back to you; the user does not see it unless you pass it on. Available agents:
 </source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Called</source>
@@ -3926,50 +4213,90 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message numerus="yes">
         <source>edited %n files</source>
-        <translation><numerusform>upravil %n soubor</numerusform><numerusform>upravil %n soubory</numerusform><numerusform>upravil %n souborů</numerusform></translation>
+        <translation>
+            <numerusform>upravil %n soubor</numerusform>
+            <numerusform>upravil %n soubory</numerusform>
+            <numerusform>upravil %n souborů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>wrote %n files</source>
-        <translation><numerusform>zapsal %n soubor</numerusform><numerusform>zapsal %n soubory</numerusform><numerusform>zapsal %n souborů</numerusform></translation>
+        <translation>
+            <numerusform>zapsal %n soubor</numerusform>
+            <numerusform>zapsal %n soubory</numerusform>
+            <numerusform>zapsal %n souborů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>ran %n commands</source>
-        <translation><numerusform>spustil %n příkaz</numerusform><numerusform>spustil %n příkazy</numerusform><numerusform>spustil %n příkazů</numerusform></translation>
+        <translation>
+            <numerusform>spustil %n příkaz</numerusform>
+            <numerusform>spustil %n příkazy</numerusform>
+            <numerusform>spustil %n příkazů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>delegated %n tasks</source>
-        <translation><numerusform>předal %n úkol</numerusform><numerusform>předal %n úkoly</numerusform><numerusform>předal %n úkolů</numerusform></translation>
+        <translation>
+            <numerusform>předal %n úkol</numerusform>
+            <numerusform>předal %n úkoly</numerusform>
+            <numerusform>předal %n úkolů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>read %n files</source>
-        <translation><numerusform>přečetl %n soubor</numerusform><numerusform>přečetl %n soubory</numerusform><numerusform>přečetl %n souborů</numerusform></translation>
+        <translation>
+            <numerusform>přečetl %n soubor</numerusform>
+            <numerusform>přečetl %n soubory</numerusform>
+            <numerusform>přečetl %n souborů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>searched the code %n times</source>
-        <translation><numerusform>prohledal kód</numerusform><numerusform>prohledal kód %nkrát</numerusform><numerusform>prohledal kód %nkrát</numerusform></translation>
+        <translation>
+            <numerusform>prohledal kód</numerusform>
+            <numerusform>prohledal kód %nkrát</numerusform>
+            <numerusform>prohledal kód %nkrát</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>searched the web %n times</source>
-        <translation><numerusform>hledal na webu</numerusform><numerusform>hledal na webu %nkrát</numerusform><numerusform>hledal na webu %nkrát</numerusform></translation>
+        <translation>
+            <numerusform>hledal na webu</numerusform>
+            <numerusform>hledal na webu %nkrát</numerusform>
+            <numerusform>hledal na webu %nkrát</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>fetched %n pages</source>
-        <translation><numerusform>stáhl %n stránku</numerusform><numerusform>stáhl %n stránky</numerusform><numerusform>stáhl %n stránek</numerusform></translation>
+        <translation>
+            <numerusform>stáhl %n stránku</numerusform>
+            <numerusform>stáhl %n stránky</numerusform>
+            <numerusform>stáhl %n stránek</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>loaded %n skills</source>
-        <translation><numerusform>načetl %n skill</numerusform><numerusform>načetl %n skilly</numerusform><numerusform>načetl %n skillů</numerusform></translation>
+        <translation>
+            <numerusform>načetl %n skill</numerusform>
+            <numerusform>načetl %n skilly</numerusform>
+            <numerusform>načetl %n skillů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>used %n tools</source>
-        <translation><numerusform>použil %n nástroj</numerusform><numerusform>použil %n nástroje</numerusform><numerusform>použil %n nástrojů</numerusform></translation>
+        <translation>
+            <numerusform>použil %n nástroj</numerusform>
+            <numerusform>použil %n nástroje</numerusform>
+            <numerusform>použil %n nástrojů</numerusform>
+        </translation>
     </message>
 </context>
 <context>
     <name>skyrix::BackgroundProcesses</name>
     <message>
         <source>%1 background commands are running already; stop one first (shell_kill).</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Could not start %1: %2</source>
@@ -4165,15 +4492,15 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Zadejte příkaz, který spouští server.</translation>
     </message>
     <message>
-        <source>Environment lines are KEY=value ("%1").</source>
+        <source>Environment lines are KEY=value (&quot;%1&quot;).</source>
         <translation>Řádky proměnných prostředí mají tvar KEY=value („%1“).</translation>
     </message>
     <message>
-        <source>Enter the server's http(s) address.</source>
+        <source>Enter the server&apos;s http(s) address.</source>
         <translation>Zadejte http(s) adresu serveru.</translation>
     </message>
     <message>
-        <source>Header lines are Name: value ("%1").</source>
+        <source>Header lines are Name: value (&quot;%1&quot;).</source>
         <translation>Řádky hlaviček mají tvar Name: value („%1“).</translation>
     </message>
     <message>
@@ -4204,7 +4531,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Uložený klíč už nefunguje. %1</translation>
     </message>
     <message>
-        <source>Couldn't refresh models: %1</source>
+        <source>Couldn&apos;t refresh models: %1</source>
         <translation>Modely se nepodařilo obnovit: %1</translation>
     </message>
 </context>
@@ -4336,7 +4663,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>A Stop hook asks you to continue:</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Unknown tool: %1</source>
@@ -4375,12 +4702,12 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Spouštějí se hooky</translation>
     </message>
     <message>
-        <source>Blocked by the user's permission rule (deny %1 "%2"). Do not try another way to do the same; tell the user what you needed instead.</source>
-        <translation type="unfinished" />
+        <source>Blocked by the user&apos;s permission rule (deny %1 &quot;%2&quot;). Do not try another way to do the same; tell the user what you needed instead.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Not allowed in Plan mode: only reading tools are available. Describe the change in your plan instead.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 waits for your approval</source>
@@ -4404,15 +4731,15 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>The user chose %1: %2</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The user answered in their own words: %1</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The user denied this tool call. Do not retry it unchanged; ask or propose another approach.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>denied</source>
@@ -4452,7 +4779,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>Not sent: the two chats have exchanged %1 messages since the user last wrote. Wait for the user.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>limit</source>
@@ -4460,19 +4787,19 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>Message from the side chat:</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Message from the main agent:</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Delivered to the main agent. It reads it after its current step; do not wait for a reply.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Delivered to the side chat. It answers with a message of its own; do not wait for it.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>sent</source>
@@ -4483,12 +4810,12 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Relace už neexistuje.</translation>
     </message>
     <message>
-        <source>There is no agent named "%1". Available: %2.</source>
-        <translation type="unfinished" />
+        <source>There is no agent named &quot;%1&quot;. Available: %2.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The prompt is empty: give the agent its task.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The subagent could not be started (storage).</source>
@@ -4496,7 +4823,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>Started subagent %1 (%2) in the background. Its report arrives as a message when it ends; manage it with agent_control.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 min %2 s</source>
@@ -4508,43 +4835,43 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>The user stopped the subagent.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Stopped as you asked.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source> Its last words:
 
 </source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The subagent stopped before it reported (failed or out of steps). Nothing came back.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The subagent stopped before it finished. Its last words:
 
 </source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Subagent %1 (%2, "%3") %4:</source>
-        <translation type="unfinished" />
+        <source>Subagent %1 (%2, &quot;%3&quot;) %4:</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>finished</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>, waiting for the user's approval</source>
-        <translation type="unfinished" />
+        <source>, waiting for the user&apos;s approval</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>, last step: %1</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Paused</source>
@@ -4556,15 +4883,15 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>It already ended (%1).</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Only a running subagent can pause (it is %1).</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>It is not paused (it is %1).</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The title is empty.</source>
@@ -4575,7 +4902,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Zprávu se nepodařilo doručit.</translation>
     </message>
     <message>
-        <source>Unknown action "%1".</source>
+        <source>Unknown action &quot;%1&quot;.</source>
         <translation>Neznámá akce „%1“.</translation>
     </message>
     <message>
@@ -4583,12 +4910,12 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>V této relaci zatím nejsou žádní subagenti.</translation>
     </message>
     <message>
-        <source>No subagent "%1" in this session. Use action list.</source>
-        <translation type="unfinished" />
+        <source>No subagent &quot;%1&quot; in this session. Use action list.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Done: %1</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 hook failed: %2</source>
@@ -4599,8 +4926,8 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Teď není k dispozici.</translation>
     </message>
     <message>
-        <source>Not allowed: the user's permission rules or Plan mode block this. Do not try another way to do the same; tell the user what you needed instead.</source>
-        <translation type="unfinished" />
+        <source>Not allowed: the user&apos;s permission rules or Plan mode block this. Do not try another way to do the same; tell the user what you needed instead.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The turn has ended.</source>
@@ -4612,7 +4939,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>The user approved the plan. Permission mode is now %1. Carry the plan out step by step with the tools, then report what you did and how you verified it.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>approved</source>
@@ -4620,12 +4947,12 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>The user did not approve the plan yet. Ask what to change.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The user wants the plan changed: %1
 Revise it (still in Plan mode, reading only) and submit it again.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>changes asked</source>
@@ -4641,11 +4968,19 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     </message>
     <message numerus="yes">
         <source>%n agents</source>
-        <translation><numerusform>%n agent</numerusform><numerusform>%n agenti</numerusform><numerusform>%n agentů</numerusform></translation>
+        <translation>
+            <numerusform>%n agent</numerusform>
+            <numerusform>%n agenti</numerusform>
+            <numerusform>%n agentů</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n tool calls</source>
-        <translation><numerusform>%n volání nástroje</numerusform><numerusform>%n volání nástrojů</numerusform><numerusform>%n volání nástrojů</numerusform></translation>
+        <translation>
+            <numerusform>%n volání nástroje</numerusform>
+            <numerusform>%n volání nástrojů</numerusform>
+            <numerusform>%n volání nástrojů</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1m</source>
@@ -5219,7 +5554,7 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
 <context>
     <name>skyrix::SkillInstaller</name>
     <message>
-        <source>GitHub's limit for requests without an account was reached. Try again in an hour.</source>
+        <source>GitHub&apos;s limit for requests without an account was reached. Try again in an hour.</source>
         <translation>Byl dosažen limit GitHubu pro požadavky bez účtu. Zkuste to znovu za hodinu.</translation>
     </message>
     <message>
@@ -5402,7 +5737,7 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     </message>
     <message>
         <source>The user denied this tool call.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -5429,7 +5764,7 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     </message>
     <message>
         <source>The user stopped the turn.</source>
-        <translation type="unfinished" />
+        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>
