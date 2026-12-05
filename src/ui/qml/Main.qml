@@ -152,6 +152,7 @@ ApplicationWindow {
         else if (startupOverlay === "about") about.open()
         else if (startupOverlay === "settings") settings.openPage("appearance")
         else if (startupOverlay === "statusbar") settings.openPage("statusbar")
+        else if (startupOverlay.indexOf("settings:") === 0) settings.openPage(startupOverlay.substring(9)) // settings:<page>
         else if (startupOverlay === "statusbar:drag") { settings.openPage("statusbar"); devTimer.start() }
         else if (startupOverlay.indexOf("panel:") === 0) {
             const p = startupOverlay.split(":")

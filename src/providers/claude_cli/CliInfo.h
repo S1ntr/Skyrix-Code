@@ -18,8 +18,9 @@ namespace skyrix::claudecli {
 // the Claude Agent SDK does): no message is sent to a model and no quota is spent.
 struct AccountInfo {
     bool ok = false;
-    QString plan;      // subscription type, e.g. "pro"
-    QJsonArray models; // as reported (modelsFrom() reads them)
+    QString plan;               // subscription type, e.g. "pro"; "" when the server names none
+    bool usageAnswered = false; // the server answered get_usage (then `plan` is its word)
+    QJsonArray models;          // as reported (modelsFrom() reads them)
     LimitReport limits;
 };
 

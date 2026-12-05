@@ -201,9 +201,12 @@ ColumnLayout {
                         // Plan badge: a filled tone with whole-pixel geometry (a hairline
                         // border on a half pixel looked blurred).
                         Rectangle {
+                            id: planBadge
+                            // Free cannot run Claude Code: said in the warning colour.
+                            readonly property bool free: row.account.plan === "free"
                             visible: row.account.plan.length > 0
                             radius: Theme.radiusXs
-                            color: Theme.bgHover
+                            color: free ? Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.14) : Theme.bgHover
                             border.width: 0
                             implicitWidth: Math.round(planLabel.implicitWidth) + 2 * Theme.spaceSm
                             implicitHeight: 18
@@ -214,7 +217,12 @@ ColumnLayout {
                                 text: row.account.plan.charAt(0).toUpperCase() + row.account.plan.slice(1)
                                 font.pixelSize: Theme.fontSizeXs
                                 font.weight: Theme.fontWeightMedium
-                                secondary: true
+                                color: planBadge.free ? Theme.warning : Theme.textSecondary
+                            }
+                            HoverHandler { id: planHover }
+                            SxToolTip {
+                                visible: planBadge.free && planHover.hovered
+                                text: qsTr("Claude Code needs a Pro or Max plan. This account is not used for sessions until it has one.")
                             }
                         }
                         SxLabel {

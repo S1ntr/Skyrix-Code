@@ -484,7 +484,8 @@ QList<ModelInfo> Provider::models() const
 bool Provider::isConfigured() const
 {
     const AccountRef acc = m_account ? m_account() : AccountRef();
-    return acc.signedIn && !acc.executable.isEmpty();
+    // Claude Code needs a paid plan: a Free account cannot run it.
+    return acc.signedIn && !acc.executable.isEmpty() && acc.plan != QLatin1String("free");
 }
 
 bool Provider::usesBridge(const QString &mode)

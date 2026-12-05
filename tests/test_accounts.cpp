@@ -52,6 +52,25 @@ class TestAccounts : public QObject {
     }
 
 private slots:
+    void shorterModelListOnTheSamePlanWaits()
+    {
+        auto list = [](QStringList values) {
+            QJsonArray a;
+            for (const QString &v : values)
+                a.append(QJsonObject{{"value", v}});
+            return a;
+        };
+        const QString full =
+            QString::fromUtf8(QJsonDocument(list({"default", "opus", "fable", "sonnet", "haiku"}))
+                                  .toJson(QJsonDocument::Compact));
+        QVERIFY(AccountsController::shrunk(full, list({"default", "sonnet", "haiku"})));
+        QVERIFY(!AccountsController::shrunk(full,
+                                            list({"default", "opus", "fable", "sonnet", "haiku"})));
+        // Something new is a real change, not a short answer.
+        QVERIFY(!AccountsController::shrunk(full, list({"sonnet", "claude-sonnet-6"})));
+        QVERIFY(!AccountsController::shrunk(QString(), list({"sonnet"})));
+    }
+
     void environmentUsesOnlyTheAccountFolder()
     {
         // Variables that would sign the CLI in another way (API key, gateway) are dropped.

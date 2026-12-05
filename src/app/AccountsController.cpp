@@ -1,5 +1,7 @@
 #include "app/AccountsController.h"
 
+#include <QSet>
+
 #include <QElapsedTimer>
 
 #include "providers/claude_cli/CliInfo.h"
@@ -278,9 +280,30 @@ void AccountsController::refresh(const QString &id)
 
 void AccountsController::refreshInfo()
 {
+    // One account after another: CLIs started all at once sometimes answer before they
+    // know the plan (a short fallback list of models).
+    int delay = 0;
     for (const AgentAccount &a : m_store.accounts())
-        if (a.signedIn)
-            requestInfo(a.id, false);
+        if (a.signedIn) {
+            const QString id = a.id;
+            QTimer::singleShot(delay, this, [this, id] { requestInfo(id, false); });
+            delay += kInfoStaggerMs;
+        }
+}
+
+bool AccountsController::shrunk(const QString &before, const QJsonArray &after)
+{
+    // True when `after` lists only models `before` had, and fewer of them.
+    QSet<QString> old;
+    for (const auto &v : QJsonDocument::fromJson(before.toUtf8()).array())
+        old.insert(v.toObject().value("value").toString());
+    int kept = 0;
+    for (const auto &v : after) {
+        if (!old.contains(v.toObject().value("value").toString()))
+            return false;
+        ++kept;
+    }
+    return kept < old.size();
 }
 
 void AccountsController::requestInfo(const QString &id, bool force)
@@ -306,11 +329,25 @@ void AccountsController::requestInfo(const QString &id, bool force)
                 auto acc = m_store.account(id);
                 if (!info.ok || !acc)
                     return;
-                if (!info.plan.isEmpty())
+                const QString before = acc->plan;
+                // The server's word on the plan; none means no paid plan (Free).
+                if (info.usageAnswered)
+                    acc->plan = info.plan.isEmpty() ? QStringLiteral("free") : info.plan;
+                else if (!info.plan.isEmpty())
                     acc->plan = info.plan;
-                if (!info.models.isEmpty())
-                    acc->models = QString::fromUtf8(
-                        QJsonDocument(info.models).toJson(QJsonDocument::Compact));
+                if (!info.models.isEmpty()) {
+                    // Fewer models on the same plan: maybe a CLI that answered before it knew
+                    // the plan. Taken when the next answer says the same.
+                    if (acc->plan == before && shrunk(acc->models, info.models) &&
+                        m_shrunk.value(id) < 1) {
+                        m_shrunk[id] = m_shrunk.value(id) + 1;
+                        QTimer::singleShot(kRecheckMs, this, [this, id] { requestInfo(id, true); });
+                    } else {
+                        m_shrunk.remove(id);
+                        acc->models = QString::fromUtf8(
+                            QJsonDocument(info.models).toJson(QJsonDocument::Compact));
+                    }
+                }
                 m_store.update(*acc);
                 reportUsage(id, info.limits.fiveHour, info.limits.weekly,
                             info.limits.fiveHourResets, info.limits.weeklyResets);
@@ -425,6 +462,7 @@ void AccountsController::seedDemo()
     add("demo-work", "Work", "dev@company.example", "max", true, 0.34, 0.81, 0);
     add("demo-home", "Personal", "me@home.example", "pro", false, 0.05, 0.22, 1);
     add("demo-team", "", "team@company.example", "max", false, -1, -1, 2);
+    add("demo-old", "", "old@home.example", "free", false, -1, -1, 3); // the plan ran out
     emit changed();
 }
 

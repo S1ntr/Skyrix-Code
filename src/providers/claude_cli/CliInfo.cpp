@@ -92,6 +92,7 @@ void InfoRequest::onReadyRead()
             m_info.models = body.value("models").toArray();
         } else if (r.value("request_id").toString() == QLatin1String("get_usage")) {
             m_usage = true;
+            m_info.usageAnswered = r.value("subtype").toString() == QLatin1String("success");
             m_info.plan = body.value("subscription_type").toString();
             m_info.limits = limitsFrom(body.value("rate_limits").toObject());
         }

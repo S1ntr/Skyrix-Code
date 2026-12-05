@@ -1,9 +1,11 @@
 #pragma once
 
+#include <QJsonArray>
+
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QProcessEnvironment>
-#include <QElapsedTimer>
 #include <QTimer>
 #include <QVariantList>
 
@@ -41,6 +43,9 @@ class AccountsController : public QObject {
     Q_PROPERTY(QVariantMap active READ activeAccounts NOTIFY changed)
 
 public:
+    // True when `after` (models a CLI reported) lists only models of `before` (stored JSON),
+    // and fewer of them.
+    static bool shrunk(const QString &before, const QJsonArray &after);
     AccountsController(QString dbConnection, QString dataDir, QObject *parent = nullptr);
 
     QVariantList services() const;
@@ -103,6 +108,10 @@ private:
     bool m_newConsole = true;
     bool m_infoEnabled = true;
     QHash<QString, QDateTime> m_infoAt; // account id → last asked
+    // Answers that listed fewer models on the same plan, waiting for a second opinion.
+    QHash<QString, int> m_shrunk;
+    static constexpr int kInfoStaggerMs = 1500;
+    static constexpr int kRecheckMs = 60 * 1000;
     QTimer m_infoTimer;
     mutable QHash<QString, std::pair<QString, QElapsedTimer>> m_exeCache; // service → path, age
 };
