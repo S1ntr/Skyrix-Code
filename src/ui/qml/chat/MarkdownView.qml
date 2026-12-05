@@ -205,7 +205,15 @@ Column {
                     const c = i % cols
                     w[c] = Math.max(w[c], Math.min(it.implicitWidth, 320))
                 }
-                return w.map(x => Math.ceil(x) + 2 * pad)
+                const natural = w.map(x => Math.ceil(x) + 2 * pad)
+                // Too wide for the column: narrow the wide columns (their cells wrap) so the
+                // whole table stays in view; scroll only when even the minimums do not fit.
+                const total = natural.reduce((a, x) => a + x, 0)
+                if (width <= 0 || total <= width) return natural
+                const minW = 56 + 2 * pad
+                const room = natural.reduce((a, x) => a + Math.max(0, x - minW), 0)
+                const f = room > 0 ? Math.min(1, (total - width) / room) : 0
+                return natural.map(x => Math.floor(x - Math.max(0, x - minW) * f))
             }
             readonly property real tableWidth: colWidths.reduce((a, x) => a + x, 0)
 

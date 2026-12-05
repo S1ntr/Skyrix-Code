@@ -1833,7 +1833,9 @@ void SessionManager::seedDemo()
         CheckpointStore::writeState(
             root + QStringLiteral("/README.md"), true,
             "# Skyrix Code\n\nNative desktop workbench for coding agents.\n\n"
-            "## Build\n\n```sh\ncmake --preset dev && cmake --build --preset dev\n```\n\n"
+            "## Build\n\n```sh\ncmake --preset dev && cmake --build --preset dev && ctest --preset dev "
+            "--output-on-failure\n```\n\n"
+            "1. Configure the build\n2. Build it\n3. Run the tests\n\n"
             "## Layout\n\n- `src/core` services\n- `src/ui/qml` interface\n- [ ] Terminal panel\n"
             "- [x] Files panel\n\n> Colour appears only as the signal.\n");
         CheckpointStore::writeState(

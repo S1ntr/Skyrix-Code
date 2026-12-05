@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Templates as T
 import Skyrix
 
-// Fenced code block: language label, copy button, highlighted monospace body
-// that scrolls horizontally instead of wrapping.
+// Fenced code block: language label, copy button, highlighted monospace body.
+// Long lines wrap at the block's width (between words where they can, else anywhere),
+// so nothing is ever hidden past the edge; very tall blocks scroll.
 Rectangle {
     id: root
     property string language
@@ -66,8 +67,10 @@ Rectangle {
         x: 1
         width: parent.width - 2
         height: Math.min(text.implicitHeight + 2 * Theme.spaceMd, 560)
-        contentWidth: text.implicitWidth + 2 * Theme.spaceMd
+        contentWidth: width
         contentHeight: text.implicitHeight + 2 * Theme.spaceMd
+        flickableDirection: Flickable.VerticalFlick
+        interactive: contentHeight > height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
@@ -75,11 +78,12 @@ Rectangle {
             id: text
             x: Theme.spaceMd
             y: Theme.spaceMd
+            width: body.width - 2 * Theme.spaceMd
             textFormat: TextEdit.RichText
             text: root.html
             readOnly: true
             selectByMouse: true
-            wrapMode: TextEdit.NoWrap
+            wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
             color: Theme.synText
             selectionColor: Theme.accentMuted
             font.family: Theme.fontMonoResolved

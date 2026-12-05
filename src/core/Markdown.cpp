@@ -15,8 +15,8 @@ namespace {
 
 struct Node {
     MD_BLOCKTYPE type = MD_BLOCK_DOC;
-    QString html;  // inline content of this block
-    QString code;  // code block raw text
+    QString html; // inline content of this block
+    QString code; // code block raw text
     QString lang;
     int level = 0;
     bool ordered = false;
@@ -88,8 +88,10 @@ int enterBlock(MD_BLOCKTYPE type, void *detail, void *userdata)
     case MD_BLOCK_TH:
     case MD_BLOCK_TD: {
         auto *d = static_cast<MD_BLOCK_TD_DETAIL *>(detail);
-        node->align = d->align == MD_ALIGN_LEFT ? "left" : d->align == MD_ALIGN_CENTER ? "center"
-                    : d->align == MD_ALIGN_RIGHT ? "right" : "";
+        node->align = d->align == MD_ALIGN_LEFT     ? "left"
+                      : d->align == MD_ALIGN_CENTER ? "center"
+                      : d->align == MD_ALIGN_RIGHT  ? "right"
+                                                    : "";
         break;
     }
     default:
@@ -113,20 +115,30 @@ int enterSpan(MD_SPANTYPE type, void *detail, void *userdata)
     auto *ctx = static_cast<Ctx *>(userdata);
     QString &h = ctx->top()->html;
     switch (type) {
-    case MD_SPAN_EM: h += "<i>"; break;
-    case MD_SPAN_STRONG: h += "<b>"; break;
-    case MD_SPAN_DEL: h += "<s>"; break;
-    case MD_SPAN_U: h += "<u>"; break;
+    case MD_SPAN_EM:
+        h += "<i>";
+        break;
+    case MD_SPAN_STRONG:
+        h += "<b>";
+        break;
+    case MD_SPAN_DEL:
+        h += "<s>";
+        break;
+    case MD_SPAN_U:
+        h += "<u>";
+        break;
     case MD_SPAN_CODE:
-        h += QStringLiteral("<span style=\"font-family:'%1'; color:%2; background-color:%3;\">&#8202;")
+        h += QStringLiteral(
+                 "<span style=\"font-family:'%1'; color:%2; background-color:%3;\">&#8202;")
                  .arg(ctx->style.monoFamily, ctx->style.codeFg, ctx->style.codeBg);
         break;
     case MD_SPAN_A: {
         auto *d = static_cast<MD_SPAN_A_DETAIL *>(detail);
         const QString href = attr(d->href);
-        h += safeUrl(href) ? QStringLiteral("<a href=\"%1\" style=\"color:%2; text-decoration:none;\">")
-                                 .arg(href.toHtmlEscaped(), ctx->style.link)
-                           : QStringLiteral("<a>");
+        h += safeUrl(href)
+                 ? QStringLiteral("<a href=\"%1\" style=\"color:%2; text-decoration:none;\">")
+                       .arg(href.toHtmlEscaped(), ctx->style.link)
+                 : QStringLiteral("<a>");
         break;
     }
     case MD_SPAN_IMG: {
@@ -147,14 +159,29 @@ int leaveSpan(MD_SPANTYPE type, void *, void *userdata)
     auto *ctx = static_cast<Ctx *>(userdata);
     QString &h = ctx->top()->html;
     switch (type) {
-    case MD_SPAN_EM: h += "</i>"; break;
-    case MD_SPAN_STRONG: h += "</b>"; break;
-    case MD_SPAN_DEL: h += "</s>"; break;
-    case MD_SPAN_U: h += "</u>"; break;
-    case MD_SPAN_CODE: h += "&#8202;</span>"; break;
-    case MD_SPAN_A: h += "</a>"; break;
-    case MD_SPAN_IMG: h += "]</a>"; break;
-    default: break;
+    case MD_SPAN_EM:
+        h += "</i>";
+        break;
+    case MD_SPAN_STRONG:
+        h += "</b>";
+        break;
+    case MD_SPAN_DEL:
+        h += "</s>";
+        break;
+    case MD_SPAN_U:
+        h += "</u>";
+        break;
+    case MD_SPAN_CODE:
+        h += "&#8202;</span>";
+        break;
+    case MD_SPAN_A:
+        h += "</a>";
+        break;
+    case MD_SPAN_IMG:
+        h += "]</a>";
+        break;
+    default:
+        break;
     }
     return 0;
 }
@@ -162,19 +189,30 @@ int leaveSpan(MD_SPANTYPE type, void *, void *userdata)
 QString inlineHtml(const QString &raw)
 {
     // Whitelisted inline tags only, rewritten to a canonical form; anything else is text.
-    static const QRegularExpression re(QStringLiteral("^<(/?)(u|ins|sub|sup|kbd|mark|br|b|i|s|del|em|strong)\\s*/?>$"),
-                                       QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression re(
+        QStringLiteral("^<(/?)(u|ins|sub|sup|kbd|mark|br|b|i|s|del|em|strong)\\s*/?>$"),
+        QRegularExpression::CaseInsensitiveOption);
     const auto m = re.match(raw.trimmed());
     if (!m.hasMatch())
         return raw.toHtmlEscaped();
     QString tag = m.captured(2).toLower();
-    if (tag == "ins") tag = "u";
-    if (tag == "del") tag = "s";
-    if (tag == "em") tag = "i";
-    if (tag == "strong") tag = "b";
-    if (tag == "br") return QStringLiteral("<br/>");
-    if (tag == "kbd") return m.captured(1).isEmpty() ? QStringLiteral("<span style=\"font-family:monospace;\">") : QStringLiteral("</span>");
-    if (tag == "mark") return m.captured(1).isEmpty() ? QStringLiteral("<span style=\"background-color:rgba(255,213,0,0.25);\">") : QStringLiteral("</span>");
+    if (tag == "ins")
+        tag = "u";
+    if (tag == "del")
+        tag = "s";
+    if (tag == "em")
+        tag = "i";
+    if (tag == "strong")
+        tag = "b";
+    if (tag == "br")
+        return QStringLiteral("<br/>");
+    if (tag == "kbd")
+        return m.captured(1).isEmpty() ? QStringLiteral("<span style=\"font-family:monospace;\">")
+                                       : QStringLiteral("</span>");
+    if (tag == "mark")
+        return m.captured(1).isEmpty()
+                   ? QStringLiteral("<span style=\"background-color:rgba(255,213,0,0.25);\">")
+                   : QStringLiteral("</span>");
     return QStringLiteral("<%1%2>").arg(m.captured(1), tag);
 }
 
@@ -188,14 +226,24 @@ int text(MD_TEXTTYPE type, const MD_CHAR *t, MD_SIZE size, void *userdata)
         return 0;
     }
     switch (type) {
-    case MD_TEXT_NULLCHAR: n->html += QChar(0xFFFD); break;
-    case MD_TEXT_BR: n->html += "<br/>"; break;
-    case MD_TEXT_SOFTBR: n->html += ' '; break;
-    case MD_TEXT_ENTITY: n->html += s; break; // e.g. &amp; — valid in rich text
+    case MD_TEXT_NULLCHAR:
+        n->html += QChar(0xFFFD);
+        break;
+    case MD_TEXT_BR:
+        n->html += "<br/>";
+        break;
+    case MD_TEXT_SOFTBR:
+        n->html += ' ';
+        break;
+    case MD_TEXT_ENTITY:
+        n->html += s;
+        break; // e.g. &amp; — valid in rich text
     case MD_TEXT_HTML:
         n->html += (n->type == MD_BLOCK_HTML) ? s.toHtmlEscaped() : inlineHtml(s);
         break;
-    default: n->html += s.toHtmlEscaped(); break;
+    default:
+        n->html += s.toHtmlEscaped();
+        break;
     }
     return 0;
 }
@@ -217,7 +265,8 @@ QVariantMap convertList(const Node &n)
         // Tight lists put text directly in LI; loose lists wrap it in a P.
         QString html = li->html;
         size_t from = 0;
-        if (html.trimmed().isEmpty() && !li->children.empty() && li->children.front()->type == MD_BLOCK_P) {
+        if (html.trimmed().isEmpty() && !li->children.empty() &&
+            li->children.front()->type == MD_BLOCK_P) {
             html = li->children.front()->html;
             from = 1;
         }
@@ -293,7 +342,9 @@ QVariantList parseMarkdown(const QString &markdown, const MarkdownStyle &style)
     parser.enter_span = enterSpan;
     parser.leave_span = leaveSpan;
     parser.text = text;
-    const QByteArray utf8 = markdown.toUtf8();
+    // A byte order mark (files saved on Windows) would hide the first block's syntax.
+    const QByteArray utf8 =
+        (markdown.startsWith(QChar(0xFEFF)) ? markdown.mid(1) : markdown).toUtf8();
     md_parse(utf8.constData(), MD_SIZE(utf8.size()), &parser, &ctx);
     return convert(ctx.root);
 }

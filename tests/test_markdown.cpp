@@ -12,7 +12,8 @@ class TestMarkdown : public QObject {
 private slots:
     void inlineFormatting()
     {
-        const auto b = parseMarkdown("**bold** *it* ~~gone~~ <u>under</u> `code` [link](https://x.dev) <script>x</script>");
+        const auto b = parseMarkdown(
+            "**bold** *it* ~~gone~~ <u>under</u> `code` [link](https://x.dev) <script>x</script>");
         QCOMPARE(b.size(), 1);
         const QString h = at(b, 0).value("html").toString();
         QVERIFY(h.contains("<b>bold</b>"));
@@ -21,8 +22,38 @@ private slots:
         QVERIFY(h.contains("<u>under</u>"));
         QVERIFY(h.contains("font-family:'JetBrains Mono'"));
         QVERIFY(h.contains("href=\"https://x.dev\""));
-        QVERIFY(!h.contains("<script>"));       // raw HTML is shown as text
+        QVERIFY(!h.contains("<script>")); // raw HTML is shown as text
         QVERIFY(h.contains("&lt;script&gt;"));
+    }
+
+    void orderedListStartsAtItsNumber()
+    {
+        const QStringList inputs = {"1. one\n2. two",
+                                    "Intro:\n\n1. one\n2. two\n",
+                                    "1) one\n2) two",
+                                    "3. three\n4. four",
+                                    "- a\n\n  1. inner\n  2. inner2",
+                                    "1. one\r\n2. two\r\n",
+                                    QStringLiteral("﻿1. one\n2. two")};
+        const QList<int> starts = {1, 1, 1, 3, 1, 1, 1};
+        for (int i = 0; i < inputs.size(); ++i) {
+            QVariantList b = parseMarkdown(inputs[i]);
+            QVariantMap list;
+            for (const QVariant &v : b)
+                if (v.toMap().value("type") == "list")
+                    list = v.toMap();
+            if (i == 4) // nested in the bullet item
+                list = list.value("items")
+                           .toList()
+                           .value(0)
+                           .toMap()
+                           .value("blocks")
+                           .toList()
+                           .value(0)
+                           .toMap();
+            QVERIFY2(list.value("type") == "list", qPrintable(inputs[i]));
+            QCOMPARE(list.value("start").toInt(), starts[i]);
+        }
     }
 
     void blocks()
@@ -68,7 +99,11 @@ private slots:
         const QString h = highlightCode("int x = 42; // hi <b>\nreturn foo(\"s\");", "cpp", c);
         QVERIFY(h.contains("color:#ty\">int"));
         QVERIFY(h.contains("color:#n\">42"));
-        QVERIFY(h.contains("color:#c\">//&nbsp;hi&nbsp;&lt;b&gt;"));
+        // Spaces between words may break when the block wraps; indentation and runs not.
+        QVERIFY(h.contains("color:#c\">// hi &lt;b&gt;"));
+        const QString indent = highlightCode("a\n    b  c", "", c);
+        QVERIFY2(indent.contains("<br/>&nbsp;&nbsp;&nbsp;&nbsp;b&nbsp;&nbsp;c"),
+                 qPrintable(indent));
         QVERIFY(h.contains("color:#k\">return"));
         QVERIFY(h.contains("color:#f\">foo"));
         QVERIFY(h.contains("color:#s\">&quot;s&quot;"));

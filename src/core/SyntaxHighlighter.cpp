@@ -310,8 +310,13 @@ QString escText(QStringView s)
 {
     QString out;
     out.reserve(s.size());
-    for (QChar c : s)
-        out += esc(c);
+    for (qsizetype i = 0; i < s.size(); ++i) {
+        // A single space between words may break when the block wraps at the panel
+        // edge; indentation and runs of spaces stay non-breaking so columns survive.
+        const bool breakable = s[i] == QLatin1Char(' ') && i > 0 && i + 1 < s.size() &&
+                               !s[i - 1].isSpace() && !s[i + 1].isSpace();
+        out += breakable ? QStringLiteral(" ") : esc(s[i]);
+    }
     return out;
 }
 
