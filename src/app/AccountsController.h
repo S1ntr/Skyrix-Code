@@ -19,7 +19,7 @@ struct AgentService {
     QString name;
     QString logo;
     QString binary;    // executable name on PATH
-    QString configEnv; // env var that points the CLI at an account's config folder
+    QString configEnv; // env var that points the CLI at an account's config folder…
     QStringList loginArgs;
     QStringList statusArgs; // must print JSON with loggedIn/email/subscriptionType
     QStringList logoutArgs;
@@ -28,6 +28,10 @@ struct AgentService {
     // cloud) instead of the account folder: removed from its environment. Only the
     // names are touched, never the values.
     QStringList clearEnv;
+    QString configSub; // …or at this folder inside it ("" = the folder itself)
+    // How Skyrix learns an account's state: `claude auth status` + its control protocol,
+    // `codex app-server`, or the files the CLI keeps in the account's folder.
+    enum class Probe { Claude, Codex, Gemini, OpenCode } probe = Probe::Claude;
 };
 
 // Settings → Agent accounts. Several accounts per service, one active; signing in
@@ -103,6 +107,8 @@ signals:
 
 private:
     std::optional<AgentService> spec(const QString &service) const;
+    void probeCodex(const QString &id, bool status);
+    void probeFiles(const QString &id, AgentService::Probe probe);
     void setBusy(const QString &id, const QString &state);
     void requestInfo(const QString &id, bool force);
 

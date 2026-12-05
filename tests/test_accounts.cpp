@@ -1,3 +1,4 @@
+#include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -6,6 +7,7 @@
 #include "core/AccountStore.h"
 #include "core/Database.h"
 #include "providers/claude_cli/CliInfo.h"
+#include "providers/codex_cli/CodexInfo.h"
 
 using namespace skyrix;
 
@@ -87,6 +89,94 @@ private slots:
         QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(env.value("CLAUDE_CONFIG_DIR"))),
                  QDir::cleanPath(m_dir.filePath("e1")));
         QVERIFY(env.contains("PATH") || env.contains("Path"));
+    }
+
+    // Codex: the app-server's account and plan limits; the 5-hour and weekly windows are
+    // told apart by their length.
+    void codexAccountAndLimits()
+    {
+        codexcli::CodexAccountInfo info;
+        codexcli::readCodexAccount(
+            QJsonDocument::fromJson("{\"account\": {\"type\": \"chatgpt\", \"email\": \"a@b.c\", "
+                                    "\"planType\": \"plus\"}}")
+                .object(),
+            info);
+        QVERIFY(info.signedIn);
+        QCOMPARE(info.email, QString("a@b.c"));
+        QCOMPARE(info.plan, QString("plus"));
+        codexcli::readCodexLimits(
+            QJsonDocument::fromJson(
+                "{\"rateLimits\": {\"primary\": {\"usedPercent\": 42, \"windowDurationMins\": "
+                "10080, \"resetsAt\": 1800000000},"
+                " \"secondary\": {\"usedPercent\": 7, \"windowDurationMins\": 300}}}")
+                .object(),
+            info);
+        QCOMPARE(info.weekly, 0.42);
+        QCOMPARE(info.fiveHour, 0.07);
+        QCOMPARE(info.weeklyResets.toSecsSinceEpoch(), 1800000000);
+        codexcli::CodexAccountInfo none;
+        codexcli::readCodexAccount(QJsonDocument::fromJson("{\"account\": null}").object(), none);
+        QVERIFY(!none.signedIn);
+        codexcli::CodexAccountInfo key;
+        codexcli::readCodexAccount(
+            QJsonDocument::fromJson("{\"account\": {\"type\": \"apiKey\"}}").object(), key);
+        QVERIFY(key.signedIn);
+        QCOMPARE(key.plan, QString("api key"));
+    }
+
+    // Each service's account folder reaches its CLI by the variable it reads; Gemini and
+    // OpenCode accounts are read from the files their CLI keeps there.
+    void otherServicesFoldersAndFiles()
+    {
+        qputenv("OPENAI_API_KEY", "dummy");
+        qputenv("GEMINI_API_KEY", "dummy");
+        Database db(m_dir.filePath("other.db"), "acc-other");
+        AccountsController c(db.connectionName(), m_dir.filePath("data"));
+        const QProcessEnvironment codex =
+            c.environmentFor({"x1", "codex", "", m_dir.filePath("x1")});
+        const QProcessEnvironment gemini =
+            c.environmentFor({"g1", "gemini", "", m_dir.filePath("g1")});
+        const QProcessEnvironment open =
+            c.environmentFor({"o1", "opencode", "", m_dir.filePath("o1")});
+        qunsetenv("OPENAI_API_KEY");
+        qunsetenv("GEMINI_API_KEY");
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(codex.value("CODEX_HOME"))),
+                 QDir::cleanPath(m_dir.filePath("x1")));
+        QVERIFY(!codex.contains("OPENAI_API_KEY"));
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(gemini.value("GEMINI_CLI_HOME"))),
+                 QDir::cleanPath(m_dir.filePath("g1")));
+        QVERIFY(!gemini.contains("GEMINI_API_KEY"));
+        QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(open.value("XDG_DATA_HOME"))),
+                 QDir::cleanPath(m_dir.filePath("o1/data")));
+
+        AccountStore s(db.connectionName());
+        AgentAccount g{"g1", "gemini", "", m_dir.filePath("g1")};
+        g.createdAt = QDateTime::currentDateTime();
+        AgentAccount o{"o1", "opencode", "", m_dir.filePath("o1")};
+        o.createdAt = QDateTime::currentDateTime();
+        QVERIFY(s.add(g) && s.add(o));
+        c.refresh("g1");
+        c.refresh("o1");
+        QVERIFY(!s.account("g1")->signedIn && !s.account("o1")->signedIn);
+        auto write = [](const QString &path, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        write(m_dir.filePath("g1/.gemini/oauth_creds.json"), "{}");
+        write(m_dir.filePath("g1/.gemini/google_accounts.json"),
+              "{\"active\": \"me@gmail.com\", \"old\": []}");
+        write(m_dir.filePath("o1/data/opencode/auth.json"),
+              "{\"opencode-go\": {\"type\": \"api\", \"key\": \"secret\"}}");
+        c.refresh("g1");
+        c.refresh("o1");
+        QVERIFY(s.account("g1")->signedIn);
+        QCOMPARE(s.account("g1")->email, QString("me@gmail.com"));
+        QVERIFY(s.account("o1")->signedIn);
+        QCOMPARE(s.account("o1")->plan, QString("go"));
+        for (const QVariant &v : c.services())
+            QVERIFY2(v.toMap()["supported"].toBool(), qPrintable(v.toMap()["id"].toString()));
     }
 
     void emailsCanBeHidden()
@@ -232,7 +322,7 @@ private slots:
         QCOMPARE(c.services()[0].toMap()["accounts"].toList().size(), 1);
 
         // Unsupported or missing CLIs cannot get accounts.
-        QVERIFY(c.addAccount("gemini").isEmpty());
+        QVERIFY(c.addAccount("no-such-service").isEmpty());
     }
 
     void contextDetailFromCliResponse()

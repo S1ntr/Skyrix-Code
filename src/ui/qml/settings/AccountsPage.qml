@@ -87,6 +87,7 @@ ColumnLayout {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 account: modelData
+                                limits: svc.modelData.limits
                                 single: svc.modelData.accounts.length === 1
                             }
                         }
@@ -141,6 +142,7 @@ ColumnLayout {
     component AccountRow: Rectangle {
         id: row
         property var account
+        property bool limits: true // the CLI reports plan limits (Claude, Codex)
         property bool single: false
         property bool editing: false
         property bool confirming: false
@@ -256,13 +258,13 @@ ColumnLayout {
                 }
 
                 Meter {
-                    visible: row.account.signedIn
+                    visible: row.account.signedIn && row.limits
                     label: qsTr("5-hour")
                     value: row.account.fiveHour
                     resets: row.account.fiveHourResets
                 }
                 Meter {
-                    visible: row.account.signedIn
+                    visible: row.account.signedIn && row.limits
                     label: qsTr("Weekly")
                     value: row.account.weekly
                     resets: row.account.weeklyResets

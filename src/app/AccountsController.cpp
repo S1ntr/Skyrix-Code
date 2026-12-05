@@ -6,8 +6,11 @@
 
 #include "core/SessionStore.h"
 #include "providers/claude_cli/CliInfo.h"
+#include "providers/codex_cli/CodexInfo.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -41,34 +44,60 @@ QList<AgentService> AccountsController::serviceSpecs()
                QStringLiteral("CLAUDE_CODE_OAUTH_TOKEN"), QStringLiteral("ANTHROPIC_BASE_URL"),
                QStringLiteral("CLAUDE_CODE_USE_BEDROCK"), QStringLiteral("CLAUDE_CODE_USE_VERTEX"),
                QStringLiteral("CLAUDE_CODE_USE_FOUNDRY"), QStringLiteral("CLAUDECODE")}});
-    // Not verified yet: listed so the user sees what is coming and whether it is installed.
-    s.append({QStringLiteral("codex"),
-              QStringLiteral("ChatGPT (Codex)"),
-              QString(),
-              QStringLiteral("codex"),
-              QStringLiteral("CODEX_HOME"),
-              {},
-              {},
-              {},
-              false});
-    s.append({QStringLiteral("gemini"),
-              QStringLiteral("Gemini / Antigravity"),
-              QStringLiteral("googlegemini"),
-              QStringLiteral("gemini"),
-              QString(),
-              {},
-              {},
-              {},
-              false});
-    s.append({QStringLiteral("opencode"),
-              QStringLiteral("OpenCode (Go / Zen)"),
-              QString(),
-              QStringLiteral("opencode"),
-              QString(),
-              {},
-              {},
-              {},
-              false});
+    // Verified against `codex login --help` and `codex app-server` (Codex CLI 0.174): the
+    // account lives in CODEX_HOME; status and plan limits come from the app-server.
+    {
+        AgentService c{QStringLiteral("codex"),
+                       QStringLiteral("ChatGPT (Codex)"),
+                       QString(),
+                       QStringLiteral("codex"),
+                       QStringLiteral("CODEX_HOME"),
+                       {QStringLiteral("login")},
+                       {},
+                       {QStringLiteral("logout")},
+                       true,
+                       {QStringLiteral("OPENAI_API_KEY"), QStringLiteral("CODEX_API_KEY"),
+                        QStringLiteral("OPENAI_BASE_URL")}};
+        c.probe = AgentService::Probe::Codex;
+        s.append(c);
+    }
+    // Gemini CLI 0.72: GEMINI_CLI_HOME replaces the home folder (its .gemini lives there);
+    // signing in happens in the CLI itself (it asks on first start), the account is in
+    // .gemini/google_accounts.json.
+    {
+        AgentService g{QStringLiteral("gemini"),
+                       QStringLiteral("Gemini"),
+                       QStringLiteral("googlegemini"),
+                       QStringLiteral("gemini"),
+                       QStringLiteral("GEMINI_CLI_HOME"),
+                       {},
+                       {},
+                       {},
+                       true,
+                       {QStringLiteral("GEMINI_API_KEY"), QStringLiteral("GOOGLE_API_KEY"),
+                        QStringLiteral("GOOGLE_GENAI_USE_VERTEXAI"),
+                        QStringLiteral("GOOGLE_GENAI_USE_GCA"),
+                        QStringLiteral("GOOGLE_APPLICATION_CREDENTIALS")}};
+        g.probe = AgentService::Probe::Gemini;
+        s.append(g);
+    }
+    // OpenCode 2.3: its data folder (credentials, sessions) follows XDG_DATA_HOME; the auth
+    // commands run with --standalone so the shared background service is not asked.
+    {
+        AgentService o{
+            QStringLiteral("opencode"),
+            QStringLiteral("OpenCode (Go / Zen)"),
+            QString(),
+            QStringLiteral("opencode"),
+            QStringLiteral("XDG_DATA_HOME"),
+            {QStringLiteral("auth"), QStringLiteral("login"), QStringLiteral("--standalone")},
+            {},
+            {},
+            true};
+        o.configSub = QStringLiteral("data");
+        o.probe = AgentService::Probe::OpenCode;
+        s.append(o);
+    }
     return s;
 }
 
@@ -128,7 +157,10 @@ QProcessEnvironment AccountsController::environmentFor(const AgentAccount &a) co
         for (const QString &name : s->clearEnv)
             env.remove(name);
         if (!s->configEnv.isEmpty())
-            env.insert(s->configEnv, QDir::toNativeSeparators(a.configDir));
+            env.insert(s->configEnv,
+                       QDir::toNativeSeparators(
+                           s->configSub.isEmpty() ? a.configDir
+                                                  : a.configDir + QLatin1Char('/') + s->configSub));
     }
     return env;
 }
@@ -190,6 +222,9 @@ QVariantList AccountsController::services() const
                  : QStringLiteral("qrc:/qt/qml/Skyrix/assets/providers/%1.svg").arg(s.logo)},
             {"installed", !executable(s.id).isEmpty()},
             {"supported", s.supported},
+            // Plan limits come only from Claude's and Codex's CLI.
+            {"limits",
+             s.probe == AgentService::Probe::Claude || s.probe == AgentService::Probe::Codex},
             {"accounts", accounts}});
     }
     return out;
@@ -228,8 +263,11 @@ void AccountsController::signIn(const QString &id)
 {
     const auto a = m_store.account(id);
     const auto s = a ? spec(a->service) : std::nullopt;
-    if (!a || !s || s->loginArgs.isEmpty())
+    // Gemini signs in inside the CLI itself: it starts with no arguments.
+    if (!a || !s || (s->loginArgs.isEmpty() && s->probe != AgentService::Probe::Gemini))
         return;
+    if (!s->configSub.isEmpty())
+        QDir().mkpath(a->configDir + QLatin1Char('/') + s->configSub);
     auto *p = new QProcess(this);
     p->setProcessEnvironment(environmentFor(*a));
     p->setWorkingDirectory(a->configDir);
@@ -261,7 +299,18 @@ void AccountsController::refresh(const QString &id)
 {
     const auto a = m_store.account(id);
     const auto s = a ? spec(a->service) : std::nullopt;
-    if (!a || !s || s->statusArgs.isEmpty() || executable(a->service).isEmpty())
+    if (!a || !s)
+        return;
+    switch (s->probe) {
+    case AgentService::Probe::Codex:
+        return probeCodex(id, true);
+    case AgentService::Probe::Gemini:
+    case AgentService::Probe::OpenCode:
+        return probeFiles(id, s->probe);
+    case AgentService::Probe::Claude:
+        break;
+    }
+    if (s->statusArgs.isEmpty() || executable(a->service).isEmpty())
         return;
     auto *p = new QProcess(this);
     p->setProcessEnvironment(environmentFor(*a));
@@ -328,12 +377,18 @@ bool AccountsController::shrunk(const QString &before, const QJsonArray &after)
 void AccountsController::requestInfo(const QString &id, bool force)
 {
     const auto a = m_store.account(id);
-    if (!m_infoEnabled || !a || a->service != QLatin1String("claude"))
+    if (!m_infoEnabled || !a)
         return;
     const QDateTime now = QDateTime::currentDateTime();
     if (const QDateTime last = m_infoAt.value(id);
         !force && last.isValid() && last.secsTo(now) < 30)
         return;
+    if (a->service == QLatin1String("codex")) { // plan limits from the app-server
+        m_infoAt.insert(id, now);
+        return probeCodex(id, false);
+    }
+    if (a->service != QLatin1String("claude"))
+        return; // no limits to ask for
     claudecli::AccountRef ref;
     ref.id = id;
     ref.executable = executable(a->service);
@@ -372,6 +427,78 @@ void AccountsController::requestInfo(const QString &id, bool force)
                             info.limits.fiveHourResets, info.limits.weeklyResets);
             });
     r->start();
+}
+
+void AccountsController::probeCodex(const QString &id, bool status)
+{
+    const auto a = m_store.account(id);
+    const QString exe = a ? executable(a->service) : QString();
+    if (!a || exe.isEmpty())
+        return;
+    if (status)
+        setBusy(id, QStringLiteral("checking"));
+    auto *r = new codexcli::CodexInfoRequest(exe, environmentFor(*a), this);
+    connect(r, &codexcli::CodexInfoRequest::finished, this,
+            [this, r, id, status](const codexcli::CodexAccountInfo &info) {
+                QTimer::singleShot(3000, r, &QObject::deleteLater); // let the app-server exit
+                if (status)
+                    setBusy(id, {});
+                auto acc = m_store.account(id);
+                if (!acc || !info.ok)
+                    return;
+                const bool was = acc->signedIn;
+                acc->signedIn = info.signedIn;
+                if (info.signedIn) {
+                    acc->email = info.email;
+                    acc->plan = info.plan;
+                }
+                acc->checkedAt = QDateTime::currentDateTime();
+                m_store.update(*acc);
+                if (info.signedIn && (info.fiveHour >= 0 || info.weekly >= 0))
+                    reportUsage(id, info.fiveHour, info.weekly, info.fiveHourResets,
+                                info.weeklyResets);
+                else if (was != info.signedIn || status)
+                    emit changed();
+            });
+    r->start();
+}
+
+void AccountsController::probeFiles(const QString &id, AgentService::Probe probe)
+{
+    auto acc = m_store.account(id);
+    if (!acc)
+        return;
+    auto readJson = [](const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object()
+                                           : QJsonObject();
+    };
+    if (probe == AgentService::Probe::Gemini) {
+        // Signed in with Google: oauth_creds.json, and the address in google_accounts.json.
+        const QString dir = acc->configDir + QStringLiteral("/.gemini");
+        acc->signedIn = QFileInfo::exists(dir + QStringLiteral("/oauth_creds.json"));
+        acc->email =
+            acc->signedIn
+                ? readJson(dir + QStringLiteral("/google_accounts.json")).value("active").toString()
+                : QString();
+        acc->plan.clear();
+    } else {
+        // The integrations OpenCode keeps (names only; the credentials are never read out).
+        const QJsonObject auth =
+            readJson(acc->configDir + QStringLiteral("/data/opencode/auth.json"));
+        QStringList plans;
+        for (auto it = auth.begin(); it != auth.end(); ++it) {
+            const QString k = it.key();
+            plans << (k == QLatin1String("opencode-go") ? QStringLiteral("go")
+                      : k == QLatin1String("opencode")  ? QStringLiteral("zen")
+                                                        : k);
+        }
+        acc->signedIn = !plans.isEmpty();
+        acc->plan = plans.join(QStringLiteral(", "));
+    }
+    acc->checkedAt = QDateTime::currentDateTime();
+    m_store.update(*acc);
+    emit changed();
 }
 
 void AccountsController::refreshAll()
