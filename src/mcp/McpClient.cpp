@@ -234,12 +234,73 @@ void McpClient::handshake()
             if (m_transport)
                 m_transport->setProtocolVersion(version.isEmpty() ? protocolVersion() : version);
             notify(QStringLiteral("notifications/initialized"));
+            // Prompts become slash commands; they never hold the server's tools back.
+            if (result.value("capabilities").toObject().contains("prompts"))
+                request(QStringLiteral("prompts/list"), {},
+                        [this](const QJsonObject &list, const QString &err) {
+                            if (err.isEmpty())
+                                m_prompts = parseMcpPrompts(list);
+                        });
             if (result.value("capabilities").toObject().contains("tools"))
                 fetchTools({}, {});
             else
                 setState(State::Ready);
         },
         30000);
+}
+
+QList<McpPromptDef> parseMcpPrompts(const QJsonObject &listResult)
+{
+    QList<McpPromptDef> out;
+    for (const auto &v : listResult.value("prompts").toArray()) {
+        const QJsonObject o = v.toObject();
+        McpPromptDef p;
+        p.name = o.value("name").toString();
+        if (p.name.isEmpty())
+            continue;
+        p.title = o.value("title").toString();
+        p.description = o.value("description").toString();
+        for (const auto &a : o.value("arguments").toArray()) {
+            const QString n = a.toObject().value("name").toString();
+            if (n.isEmpty())
+                continue;
+            p.arguments << n;
+            if (a.toObject().value("required").toBool())
+                p.required << n;
+        }
+        out << p;
+    }
+    return out;
+}
+
+QString mcpPromptText(const QJsonObject &getResult)
+{
+    QStringList parts;
+    for (const auto &v : getResult.value("messages").toArray()) {
+        const QJsonObject c = v.toObject().value("content").toObject();
+        if (c.value("type").toString() == QLatin1String("text"))
+            parts << c.value("text").toString();
+        else if (c.value("type").toString() == QLatin1String("resource") &&
+                 c.value("resource").toObject().contains("text"))
+            parts << c.value("resource").toObject().value("text").toString();
+    }
+    return parts.join(QStringLiteral("\n\n")).trimmed();
+}
+
+QJsonObject mcpPromptArguments(const McpPromptDef &prompt, const QString &rest)
+{
+    QJsonObject out;
+    QString left = rest.trimmed();
+    for (qsizetype i = 0; i < prompt.arguments.size() && !left.isEmpty(); ++i) {
+        if (i == prompt.arguments.size() - 1) {
+            out.insert(prompt.arguments[i], left);
+            break;
+        }
+        const qsizetype sp = left.indexOf(QLatin1Char(' '));
+        out.insert(prompt.arguments[i], sp < 0 ? left : left.left(sp));
+        left = sp < 0 ? QString() : left.mid(sp + 1).trimmed();
+    }
+    return out;
 }
 
 void McpClient::fetchTools(const QString &cursor, QList<McpToolDef> sofar)

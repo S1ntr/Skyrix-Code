@@ -18,6 +18,7 @@
 #include "core/Hooks.h"
 #include "core/PermissionService.h"
 #include "core/SessionStore.h"
+#include "mcp/McpClient.h"
 #include "tools/BackgroundProcesses.h"
 #include "tools/ToolRegistry.h"
 
@@ -394,6 +395,13 @@ private:
     void startHostTool(const QString &sessionId, const QString &name, const QJsonObject &input,
                        std::function<void(const QString &, bool)> reply);
     static bool isHostApproval(const QString &id);
+    // MCP prompts of the project's ready servers, as slash commands ("mcp__server__prompt").
+    struct McpPromptRef {
+        QString command;
+        QString server;
+        McpPromptDef def;
+    };
+    QList<McpPromptRef> mcpPrompts(const QString &root) const;
     QString systemPrompt(const ProjectRecord &p, const QString &mode) const;
     std::optional<ProjectRecord> project(const QString &id) const;
 

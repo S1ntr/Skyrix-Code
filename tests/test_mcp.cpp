@@ -241,6 +241,40 @@ private slots:
         QVERIFY(userMcpServersForCli({}).isEmpty());
     }
 
+    void promptsBecomeCommands()
+    {
+        const QJsonObject list =
+            QJsonDocument::fromJson(
+                QByteArray("{'prompts': [{'name': 'review', 'description': 'Reviews a PR',"
+                           "'arguments': [{'name': 'pr', 'required': true}, {'name': 'focus'}]},"
+                           "{'name': ''}, {'name': 'hello', 'title': 'Say hello'}]}")
+                    .replace('\'', '"'))
+                .object();
+        const QList<McpPromptDef> prompts = parseMcpPrompts(list);
+        QCOMPARE(prompts.size(), 2); // the nameless one is left out
+        QCOMPARE(prompts[0].arguments, QStringList({"pr", "focus"}));
+        QCOMPARE(prompts[0].required, QStringList({"pr"}));
+        QCOMPARE(prompts[1].title, QStringLiteral("Say hello"));
+        // Words in order, the last argument takes the rest.
+        const QJsonObject args = mcpPromptArguments(prompts[0], "  42 security and speed ");
+        QCOMPARE(args["pr"].toString(), QStringLiteral("42"));
+        QCOMPARE(args["focus"].toString(), QStringLiteral("security and speed"));
+        QVERIFY(mcpPromptArguments(prompts[0], "").isEmpty());
+        QCOMPARE(mcpPromptArguments(prompts[0], "7").keys(), QStringList({"pr"}));
+        // prompts/get: the messages' text.
+        const QJsonObject got =
+            QJsonDocument::fromJson(
+                QByteArray("{'messages': [{'role': 'user', 'content': {'type': 'text', 'text': "
+                           "'Review PR 42.'}},"
+                           "{'role': 'user', 'content': {'type': 'image', 'data': 'AA'}},"
+                           "{'role': 'user', 'content': {'type': 'resource', 'resource': {'uri': "
+                           "'x', 'text': 'diff'}}}]}")
+                    .replace('\'', '"'))
+                .object();
+        QCOMPARE(mcpPromptText(got), QStringLiteral("Review PR 42.\n\ndiff"));
+        QVERIFY(mcpPromptText({}).isEmpty());
+    }
+
     void toolNames()
     {
         QCOMPARE(mcpToolName("git hub", "create.issue"),

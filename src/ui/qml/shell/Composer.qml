@@ -155,7 +155,7 @@ Rectangle {
         const skills = Skills.skills.filter(s => s.enabled && !s.shadowed && s.problem.length === 0)
                                     .sort((a, b) => a.name.localeCompare(b.name))
         for (const c of Sessions.slashCommandList())
-            all.push({ label: "/" + c.name, detail: c.description, icon: "command", value: c.name })
+            all.push({ label: "/" + c.name, detail: c.description, icon: c.scope === "mcp" ? "plug" : "command", value: c.name })
         for (const s of skills)
             if (!all.some(r => r.value === s.name))
                 all.push({ label: "/" + s.name, detail: s.description, icon: "sparkle", value: s.name })

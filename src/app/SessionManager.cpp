@@ -944,6 +944,32 @@ QVariantList SessionManager::slashCommandList() const
                                {"description", c.description},
                                {"argumentHint", c.argumentHint},
                                {"scope", c.scope}});
+    // The project's MCP servers' prompts (prompts/list), as Claude Code names them.
+    for (const McpPromptRef &p : mcpPrompts(root)) {
+        QStringList hint;
+        for (const QString &a : p.def.arguments)
+            hint << QLatin1Char('<') + a + QLatin1Char('>');
+        out.append(QVariantMap{
+            {"name", p.command},
+            {"description", p.def.description.isEmpty() ? p.def.title : p.def.description},
+            {"argumentHint", hint.join(QLatin1Char(' '))},
+            {"scope", QStringLiteral("mcp")}});
+    }
+    return out;
+}
+
+QList<SessionManager::McpPromptRef> SessionManager::mcpPrompts(const QString &root) const
+{
+    QList<McpPromptRef> out;
+    if (!m_mcp || root.isEmpty())
+        return out;
+    const QString clean = QDir::cleanPath(root);
+    for (const QVariant &v : m_mcp->servers(clean)) {
+        const QString server = v.toMap().value("name").toString();
+        if (McpClient *c = m_mcp->client(clean, server); c && c->state() == McpClient::State::Ready)
+            for (const McpPromptDef &d : c->prompts())
+                out.append({mcpToolName(server, d.name), server, d});
+    }
     return out;
 }
 
@@ -953,6 +979,40 @@ bool SessionManager::deliver(const QString &sessionId, const QString &typed,
     // What the user typed passes their hooks first (not relayed messages, nor a subagent's
     // task): SessionStart for a new session, then UserPromptSubmit, which may block it.
     const auto sess = m_store.session(sessionId);
+    // "/mcp__server__prompt args": the server's prompt (prompts/get) is what gets sent.
+    if (relayFrom.isEmpty() && sess && typed.startsWith(QLatin1String("/mcp__"))) {
+        const QString command = typed.mid(1).section(QLatin1Char(' '), 0, 0);
+        const auto p = project(sess->projectId);
+        for (const McpPromptRef &ref : mcpPrompts(p ? p->path : QString())) {
+            if (ref.command != command)
+                continue;
+            McpClient *c = m_mcp->client(QDir::cleanPath(p->path), ref.server);
+            const QJsonObject args = mcpPromptArguments(ref.def, typed.mid(1 + command.size()));
+            for (const QString &r : ref.def.required)
+                if (!args.contains(r)) {
+                    addError(sessionId, tr("Missing argument"),
+                             tr("/%1 needs <%2>.").arg(command, r));
+                    return false;
+                }
+            QPointer<SessionManager> self(this);
+            c->request(QStringLiteral("prompts/get"),
+                       QJsonObject{{"name", ref.def.name}, {"arguments", args}},
+                       [self, sessionId, attachments, command](const QJsonObject &result,
+                                                               const QString &error) {
+                           if (!self)
+                               return;
+                           const QString text = mcpPromptText(result);
+                           if (!error.isEmpty() || text.isEmpty()) {
+                               self->addError(sessionId, tr("MCP prompt failed"),
+                                              error.isEmpty() ? tr("/%1 gave no text.").arg(command)
+                                                              : error);
+                               return;
+                           }
+                           self->deliver(sessionId, text, attachments, {});
+                       });
+            return true;
+        }
+    }
     if (!relayFrom.isEmpty() || !sess || sess->isAgent() || compactCommand(typed))
         return deliverNow(sessionId, typed, attachments, relayFrom, {});
     auto prompt = [this, sessionId, typed, attachments](const QString &startContext) {

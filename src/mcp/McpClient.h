@@ -25,6 +25,21 @@ struct McpToolDef {
     QJsonObject annotations;
 };
 
+// A prompt the server offers (prompts/list): a slash command in the composer.
+struct McpPromptDef {
+    QString name;
+    QString title;
+    QString description;
+    QStringList arguments; // in order
+    QStringList required;  // the arguments it needs
+};
+// prompts/list result → definitions; the text of a prompts/get result (its messages' text).
+QList<McpPromptDef> parseMcpPrompts(const QJsonObject &listResult);
+QString mcpPromptText(const QJsonObject &getResult);
+// What the user typed after the command, as the prompt's arguments: words in order, the last
+// argument takes the rest.
+QJsonObject mcpPromptArguments(const McpPromptDef &prompt, const QString &rest);
+
 // A connection to one MCP server: JSON-RPC 2.0 over a transport, the initialize
 // handshake, the tool list (kept current on tools/list_changed) and requests with
 // timeouts. Answers the server's ping and roots/list (the project folder).
@@ -44,6 +59,7 @@ public:
     State state() const { return m_state; }
     QString error() const { return m_error; }
     QList<McpToolDef> tools() const { return m_tools; }
+    QList<McpPromptDef> prompts() const { return m_prompts; }
     QString serverTitle() const { return m_serverTitle; }
     QString instructions() const { return m_instructions; }
 
@@ -81,6 +97,7 @@ private:
     State m_state = State::Stopped;
     QString m_error;
     QList<McpToolDef> m_tools;
+    QList<McpPromptDef> m_prompts;
     QString m_serverTitle;
     QString m_instructions;
     QHash<qint64, Pending> m_pending;
