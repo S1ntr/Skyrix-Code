@@ -7,6 +7,7 @@
 
 #include "core/TextDiff.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
+#include "providers/claude_cli/PermissionBridge.h"
 
 namespace skyrix::acp {
 
@@ -401,6 +402,28 @@ void Stream::start()
                  .arg(m_setup.spec.displayName));
         return;
     }
+    // Skyrix's own tools: a local MCP server for this turn, a call answered by Skyrix.
+    if (!m_setup.hostTools.isEmpty()) {
+        m_bridge = new claudecli::PermissionBridge(this);
+        m_bridge->setHostTools(m_setup.hostTools);
+        if (!m_bridge->listen()) {
+            delete m_bridge;
+            m_bridge = nullptr;
+        } else {
+            connect(m_bridge, &claudecli::PermissionBridge::toolCalled, this,
+                    [this](const QString &id, const QString &name, const QJsonObject &input) {
+                        QPointer<claudecli::PermissionBridge> b = m_bridge;
+                        if (m_done || !m_setup.runHostTool) {
+                            b->answerTool(id, tr("Not available now."), true);
+                            return;
+                        }
+                        m_setup.runHostTool(name, input, [b, id](const QString &text, bool err) {
+                            if (b)
+                                b->answerTool(id, text, err);
+                        });
+                    });
+        }
+    }
     m_cli->tree.attach(*m_proc);
     m_proc->setProcessEnvironment(m_setup.account.env);
     m_proc->setWorkingDirectory(m_setup.workingDir);
@@ -438,6 +461,15 @@ void Stream::onStdout()
     }
 }
 
+QJsonArray Stream::mcpServers() const
+{
+    // Over HTTP, when the agent takes HTTP servers.
+    if (!m_bridge || !m_caps.value("mcpCapabilities").toObject().value("http").toBool())
+        return {};
+    return {QJsonObject{
+        {"type", "http"}, {"name", "skyrix"}, {"url", m_bridge->url()}, {"headers", QJsonArray()}}};
+}
+
 void Stream::openSession()
 {
     const QJsonObject sessionCaps = m_caps.value("sessionCapabilities").toObject();
@@ -446,16 +478,16 @@ void Stream::openSession()
         m_resumed = true;
         m_sessionReq =
             request(QStringLiteral("session/resume"),
-                    {{"sessionId", m_setup.sessionId}, {"cwd", cwd}, {"mcpServers", QJsonArray()}});
+                    {{"sessionId", m_setup.sessionId}, {"cwd", cwd}, {"mcpServers", mcpServers()}});
     } else if (!m_setup.sessionId.isEmpty() && m_caps.value("loadSession").toBool()) {
         m_resumed = true;
         m_loading = true; // the history it replays is not this turn's
         m_sessionReq =
             request(QStringLiteral("session/load"),
-                    {{"sessionId", m_setup.sessionId}, {"cwd", cwd}, {"mcpServers", QJsonArray()}});
+                    {{"sessionId", m_setup.sessionId}, {"cwd", cwd}, {"mcpServers", mcpServers()}});
     } else {
         m_sessionReq =
-            request(QStringLiteral("session/new"), {{"cwd", cwd}, {"mcpServers", QJsonArray()}});
+            request(QStringLiteral("session/new"), {{"cwd", cwd}, {"mcpServers", mcpServers()}});
     }
 }
 
@@ -807,6 +839,8 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
         prompt = QStringLiteral("<instructions>\n") + notes.trimmed() +
                  QStringLiteral("\n</instructions>\n\n") + prompt;
     setup.prompt = prompt;
+    setup.hostTools = request.hostTools;
+    setup.runHostTool = request.runHostTool;
 
     auto set = m_set;
     const QJsonArray messages = request.messages;

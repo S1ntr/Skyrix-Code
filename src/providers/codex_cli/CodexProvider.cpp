@@ -7,6 +7,7 @@
 #include <QTimer>
 
 #include "providers/claude_cli/ClaudeCliProvider.h"
+#include "providers/claude_cli/PermissionBridge.h"
 #include "providers/codex_cli/CodexInfo.h"
 
 namespace skyrix::codexcli {
@@ -53,6 +54,7 @@ QString EventDecoder::toolName(const QJsonObject &item)
     if (type == QLatin1String("mcpToolCall"))
         return QStringLiteral("mcp__%1__%2")
             .arg(item.value("server").toString(), item.value("tool").toString());
+    // (Skyrix's own tools come back as mcp__skyrix__<name>: ToolLabels shows them as Skyrix's.)
     if (type == QLatin1String("webSearch"))
         return QStringLiteral("web_search");
     if (type == QLatin1String("imageView"))
@@ -427,6 +429,28 @@ void Stream::start()
              tr("No signed-in ChatGPT account. Add one in Settings → Subscriptions."));
         return;
     }
+    // Skyrix's own tools: a local MCP server for this turn, a call answered by Skyrix.
+    if (!m_setup.hostTools.isEmpty()) {
+        m_bridge = new claudecli::PermissionBridge(this);
+        m_bridge->setHostTools(m_setup.hostTools);
+        if (!m_bridge->listen()) {
+            delete m_bridge;
+            m_bridge = nullptr;
+        } else {
+            connect(m_bridge, &claudecli::PermissionBridge::toolCalled, this,
+                    [this](const QString &id, const QString &name, const QJsonObject &input) {
+                        QPointer<claudecli::PermissionBridge> b = m_bridge;
+                        if (m_done || !m_setup.runHostTool) {
+                            b->answerTool(id, tr("Not available now."), true);
+                            return;
+                        }
+                        m_setup.runHostTool(name, input, [b, id](const QString &text, bool err) {
+                            if (b)
+                                b->answerTool(id, text, err);
+                        });
+                    });
+        }
+    }
     m_cli->tree.attach(*m_proc);
     m_proc->setProcessEnvironment(m_setup.account.env);
     m_proc->setWorkingDirectory(m_setup.workingDir);
@@ -485,6 +509,14 @@ void Stream::onMessage(const QJsonObject &m)
                                {"model", m_setup.model}};
             if (!m_setup.instructions.isEmpty())
                 params.insert("developerInstructions", m_setup.instructions);
+            // Skyrix's tools as an MCP server of this thread (a call may wait for the user).
+            if (m_bridge)
+                params.insert(
+                    "config",
+                    QJsonObject{
+                        {"mcp_servers",
+                         QJsonObject{{"skyrix", QJsonObject{{"url", m_bridge->url()},
+                                                            {"tool_timeout_sec", 86400}}}}}});
             if (!m_setup.threadId.isEmpty())
                 params.insert("threadId", m_setup.threadId);
             m_threadReq = request(m_setup.threadId.isEmpty() ? QStringLiteral("thread/start")
@@ -703,6 +735,8 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     setup.threadId = resume ? stored[0] : QString();
     setup.prompt = QString::fromUtf8(claudecli::Provider::promptFor(request, !resume));
     setup.instructions = request.appendSystem;
+    setup.hostTools = request.hostTools;
+    setup.runHostTool = request.runHostTool;
     if (request.permissionMode == QLatin1String("plan"))
         setup.instructions.prepend(QStringLiteral(
             "Plan mode: do not change files or run commands that change anything. Read what "

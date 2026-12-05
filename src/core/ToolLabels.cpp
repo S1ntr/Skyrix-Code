@@ -110,8 +110,17 @@ const QHash<QString, Entry> &table()
 }
 } // namespace
 
-ToolLabel toolLabel(const QString &name)
+namespace {
+// A Skyrix tool a CLI called over Skyrix's MCP bridge ("mcp__skyrix__lsp") is Skyrix's own.
+QString ownName(const QString &name)
 {
+    return name.startsWith(QLatin1String("mcp__skyrix__")) ? name.mid(13) : name;
+}
+} // namespace
+
+ToolLabel toolLabel(const QString &nameIn)
+{
+    const QString name = ownName(nameIn);
     // Native tools whose own title already reads as a sentence ("Planned 3 steps",
     // "Loaded skill x"): no label in front of it.
     static const QStringList sentences{
@@ -127,8 +136,9 @@ ToolLabel toolLabel(const QString &name)
     return {tr(it->done), tr(it->live), it->code};
 }
 
-QString cliToolTarget(const QString &name, const QJsonObject &input)
+QString cliToolTarget(const QString &nameIn, const QJsonObject &input)
 {
+    const QString name = ownName(nameIn);
     const QString n = name.toLower();
     if (n == QLatin1String("todowrite") || n == QLatin1String("exitplanmode"))
         return {}; // the list / the plan shows on its own

@@ -12,7 +12,8 @@
 
 namespace skyrix::claudecli {
 class CliProcess;
-}
+class PermissionBridge;
+} // namespace skyrix::claudecli
 
 namespace skyrix::codexcli {
 
@@ -86,6 +87,11 @@ public:
         QString threadId;     // resume this thread; empty = a new one
         QString prompt;       // the user's message (with earlier history on a new thread)
         QString instructions; // developer instructions (Skyrix's extra context)
+        // Skyrix's own tools, served to Codex as the MCP server "skyrix" for this turn.
+        QList<ToolSpec> hostTools;
+        std::function<void(const QString &, const QJsonObject &,
+                           std::function<void(const QString &, bool)>)>
+            runHostTool;
     };
     Stream(Setup setup, std::function<void(const LimitReport &)> limitSink,
            std::function<void(bool ok, const QString &threadId, const QJsonArray &content,
@@ -115,6 +121,7 @@ private:
     std::function<void(const LimitReport &)> m_limitSink;
     std::function<void(bool, const QString &, const QJsonArray &, bool)> m_outcomeSink;
     claudecli::CliProcess *m_cli; // the app-server (outlives the stream for a moment)
+    claudecli::PermissionBridge *m_bridge = nullptr;
     QProcess *m_proc;
     QByteArray m_buffer;
     QByteArray m_stderr;
@@ -144,6 +151,7 @@ public:
     void setModels(QList<ModelInfo>) override {}
     void setBaseUrl(const QString &) override {}
     bool runsOwnTools() const override { return true; }
+    bool acceptsHostTools() const override { return true; }
     ProviderStream *stream(const ChatRequest &request, QObject *parent) override;
     void testConnection(std::function<void(bool, QString)> done) override;
 

@@ -253,6 +253,13 @@ private slots:
         req.sessionKey = "s1";
         req.workingDirectory = tmp.path();
         req.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "list files"}}};
+        ToolSpec lsp;
+        lsp.name = "lsp";
+        req.hostTools = {lsp}; // Skyrix's own tools: served as the MCP server "skyrix"
+        req.runHostTool = [](const QString &, const QJsonObject &,
+                             std::function<void(const QString &, bool)> reply) {
+            reply("ok", false);
+        };
         ProviderStream *s = p.stream(req, this);
         QSignalSpy events(s, &ProviderStream::event);
         QSignalSpy finished(s, &ProviderStream::finished);
@@ -285,6 +292,11 @@ private slots:
         QVERIFY(sent.contains("\"approvalPolicy\":\"on-request\""));
         QVERIFY(sent.contains("\"effort\":\"low\""));
         QVERIFY(sent.contains("\"decision\":\"accept\""));
+        QVERIFY2(sent.contains("\"mcp_servers\":{\"skyrix\":{"), sent.constData());
+        QVERIFY(sent.contains("http://127.0.0.1:"));
+        // Skyrix's tools called over the bridge show as Skyrix's own.
+        QCOMPARE(toolLabel("mcp__skyrix__lsp").done, toolLabel("lsp").done);
+        QCOMPARE(cliToolTarget("mcp__skyrix__lsp", {{"path", "a.py"}}), QString("a.py"));
         QVERIFY(sessions.value("codex:acc1:s1").startsWith("th-1 "));
         delete s;
 

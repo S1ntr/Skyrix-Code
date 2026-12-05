@@ -58,7 +58,9 @@ int fakeAgent()
             say({{"id", id},
                  {"result",
                   QJsonObject{{"protocolVersion", 1},
-                              {"agentCapabilities", QJsonObject{{"loadSession", true}}}}}});
+                              {"agentCapabilities",
+                               QJsonObject{{"loadSession", true},
+                                           {"mcpCapabilities", QJsonObject{{"http", true}}}}}}}});
         } else if (method == QLatin1String("session/new")) {
             say({{"id", id},
                  {"result",
@@ -242,6 +244,13 @@ private slots:
         req.sessionKey = "k";
         req.workingDirectory = QDir::cleanPath(tmp.path());
         req.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "run the tests"}}};
+        ToolSpec lsp;
+        lsp.name = "lsp";
+        req.hostTools = {lsp}; // Skyrix's own tools: the MCP server "skyrix" over HTTP
+        req.runHostTool = [](const QString &, const QJsonObject &,
+                             std::function<void(const QString &, bool)> reply) {
+            reply("ok", false);
+        };
         ProviderStream *s = p.stream(req, this);
         QSignalSpy events(s, &ProviderStream::event);
         QSignalSpy finished(s, &ProviderStream::finished);
@@ -276,6 +285,8 @@ private slots:
         const QByteArray sent = f.readAll();
         QVERIFY2(sent.contains("\"method\":\"session/set_config_option\""), sent.constData());
         QVERIFY(sent.contains("\"value\":\"smart\""));
+        QVERIFY2(sent.contains("\"type\":\"http\""), sent.constData());
+        QVERIFY(sent.contains("http://127.0.0.1:"));
         QVERIFY(sent.contains("\"optionId\":\"yes\""));
         QVERIFY(sessions.value("opencode:o1:k").startsWith("s1 "));
         delete s;
