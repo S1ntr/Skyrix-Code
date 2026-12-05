@@ -89,10 +89,15 @@ QVariantMap SessionManager::contextInfo() const
     const qint64 window = contextWindow();
     qint64 maxOut = ChatRequest{}.maxTokens;
     IProvider *provider = m_registry ? m_registry->providerForModel(m_model) : nullptr;
+    QString modelName; // the name people know it by, never the internal id
     if (provider)
-        for (const ModelInfo &mi : provider->models())
-            if (mi.id == m_model && mi.maxOutputTokens > 0)
+        for (const ModelInfo &mi : provider->models()) {
+            if (mi.id != m_model)
+                continue;
+            modelName = mi.displayName;
+            if (mi.maxOutputTokens > 0)
                 maxOut = std::min<qint64>(maxOut, mi.maxOutputTokens);
+        }
     // Official CLI sources keep their own context: no compaction from here.
     const bool own = provider && provider->runsOwnTools();
     const bool canCompact = !m_currentSession.isEmpty() && !m_runs.contains(m_currentSession) &&
@@ -103,7 +108,9 @@ QVariantMap SessionManager::contextInfo() const
             {"canCompact", canCompact},
             {"ownContext", own},
             {"running", m_runs.contains(m_currentSession)},
-            {"model", m_model}};
+            {"model", m_model},
+            {"modelName", modelName},
+            {"source", provider ? provider->displayName() : QString()}};
 }
 
 bool SessionManager::compactCommand(const QString &text)

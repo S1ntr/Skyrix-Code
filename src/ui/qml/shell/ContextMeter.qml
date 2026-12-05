@@ -91,14 +91,36 @@ T.AbstractButton {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.spaceSm
-                SxLabel { text: qsTr("Context window"); font.weight: Theme.fontWeightMedium; Layout.fillWidth: true }
-                SxLabel {
-                    text: root.info.model || ""
-                    mono: true
-                    muted: true
-                    font.pixelSize: Theme.fontSizeXs
-                    elide: Text.ElideMiddle
-                    Layout.maximumWidth: 150
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: pop.availableWidth
+                    spacing: 2
+                    SxLabel { text: qsTr("Context window"); font.weight: Theme.fontWeightMedium }
+                    // Model and where it runs, as people name them ("Opus 5.5 · Claude plan").
+                    SxLabel {
+                        visible: text.length > 0
+                        Layout.fillWidth: true
+                        text: [root.info.modelName || "", root.info.source || ""].filter(s => s.length > 0).join(" · ")
+                        secondary: true
+                        font.pixelSize: Theme.fontSizeXs
+                    }
+                }
+                // The window's size, when the model reports it.
+                Rectangle {
+                    visible: root.window > 0
+                    Layout.alignment: Qt.AlignTop
+                    implicitWidth: windowLabel.implicitWidth + 2 * Theme.spaceSm
+                    implicitHeight: windowLabel.implicitHeight + 4
+                    radius: Theme.radiusSm
+                    color: Theme.bgActive
+                    SxLabel {
+                        id: windowLabel
+                        anchors.centerIn: parent
+                        text: qsTr("%1 window").arg(root.shortCount(root.window))
+                        font.pixelSize: Theme.fontSizeXs
+                        font.features: { "tnum": 1 }
+                        secondary: true
+                    }
                 }
             }
 
@@ -176,17 +198,27 @@ T.AbstractButton {
                 elide: Text.ElideNone
             }
 
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+            // Compaction: only where Skyrix does it (an official CLI compacts on its own).
+            Rectangle { visible: root.sent; Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+
+            SxLabel {
+                visible: root.sent && root.info.ownContext === true
+                Layout.fillWidth: true
+                text: qsTr("Compacted automatically by the agent when the window fills.")
+                muted: true
+                font.pixelSize: Theme.fontSizeXs
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+            }
 
             RowLayout {
+                visible: root.sent && root.info.ownContext !== true
                 Layout.fillWidth: true
                 spacing: Theme.spaceSm
                 SxLabel {
                     Layout.fillWidth: true
                     text: root.info.canCompact ? qsTr("Summarise the conversation so far and continue from the summary.")
-                        : root.info.ownContext ? qsTr("This source keeps and compacts its own context.")
                         : root.info.running ? qsTr("Available when the agent is idle.")
-                        : !root.sent ? qsTr("Nothing to compact yet.")
                         : qsTr("Connect this model's provider to compact.")
                     muted: true
                     font.pixelSize: Theme.fontSizeXs
