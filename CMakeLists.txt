@@ -176,6 +176,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxDialog.qml
     src/ui/qml/components/SxToastHost.qml
     src/ui/qml/components/SxProgressRing.qml
+    src/ui/qml/components/SxContextBar.qml
     src/ui/qml/components/SxRoundedImage.qml
     src/ui/qml/components/SxTree.qml
     src/ui/qml/components/SxSignalLine.qml
@@ -211,6 +212,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/RightPanel.qml
     src/ui/qml/panels/FilesPanel.qml
     src/ui/qml/panels/SessionPanel.qml
+    src/ui/qml/panels/ContextDetail.qml
     src/ui/qml/panels/EditorPanel.qml
     src/ui/qml/panels/BrowserPanel.qml
     src/ui/qml/panels/TerminalPanel.qml

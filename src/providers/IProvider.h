@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QObject>
 #include <QString>
+#include <QVariantMap>
 
 #include <functional>
 
@@ -49,6 +50,16 @@ public:
     // The model source runs its own tools (an official CLI): Skyrix sends none and
     // only shows the calls it reports.
     virtual bool runsOwnTools() const { return false; }
+    // What fills a conversation's context, as the source itself counts it (an official
+    // CLI over its control protocol: no turn, no quota). `done` gets the breakdown (see
+    // claudecli::ContextProbe::detailFrom), empty when it failed; called on `context`'s
+    // thread and never after `context` is gone. false = this source cannot tell.
+    virtual bool probeContext(const QString & /*sessionKey*/, const QString & /*model*/,
+                              const QString & /*workingDir*/, QObject * /*context*/,
+                              std::function<void(const QVariantMap &)> /*done*/)
+    {
+        return false;
+    }
     // Cheap authenticated call; callback(ok, message).
     virtual void testConnection(std::function<void(bool, QString)> done) = 0;
 };

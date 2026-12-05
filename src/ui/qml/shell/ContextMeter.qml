@@ -9,12 +9,17 @@ import Skyrix
 T.AbstractButton {
     id: root
     property var info: Sessions.contextInfo
-    readonly property real tokens: info.tokens !== undefined ? info.tokens : -1
-    readonly property real window: info.window || 0
+    // The agent's own count, when it gave one, so the popover and the Session panel agree.
+    readonly property var detail: info.detail || ({})
+    readonly property bool hasDetail: detail.categories !== undefined
+    readonly property real tokens: hasDetail ? detail.total : info.tokens !== undefined ? info.tokens : -1
+    readonly property real window: hasDetail && detail.window > 0 ? detail.window : info.window || 0
     readonly property bool sent: tokens >= 0
     readonly property bool known: sent && window > 0
     readonly property real fraction: known ? Math.min(1, tokens / window) : 0
-    readonly property real compactAt: info.autoCompactAt || 0
+    // Kept free for compacting (part of the window, not free to use).
+    readonly property real reserved: hasDetail ? detail.categories.filter(c => c.kind === "buffer").reduce((s, c) => s + c.tokens, 0) : 0
+    readonly property real compactAt: hasDetail ? detail.compactAt : info.autoCompactAt || 0
     readonly property color tone: fraction >= 0.95 ? Theme.danger : fraction >= 0.8 ? Theme.warning : Theme.textSecondary
     property bool compactLabel: false // the percentage next to the ring (wide composer)
 
@@ -31,6 +36,10 @@ T.AbstractButton {
     hoverEnabled: true
     Accessible.name: qsTr("Context window")
     onClicked: pop.visible ? pop.close() : pop.open()
+    Connections {
+        target: pop
+        function onOpened() { Sessions.refreshContextDetail() }
+    }
 
     background: Rectangle {
         radius: Theme.radiusSm
@@ -144,28 +153,14 @@ T.AbstractButton {
                         secondary: true
                     }
                 }
-                Item {
+                SxContextBar {
                     visible: root.known
                     Layout.fillWidth: true
-                    implicitHeight: 6
-                    Rectangle { anchors.fill: parent; radius: 3; color: Theme.bgActive }
-                    Rectangle {
-                        width: Math.max(root.fraction > 0 ? 3 : 0, parent.width * root.fraction)
-                        height: parent.height
-                        radius: 3
-                        color: root.tone
-                        Behavior on width { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
-                    }
-                    // Where it compacts by itself.
-                    Rectangle {
-                        visible: root.compactAt > 0
-                        x: Math.round(parent.width * root.compactAt / root.window) - 1
-                        y: -2
-                        width: 2
-                        height: parent.height + 4
-                        radius: 1
-                        color: Theme.textMuted
-                    }
+                    window: root.window
+                    parts: root.hasDetail ? root.detail.categories : []
+                    used: root.tokens
+                    compactAt: root.compactAt
+                    barHeight: 6
                 }
             }
 
@@ -182,9 +177,37 @@ T.AbstractButton {
                 Key { text: qsTr("Used") }
                 Val { text: root.known ? qsTr("%1 / %2").arg(root.full(root.tokens)).arg(root.full(root.window)) : root.full(root.tokens) }
                 Key { visible: root.known; text: qsTr("Free") }
-                Val { visible: root.known; text: root.full(Math.max(0, root.window - root.tokens)) }
+                Val { visible: root.known; text: root.full(Math.max(0, root.window - root.tokens - root.reserved)) }
                 Key { visible: root.compactAt > 0; text: qsTr("Compacts at") }
                 Val { visible: root.compactAt > 0; text: qsTr("%1 · %2").arg(root.shortCount(root.compactAt)).arg(root.pct(root.compactAt / root.window)) }
+            }
+
+            // The biggest parts; the whole breakdown is in the Session panel.
+            ColumnLayout {
+                visible: root.hasDetail
+                Layout.fillWidth: true
+                spacing: Theme.spaceXs
+                SxContextBar { id: swatches; visible: false }
+                Repeater {
+                    model: root.hasDetail ? root.detail.categories.filter(c => c.kind === "used" && c.tokens > 0)
+                                                .sort((a, b) => b.tokens - a.tokens).slice(0, 3) : []
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: Theme.spaceSm
+                        Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 2; color: swatches.colorFor(modelData.id) }
+                        SxLabel { text: modelData.name; font.pixelSize: Theme.fontSizeSm; secondary: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                        SxLabel { text: root.shortCount(modelData.tokens); font.pixelSize: Theme.fontSizeSm; font.features: { "tnum": 1 } }
+                    }
+                }
+                SxButton {
+                    Layout.alignment: Qt.AlignRight
+                    text: qsTr("Full breakdown")
+                    iconName: "chevron-right"
+                    variant: "ghost"
+                    implicitHeight: Theme.sizeControlSm
+                    onClicked: { pop.close(); Panels.open("session") }
+                }
             }
 
             SxLabel {

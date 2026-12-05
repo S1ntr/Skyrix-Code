@@ -625,6 +625,47 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     return s;
 }
 
+bool Provider::probeContext(const QString &sessionKey, const QString &model,
+                            const QString &workingDir, QObject *context,
+                            std::function<void(const QVariantMap &)> done)
+{
+    const AccountRef acc = m_account ? m_account() : AccountRef();
+    if (m_turnsDisabled || !acc.signedIn || acc.executable.isEmpty())
+        return false;
+    // The CLI conversation of this session (see stream()); none yet = nothing to count.
+    const QString key = QStringLiteral("claude:%1:%2").arg(acc.id, sessionKey);
+    const QStringList stored =
+        (m_getSession ? m_getSession(key) : QString()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (stored.isEmpty())
+        return false;
+    // As a turn sees it (model, plugins, the user's MCP servers, the folder's memory
+    // files), without the permission bridge, which only lives during a turn.
+    QStringList args{QStringLiteral("-p"),
+                     QStringLiteral("--input-format"),
+                     QStringLiteral("stream-json"),
+                     QStringLiteral("--output-format"),
+                     QStringLiteral("stream-json"),
+                     QStringLiteral("--verbose"),
+                     QStringLiteral("--model"),
+                     cliModel(model),
+                     QStringLiteral("--resume"),
+                     stored[0],
+                     QStringLiteral("--no-session-persistence")};
+    if (m_pluginDir)
+        if (const QString dir = m_pluginDir(workingDir); !dir.isEmpty())
+            args << QStringLiteral("--plugin-dir") << dir;
+    auto *probe = new ContextProbe(acc, workingDir, args);
+    QObject::connect(probe, &ContextProbe::finished, context,
+                     [probe, done = std::move(done)](const QVariantMap &detail) {
+                         probe->deleteLater();
+                         done(detail);
+                     });
+    // The caller may go first: the probe still ends and frees itself.
+    QObject::connect(probe, &ContextProbe::finished, probe, &QObject::deleteLater);
+    probe->start();
+    return true;
+}
+
 void Provider::testConnection(std::function<void(bool, QString)> done)
 {
     done(isConfigured(),

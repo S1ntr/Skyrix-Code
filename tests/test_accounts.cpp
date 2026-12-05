@@ -179,6 +179,40 @@ private slots:
         // Unsupported or missing CLIs cannot get accounts.
         QVERIFY(c.addAccount("gemini").isEmpty());
     }
+
+    void contextDetailFromCliResponse()
+    {
+        // Trimmed get_context_usage response of Claude Code 2.1 (no messages category).
+        const QByteArray json =
+            QString(
+                "{'categories':[{'id':'system_prompt','name':'System prompt','tokens':3000,"
+                "'kind':'used'},{'id':'system_tools_deferred','name':'System tools (deferred)',"
+                "'tokens':20000,'isDeferred':true,'kind':'deferred'},{'id':'autocompact_buffer',"
+                "'name':'Autocompact buffer','tokens':33000,'kind':'buffer'},{'id':'free_space',"
+                "'name':'Free space','tokens':900000,'kind':'free'}],"
+                "'maxTokens':1000000,'autoCompactThreshold':967000,'isAutoCompactEnabled':true,"
+                "'messageBreakdown':{'userMessageTokens':100,'assistantMessageTokens':400},"
+                "'memoryFiles':[{'path':'C:\\\\Users\\\\me\\\\proj\\\\CLAUDE.md','type':'Project',"
+                "'tokens':50}],'mcpTools':[{'name':'a','serverName':'s','tokens':5},"
+                "{'name':'b','serverName':'s','tokens':9}]}")
+                .replace('\'', '"')
+                .toUtf8();
+        const QVariantMap d =
+            claudecli::ContextProbe::detailFrom(QJsonDocument::fromJson(json).object());
+        QCOMPARE(d["window"].toLongLong(), 1000000);
+        QCOMPARE(d["compactAt"].toLongLong(), 967000);
+        QCOMPARE(d["total"].toLongLong(), 3500); // system prompt + messages
+        const QVariantList cats = d["categories"].toList();
+        QCOMPARE(cats[0].toMap()["id"].toString(), QString("messages"));
+        QCOMPARE(cats[0].toMap()["tokens"].toLongLong(), 500);
+        QCOMPARE(cats[2].toMap()["kind"].toString(), QString("deferred"));
+        QCOMPARE(cats.last().toMap()["tokens"].toLongLong(), 899500); // free less messages
+        const QVariantMap groups = d["groups"].toMap();
+        QCOMPARE(groups["memory"].toList()[0].toMap()["name"].toString(), QString("CLAUDE.md"));
+        QCOMPARE(groups["mcp"].toList()[0].toMap()["name"].toString(),
+                 QString("b")); // biggest first
+        QVERIFY(claudecli::ContextProbe::detailFrom({}).isEmpty());
+    }
 };
 
 QTEST_MAIN(TestAccounts)

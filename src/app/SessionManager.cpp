@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLinearGradient>
@@ -24,6 +25,7 @@
 #include "core/TextDiff.h"
 #include "providers/IProvider.h"
 #include "providers/ProviderRegistry.h"
+#include "providers/claude_cli/CliInfo.h"
 #include "tools/AskUserTool.h"
 #include "tools/ShellTool.h"
 
@@ -2059,6 +2061,53 @@ void SessionManager::seedDemo()
     // The context meter with real figures: a 200k window, most of it used.
     m_store.setSetting(QStringLiteral("window.claude-opus-5-5"), QStringLiteral("200000"));
     m_store.setSetting(QStringLiteral("context.s-pty"), QStringLiteral("168400"));
+    // What fills it, in the shape Claude Code reports (get_context_usage).
+    {
+        const auto cat = [](const char *id, const char *name, int tokens, const char *kind) {
+            return QJsonObject{{"id", id}, {"name", name}, {"tokens", tokens}, {"kind", kind}};
+        };
+        const auto item = [](const char *a, const char *aVal, const char *b, const char *bVal,
+                             int tokens) {
+            return QJsonObject{{a, aVal}, {b, bVal}, {"tokens", tokens}};
+        };
+        const QJsonObject r{
+            {"categories",
+             QJsonArray{cat("system_prompt", "System prompt", 3051, "used"),
+                        cat("system_tools", "System tools", 14820, "used"),
+                        cat("mcp_tools", "MCP tools", 6240, "used"),
+                        cat("memory_files", "Memory files", 2410, "used"),
+                        cat("skills", "Skills", 1980, "used"),
+                        cat("custom_agents", "Custom agents", 328, "used"),
+                        cat("system_tools_deferred", "System tools (deferred)", 22748, "deferred"),
+                        cat("autocompact_buffer", "Autocompact buffer", 33000, "buffer"),
+                        cat("free_space", "Free space", 120400, "free")}},
+            {"messageBreakdown", QJsonObject{{"userMessageTokens", 2140},
+                                             {"assistantMessageTokens", 6930},
+                                             {"toolCallTokens", 2210},
+                                             {"toolResultTokens", 6491}}},
+            {"maxTokens", 200000},
+            {"autoCompactThreshold", 167000},
+            {"isAutoCompactEnabled", true},
+            {"model", "claude-opus-5-5"},
+            {"memoryFiles",
+             QJsonArray{item("path", "/demo/CLAUDE.md", "type", "Project", 1720),
+                        item("path", "/demo/.claude/CLAUDE.md", "type", "User", 690)}},
+            {"mcpTools", QJsonArray{item("name", "browser_navigate", "serverName", "skyrix", 1240),
+                                    item("name", "browser_snapshot", "serverName", "skyrix", 1105),
+                                    item("name", "query", "serverName", "postgres", 2210),
+                                    item("name", "list_tables", "serverName", "postgres", 1685)}},
+            {"skills",
+             QJsonObject{{"skillFrontmatter",
+                          QJsonArray{item("name", "frontend-design", "source", "plugin", 820),
+                                     item("name", "code-review", "source", "project", 640),
+                                     item("name", "release-notes", "source", "user", 520)}}}},
+            {"agents", QJsonArray{item("agentType", "reviewer", "source", "project", 328)}}};
+        QVariantMap d = claudecli::ContextProbe::detailFrom(r);
+        d.insert("forModel", QStringLiteral("claude-opus-5-5"));
+        d.insert("forTokens", qint64(-2)); // never "current": a real probe may replace it
+        d.insert("at", QDateTime::currentDateTime().addSecs(-40));
+        m_contextDetail.insert(QStringLiteral("s-tokens"), d);
+    }
     add(s, "user",
         textContent(
             QStringLiteral("Rework the colour tokens: neutral graphite backgrounds, keep the "

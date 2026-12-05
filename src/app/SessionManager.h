@@ -163,6 +163,9 @@ public:
     // `instructions`: what the summary should focus on. Not for official-CLI sources,
     // which keep their own context.
     Q_INVOKABLE bool compact(const QString &instructions = {});
+    // Asks the session's source what fills its context (contextInfo.detail); cheap to call
+    // often: only when something changed since the last answer and none is pending.
+    Q_INVOKABLE void refreshContextDetail();
     // Automatic compaction (not a user setting): a request compacts first when what is
     // sent would leave less than this room in the model's context window for the answer.
     static qint64 compactReserve(qint64 window, qint64 maxOutputTokens);
@@ -226,7 +229,7 @@ private:
         QPointer<ProviderStream> stream;
         QHash<int, int> rows; // provider block index → transcript row
         QString model;
-        QString servedModel; // the id the source reports it ran (an alias resolved)
+        QString servedModel;           // the id the source reports it ran (an alias resolved)
         bool blindNoticeShown = false; // "cannot see pictures" said once per turn
         QString provider;
         QString status;
@@ -321,6 +324,8 @@ private:
     QString m_permission = QStringLiteral("ask");
     // Estimated context right after a compaction, until the next request reports usage.
     QHash<QString, qint64> m_compactedAt;
+    QHash<QString, QVariantMap> m_contextDetail; // per session, from probeContext()
+    QSet<QString> m_contextProbing;
     // Sources that report their own context (official CLIs, ContextUpdate): used tokens of
     // the latest call per session and the window per model, kept in settings.
     qint64 reportedContext(const QString &sessionId) const;

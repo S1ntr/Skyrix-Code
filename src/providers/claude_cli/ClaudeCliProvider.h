@@ -146,6 +146,8 @@ public:
     void setBaseUrl(const QString &) override {}
     bool runsOwnTools() const override { return true; }
     ProviderStream *stream(const ChatRequest &request, QObject *parent) override;
+    bool probeContext(const QString &sessionKey, const QString &model, const QString &workingDir,
+                      QObject *context, std::function<void(const QVariantMap &)> done) override;
     void testConnection(std::function<void(bool, QString)> done) override;
 
     void setAccountSource(AccountSource s) { m_account = std::move(s); }

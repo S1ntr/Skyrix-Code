@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QProcess>
 #include <QTimer>
+#include <QVariantMap>
 
 #include "providers/ProviderTypes.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
@@ -49,6 +50,38 @@ private:
     AccountInfo m_info;
     bool m_models = false;
     bool m_usage = false;
+    bool m_done = false;
+};
+
+// What fills a conversation's context, as Claude Code counts it: the control request
+// `get_context_usage` in a CLI resumed on the conversation (`--resume`, without saving
+// anything: `--no-session-persistence`). No message goes to a model and no quota is spent.
+class ContextProbe : public QObject {
+    Q_OBJECT
+public:
+    ContextProbe(const AccountRef &account, const QString &workingDir, QStringList args,
+                 QObject *parent = nullptr);
+    ~ContextProbe() override;
+    void start();
+
+    // The response trimmed to what Skyrix shows (no file paths): total, window, compactAt,
+    // percent, model, categories [{id, name, tokens, kind: used|deferred|buffer|free}]
+    // (a "messages" row added from the message breakdown when the CLI leaves it out),
+    // groups {memory, mcp, skills, agents}: [{name, detail, tokens}].
+    static QVariantMap detailFrom(const QJsonObject &response);
+
+signals:
+    void finished(const QVariantMap &detail); // once, empty on failure; then delete the probe
+
+private:
+    void onReadyRead();
+    void done(const QVariantMap &detail);
+
+    AccountRef m_account;
+    QStringList m_args;
+    QProcess m_process;
+    QTimer m_timeout;
+    QByteArray m_buffer;
     bool m_done = false;
 };
 

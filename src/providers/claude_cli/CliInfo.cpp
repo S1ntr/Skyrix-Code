@@ -154,4 +154,170 @@ QList<ModelInfo> InfoRequest::modelsFrom(const QJsonArray &reported, const QStri
     return out;
 }
 
+// --- ContextProbe ------------------------------------------------------------------
+
+ContextProbe::ContextProbe(const AccountRef &account, const QString &workingDir, QStringList args,
+                           QObject *parent)
+    : QObject(parent), m_account(account), m_args(std::move(args))
+{
+    m_process.setProcessEnvironment(account.env);
+    m_process.setWorkingDirectory(workingDir);
+    m_process.setStandardErrorFile(QProcess::nullDevice());
+    connect(&m_process, &QProcess::readyReadStandardOutput, this, &ContextProbe::onReadyRead);
+    connect(&m_process, &QProcess::finished, this, [this] {
+        onReadyRead();
+        done({});
+    });
+    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            done({});
+    });
+    m_timeout.setSingleShot(true);
+    connect(&m_timeout, &QTimer::timeout, this, [this] { done({}); });
+}
+
+ContextProbe::~ContextProbe()
+{
+    m_process.disconnect(this);
+    if (m_process.state() != QProcess::NotRunning) {
+        m_process.kill();
+        m_process.waitForFinished(2000);
+    }
+}
+
+void ContextProbe::start()
+{
+    m_timeout.start(kTimeoutMs);
+    m_process.start(m_account.executable, m_args);
+    for (const char *subtype : {"initialize", "get_context_usage"}) {
+        const QJsonObject request{{"type", "control_request"},
+                                  {"request_id", QLatin1String(subtype)},
+                                  {"request", QJsonObject{{"subtype", QLatin1String(subtype)}}}};
+        m_process.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+    }
+}
+
+void ContextProbe::onReadyRead()
+{
+    m_buffer += m_process.readAllStandardOutput();
+    for (qsizetype nl = m_buffer.indexOf('\n'); nl >= 0 && !m_done; nl = m_buffer.indexOf('\n')) {
+        const QJsonObject o = QJsonDocument::fromJson(m_buffer.left(nl)).object();
+        m_buffer.remove(0, nl + 1);
+        const QJsonObject r = o.value("response").toObject();
+        if (o.value("type").toString() == QLatin1String("control_response") &&
+            r.value("request_id").toString() == QLatin1String("get_context_usage"))
+            done(r.value("subtype").toString() == QLatin1String("success")
+                     ? detailFrom(r.value("response").toObject())
+                     : QVariantMap());
+    }
+}
+
+void ContextProbe::done(const QVariantMap &detail)
+{
+    if (m_done)
+        return;
+    m_done = true;
+    m_timeout.stop();
+    m_process.closeWriteChannel(); // the CLI ends with its input
+    emit finished(detail);
+}
+
+QVariantMap ContextProbe::detailFrom(const QJsonObject &r)
+{
+    if (!r.value("categories").isArray())
+        return {};
+    const auto row = [](const QString &name, const QString &detail, qint64 tokens) {
+        return QVariantMap{{"name", name}, {"detail", detail}, {"tokens", tokens}};
+    };
+    QVariantList categories;
+    qint64 total = 0;
+    bool messages = false;
+    for (const auto &v : r.value("categories").toArray()) {
+        const QJsonObject c = v.toObject();
+        const QString id = c.value("id").toString();
+        QString kind = c.value("kind").toString();
+        if (c.value("isDeferred").toBool())
+            kind = QStringLiteral("deferred");
+        if (kind.isEmpty())
+            kind = QStringLiteral("used");
+        const qint64 tokens = c.value("tokens").toInteger();
+        messages = messages || id == QLatin1String("messages");
+        categories.append(QVariantMap{
+            {"id", id}, {"name", c.value("name").toString()}, {"tokens", tokens}, {"kind", kind}});
+    }
+    // Messages: some CLI versions only report them in the breakdown.
+    const QJsonObject mb = r.value("messageBreakdown").toObject();
+    if (!messages) {
+        qint64 sum = 0;
+        for (const char *k :
+             {"toolCallTokens", "toolResultTokens", "attachmentTokens", "assistantMessageTokens",
+              "userMessageTokens", "redirectedContextTokens", "unattributedTokens"})
+            sum += mb.value(QLatin1String(k)).toInteger();
+        if (sum > 0) {
+            categories.prepend(QVariantMap{{"id", "messages"},
+                                           {"name", QObject::tr("Messages")},
+                                           {"tokens", sum},
+                                           {"kind", "used"}});
+            // The free space shrinks by what was added.
+            for (auto &v : categories) {
+                QVariantMap c = v.toMap();
+                if (c.value("kind").toString() == QLatin1String("free")) {
+                    c["tokens"] = std::max<qint64>(0, c.value("tokens").toLongLong() - sum);
+                    v = c;
+                }
+            }
+        }
+    }
+    for (const auto &v : std::as_const(categories)) {
+        const QVariantMap c = v.toMap();
+        if (c.value("kind").toString() == QLatin1String("used"))
+            total += c.value("tokens").toLongLong();
+    }
+
+    QVariantList memory, mcp, skills, agents;
+    for (const auto &v : r.value("memoryFiles").toArray()) {
+        const QJsonObject m = v.toObject();
+        // The file name only, with its scope (Project, User…): no home paths.
+        const QString path = m.value("path").toString();
+        const QString name = path.mid(std::max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+        memory.append(row(name, m.value("type").toString(), m.value("tokens").toInteger()));
+    }
+    for (const auto &v : r.value("mcpTools").toArray()) {
+        const QJsonObject m = v.toObject();
+        mcp.append(row(m.value("name").toString(), m.value("serverName").toString(),
+                       m.value("tokens").toInteger()));
+    }
+    const QJsonObject sk = r.value("skills").toObject();
+    for (const auto &v : sk.value("skillFrontmatter").toArray()) {
+        const QJsonObject s = v.toObject();
+        skills.append(row(s.value("name").toString(), s.value("source").toString(),
+                          s.value("tokens").toInteger()));
+    }
+    for (const auto &v : r.value("agents").toArray()) {
+        const QJsonObject a = v.toObject();
+        agents.append(row(a.value("agentType").toString(), a.value("source").toString(),
+                          a.value("tokens").toInteger()));
+    }
+    const auto byTokens = [](QVariantList &list) {
+        std::stable_sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+            return a.toMap().value("tokens").toLongLong() > b.toMap().value("tokens").toLongLong();
+        });
+    };
+    byTokens(mcp);
+    byTokens(skills);
+    byTokens(agents);
+
+    return {
+        {"total", total},
+        {"window", r.value("maxTokens").toInteger()},
+        {"compactAt", r.value("isAutoCompactEnabled").toBool(true)
+                          ? r.value("autoCompactThreshold").toInteger()
+                          : 0},
+        {"model", r.value("model").toString()},
+        {"by", QStringLiteral("Claude Code")},
+        {"categories", categories},
+        {"groups",
+         QVariantMap{{"memory", memory}, {"mcp", mcp}, {"skills", skills}, {"agents", agents}}}};
+}
+
 } // namespace skyrix::claudecli

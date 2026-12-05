@@ -110,7 +110,45 @@ QVariantMap SessionManager::contextInfo() const
             {"running", m_runs.contains(m_currentSession)},
             {"model", m_model},
             {"modelName", modelName},
-            {"source", provider ? provider->displayName() : QString()}};
+            {"source", provider ? provider->displayName() : QString()},
+            // Only while it still describes this model's context.
+            {"detail", m_contextDetail.value(m_currentSession).value("forModel") == m_model
+                           ? m_contextDetail.value(m_currentSession)
+                           : QVariantMap()}};
+}
+
+void SessionManager::refreshContextDetail()
+{
+    const QString id = m_currentSession;
+    if (id.isEmpty() || m_runs.contains(id) || m_contextProbing.contains(id) || !m_registry)
+        return;
+    const qint64 tokens = contextTokens();
+    const QVariantMap &cached = m_contextDetail.value(id);
+    if (!cached.isEmpty() && cached.value("forModel") == m_model &&
+        cached.value("forTokens").toLongLong() == tokens)
+        return; // nothing new since it was counted
+    const auto session = m_store.session(id);
+    const auto proj = session ? project(session->projectId) : std::nullopt;
+    IProvider *provider = m_registry->providerForModel(m_model);
+    if (!proj || !provider)
+        return;
+    const QString model = m_model;
+    m_contextProbing.insert(id);
+    const bool asked = provider->probeContext(id, model, proj->path, this,
+                                              [this, id, model, tokens](const QVariantMap &detail) {
+                                                  m_contextProbing.remove(id);
+                                                  if (detail.isEmpty())
+                                                      return;
+                                                  QVariantMap d = detail;
+                                                  d.insert("forModel", model);
+                                                  d.insert("forTokens", tokens);
+                                                  d.insert("at", QDateTime::currentDateTime());
+                                                  m_contextDetail.insert(id, d);
+                                                  if (id == m_currentSession)
+                                                      emit contextChanged();
+                                              });
+    if (!asked)
+        m_contextProbing.remove(id);
 }
 
 bool SessionManager::compactCommand(const QString &text)
