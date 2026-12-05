@@ -168,7 +168,8 @@ private slots:
         // As the editor does it: language first, then the file's text; many slices.
         QString page;
         for (int i = 0; i < 120; ++i)
-            page += "<div class=\"a\">\n  <style>\n    body { margin: 0; }\n  </style>\n  <p>x</p>\n</div>\n";
+            page += "<div class=\"a\">\n  <style>\n    body { margin: 0; }\n  </style>\n  "
+                    "<p>x</p>\n</div>\n";
         QTextDocument doc;
         DocumentHighlighter h(&doc);
         h.setColors({{"keyword", QColor("#ff0000")}, {"punctuation", QColor("#00ff00")}});
@@ -183,6 +184,40 @@ private slots:
             if (doc.findBlockByNumber(b).text().contains('<') && !coloured(b))
                 ++bare;
         QCOMPARE(bare, 0);
+    }
+
+    void htmlColoursEmbeddedCssAndScript()
+    {
+        const QString page = "<style>\n  body { color: #fff; }\n</style>\n"
+                             "<script>\n  const n = 42;\n</script>\n<p>x</p>";
+        auto kindAt = [&](const QString &word) {
+            const int at = int(page.indexOf(word));
+            for (const SyntaxToken &t : tokenize(page, "html"))
+                if (t.start <= at && at < t.start + t.length)
+                    return int(t.kind);
+            return -1;
+        };
+        QCOMPARE(kindAt("{"), int(SyntaxToken::Punctuation)); // CSS
+        QCOMPARE(kindAt("const"), int(SyntaxToken::Keyword)); // JS keyword
+        QCOMPARE(kindAt("42"), int(SyntaxToken::Number));
+        QCOMPARE(kindAt("p>x"), int(SyntaxToken::Keyword)); // markup goes on after </script>
+    }
+
+    void cssPropertiesAreKeys()
+    {
+        const QString css = "  .a {\n    z-index: 2;\n    width: min(9px, calc(100% - 7px));\n"
+                            "    height: 100%;\n    --muted: #fff;\n  }\n";
+        auto kindAt = [&](const QString &word) {
+            const int at = int(css.indexOf(word));
+            for (const SyntaxToken &t : tokenize(css, "css"))
+                if (t.start <= at && at < t.start + t.length)
+                    return int(t.kind);
+            return -1;
+        };
+        QCOMPARE(kindAt("z-index"), int(SyntaxToken::Keyword));
+        QCOMPARE(kindAt("width"), int(SyntaxToken::Keyword));
+        QCOMPARE(kindAt("height"), int(SyntaxToken::Keyword));
+        QCOMPARE(kindAt("--muted"), int(SyntaxToken::Keyword));
     }
 };
 

@@ -18,7 +18,10 @@ Item {
     Connections {
         target: Workspace
         function onDevOpen(what) {
-            if (what.indexOf("editor") !== 0 && what !== "split") return
+            // panel:files,editor:… passes "files,editor:…"
+            const at = what.indexOf("editor")
+            if (at < 0 && what !== "split") return
+            if (at > 0) what = what.substring(at)
             // editor:file=<project-relative path>: any file (e.g. highlighting checks)
             Editor.open(what.indexOf("editor:file=") === 0 ? what.substring(12)
                         : what === "editor:code" ? "src/main.cpp" : "README.md")

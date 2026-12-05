@@ -237,6 +237,7 @@ const QHash<QString, Lang> &languages()
             l.blockStart = "/*";
             l.blockEnd = "*/";
             l.keyLike = true;
+            l.caseInsensitive = true; // and "-" inside names: z-index, --muted
             t.insert("css", l);
         }
         {
@@ -387,6 +388,8 @@ void tokMarkup(const QString &code, const Lang &lang, Out &out)
             while (j < end && isIdent(code[j]))
                 ++j;
             out.add(SyntaxToken::Keyword, s, j - s);
+            const QString name = code.mid(s, j - s).toLower();
+            const bool opening = code[i + 1] != '/' && !(end - i > 2 && code[end - 2] == '/');
             while (j < end) {
                 if (code[j] == '"' || code[j] == '\'') {
                     qsizetype k = code.indexOf(code[j], j + 1);
@@ -406,6 +409,19 @@ void tokMarkup(const QString &code, const Lang &lang, Out &out)
                 }
             }
             i = end;
+            // HTML: the CSS of <style> and the script of <script> in their own colours, up to
+            // the closing tag.
+            if (opening && (name == u"style" || name == u"script")) {
+                qsizetype close = code.indexOf(QStringLiteral("</") + name, i, Qt::CaseInsensitive);
+                if (close < 0)
+                    close = n;
+                const QList<SyntaxToken> inner = tokenize(
+                    code.mid(i, close - i),
+                    name == u"style" ? QStringLiteral("css") : QStringLiteral("javascript"));
+                for (const SyntaxToken &t : inner)
+                    out.add(t.kind, i + t.start, t.length);
+                i = close;
+            }
             continue;
         }
         const qsizetype next = code.indexOf('<', i);
@@ -551,8 +567,8 @@ void tokCode(const QString &code, const Lang &lang, Out &out)
         }
 
         // Identifiers / keywords
-        if (isIdentStart(c) ||
-            (c == '-' && lang.caseInsensitive && i + 1 < n && code[i + 1].isLetter())) {
+        if (isIdentStart(c) || (c == '-' && lang.caseInsensitive && i + 1 < n &&
+                                (code[i + 1].isLetter() || code[i + 1] == '-'))) {
             qsizetype j = i + 1;
             while (j < n && (code[j].isLetterOrNumber() || code[j] == '_' || code[j] == '$' ||
                              (lang.caseInsensitive && code[j] == '-') || code[j] == '?'))
