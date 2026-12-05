@@ -28,6 +28,7 @@ class ProviderStream;
 class IProvider;
 struct ChatRequest;
 class SkillCatalog;
+class McpHost;
 class StatsController;
 
 // Projects → sessions, the open session's transcript and the native agent loop.
@@ -195,6 +196,9 @@ public:
     ToolRegistry *tools() const { return m_tools.get(); }
     // Agent Skills: listed in the system prompt, loaded with the `skill` tool.
     void setSkills(SkillCatalog *skills);
+    // MCP servers of the projects (SessionMcp.cpp): their tools join the native agent's.
+    void setMcpHost(McpHost *host);
+    QString currentProjectPath() const; // cleaned, empty without a project
     // Agent tool calls per user message before the loop stops and asks to continue.
     static constexpr int kMaxSteps = 100;
 
@@ -316,6 +320,12 @@ private:
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault(&m_background);
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;
+    McpHost *m_mcp = nullptr;
+    // A tool by name: the built-in ones, then the MCP tools of the session's project.
+    ITool *toolFor(const QString &sessionId, const QString &name) const;
+    // Specs for a request in `root` (plan mode: read-only tools, no MCP tools).
+    QList<ToolSpec> toolSpecs(const QString &root, const QString &mode) const;
+    QString mcpPrompt(const QString &root);
     // To-do lists (SessionTodos.cpp): rebuilt from the stored messages on first use.
     mutable QHash<QString, TodoList> m_todos;
     TodoList &todoList(const QString &sessionId) const;

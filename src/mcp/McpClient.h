@@ -1,0 +1,91 @@
+#pragma once
+
+#include <QHash>
+#include <QJsonObject>
+#include <QList>
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QPointer>
+
+#include "mcp/McpConfig.h"
+#include "mcp/McpTransport.h"
+
+#include <functional>
+#include <memory>
+
+class QTimer;
+
+namespace skyrix {
+
+struct McpToolDef {
+    QString name;
+    QString title;
+    QString description;
+    QJsonObject inputSchema;
+    QJsonObject annotations;
+};
+
+// A connection to one MCP server: JSON-RPC 2.0 over a transport, the initialize
+// handshake, the tool list (kept current on tools/list_changed) and requests with
+// timeouts. Answers the server's ping and roots/list (the project folder).
+class McpClient : public QObject {
+    Q_OBJECT
+public:
+    enum class State { Stopped, Starting, Ready, Failed };
+    using Callback = std::function<void(const QJsonObject &result, const QString &error)>;
+
+    McpClient(McpServerConfig config, QString projectRoot, QNetworkAccessManager *nam,
+              QObject *parent = nullptr);
+    ~McpClient() override;
+
+    static QString protocolVersion() { return QStringLiteral("2025-06-18"); }
+
+    const McpServerConfig &config() const { return m_config; }
+    State state() const { return m_state; }
+    QString error() const { return m_error; }
+    QList<McpToolDef> tools() const { return m_tools; }
+    QString serverTitle() const { return m_serverTitle; }
+    QString instructions() const { return m_instructions; }
+
+    void start();
+    void stop();
+    // Sends a request; `done` runs exactly once (result, or an error text). Returns its id.
+    qint64 request(const QString &method, const QJsonObject &params, Callback done,
+                   int timeoutMs = 60000);
+    // Gives up on a request: the server is told (notifications/cancelled), `done` never runs.
+    void cancel(qint64 id);
+
+signals:
+    void stateChanged();
+    void toolsChanged();
+
+private:
+    struct Pending {
+        Callback done;
+        QTimer *timer = nullptr;
+    };
+    void connectTransport(bool legacySse);
+    void onMessage(const QJsonObject &m);
+    void onFailed(const QString &error, int httpStatus);
+    void handshake();
+    void fetchTools(const QString &cursor, QList<McpToolDef> sofar);
+    void notify(const QString &method, const QJsonObject &params = {});
+    void setState(State s, const QString &error = {});
+    void failAll(const QString &error);
+
+    McpServerConfig m_config;
+    QString m_root;
+    QPointer<QNetworkAccessManager> m_nam;
+    std::unique_ptr<McpTransport> m_transport;
+    bool m_legacyTried = false;
+    State m_state = State::Stopped;
+    QString m_error;
+    QList<McpToolDef> m_tools;
+    QString m_serverTitle;
+    QString m_instructions;
+    QHash<qint64, Pending> m_pending;
+    qint64 m_next = 1;
+    int m_toolsFetch = 0; // the latest tools/list round; older answers are dropped
+};
+
+} // namespace skyrix

@@ -21,6 +21,9 @@
 #include "core/LayoutStateStore.h"
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 
 #include "app/AccountsController.h"
@@ -32,6 +35,9 @@
 #include "app/SettingsSearchController.h"
 #include "app/SkillsController.h"
 #include "app/StatsController.h"
+#include "app/McpController.h"
+#include "mcp/McpDemoServer.h"
+#include "mcp/McpHost.h"
 #include "core/Database.h"
 #include "core/FileIndex.h"
 #include "core/PanelLayout.h"
@@ -93,6 +99,9 @@ void registerDefaultCommands(skyrix::CommandRegistry &r)
 
 int main(int argc, char *argv[])
 {
+    // The demo/test MCP server (stdin/stdout): no GUI at all.
+    if (argc > 1 && qstrcmp(argv[1], "--mcp-demo-server") == 0)
+        return skyrix::runDemoMcpServer();
     // Own design on every OS: the Basic style allows full customization of templates.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
@@ -255,6 +264,41 @@ int main(int argc, char *argv[])
                                     QFileInfo(userSkills).absolutePath() +
                                         QStringLiteral("/skills.json"));
     sessions.setSkills(&skillCatalog);
+    // MCP servers: the user's (~/.skyrix-code/mcp.json) and each project's .mcp.json.
+    // Demo runs get a server of their own (this executable) and one that needs approval.
+    QString mcpUser = devRun ? dataDir + QStringLiteral("/dev-user/mcp.json")
+                             : QFileInfo(userSkills).absolutePath() + QStringLiteral("/mcp.json");
+    skyrix::SessionStore mcpSettings(database.connectionName());
+    skyrix::McpHost mcpHost(
+        &nam, QString(),
+        [&mcpSettings](const QString &key) { return mcpSettings.setting(key); },
+        [&mcpSettings](const QString &key, const QString &value) {
+            mcpSettings.setSetting(key, value);
+        });
+    if (parser.isSet(demoUsageOpt)) {
+        mcpUser = dataDir + QStringLiteral("/demo-mcp/mcp.json");
+        const QString self = QCoreApplication::applicationFilePath();
+        auto write = [](const QString &path, const QJsonObject &servers) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                f.write(QJsonDocument(QJsonObject{{"mcpServers", servers}}).toJson());
+        };
+        write(mcpUser,
+              {{"skyrix-demo", QJsonObject{{"command", self},
+                                           {"args", QJsonArray{"--mcp-demo-server"}}}},
+               {"docs", QJsonObject{{"type", "http"}, {"url", "http://127.0.0.1:9/mcp"}}}});
+        const QString project = dataDir + QStringLiteral("/demo-mcp/project.json");
+        write(project, {{"github", QJsonObject{{"command", "npx"},
+                                               {"args", QJsonArray{"-y", "@modelcontextprotocol/server-github"}}}}});
+        mcpHost.setDemoProjectConfig(project);
+    }
+    mcpHost.setUserConfigPath(mcpUser);
+    skyrix::McpController mcp(&mcpHost, [&sessions] { return sessions.currentProjectPath(); });
+    QObject::connect(&sessions, &skyrix::SessionManager::currentChanged, &mcp,
+                     &skyrix::McpController::refresh);
+    skyrix::qml::McpSingleton::instance = &mcp;
+    sessions.setMcpHost(&mcpHost);
     // The Claude plan source gets the same skills as a plugin (--plugin-dir), rebuilt
     // for each turn so installs and switches apply at once.
     if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(

@@ -1,0 +1,67 @@
+// SessionManager: MCP servers of the projects (tools for the native agent loop).
+#include "app/SessionManager.h"
+
+#include <QDir>
+
+#include "mcp/McpHost.h"
+#include "tools/ToolRegistry.h"
+
+namespace skyrix {
+
+void SessionManager::setMcpHost(McpHost *host)
+{
+    m_mcp = host;
+    if (!host)
+        return;
+    // Servers start when their project is opened, so their tools are there for the
+    // first message (starting a server can take seconds, e.g. `npx`).
+    auto ensureCurrent = [this] {
+        if (const QString root = currentProjectPath(); !root.isEmpty())
+            m_mcp->ensure(root);
+    };
+    connect(this, &SessionManager::currentChanged, host, ensureCurrent);
+    ensureCurrent();
+}
+
+QString SessionManager::currentProjectPath() const
+{
+    const auto p = project(m_currentProject);
+    return p ? QDir::cleanPath(p->path) : QString();
+}
+
+ITool *SessionManager::toolFor(const QString &sessionId, const QString &name) const
+{
+    if (ITool *t = m_tools->find(name))
+        return t;
+    if (!m_mcp || !name.startsWith(QLatin1String("mcp__")))
+        return nullptr;
+    const auto s = m_store.session(sessionId);
+    const auto p = s ? project(s->projectId) : std::nullopt;
+    return p ? m_mcp->find(QDir::cleanPath(p->path), name) : nullptr;
+}
+
+QList<ToolSpec> SessionManager::toolSpecs(const QString &root, const QString &mode) const
+{
+    const bool plan = mode == QLatin1String("plan");
+    QList<ToolSpec> out = m_tools->specs(plan);
+    // MCP tools may do anything (they ask every time): not in plan mode.
+    if (m_mcp && !plan)
+        out += m_mcp->specs(QDir::cleanPath(root));
+    return out;
+}
+
+QString SessionManager::mcpPrompt(const QString &rootIn)
+{
+    if (!m_mcp)
+        return {};
+    const QString root = QDir::cleanPath(rootIn);
+    m_mcp->ensure(root); // picks up edits of .mcp.json
+    const QString instructions = m_mcp->instructions(root);
+    if (instructions.isEmpty())
+        return {};
+    return QStringLiteral("\n\n# MCP servers\nTools named mcp__<server>__<tool> come from these "
+                          "servers. Their notes:\n\n") +
+           instructions;
+}
+
+} // namespace skyrix

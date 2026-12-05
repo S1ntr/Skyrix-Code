@@ -75,6 +75,8 @@ add_library(skyrix_core STATIC
   src/app/SessionCompact.cpp
   src/app/SessionTodos.cpp
   src/app/SessionBrowser.cpp
+  src/app/SessionMcp.cpp
+  src/app/McpController.cpp src/app/McpController.h
   src/core/BrowserBridge.cpp src/core/BrowserBridge.h
   src/tools/BrowserTools.cpp src/tools/BrowserTools.h
   src/core/AgentTodos.cpp src/core/AgentTodos.h
@@ -97,6 +99,11 @@ add_library(skyrix_core STATIC
   src/core/ProjectMemory.cpp src/core/ProjectMemory.h
   src/core/SlashCommands.cpp src/core/SlashCommands.h
   src/core/ModelNames.cpp src/core/ModelNames.h
+  src/mcp/McpConfig.cpp src/mcp/McpConfig.h
+  src/mcp/McpTransport.cpp src/mcp/McpTransport.h
+  src/mcp/McpClient.cpp src/mcp/McpClient.h
+  src/mcp/McpHost.cpp src/mcp/McpHost.h
+  src/mcp/McpDemoServer.cpp src/mcp/McpDemoServer.h
   src/core/Skills.cpp src/core/Skills.h
   src/core/SkillInstaller.cpp src/core/SkillInstaller.h
   src/tools/SkillTool.cpp src/tools/SkillTool.h

@@ -1,0 +1,381 @@
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QNetworkAccessManager>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "mcp/McpClient.h"
+#include "mcp/McpConfig.h"
+#include "mcp/McpDemoServer.h"
+#include "mcp/McpHost.h"
+
+using namespace skyrix;
+
+namespace {
+
+// A Streamable HTTP MCP server on loopback: answers by method, as JSON or as an SSE
+// stream, hands out a session id and checks that it comes back.
+class HttpMcpServer : public QObject {
+public:
+    bool sse = false;
+    QList<QHash<QByteArray, QByteArray>> headers; // per request, lower-case names
+    QStringList methods;
+
+    HttpMcpServer()
+    {
+        m_server.listen(QHostAddress::LocalHost, 0);
+        connect(&m_server, &QTcpServer::newConnection, this, [this] {
+            while (QTcpSocket *s = m_server.nextPendingConnection()) {
+                auto buf = std::make_shared<QByteArray>();
+                connect(s, &QTcpSocket::readyRead, s, [this, s, buf] {
+                    buf->append(s->readAll());
+                    serve(s, *buf);
+                });
+                connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+            }
+        });
+    }
+    QString url() const
+    {
+        return QStringLiteral("http://127.0.0.1:%1/mcp").arg(m_server.serverPort());
+    }
+
+private:
+    void serve(QTcpSocket *s, QByteArray &buf)
+    {
+        const qsizetype end = buf.indexOf("\r\n\r\n");
+        if (end < 0)
+            return;
+        QHash<QByteArray, QByteArray> h;
+        qsizetype length = 0;
+        const QList<QByteArray> lines = buf.left(end).split('\n');
+        const QByteArray verb = lines.value(0).split(' ').value(0);
+        for (int i = 1; i < lines.size(); ++i) {
+            const qsizetype c = lines[i].indexOf(':');
+            if (c > 0)
+                h.insert(lines[i].left(c).trimmed().toLower(), lines[i].mid(c + 1).trimmed());
+        }
+        length = h.value("content-length").toLongLong();
+        if (buf.size() < end + 4 + length)
+            return;
+        const QJsonObject m = QJsonDocument::fromJson(buf.mid(end + 4, length)).object();
+        buf.clear();
+        headers << h;
+        const QString method =
+            verb == "DELETE" ? QStringLiteral("DELETE") : m.value("method").toString();
+        methods << method;
+
+        QByteArray status = "200 OK";
+        QByteArray body;
+        QByteArray extra;
+        if (method == QLatin1String("initialize")) {
+            extra = "Mcp-Session-Id: s-42\r\n";
+            body = rpc(m, {{"protocolVersion", "2025-06-18"},
+                           {"capabilities", QJsonObject{{"tools", QJsonObject()}}},
+                           {"serverInfo", QJsonObject{{"name", "web"}}}});
+        } else if (method == QLatin1String("tools/list")) {
+            body = rpc(m, {{"tools", QJsonArray{QJsonObject{
+                                         {"name", "search"},
+                                         {"inputSchema", QJsonObject{{"type", "object"}}}}}}});
+        } else if (method == QLatin1String("tools/call")) {
+            body =
+                rpc(m, {{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "found"}}}}});
+        } else {
+            status = "202 Accepted"; // notifications, DELETE
+        }
+        const bool stream = sse && !body.isEmpty();
+        if (stream)
+            body = "event: message\ndata: " + body + "\n\n";
+        QByteArray out = "HTTP/1.1 " + status + "\r\n" + extra;
+        if (!body.isEmpty())
+            out += stream ? "Content-Type: text/event-stream\r\n"
+                          : "Content-Type: application/json\r\n";
+        out += "Content-Length: " + QByteArray::number(body.size()) +
+               "\r\nConnection: close\r\n\r\n" + body;
+        s->write(out);
+        s->disconnectFromHost();
+    }
+    static QByteArray rpc(const QJsonObject &req, const QJsonObject &result)
+    {
+        return QJsonDocument(
+                   QJsonObject{{"jsonrpc", "2.0"}, {"id", req.value("id")}, {"result", result}})
+            .toJson(QJsonDocument::Compact);
+    }
+    QTcpServer m_server;
+};
+
+McpServerConfig demoServer(const QString &scope = QStringLiteral("user"))
+{
+    McpServerConfig c;
+    c.name = QStringLiteral("demo");
+    c.scope = scope;
+    c.command = QCoreApplication::applicationFilePath();
+    c.args = {QStringLiteral("--mcp-demo-server")};
+    return c;
+}
+
+std::optional<QString> fakeEnv(const QString &name)
+{
+    if (name == QLatin1String("TOKEN"))
+        return QStringLiteral("abc");
+    if (name == QLatin1String("EMPTY"))
+        return QString();
+    return std::nullopt;
+}
+
+} // namespace
+
+class TestMcp : public QObject {
+    Q_OBJECT
+
+private slots:
+    void parsesClaudeCodeFormat()
+    {
+        // Single quotes keep the test readable (moc does not parse raw strings).
+        const QByteArray json =
+            QByteArray("{'mcpServers': {"
+                       "'fs': {'command': 'npx', 'args': ['-y', 'server-fs', '${HOME_DIR:-/tmp}'],"
+                       "       'env': {'TOKEN': '${TOKEN}'}},"
+                       "'remote': {'type': 'http', 'url': 'https://x.dev/mcp',"
+                       "           'headers': {'Authorization': 'Bearer ${TOKEN}'}},"
+                       "'old': {'type': 'sse', 'url': 'http://127.0.0.1:1/sse'},"
+                       "'urlOnly': {'url': 'https://y.dev/mcp'},"
+                       "'missing': {'command': 'run', 'env': {'K': '${NOPE}'}},"
+                       "'weird': {'type': 'carrier-pigeon'},"
+                       "'empty': {'command': '${EMPTY}'}}}")
+                .replace('\'', '"');
+        QString error;
+        const QList<McpServerConfig> list = parseMcpConfig(json, "project", fakeEnv, &error);
+        QVERIFY(error.isEmpty());
+        QCOMPARE(list.size(), 7);
+        auto byName = [&list](const char *n) {
+            for (const McpServerConfig &c : list)
+                if (c.name == QLatin1String(n))
+                    return c;
+            return McpServerConfig();
+        };
+        const McpServerConfig fs = byName("fs");
+        QCOMPARE(fs.transport, McpServerConfig::Transport::Stdio);
+        QCOMPARE(fs.args, QStringList({"-y", "server-fs", "/tmp"}));
+        QCOMPARE(fs.env.value("TOKEN"), QStringLiteral("abc"));
+        QCOMPARE(fs.scope, QStringLiteral("project"));
+        QVERIFY(fs.error.isEmpty());
+        QCOMPARE(fs.summary(), QStringLiteral("npx -y server-fs /tmp"));
+        QCOMPARE(byName("remote").transport, McpServerConfig::Transport::Http);
+        QCOMPARE(byName("remote").headers.value("Authorization"), QStringLiteral("Bearer abc"));
+        QCOMPARE(byName("old").transport, McpServerConfig::Transport::Sse);
+        QCOMPARE(byName("urlOnly").transport, McpServerConfig::Transport::Http);
+        QVERIFY(byName("missing").error.contains("NOPE"));
+        QVERIFY(!byName("weird").error.isEmpty());
+        QVERIFY(!byName("empty").error.isEmpty());
+        QVERIFY(byName("fs").fingerprint() != byName("missing").fingerprint());
+
+        parseMcpConfig("{ nope", "user", fakeEnv, &error);
+        QVERIFY(!error.isEmpty());
+    }
+
+    void projectOverridesUser()
+    {
+        QTemporaryDir dir;
+        QFile u(dir.filePath("user.json"));
+        QVERIFY(u.open(QIODevice::WriteOnly));
+        u.write(QByteArray("{'mcpServers': {'a': {'command': 'one'}, 'b': {'command': 'two'}}}")
+                    .replace('\'', '"'));
+        u.close();
+        QFile p(dir.filePath(".mcp.json"));
+        QVERIFY(p.open(QIODevice::WriteOnly));
+        p.write(QByteArray("{'mcpServers': {'a': {'command': 'three'}}}").replace('\'', '"'));
+        p.close();
+        const QList<McpServerConfig> list = loadMcpServers(dir.path(), dir.filePath("user.json"));
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(list[0].name, QStringLiteral("b"));
+        QCOMPARE(list[1].command, QStringLiteral("three"));
+        QCOMPARE(list[1].scope, QStringLiteral("project"));
+    }
+
+    void toolNames()
+    {
+        QCOMPARE(mcpToolName("git hub", "create.issue"),
+                 QStringLiteral("mcp__git_hub__create_issue"));
+        const QString longName = mcpToolName(QString(40, 'a'), QString(40, 'b'));
+        QCOMPARE(longName.size(), 64);
+        QVERIFY(longName != mcpToolName(QString(40, 'a'), QString(39, 'b') + 'c'));
+        QCOMPARE(mcpCallTitle("mcp__github__create_issue"),
+                 QStringLiteral("github · create_issue"));
+    }
+
+    void resultsForTheModel()
+    {
+        const QJsonObject r{
+            {"content",
+             QJsonArray{
+                 QJsonObject{{"type", "text"}, {"text", "hello"}},
+                 QJsonObject{
+                     {"type", "image"}, {"data", QString(4096, 'A')}, {"mimeType", "image/png"}},
+                 QJsonObject{{"type", "resource"},
+                             {"resource", QJsonObject{{"uri", "file:///a"}, {"text", "inside"}}}}}},
+            {"isError", false}};
+        const ToolResult t = mcpToolResult(r);
+        QVERIFY(t.content.startsWith("hello"));
+        QVERIFY(t.content.contains("image/png"));
+        QVERIFY(t.content.contains("inside"));
+        QVERIFY(!t.isError);
+        QVERIFY(mcpToolResult({{"isError", true}}).isError);
+        QVERIFY(mcpToolResult({{"structuredContent", QJsonObject{{"n", 1}}}})
+                    .content.contains("\"n\""));
+    }
+
+    void stdioClientCallsTools()
+    {
+        QTemporaryDir dir;
+        McpClient client(demoServer(), dir.path(), nullptr);
+        client.start();
+        QTRY_COMPARE_WITH_TIMEOUT(int(client.state()), int(McpClient::State::Ready), 15000);
+        QCOMPARE(client.tools().size(), 3);
+        QCOMPARE(client.instructions(), QStringLiteral("Use echo to repeat text."));
+
+        QString got, error = "unset";
+        client.request("tools/call", {{"name", "echo"}, {"arguments", QJsonObject{{"text", "hi"}}}},
+                       [&](const QJsonObject &result, const QString &e) {
+                           got = mcpToolResult(result).content;
+                           error = e;
+                       });
+        QTRY_COMPARE(got, QStringLiteral("hi"));
+        QVERIFY(error.isEmpty());
+
+        // An unknown tool is a protocol error.
+        error.clear();
+        client.request("tools/call", {{"name", "nope"}},
+                       [&](const QJsonObject &, const QString &e) { error = e; });
+        QTRY_COMPARE(error, QStringLiteral("Unknown tool"));
+
+        // The server dies: pending requests fail, the client says so.
+        bool failed = false;
+        client.request("tools/call", {{"name", "crash"}},
+                       [&](const QJsonObject &, const QString &e) { failed = !e.isEmpty(); });
+        QTRY_VERIFY(failed);
+        QCOMPARE(int(client.state()), int(McpClient::State::Failed));
+        QVERIFY(client.tools().isEmpty());
+    }
+
+    void missingProgramFails()
+    {
+        McpServerConfig c;
+        c.name = "x";
+        c.command = "skyrix-no-such-program-42";
+        McpClient client(c, QDir::tempPath(), nullptr);
+        client.start();
+        QTRY_COMPARE_WITH_TIMEOUT(int(client.state()), int(McpClient::State::Failed), 10000);
+        QVERIFY(client.error().contains("skyrix-no-such-program-42"));
+    }
+
+    void httpClient_data()
+    {
+        QTest::addColumn<bool>("sse");
+        QTest::newRow("json") << false;
+        QTest::newRow("sse") << true;
+    }
+    void httpClient()
+    {
+        QFETCH(bool, sse);
+        HttpMcpServer server;
+        server.sse = sse;
+        QNetworkAccessManager nam;
+        McpServerConfig c;
+        c.name = "web";
+        c.transport = McpServerConfig::Transport::Http;
+        c.url = server.url();
+        c.headers.insert("Authorization", "Bearer t");
+        {
+            McpClient client(c, QDir::tempPath(), &nam);
+            client.start();
+            QTRY_COMPARE_WITH_TIMEOUT(int(client.state()), int(McpClient::State::Ready), 10000);
+            QCOMPARE(client.tools().size(), 1);
+            QString got;
+            client.request(
+                "tools/call", {{"name", "search"}},
+                [&](const QJsonObject &r, const QString &) { got = mcpToolResult(r).content; });
+            QTRY_COMPARE(got, QStringLiteral("found"));
+            // After initialize: the session id and protocol version on every request.
+            const auto last = server.headers.last();
+            QCOMPARE(last.value("mcp-session-id"), QByteArray("s-42"));
+            QCOMPARE(last.value("mcp-protocol-version"), QByteArray("2025-06-18"));
+            QCOMPARE(last.value("authorization"), QByteArray("Bearer t"));
+            QVERIFY(server.headers.first().value("accept").contains("text/event-stream"));
+            QVERIFY(!server.headers.first().contains("mcp-session-id"));
+            client.stop();
+        }
+        QTRY_VERIFY(server.methods.contains("DELETE")); // the session is ended
+    }
+
+    void projectServersNeedApproval()
+    {
+        QTemporaryDir dir;
+        const QString root = QDir::cleanPath(dir.path());
+        QJsonObject servers{
+            {"demo", QJsonObject{{"command", QCoreApplication::applicationFilePath()},
+                                 {"args", QJsonArray{"--mcp-demo-server"}}}}};
+        auto writeConfig = [&] {
+            QFile f(dir.filePath(".mcp.json"));
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(QJsonDocument(QJsonObject{{"mcpServers", servers}}).toJson());
+        };
+        writeConfig();
+        QHash<QString, QString> settings;
+        McpHost host(
+            nullptr, dir.filePath("user.json"), [&](const QString &k) { return settings.value(k); },
+            [&](const QString &k, const QString &v) { settings.insert(k, v); });
+        host.ensure(root);
+        QCOMPARE(host.pendingApprovals(root), 1);
+        QCOMPARE(host.servers(root).first().toMap().value("state").toString(),
+                 QStringLiteral("pending"));
+        QVERIFY(host.specs(root).isEmpty());
+
+        host.approve(root, "demo");
+        QTRY_COMPARE_WITH_TIMEOUT(host.specs(root).size(), 3, 15000);
+        QVERIFY(host.find(root, "mcp__demo__echo"));
+        QVERIFY(!host.find(root, "mcp__demo__nope"));
+        QCOMPARE(host.find(root, "mcp__demo__echo")->kind(), ToolKind::Execute);
+
+        // Running a tool through the ITool interface.
+        ToolResult result;
+        ToolJob *job =
+            host.find(root, "mcp__demo__echo")->start({{"text", "via tool"}}, {root, "s"}, this);
+        connect(job, &ToolJob::finished, this, [&](const ToolResult &r) { result = r; });
+        QTRY_COMPARE(result.content, QStringLiteral("via tool"));
+
+        // Remembered for the same entry; a changed entry asks again.
+        McpHost again(
+            nullptr, dir.filePath("user.json"), [&](const QString &k) { return settings.value(k); },
+            [&](const QString &k, const QString &v) { settings.insert(k, v); });
+        again.ensure(root);
+        QCOMPARE(again.pendingApprovals(root), 0);
+        servers.insert("demo", QJsonObject{{"command", QCoreApplication::applicationFilePath()},
+                                           {"args", QJsonArray{"--mcp-demo-server", "--changed"}}});
+        writeConfig();
+        again.ensure(root);
+        QCOMPARE(again.pendingApprovals(root), 1);
+
+        again.deny(root, "demo");
+        QCOMPARE(again.servers(root).first().toMap().value("state").toString(),
+                 QStringLiteral("denied"));
+        QCOMPARE(again.pendingApprovals(root), 0);
+        // The stopped server's transport goes with the next deferred delete (the dir is free).
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+};
+
+int main(int argc, char *argv[])
+{
+    // The test starts itself as the stdio server.
+    if (argc > 1 && qstrcmp(argv[1], "--mcp-demo-server") == 0)
+        return runDemoMcpServer();
+    QCoreApplication app(argc, argv);
+    TestMcp t;
+    return QTest::qExec(&t, argc, argv);
+}
+
+#include "test_mcp.moc"

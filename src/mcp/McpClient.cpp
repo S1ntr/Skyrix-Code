@@ -1,0 +1,288 @@
+#include "mcp/McpClient.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QTimer>
+#include <QUrl>
+
+namespace skyrix {
+
+McpClient::McpClient(McpServerConfig config, QString projectRoot, QNetworkAccessManager *nam,
+                     QObject *parent)
+    : QObject(parent), m_config(std::move(config)), m_root(std::move(projectRoot)), m_nam(nam)
+{
+}
+
+McpClient::~McpClient()
+{
+    if (m_transport) { // pending timers are children
+        m_transport->disconnect(this);
+        m_transport->close();
+    }
+}
+
+void McpClient::start()
+{
+    if (m_state == State::Starting || m_state == State::Ready)
+        return;
+    if (!m_config.error.isEmpty()) {
+        setState(State::Failed, m_config.error);
+        return;
+    }
+    m_legacyTried = m_config.transport == McpServerConfig::Transport::Sse;
+    setState(State::Starting);
+    connectTransport(m_config.transport == McpServerConfig::Transport::Sse);
+}
+
+void McpClient::connectTransport(bool legacySse)
+{
+    if (m_transport) {
+        m_transport->disconnect(this);
+        m_transport->close();
+        m_transport.release()->deleteLater();
+    }
+    McpServerConfig c = m_config;
+    if (legacySse)
+        c.transport = McpServerConfig::Transport::Sse;
+    m_transport = makeTransport(c, m_root, m_nam);
+    connect(m_transport.get(), &McpTransport::opened, this, &McpClient::handshake);
+    connect(m_transport.get(), &McpTransport::message, this, &McpClient::onMessage);
+    connect(m_transport.get(), &McpTransport::failed, this, &McpClient::onFailed);
+    m_transport->open();
+}
+
+void McpClient::stop()
+{
+    setState(State::Stopped); // first: callbacks see a stopped server
+    failAll(tr("The server was stopped."));
+    if (m_transport) {
+        m_transport->disconnect(this);
+        m_transport->close();
+        m_transport.release()->deleteLater();
+    }
+    m_tools.clear();
+    emit toolsChanged();
+}
+
+void McpClient::setState(State s, const QString &error)
+{
+    if (s == m_state && error == m_error)
+        return;
+    m_state = s;
+    m_error = error;
+    emit stateChanged();
+}
+
+void McpClient::failAll(const QString &error)
+{
+    const auto pending = std::exchange(m_pending, {});
+    for (const Pending &p : pending) {
+        p.timer->deleteLater();
+        if (p.done)
+            p.done({}, error);
+    }
+}
+
+void McpClient::onFailed(const QString &error, int httpStatus)
+{
+    // A server that does not speak Streamable HTTP may still speak the older HTTP+SSE.
+    if (m_state == State::Starting && !m_legacyTried &&
+        m_config.transport == McpServerConfig::Transport::Http &&
+        (httpStatus == 404 || httpStatus == 405)) {
+        m_legacyTried = true;
+        for (const Pending &p : std::exchange(m_pending, {}))
+            p.timer->deleteLater(); // the handshake starts again on the new transport
+        connectTransport(true);
+        return;
+    }
+    QString text = error;
+    if (m_transport && text.isEmpty())
+        text = m_transport->diagnostics();
+    if (m_state == State::Stopped)
+        return;
+    setState(State::Failed, text); // first: callbacks see a failed server
+    failAll(text);
+    m_tools.clear();
+    emit toolsChanged();
+}
+
+qint64 McpClient::request(const QString &method, const QJsonObject &params, Callback done,
+                          int timeoutMs)
+{
+    const qint64 id = m_next++;
+    if (!m_transport || m_state == State::Failed || m_state == State::Stopped) {
+        QTimer::singleShot(0, this, [done] {
+            if (done)
+                done({}, tr("The server is not running."));
+        });
+        return id;
+    }
+    Pending p;
+    p.done = std::move(done);
+    p.timer = new QTimer(this);
+    p.timer->setSingleShot(true);
+    connect(p.timer, &QTimer::timeout, this, [this, id] {
+        const auto it = m_pending.find(id);
+        if (it == m_pending.end())
+            return;
+        Callback cb = it->done;
+        cancel(id);
+        if (cb)
+            cb({}, tr("The server did not answer in time."));
+    });
+    p.timer->start(timeoutMs);
+    m_pending.insert(id, p);
+    QJsonObject msg{{"jsonrpc", "2.0"}, {"id", id}, {"method", method}};
+    if (!params.isEmpty())
+        msg.insert("params", params);
+    m_transport->send(msg);
+    return id;
+}
+
+void McpClient::cancel(qint64 id)
+{
+    const auto it = m_pending.find(id);
+    if (it == m_pending.end())
+        return;
+    it->timer->deleteLater();
+    m_pending.erase(it);
+    notify(QStringLiteral("notifications/cancelled"),
+           {{"requestId", id}, {"reason", QStringLiteral("cancelled by the user")}});
+}
+
+void McpClient::notify(const QString &method, const QJsonObject &params)
+{
+    if (!m_transport)
+        return;
+    QJsonObject msg{{"jsonrpc", "2.0"}, {"method", method}};
+    if (!params.isEmpty())
+        msg.insert("params", params);
+    m_transport->send(msg);
+}
+
+void McpClient::onMessage(const QJsonObject &m)
+{
+    const bool hasId = m.contains("id") && !m.value("id").isNull();
+    const QString method = m.value("method").toString();
+    if (!method.isEmpty()) {
+        if (!hasId) { // a notification
+            if (method == QLatin1String("notifications/tools/list_changed") &&
+                m_state == State::Ready)
+                fetchTools({}, {});
+            return;
+        }
+        // A request of the server's.
+        QJsonObject reply{{"jsonrpc", "2.0"}, {"id", m.value("id")}};
+        if (method == QLatin1String("ping")) {
+            reply.insert("result", QJsonObject());
+        } else if (method == QLatin1String("roots/list")) {
+            reply.insert("result",
+                         QJsonObject{{"roots", QJsonArray{QJsonObject{
+                                                   {"uri", QUrl::fromLocalFile(m_root).toString()},
+                                                   {"name", QFileInfo(m_root).fileName()}}}}});
+        } else {
+            reply.insert("error",
+                         QJsonObject{{"code", -32601}, {"message", "Method not supported"}});
+        }
+        if (m_transport)
+            m_transport->send(reply);
+        return;
+    }
+    if (!hasId)
+        return;
+    const qint64 id = m.value("id").toVariant().toLongLong();
+    const auto it = m_pending.find(id);
+    if (it == m_pending.end())
+        return; // cancelled or timed out
+    const Pending p = std::move(*it);
+    m_pending.erase(it);
+    p.timer->deleteLater();
+    if (!p.done)
+        return;
+    if (m.contains("error")) {
+        const QJsonObject e = m.value("error").toObject();
+        QString text = e.value("message").toString();
+        if (text.isEmpty())
+            text = tr("Error %1").arg(e.value("code").toInt());
+        p.done({}, text);
+    } else {
+        p.done(m.value("result").toObject(), {});
+    }
+}
+
+void McpClient::handshake()
+{
+    const QJsonObject params{
+        {"protocolVersion", protocolVersion()},
+        {"capabilities", QJsonObject{{"roots", QJsonObject{{"listChanged", false}}}}},
+        {"clientInfo", QJsonObject{{"name", "skyrix-code"},
+                                   {"title", "Skyrix Code"},
+                                   {"version", QCoreApplication::applicationVersion()}}}};
+    request(
+        QStringLiteral("initialize"), params,
+        [this](const QJsonObject &result, const QString &error) {
+            if (!error.isEmpty()) {
+                if (m_state == State::Starting) // a fallback may already be under way
+                    onFailed(error, 0);
+                return;
+            }
+            const QJsonObject info = result.value("serverInfo").toObject();
+            m_serverTitle = info.value("title").toString(info.value("name").toString());
+            m_instructions = result.value("instructions").toString();
+            const QString version = result.value("protocolVersion").toString();
+            if (m_transport)
+                m_transport->setProtocolVersion(version.isEmpty() ? protocolVersion() : version);
+            notify(QStringLiteral("notifications/initialized"));
+            if (result.value("capabilities").toObject().contains("tools"))
+                fetchTools({}, {});
+            else
+                setState(State::Ready);
+        },
+        30000);
+}
+
+void McpClient::fetchTools(const QString &cursor, QList<McpToolDef> sofar)
+{
+    if (cursor.isEmpty())
+        ++m_toolsFetch;
+    const int round = m_toolsFetch;
+    QJsonObject params;
+    if (!cursor.isEmpty())
+        params.insert("cursor", cursor);
+    request(
+        QStringLiteral("tools/list"), params,
+        [this, round, sofar](const QJsonObject &result, const QString &error) mutable {
+            if (round != m_toolsFetch)
+                return;
+            if (!error.isEmpty()) {
+                if (m_state == State::Starting)
+                    onFailed(tr("Listing its tools failed: %1").arg(error), 0);
+                return;
+            }
+            for (const auto &v : result.value("tools").toArray()) {
+                const QJsonObject o = v.toObject();
+                McpToolDef t;
+                t.name = o.value("name").toString();
+                if (t.name.isEmpty())
+                    continue;
+                t.title = o.value("title").toString(
+                    o.value("annotations").toObject().value("title").toString());
+                t.description = o.value("description").toString();
+                t.inputSchema = o.value("inputSchema").toObject();
+                t.annotations = o.value("annotations").toObject();
+                sofar << t;
+            }
+            const QString next = result.value("nextCursor").toString();
+            if (!next.isEmpty() && sofar.size() < 2000) {
+                fetchTools(next, sofar);
+                return;
+            }
+            m_tools = sofar;
+            setState(State::Ready);
+            emit toolsChanged();
+        },
+        30000);
+}
+
+} // namespace skyrix

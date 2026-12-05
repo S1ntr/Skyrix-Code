@@ -109,7 +109,7 @@ bool SessionManager::compactSession(const QString &id, const QString &instructio
     base.model = model;
     base.system = systemPrompt(*proj, mode);
     base.effort = session->effort.isEmpty() ? m_effort : session->effort;
-    base.tools = m_tools->specs(mode == QLatin1String("plan"));
+    base.tools = toolSpecs(proj->path, mode);
     base.sessionKey = id;
     base.workingDirectory = QDir::cleanPath(proj->path);
     base.permissionMode = mode;

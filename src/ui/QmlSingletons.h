@@ -10,6 +10,7 @@
 #include "app/EditorController.h"
 #include "app/FileTreeModel.h"
 #include "app/MarkdownService.h"
+#include "app/McpController.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
 #include "app/SettingsSearchController.h"
@@ -90,6 +91,19 @@ struct ProvidersSingleton {
 public:
     static inline skyrix::ProvidersController *instance = nullptr;
     static skyrix::ProvidersController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct McpSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::McpController)
+    QML_NAMED_ELEMENT(Mcp)
+    QML_SINGLETON
+public:
+    static inline skyrix::McpController *instance = nullptr;
+    static skyrix::McpController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

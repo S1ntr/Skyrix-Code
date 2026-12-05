@@ -2,6 +2,7 @@
 
 #include "core/FuzzyMatcher.h"
 #include "core/Mentions.h"
+#include "mcp/McpHost.h"
 #include "core/ProjectMemory.h"
 #include "core/Skills.h"
 #include "core/SlashCommands.h"
@@ -400,8 +401,10 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 TranscriptModel::Item t{QStringLiteral("tool")};
                 const QString name = b.value("name").toString();
                 const ITool *tool = tools ? tools->find(name) : nullptr;
-                t.title = tool ? tool->title(b.value("input").toObject()) : name;
-                t.icon = tool ? tool->icon() : QStringLiteral("terminal");
+                const bool mcp = !tool && name.startsWith(QLatin1String("mcp__"));
+                t.title = tool ? tool->title(b.value("input").toObject())
+                               : mcp ? mcpCallTitle(name) : name;
+                t.icon = tool ? tool->icon() : QString::fromLatin1(mcp ? "plug" : "terminal");
                 t.command = shellCommandOf(name, b.value("input").toObject());
                 t.meta = tr("interrupted");
                 toolRows.insert(b.value("id").toString(), int(items.size()));
@@ -1125,7 +1128,8 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     req.effort = session->effort.isEmpty() ? m_effort : session->effort;
     const bool cliTools = provider->runsOwnTools();
     if (!cliTools) {
-        req.tools = m_tools->specs(mode == QLatin1String("plan"));
+        req.system += mcpPrompt(proj->path); // reads the MCP configuration again
+        req.tools = toolSpecs(proj->path, mode);
         // Skills: names and descriptions; the agent loads one with the `skill` tool.
         // (An official CLI source has its own skills.)
         if (m_skills)
@@ -1410,7 +1414,7 @@ void SessionManager::nextTool(const QString &sessionId)
         return;
     }
     Run::Call &call = run.calls[run.callIndex];
-    ITool *tool = m_tools->find(call.name);
+    ITool *tool = toolFor(sessionId, call.name);
     TranscriptModel::Item item{QStringLiteral("tool")};
     item.title = tool ? tool->title(call.input) : call.name;
     item.icon = tool ? tool->icon() : QStringLiteral("terminal");
@@ -1459,7 +1463,7 @@ void SessionManager::runTool(const QString &sessionId)
 {
     Run &run = m_runs[sessionId];
     const Run::Call &call = run.calls[run.callIndex];
-    ITool *tool = m_tools->find(call.name);
+    ITool *tool = toolFor(sessionId, call.name);
     run.awaitingApproval = false;
     run.status = tr("Running %1").arg(call.name);
     if (sessionId == m_currentSession) {
@@ -1599,7 +1603,7 @@ QVariantMap SessionManager::permissionRequest() const
         it->callIndex < 0 || it->callIndex >= it->calls.size())
         return {};
     const Run::Call &call = it->calls[it->callIndex];
-    const ITool *tool = m_tools->find(call.name);
+    const ITool *tool = toolFor(m_currentSession, call.name);
     if (!tool)
         return {};
     bool outside = false;
@@ -1693,7 +1697,7 @@ void SessionManager::approve(const QString &scope)
     }
     const Run::Call &call = it->calls[it->callIndex];
     if (scope == QLatin1String("session"))
-        if (const ITool *tool = m_tools->find(call.name))
+        if (const ITool *tool = toolFor(m_currentSession, call.name))
             m_permissions.allowForSession(m_currentSession, *tool, call.input);
     runTool(m_currentSession);
 }
