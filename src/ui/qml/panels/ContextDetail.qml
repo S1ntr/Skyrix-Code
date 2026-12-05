@@ -3,8 +3,9 @@ import QtQuick.Layouts
 import Skyrix
 
 // Session panel → Context: how full the window is and, where the agent reports it
-// (Claude Code), what fills it: the parts in one bar, a row per part, and what each
-// group (memory files, MCP tools, skills, agents) holds. Only reported numbers.
+// (Claude Code), what fills it. In Skyrix's own terms: one capacity line (used, free,
+// kept for compacting), the parts ranked as bars in graphite with the conversation in
+// the signal colour, and the groups behind them as chips. Only reported numbers.
 ColumnLayout {
     id: root
     property var info: Sessions.contextInfo
@@ -17,23 +18,31 @@ ColumnLayout {
     readonly property real fraction: known ? Math.min(1, used / window) : 0
     readonly property var parts: hasDetail ? detail.categories.filter(c => c.kind === "used" && c.tokens > 0)
                                                 .sort((a, b) => b.tokens - a.tokens) : []
-    readonly property var reserved: hasDetail ? detail.categories.filter(c => c.kind === "buffer" && c.tokens > 0) : []
-    readonly property var deferred: hasDetail ? detail.categories.filter(c => c.kind === "deferred" && c.tokens > 0) : []
+    readonly property real largest: parts.length > 0 ? parts[0].tokens : 1
+    readonly property real reserved: sum("buffer")
+    readonly property real onDemand: sum("deferred")
+    readonly property real free: Math.max(0, window - used - reserved)
+    readonly property color tone: fraction >= 0.95 ? Theme.danger : fraction >= 0.8 ? Theme.warning : Theme.accent
+    property string openGroup: "" // memory | mcp | skills | agents
     property real now: Date.now()
 
+    function sum(kind) {
+        if (!hasDetail) return 0
+        return detail.categories.filter(c => c.kind === kind).reduce((s, c) => s + c.tokens, 0)
+    }
     function count(n) {
         return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M"
              : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, "") + "k"
              : String(Math.round(n))
     }
-    function pct(f) { return f <= 0 ? "0%" : f < 0.001 ? "<0.1%" : f < 0.1 ? (f * 100).toFixed(1) + "%" : Math.round(f * 100) + "%" }
+    function pct(f) { return f <= 0 ? "0%" : f < 0.01 ? "<1%" : Math.round(f * 100) + "%" }
     function ago(t) {
         if (!t) return ""
         const s = Math.max(0, (root.now - new Date(t).getTime()) / 1000)
         return s < 45 ? qsTr("just now") : s < 3600 ? qsTr("%1 min ago").arg(Math.round(s / 60)) : Qt.formatTime(new Date(t), "HH:mm")
     }
 
-    spacing: Theme.spaceSm
+    spacing: 0
     // Asks again whenever it is shown or the context moved (the manager skips repeats).
     onVisibleChanged: if (visible) Sessions.refreshContextDetail()
     Component.onCompleted: if (visible) Sessions.refreshContextDetail()
@@ -56,234 +65,239 @@ ColumnLayout {
         }
     }
 
-    // How full: the figure, the amount, the bar.
+    // The figure, and the three amounts that make up the window.
     RowLayout {
         Layout.fillWidth: true
-        spacing: Theme.spaceXs
+        Layout.topMargin: Theme.spaceSm
+        spacing: Theme.spaceLg
         SxLabel {
+            Layout.alignment: Qt.AlignBottom
             text: root.known ? root.pct(root.fraction) : root.count(root.used)
-            font.pixelSize: Theme.fontSizeXl
+            font.pixelSize: Theme.fontSizeXl + 8
             font.weight: Theme.fontWeightSemibold
             font.features: { "tnum": 1 }
-            color: root.fraction >= 0.95 ? Theme.danger : root.fraction >= 0.8 ? Theme.warning : Theme.textPrimary
+            color: root.fraction >= 0.8 ? root.tone : Theme.textPrimary
         }
-        SxLabel {
-            Layout.alignment: Qt.AlignBaseline
-            Layout.fillWidth: true
-            text: root.known ? qsTr("%1 of %2").arg(root.count(root.used)).arg(root.count(root.window)) : qsTr("tokens")
-            secondary: true
-            font.features: { "tnum": 1 }
+        component Figure: ColumnLayout {
+            property string label
+            property string value
+            spacing: 0
+            Layout.alignment: Qt.AlignBottom
+            SxLabel { text: parent.value; font.pixelSize: Theme.fontSizeSm; font.weight: Theme.fontWeightMedium; font.features: { "tnum": 1 } }
+            SxLabel { text: parent.label; muted: true; font.pixelSize: Theme.fontSizeXs }
         }
-    }
-    SxContextBar {
-        visible: root.known
-        Layout.fillWidth: true
-        window: root.window
-        parts: root.hasDetail ? root.detail.categories : []
-        used: root.used
-        compactAt: root.compactAt
-    }
-    RowLayout {
-        visible: root.known
-        Layout.fillWidth: true
-        SxLabel {
-            Layout.fillWidth: true
-            text: root.compactAt > 0 ? qsTr("Compacts at %1").arg(root.count(root.compactAt)) : ""
-            muted: true
-            font.pixelSize: Theme.fontSizeXs
-            font.features: { "tnum": 1 }
-        }
-        SxLabel {
-            text: qsTr("%1 free").arg(root.count(Math.max(0, root.window - root.used - (root.reserved.length ? root.reserved[0].tokens : 0))))
-            muted: true
-            font.pixelSize: Theme.fontSizeXs
-            font.features: { "tnum": 1 }
-        }
+        Figure { visible: root.known; label: qsTr("used"); value: root.count(root.used) }
+        Figure { visible: root.known; label: qsTr("free"); value: root.count(root.free) }
+        Figure { visible: root.known; label: qsTr("window"); value: root.count(root.window) }
+        Item { Layout.fillWidth: true }
     }
 
-    // A row per part: swatch, name, tokens, share of the window.
-    component PartRow: RowLayout {
-        id: part
-        property color swatch
-        property bool hatched: false
-        property string name
-        property real tokens
-        property bool share: true
-        property bool dim: false
+    // Capacity: used in the signal colour, kept for compacting dotted, free empty;
+    // a notch where the agent compacts by itself.
+    Item {
+        visible: root.known
         Layout.fillWidth: true
-        Layout.preferredHeight: Theme.sizeControlSm - 4
-        spacing: Theme.spaceSm
+        Layout.topMargin: Theme.spaceMd
+        implicitHeight: 10
         Rectangle {
-            implicitWidth: 8
-            implicitHeight: 8
+            id: capacity
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            height: 4
             radius: 2
-            color: part.hatched ? "transparent" : part.swatch
-            border.width: part.hatched ? 1 : 0
-            border.color: Theme.textMuted
+            color: Theme.bgActive
+            Rectangle {
+                width: Math.max(root.fraction > 0 ? 4 : 0, capacity.width * root.fraction)
+                height: parent.height
+                radius: 2
+                color: root.tone
+                Behavior on width { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
+            }
+            Row {
+                visible: root.reserved > 0
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: capacity.width * root.reserved / Math.max(1, root.window)
+                spacing: 3
+                clip: true
+                Repeater {
+                    model: Math.floor(parent.width / 5)
+                    delegate: Rectangle { width: 2; height: 2; radius: 1; color: Theme.textMuted }
+                }
+            }
         }
-        SxLabel {
-            Layout.fillWidth: true
-            text: part.name
-            font.pixelSize: Theme.fontSizeSm
-            color: part.dim ? Theme.textSecondary : Theme.textPrimary
-            elide: Text.ElideRight
-        }
-        SxLabel {
-            text: root.count(part.tokens)
-            font.pixelSize: Theme.fontSizeSm
-            font.features: { "tnum": 1 }
-            color: part.dim ? Theme.textSecondary : Theme.textPrimary
-            horizontalAlignment: Text.AlignRight
-        }
-        SxLabel {
-            Layout.preferredWidth: 44
-            text: part.share && root.window > 0 ? root.pct(part.tokens / root.window) : "–"
-            muted: true
-            font.pixelSize: Theme.fontSizeXs
-            font.features: { "tnum": 1 }
-            horizontalAlignment: Text.AlignRight
+        Rectangle {
+            visible: root.compactAt > 0
+            x: Math.round(parent.width * root.compactAt / root.window) - 1
+            width: 2
+            height: parent.height
+            radius: 1
+            color: Theme.textSecondary
         }
     }
-    SxContextBar { id: swatches; visible: false }
-
-    ColumnLayout {
-        visible: root.hasDetail
+    SxLabel {
+        visible: root.known && root.compactAt > 0
         Layout.fillWidth: true
         Layout.topMargin: Theme.spaceXs
-        spacing: 0
+        text: root.reserved > 0
+              ? qsTr("Compacts at %1 · %2 kept for it").arg(root.count(root.compactAt)).arg(root.count(root.reserved))
+              : qsTr("Compacts at %1").arg(root.count(root.compactAt))
+        muted: true
+        font.pixelSize: Theme.fontSizeXs
+        font.features: { "tnum": 1 }
+    }
+
+    // What it holds, largest first: each part a bar against the largest one.
+    ColumnLayout {
+        visible: root.parts.length > 0
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.spaceLg
+        spacing: Theme.spaceSm + 2
         Repeater {
             model: root.parts
-            delegate: PartRow {
+            delegate: ColumnLayout {
+                id: part
                 required property var modelData
-                swatch: swatches.colorFor(modelData.id)
-                name: modelData.name
-                tokens: modelData.tokens
-            }
-        }
-        Repeater {
-            model: root.reserved
-            delegate: PartRow {
-                required property var modelData
-                hatched: true
-                dim: true
-                name: qsTr("Kept free for compacting")
-                tokens: modelData.tokens
-            }
-        }
-    }
-
-    // Loaded only when the agent asks for them: not in the window yet.
-    ColumnLayout {
-        visible: root.deferred.length > 0
-        Layout.fillWidth: true
-        Layout.topMargin: Theme.spaceSm
-        spacing: 0
-        SxLabel { text: qsTr("On demand"); muted: true; font.pixelSize: Theme.fontSizeXs; Layout.bottomMargin: Theme.spaceXxs }
-        Repeater {
-            model: root.deferred
-            delegate: PartRow {
-                required property var modelData
-                swatch: Theme.bgActive
-                dim: true
-                share: false
-                name: modelData.name.replace(/\s*\(deferred\)$/i, "")
-                tokens: modelData.tokens
-            }
-        }
-    }
-
-    // What each group holds, folded.
-    component Group: ColumnLayout {
-        id: group
-        property string title
-        property var items: []
-        property bool open: false
-        readonly property real total: items.reduce((s, i) => s + i.tokens, 0)
-        visible: items.length > 0
-        Layout.fillWidth: true
-        spacing: 0
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: Theme.sizeControlSm
-            radius: Theme.radiusSm
-            color: groupMouse.containsMouse ? Theme.bgHover : "transparent"
-            MouseArea { id: groupMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: group.open = !group.open }
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.spaceXxs
-                anchors.rightMargin: Theme.spaceXxs
-                spacing: Theme.spaceXs
-                SxIcon {
-                    name: "chevron-right"
-                    size: Theme.sizeIconSm
-                    color: Theme.textMuted
-                    rotation: group.open ? 90 : 0
-                    Behavior on rotation { NumberAnimation { duration: Theme.motionFast } }
-                }
-                SxLabel { text: group.title; font.pixelSize: Theme.fontSizeSm; Layout.fillWidth: true }
-                SxLabel { text: String(group.items.length); muted: true; font.pixelSize: Theme.fontSizeXs; font.features: { "tnum": 1 } }
-                SxLabel {
-                    Layout.preferredWidth: 44
-                    text: root.count(group.total)
-                    secondary: true
-                    font.pixelSize: Theme.fontSizeXs
-                    font.features: { "tnum": 1 }
-                    horizontalAlignment: Text.AlignRight
-                }
-            }
-        }
-        Repeater {
-            model: group.open ? group.items : []
-            delegate: RowLayout {
-                required property var modelData
+                readonly property bool conversation: modelData.id === "messages"
                 Layout.fillWidth: true
-                Layout.leftMargin: Theme.sizeIconSm + Theme.spaceXs + Theme.spaceXxs
-                Layout.rightMargin: Theme.spaceXxs
-                Layout.preferredHeight: Theme.sizeControlSm - 6
-                spacing: Theme.spaceSm
-                SxLabel {
-                    text: modelData.name
-                    mono: true
-                    font.pixelSize: Theme.fontSizeXs
-                    elide: Text.ElideMiddle
-                    Layout.maximumWidth: group.width * 0.55
-                }
-                SxLabel {
+                spacing: Theme.spaceXxs + 1
+                RowLayout {
                     Layout.fillWidth: true
-                    text: modelData.detail || ""
-                    muted: true
-                    font.pixelSize: Theme.fontSizeXs
-                    elide: Text.ElideRight
+                    spacing: Theme.spaceSm
+                    SxLabel {
+                        Layout.fillWidth: true
+                        text: part.modelData.name
+                        font.pixelSize: Theme.fontSizeSm
+                        color: part.conversation ? Theme.textPrimary : Theme.textSecondary
+                        elide: Text.ElideRight
+                    }
+                    SxLabel {
+                        text: root.count(part.modelData.tokens)
+                        font.pixelSize: Theme.fontSizeSm
+                        font.features: { "tnum": 1 }
+                    }
                 }
-                SxLabel {
-                    Layout.preferredWidth: 44
-                    text: root.count(modelData.tokens)
-                    muted: true
-                    font.pixelSize: Theme.fontSizeXs
-                    font.features: { "tnum": 1 }
-                    horizontalAlignment: Text.AlignRight
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 3
+                    radius: 1.5
+                    color: "transparent"
+                    Rectangle {
+                        width: Math.max(3, parent.width * part.modelData.tokens / root.largest)
+                        height: parent.height
+                        radius: 1.5
+                        color: part.conversation ? Theme.accent : Theme.textMuted
+                        opacity: part.conversation ? 1 : 0.7
+                        Behavior on width { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
+                    }
                 }
             }
         }
+        SxLabel {
+            visible: root.onDemand > 0
+            Layout.fillWidth: true
+            text: qsTr("+ %1 of tools load when the agent needs them").arg(root.count(root.onDemand))
+            muted: true
+            font.pixelSize: Theme.fontSizeXs
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+        }
     }
 
-    ColumnLayout {
+    // The groups behind the parts, as chips; one opens at a time.
+    Flow {
         visible: root.hasDetail
         Layout.fillWidth: true
+        Layout.topMargin: Theme.spaceLg
+        spacing: Theme.spaceXs
+        Repeater {
+            model: root.hasDetail ? [
+                { key: "memory", name: qsTr("Memory"), items: root.detail.groups.memory },
+                { key: "mcp", name: qsTr("MCP tools"), items: root.detail.groups.mcp },
+                { key: "skills", name: qsTr("Skills"), items: root.detail.groups.skills },
+                { key: "agents", name: qsTr("Agents"), items: root.detail.groups.agents }
+            ].filter(g => g.items.length > 0) : []
+            delegate: Rectangle {
+                id: chip
+                required property var modelData
+                readonly property bool open: root.openGroup === modelData.key
+                implicitWidth: chipRow.implicitWidth + 2 * Theme.spaceSm
+                implicitHeight: Theme.sizeControlSm
+                radius: height / 2
+                color: open ? Theme.bgActive : chipMouse.containsMouse ? Theme.bgHover : "transparent"
+                border.width: 1
+                border.color: open ? Theme.borderStrong : Theme.border
+                Row {
+                    id: chipRow
+                    anchors.centerIn: parent
+                    spacing: Theme.spaceXs
+                    SxLabel { text: chip.modelData.name; font.pixelSize: Theme.fontSizeXs; color: chip.open ? Theme.textPrimary : Theme.textSecondary }
+                    SxLabel { text: chip.modelData.items.length; font.pixelSize: Theme.fontSizeXs; muted: true; font.features: { "tnum": 1 } }
+                }
+                MouseArea {
+                    id: chipMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.openGroup = chip.open ? "" : chip.modelData.key
+                }
+            }
+        }
+    }
+    // The open group: name, where it comes from, tokens.
+    Rectangle {
+        readonly property var items: root.hasDetail && root.openGroup.length > 0 ? (root.detail.groups[root.openGroup] || []) : []
+        visible: items.length > 0
+        Layout.fillWidth: true
         Layout.topMargin: Theme.spaceSm
-        spacing: 0
-        Rectangle { Layout.fillWidth: true; Layout.bottomMargin: Theme.spaceXs; implicitHeight: 1; color: Theme.border }
-        Group { title: qsTr("Memory files"); items: root.hasDetail ? root.detail.groups.memory : [] }
-        Group { title: qsTr("MCP tools"); items: root.hasDetail ? root.detail.groups.mcp : [] }
-        Group { title: qsTr("Skills"); items: root.hasDetail ? root.detail.groups.skills : [] }
-        Group { title: qsTr("Agents"); items: root.hasDetail ? root.detail.groups.agents : [] }
+        implicitHeight: groupList.implicitHeight + 2 * Theme.spaceSm
+        radius: Theme.radiusMd
+        color: Theme.bgSurface
+        border.width: 1
+        border.color: Theme.border
+        ColumnLayout {
+            id: groupList
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.spaceSm
+            spacing: Theme.spaceXxs
+            Repeater {
+                model: parent.parent.items
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceSm
+                    SxLabel {
+                        text: modelData.name
+                        mono: true
+                        font.pixelSize: Theme.fontSizeXs
+                        elide: Text.ElideMiddle
+                        Layout.maximumWidth: groupList.width * 0.6
+                    }
+                    SxLabel {
+                        Layout.fillWidth: true
+                        text: modelData.detail || ""
+                        muted: true
+                        font.pixelSize: Theme.fontSizeXs
+                        elide: Text.ElideRight
+                    }
+                    SxLabel {
+                        text: root.count(modelData.tokens)
+                        secondary: true
+                        font.pixelSize: Theme.fontSizeXs
+                        font.features: { "tnum": 1 }
+                    }
+                }
+            }
+        }
     }
 
     SxLabel {
         Layout.fillWidth: true
-        Layout.topMargin: Theme.spaceXs
+        Layout.topMargin: Theme.spaceMd
         text: root.hasDetail ? qsTr("Counted by %1 · %2").arg(root.detail.by || qsTr("the agent")).arg(root.ago(root.detail.at))
-            : root.info.ownContext ? qsTr("The breakdown appears after the next turn.")
+            : root.info.ownContext ? qsTr("What fills it appears after the next turn.")
             : qsTr("This source reports the total only.")
         muted: true
         font.pixelSize: Theme.fontSizeXs
