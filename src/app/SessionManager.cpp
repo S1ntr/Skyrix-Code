@@ -121,6 +121,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     installBrowserTools();
     connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
     connect(this, &SessionManager::runSettingsChanged, this, &SessionManager::contextChanged);
+    connect(this, &SessionManager::runningChanged, this, &SessionManager::contextChanged);
     m_clock.start();
 }
 
@@ -1278,6 +1279,21 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     case T::MessageStop:
         run.usage = e.usage;
         break;
+    case T::ContextUpdate:
+        if (e.usage.inputTokens > 0)
+            m_store.setSetting(QStringLiteral("context.") + sessionId,
+                               QString::number(e.usage.inputTokens));
+        if (e.contextWindow > 0)
+            m_store.setSetting(QStringLiteral("window.") +
+                                   (e.model.isEmpty() ? run.model : e.model),
+                               QString::number(e.contextWindow));
+        if (e.contextWindow > 0 && !e.model.isEmpty() && e.model != run.model)
+            m_store.setSetting(QStringLiteral("window.") + run.model,
+                               QString::number(e.contextWindow));
+        m_compactedAt.remove(sessionId);
+        if (sessionId == m_currentSession)
+            emit contextChanged();
+        break;
     case T::Error:
         run.sawError = true;
         addError(sessionId, friendlyTitle(e.errorType), friendlyError(e.errorType, e.text));
@@ -1619,6 +1635,9 @@ qint64 SessionManager::contextTokens() const
     // Right after a compaction the last usage still describes the old, long context.
     if (const auto it = m_compactedAt.constFind(m_currentSession); it != m_compactedAt.constEnd())
         return *it;
+    // A source that reports its own context knows it better than the summed usage of a turn.
+    if (const qint64 reported = reportedContext(m_currentSession); reported > 0)
+        return reported;
     return m_store.lastContextTokens(m_currentSession);
 }
 
@@ -1627,9 +1646,19 @@ qint64 SessionManager::contextWindow() const
     if (!m_registry || m_model.isEmpty())
         return 0;
     for (const ModelInfo &m : m_registry->allModels())
-        if (m.id == m_model)
+        if (m.id == m_model && m.contextWindow > 0)
             return m.contextWindow;
-    return 0;
+    return reportedWindow(m_model);
+}
+
+qint64 SessionManager::reportedContext(const QString &sessionId) const
+{
+    return m_store.setting(QStringLiteral("context.") + sessionId).toLongLong();
+}
+
+qint64 SessionManager::reportedWindow(const QString &model) const
+{
+    return model.isEmpty() ? 0 : m_store.setting(QStringLiteral("window.") + model).toLongLong();
 }
 
 QVariantMap SessionManager::question() const
@@ -1954,6 +1983,9 @@ void SessionManager::seedDemo()
         m_store.appendMessage(m);
     };
     const QString s = QStringLiteral("s-tokens");
+    // The context meter with real figures: a 200k window, most of it used.
+    m_store.setSetting(QStringLiteral("window.claude-opus-5-5"), QStringLiteral("200000"));
+    m_store.setSetting(QStringLiteral("context.s-pty"), QStringLiteral("168400"));
     add(s, "user",
         textContent(
             QStringLiteral("Rework the colour tokens: neutral graphite backgrounds, keep the "

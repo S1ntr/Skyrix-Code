@@ -91,6 +91,19 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
     if (type == QLatin1String("assistant")) {
         if (nested)
             return out;
+        // Context of this model call: what it read (input + cache). Output tokens on these
+        // messages are a placeholder, and the result's totals add up every call of the turn.
+        {
+            const QJsonObject msg = o.value("message").toObject();
+            const QJsonObject u = msg.value("usage").toObject();
+            const qint64 ctx = u.value("input_tokens").toInteger() +
+                               u.value("cache_read_input_tokens").toInteger() +
+                               u.value("cache_creation_input_tokens").toInteger();
+            if (ctx > 0)
+                m_lastContext = ctx;
+            if (const QString model = msg.value("model").toString(); !model.isEmpty())
+                m_model = model;
+        }
         for (const auto &v : o.value("message").toObject().value("content").toArray()) {
             QJsonObject b = v.toObject();
             const QString bt = b.value("type").toString();
@@ -199,6 +212,29 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             e.text = m_error;
             out << e;
             return out;
+        }
+        // The model's window from the per-model usage (Agent SDK ModelUsage.contextWindow);
+        // keys are model names: the one of the latest call, else the only entry.
+        {
+            const QJsonObject mu = o.value("modelUsage").toObject();
+            qint64 window = 0;
+            for (auto it = mu.begin(); it != mu.end(); ++it) {
+                const QJsonObject m = it.value().toObject();
+                const bool ours =
+                    it.key() == m_model || m.value("canonicalModel").toString() == m_model;
+                if (ours || mu.size() == 1)
+                    window = m.value("contextWindow").toInteger();
+                if (ours)
+                    break;
+            }
+            if (m_lastContext > 0 || window > 0) {
+                AgentEvent c;
+                c.type = AgentEvent::Type::ContextUpdate;
+                c.usage.inputTokens = m_lastContext;
+                c.contextWindow = window;
+                c.model = m_model;
+                out << c;
+            }
         }
         m_stopReason = QStringLiteral("end_turn");
         AgentEvent e;

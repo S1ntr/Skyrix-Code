@@ -68,6 +68,10 @@ class SessionManager : public QObject {
     // (0 when the provider does not report it).
     Q_PROPERTY(qint64 contextTokens READ contextTokens NOTIFY contextChanged)
     Q_PROPERTY(qint64 contextWindow READ contextWindow NOTIFY contextChanged)
+    // For the composer's context meter: {tokens (-1 = nothing sent yet), window (0 = the
+    // model does not report it), autoCompactAt (tokens; 0 = no automatic compaction),
+    // canCompact, ownContext (an official CLI keeps it), running, model}.
+    Q_PROPERTY(QVariantMap contextInfo READ contextInfo NOTIFY contextChanged)
     // Bumped when files are reverted, so change cards re-read turnChanges().
     Q_PROPERTY(int changesRevision READ changesRevision NOTIFY changesRevisionChanged)
     // Run settings of the current session (a new session takes the last used ones).
@@ -95,6 +99,7 @@ public:
     BrowserBridge *browser() const { return m_browser; }
     qint64 contextTokens() const;
     qint64 contextWindow() const;
+    QVariantMap contextInfo() const;
     int changesRevision() const { return m_changesRevision; }
 
     QString model() const { return m_model; }
@@ -307,6 +312,10 @@ private:
     QString m_permission = QStringLiteral("ask");
     // Estimated context right after a compaction, until the next request reports usage.
     QHash<QString, qint64> m_compactedAt;
+    // Sources that report their own context (official CLIs, ContextUpdate): used tokens of
+    // the latest call per session and the window per model, kept in settings.
+    qint64 reportedContext(const QString &sessionId) const;
+    qint64 reportedWindow(const QString &model) const;
     TranscriptModel m_draft;
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;

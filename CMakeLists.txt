@@ -193,6 +193,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/CenterPane.qml
     src/ui/qml/shell/CommandPalette.qml
     src/ui/qml/shell/Composer.qml
+    src/ui/qml/shell/ContextMeter.qml
     src/ui/qml/shell/LeftSidebar.qml
     src/ui/qml/shell/RightPanel.qml
     src/ui/qml/panels/FilesPanel.qml

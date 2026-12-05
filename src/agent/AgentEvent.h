@@ -20,20 +20,20 @@ struct Usage {
 // consumes only these. IDs are stable within a session so adapters can interleave.
 struct AgentEvent {
     enum class Type {
-        MessageStart,     // messageId, model
-        BlockStart,       // blockIndex, blockKind ("text" | "thinking" | "tool_use" | other raw type)
-        TextDelta,        // blockIndex, text
-        ThinkingDelta,    // blockIndex, text (may never arrive: thinking display "omitted")
-        ToolInputDelta,   // blockIndex, toolId, text = raw JSON fragment
-        BlockStop,        // blockIndex; for tool_use: toolId, toolName, input (parsed, may be invalid)
-        UsageUpdate,      // usage (cumulative for this message)
-        MessageStop,      // stopReason, usage
-        Error,            // errorType, text = message, retryable
+        MessageStart,   // messageId, model
+        BlockStart,     // blockIndex, blockKind ("text" | "thinking" | "tool_use" | other raw type)
+        TextDelta,      // blockIndex, text
+        ThinkingDelta,  // blockIndex, text (may never arrive: thinking display "omitted")
+        ToolInputDelta, // blockIndex, toolId, text = raw JSON fragment
+        BlockStop,   // blockIndex; for tool_use: toolId, toolName, input (parsed, may be invalid)
+        UsageUpdate, // usage (cumulative for this message)
+        MessageStop, // stopReason, usage
+        Error,       // errorType, text = message, retryable
         // Emitted by the agent loop / CLI adapters, not by API decoders:
-        ToolResult,       // toolId, text, isError
+        ToolResult, // toolId, text, isError
         PermissionRequest,
         FileDiff,
-        ContextUpdate,
+        ContextUpdate, // usage.inputTokens = context of the latest model call; contextWindow
         TaskSpawned,
         TaskFinished,
     };
@@ -49,10 +49,11 @@ struct AgentEvent {
     QJsonObject input;
     bool inputValid = true;
     Usage usage;
-    QString stopReason;   // end_turn | tool_use | max_tokens | refusal | pause_turn | ...
-    QString errorType;    // provider error type, e.g. overloaded_error
+    QString stopReason; // end_turn | tool_use | max_tokens | refusal | pause_turn | ...
+    QString errorType;  // provider error type, e.g. overloaded_error
     bool retryable = false;
     bool isError = false;
+    qint64 contextWindow = 0; // ContextUpdate: the model's window as its source reports it
 };
 
 } // namespace skyrix

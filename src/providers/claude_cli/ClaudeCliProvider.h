@@ -69,6 +69,8 @@ private:
     QStringList m_denials;
     Usage m_usage;
     LimitReport m_limits;
+    qint64 m_lastContext = 0; // input + cache of the latest model call (its assistant message)
+    QString m_model;          // model of the latest assistant message
 };
 
 // How a turn ended, for the provider's CLI session bookkeeping.

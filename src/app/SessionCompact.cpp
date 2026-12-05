@@ -71,6 +71,28 @@ qint64 SessionManager::compactReserve(qint64 window, qint64 maxOutputTokens)
     return std::clamp(maxOutputTokens, window / 10, window * 3 / 10);
 }
 
+QVariantMap SessionManager::contextInfo() const
+{
+    const qint64 window = contextWindow();
+    qint64 maxOut = ChatRequest{}.maxTokens;
+    IProvider *provider = m_registry ? m_registry->providerForModel(m_model) : nullptr;
+    if (provider)
+        for (const ModelInfo &mi : provider->models())
+            if (mi.id == m_model && mi.maxOutputTokens > 0)
+                maxOut = std::min<qint64>(maxOut, mi.maxOutputTokens);
+    // Official CLI sources keep their own context: no compaction from here.
+    const bool own = provider && provider->runsOwnTools();
+    const bool canCompact = !m_currentSession.isEmpty() && !m_runs.contains(m_currentSession) &&
+                            provider && provider->isConfigured() && !own && contextTokens() > 0;
+    return {{"tokens", contextTokens()},
+            {"window", window},
+            {"autoCompactAt", window > 0 && !own ? window - compactReserve(window, maxOut) : 0},
+            {"canCompact", canCompact},
+            {"ownContext", own},
+            {"running", m_runs.contains(m_currentSession)},
+            {"model", m_model}};
+}
+
 bool SessionManager::compactCommand(const QString &text)
 {
     const QString t = text.trimmed();
