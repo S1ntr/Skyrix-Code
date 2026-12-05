@@ -749,7 +749,15 @@ bool SessionManager::deliver(const QString &sessionId, const QString &text)
 
     if (const auto sess = m_store.session(sessionId)) {
         if (const auto proj = project(sess->projectId)) {
-            for (const MentionAttachment &a : buildAttachments(proj->path, text)) {
+            // Mentions leave room in the session model's context window.
+            const QString model = sess->model.isEmpty() ? m_model : sess->model;
+            qint64 window = 0;
+            if (m_registry)
+                for (const ModelInfo &mi : m_registry->allModels())
+                    if (mi.id == model)
+                        window = mi.contextWindow;
+            for (const MentionAttachment &a :
+                 buildAttachments(proj->path, text, mentionLimitsFor(window))) {
                 m.content.append(QJsonObject{
                     {"type", "text"}, {"text", a.block()}, {"skyrix_mention", mentionChip(a)}});
             }

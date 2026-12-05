@@ -42,6 +42,10 @@ struct MentionLimits {
     int dirEntries = 300;
 };
 
+// Limits that leave room in a model's context window (tokens; 0 = unknown, the defaults):
+// mentions take at most about a quarter of it (~4 bytes a token).
+MentionLimits mentionLimitsFor(qint64 contextWindow);
+
 // Resolves the mentions of `text` against `root` (only items inside it; links that leave
 // it are ignored) and reads them. Duplicates are merged.
 QList<MentionAttachment> buildAttachments(const QString &root, const QString &text,

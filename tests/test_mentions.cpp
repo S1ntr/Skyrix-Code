@@ -40,6 +40,18 @@ private slots:
         QCOMPARE(mentionToken("src/a.cpp"), QString("@src/a.cpp"));
     }
 
+    void limitsFollowTheContextWindow()
+    {
+        const MentionLimits unknown = mentionLimitsFor(0);
+        QCOMPARE(unknown.total, MentionLimits{}.total);
+        const MentionLimits big = mentionLimitsFor(1000000);
+        QCOMPARE(big.total, MentionLimits{}.total);
+        const MentionLimits small = mentionLimitsFor(32000); // 32k tokens: ~32 KB of mentions
+        QCOMPARE(small.total, qint64(32000));
+        QCOMPARE(small.perFile, qint64(32000));
+        QCOMPARE(mentionLimitsFor(100).total, qint64(8) * 1024);
+    }
+
     void buildsAttachments()
     {
         QTemporaryDir dir;
