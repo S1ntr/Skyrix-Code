@@ -43,6 +43,45 @@ void CodeHighlighter::apply()
         c.insert(it.key(), QColor(it.value().toString()));
     m_highlighter->setColors(c);
     m_highlighter->setLanguage(m_language);
+    applyMarks();
+}
+
+void CodeHighlighter::setMarks(const QVariantList &marks)
+{
+    if (marks == m_marks)
+        return;
+    m_marks = marks;
+    applyMarks();
+    emit changed();
+}
+
+void CodeHighlighter::setMarkLength(int length)
+{
+    if (length == m_markLength)
+        return;
+    m_markLength = length;
+    applyMarks();
+    emit changed();
+}
+
+void CodeHighlighter::setMarkColor(const QColor &color)
+{
+    if (color == m_markColor)
+        return;
+    m_markColor = color;
+    applyMarks();
+    emit changed();
+}
+
+void CodeHighlighter::applyMarks()
+{
+    if (!m_highlighter)
+        return;
+    QList<int> starts;
+    starts.reserve(m_marks.size());
+    for (const QVariant &v : std::as_const(m_marks))
+        starts.append(v.toInt());
+    m_highlighter->setMarks(starts, m_markLength, m_markColor);
 }
 
 } // namespace skyrix::qml

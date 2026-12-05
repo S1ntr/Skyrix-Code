@@ -247,6 +247,10 @@ Item {
                     CodeHighlighter {
                         document: area.textDocument
                         language: Editor.language
+                        // Every match of the find bar (the current one is the selection).
+                        marks: finder.visible && finder.mode !== "line" ? finder.hits : []
+                        markLength: finder.query.length
+                        markColor: Theme.bgActive
                         colors: ({
                             text: "" + Theme.synText, keyword: "" + Theme.synKeyword, type: "" + Theme.synType,
                             string: "" + Theme.synString, number: "" + Theme.synNumber, comment: "" + Theme.synComment,

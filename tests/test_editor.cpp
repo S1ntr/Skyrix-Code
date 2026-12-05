@@ -127,6 +127,30 @@ private slots:
         QCOMPARE(colorAt(0, 8), QString("#0000ff")); // 1
         QCOMPARE(colorAt(1, 2), QString("#00ff00")); // comment spans two lines
         QCOMPARE(colorAt(2, 0), QString("#ff0000")); // return
+
+        // Marks (search matches): a background on top of the colours, cleared again.
+        auto markAt = [&](int block, int pos) {
+            const QTextBlock b = doc.findBlockByNumber(block);
+            for (const QTextLayout::FormatRange &r : b.layout()->formats())
+                if (pos >= r.start && pos < r.start + r.length &&
+                    r.format.hasProperty(QTextFormat::BackgroundBrush))
+                    return r.format.background().color().name();
+            return QString();
+        };
+        const int returnAt = doc.findBlockByNumber(2).position();
+        h.setMarks({4, returnAt + 7}, 1, QColor("#123456")); // "a" in line 1 and line 3
+        QTRY_COMPARE(markAt(2, 7), QString("#123456"));
+        QCOMPARE(markAt(0, 4), QString("#123456"));
+        QCOMPARE(markAt(0, 0), QString());
+        QCOMPARE(colorAt(2, 0), QString("#ff0000")); // syntax colours stay
+        h.setMarks({1}, 2, QColor("#123456"));       // "nt" inside the token "int"
+        QTRY_COMPARE(markAt(0, 1), QString("#123456"));
+        QCOMPARE(colorAt(0, 1), QString("#ff00ff")); // keeps the token's colour
+        QCOMPARE(colorAt(0, 0), QString("#ff00ff"));
+        QCOMPARE(markAt(0, 0), QString());
+        h.setMarks({}, 0, {});
+        QCOMPARE(markAt(0, 4), QString());
+
         // Markdown: headings and code, never capitalised words.
         const QList<SyntaxToken> md = tokenize("# Title\nNative `code` text\n", "markdown");
         QCOMPARE(md.size(), 2);

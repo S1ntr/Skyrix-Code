@@ -7,6 +7,43 @@
 
 namespace skyrix {
 
+namespace {
+
+// `ranges` (sorted, not overlapping) with `marks` added as a background, cut into pieces
+// so that no two ranges overlap.
+QList<QTextLayout::FormatRange> withMarks(const QList<QTextLayout::FormatRange> &ranges,
+                                          const QList<std::pair<int, int>> &marks,
+                                          const QColor &background)
+{
+    QList<int> cuts;
+    for (const auto &r : ranges)
+        cuts << r.start << r.start + r.length;
+    for (const auto &[a, b] : marks)
+        cuts << a << b;
+    std::sort(cuts.begin(), cuts.end());
+    cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+    QList<QTextLayout::FormatRange> out;
+    qsizetype r = 0, m = 0;
+    for (qsizetype i = 0; i + 1 < cuts.size(); ++i) {
+        const int a = cuts[i], b = cuts[i + 1];
+        while (r < ranges.size() && ranges[r].start + ranges[r].length <= a)
+            ++r;
+        while (m < marks.size() && marks[m].second <= a)
+            ++m;
+        const bool inRange = r < ranges.size() && ranges[r].start <= a;
+        const bool inMark = m < marks.size() && marks[m].first <= a;
+        if (!inRange && !inMark)
+            continue;
+        QTextCharFormat f = inRange ? ranges[r].format : QTextCharFormat();
+        if (inMark)
+            f.setBackground(background);
+        out.append({a, b - a, f});
+    }
+    return out;
+}
+
+} // namespace
+
 DocumentHighlighter::DocumentHighlighter(QTextDocument *document)
     : QObject(document), m_document(document)
 {
@@ -51,6 +88,16 @@ void DocumentHighlighter::setColors(const QHash<QString, QColor> &colors)
     apply();
 }
 
+void DocumentHighlighter::setMarks(const QList<int> &starts, int length, const QColor &background)
+{
+    if (starts == m_marks && length == m_markLength && background == m_markColor)
+        return;
+    m_marks = starts;
+    m_markLength = length;
+    m_markColor = background;
+    apply();
+}
+
 void DocumentHighlighter::retokenize()
 {
     if (!m_document)
@@ -78,6 +125,7 @@ void DocumentHighlighter::apply()
     // turns of the event loop, so a long file never holds the UI.
     m_applyFrom = 0;
     m_tokenAt = 0;
+    m_markAt = 0;
     applySlice();
 }
 
@@ -103,6 +151,21 @@ void DocumentHighlighter::applySlice()
             const int b = std::min(m_tokens[t].start + m_tokens[t].length, end);
             if (b > a)
                 ranges.append({a - start, b - a, formatFor(m_tokens[t].kind)});
+        }
+        // Marks behind the text: the line is cut where tokens and marks begin and end, so
+        // a mark inside a coloured token keeps the colour (overlapping ranges do not merge).
+        if (m_markLength > 0) {
+            while (m_markAt < m_marks.size() && m_marks[m_markAt] + m_markLength <= start)
+                ++m_markAt;
+            QList<std::pair<int, int>> marks; // line-relative [a, b)
+            for (qsizetype i = m_markAt; i < m_marks.size() && m_marks[i] < end; ++i) {
+                const int a = std::max(m_marks[i], start) - start;
+                const int b = std::min(m_marks[i] + m_markLength, end) - start;
+                if (b > a)
+                    marks.append({a, b});
+            }
+            if (!marks.isEmpty())
+                ranges = withMarks(ranges, marks, m_markColor);
         }
         QTextLayout *layout = block.layout();
         if (!layout || layout->formats() == ranges)

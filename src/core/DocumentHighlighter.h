@@ -30,6 +30,9 @@ public:
     void setColors(const QHash<QString, QColor> &colors);
     // Tokenizes and colours now (tests; the editor schedules it).
     void retokenize();
+    // Marks (e.g. every match of a search) drawn behind the text: sorted start offsets,
+    // all `length` long. Empty clears them.
+    void setMarks(const QList<int> &starts, int length, const QColor &background);
 
 private:
     void apply();
@@ -41,6 +44,10 @@ private:
     QString m_language;
     QHash<QString, QColor> m_colors;
     QList<SyntaxToken> m_tokens; // absolute positions in the document
+    QList<int> m_marks;          // sorted start offsets
+    int m_markLength = 0;
+    QColor m_markColor;
+    qsizetype m_markAt = 0; // first mark that may reach the next line
     QTimer m_settle;
     QTimer m_slice;
     int m_applyFrom = 0;     // next line to colour
