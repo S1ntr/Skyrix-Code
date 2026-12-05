@@ -46,7 +46,7 @@ Item {
 
     function newTab() {
         serial += 1
-        tabs.append({ number: serial, cwd: projectPath })
+        tabs.append({ number: serial, folder: projectPath })
         current = tabs.count - 1
     }
     function closeTab(i) {
@@ -76,7 +76,10 @@ Item {
                 delegate: TerminalView {
                     id: term
                     required property int index
-                    required property string cwd
+                    // Role `folder`, not `cwd`: a required `cwd` would hide TerminalView's own
+                    // property and every shell would start in the home folder.
+                    required property string folder
+                    cwd: folder.length > 0 ? folder : root.projectPath
                     anchors.fill: parent
                     anchors.margins: Theme.spaceMd
                     anchors.topMargin: Theme.spaceXs
