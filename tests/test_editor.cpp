@@ -1,9 +1,11 @@
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "app/EditorController.h"
 #include "core/DocumentHighlighter.h"
+#include "lsp/LspHost.h"
 
 #include <QTextBlock>
 #include <QTextDocument>
@@ -218,6 +220,48 @@ private slots:
         QCOMPARE(kindAt("width"), int(SyntaxToken::Keyword));
         QCOMPARE(kindAt("height"), int(SyntaxToken::Keyword));
         QCOMPARE(kindAt("--muted"), int(SyntaxToken::Keyword));
+    }
+
+    // The language server sees the editor's unsaved text: its diagnostics, hover and
+    // definition follow what is typed, not what is on disk.
+    void languageServer()
+    {
+        if (QStandardPaths::findExecutable("pyright-langserver").isEmpty())
+            QSKIP("pyright is not installed");
+        QTemporaryDir dir;
+        const QString root = QDir::cleanPath(dir.path());
+        write(root + "/lib.py", "def greet(name: str) -> str:\n    return 'hi ' + name\n");
+        write(root + "/main.py", "from lib import greet\n\nprint(greet('a'))\n");
+        LspHost host(dir.filePath("none.json"));
+        EditorController e;
+        e.setLspHost(&host);
+        e.setRoot(root);
+        QCOMPARE(e.open("main.py"), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(e.lspState(), QString("ready"), 60000);
+        QVERIFY(e.diagnostics().isEmpty());
+
+        // Typed, not saved: a name that does not exist on line 4.
+        e.edit("from lib import greet\n\nprint(greet('a'))\nprint(missing)\n");
+        QTRY_VERIFY_WITH_TIMEOUT(!e.diagnostics().isEmpty(), 30000);
+        const QVariantMap d = e.diagnostics().first().toMap();
+        QCOMPARE(d.value("line").toInt(), 3);
+        QCOMPARE(d.value("character").toInt(), 6);
+        QCOMPARE(d.value("endCharacter").toInt(), 13); // "missing"
+        QVERIFY(d.value("message").toString().contains("missing"));
+
+        QSignalSpy hovered(&e, &EditorController::hoverReady);
+        e.hover(2, 7); // greet
+        QVERIFY(hovered.wait(15000));
+        QVERIFY2(hovered.first().at(2).toString().contains("str"),
+                 qPrintable(hovered.first().at(2).toString()));
+
+        QSignalSpy revealed(&e, &EditorController::revealPosition);
+        e.gotoDefinition(2, 7);
+        QVERIFY(revealed.wait(15000));
+        QCOMPARE(e.path(), QString("lib.py"));
+        QCOMPARE(revealed.first().at(0).toInt(), 0);
+        QCOMPARE(revealed.first().at(1).toInt(), 4); // def |greet
+        host.stopAll();
     }
 };
 

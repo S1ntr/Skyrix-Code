@@ -209,6 +209,8 @@ void EditorController::edit(const QString &text)
     d.text = text;
     if (wasDirty != (d.text != d.saved))
         emit documentsChanged();
+    if (m_lsp)
+        m_lspSync.start(); // the server sees the text once typing pauses
 }
 
 bool EditorController::save()

@@ -422,6 +422,7 @@ int main(int argc, char *argv[])
     projectDiff.setDemo(parser.isSet(demoUsageOpt));
     skyrix::qml::ProjectDiffSingleton::instance = &projectDiff;
     skyrix::EditorController editor;
+    editor.setLspHost(&lspHost); // the agent's language servers, for the open file too
     skyrix::qml::EditorSingleton::instance = &editor;
     skyrix::MarkdownService markdown;
     skyrix::qml::MarkdownSingleton::instance = &markdown;

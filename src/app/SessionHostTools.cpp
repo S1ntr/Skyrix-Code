@@ -1,6 +1,7 @@
 // SessionManager: Skyrix's own tools for an official CLI model source (the Claude plan).
 // The CLI calls them over Skyrix's MCP bridge as mcp__skyrix__<name>: the side chat's
-// messages, the browser, and Skyrix's subagents (agent / agent_control). Skyrix decides about
+// messages, the browser, the language servers (lsp) and Skyrix's subagents (agent /
+// agent_control). Skyrix decides about
 // them with the user's permission mode and rules, as for its own agent; what would ask waits
 // in the same approval card as the CLI's own prompts. The CLI's own subagent tool is off:
 // subagents are Skyrix's, shown and controlled in the Info panel.
@@ -41,7 +42,7 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
         // The browser (only while it is there) and, for the main agent, Skyrix's subagents.
         // Plan mode offers what only reads (ToolRegistry::specs).
         for (const ToolSpec &t : m_tools->specs(mode == QLatin1String("plan")))
-            if (t.name.startsWith(QLatin1String("browser_")) ||
+            if (t.name.startsWith(QLatin1String("browser_")) || t.name == QLatin1String("lsp") ||
                 (!agent && (isAgentTool(t.name) || t.name == QLatin1String("agent_control"))))
                 names << t.name;
     }
@@ -68,6 +69,12 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
             "The user has a side chat open next to this session (another agent that reads the "
             "project). Messages from it arrive as user messages starting with \"Message from the "
             "side chat:\"; answer it with the send_to_side_chat tool when it asks you something.");
+    if (names.contains(QStringLiteral("lsp")))
+        notes << QStringLiteral(
+            "The project's language servers run in Skyrix: the mcp__skyrix__lsp tool gives a "
+            "file's diagnostics, where a symbol is defined, its references, its type and docs "
+            "(hover) and a file's outline. Prefer it to searching text when you need what the "
+            "code means.");
     if (names.contains(QStringLiteral("agent"))) {
         const QString defs = agentsPrompt(QDir::cleanPath(root));
         notes << QStringLiteral(

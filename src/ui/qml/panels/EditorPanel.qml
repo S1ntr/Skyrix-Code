@@ -42,6 +42,43 @@ Item {
         flick.contentX = 0
     }
 
+    // The cursor at a place the language server named (0-based line and column).
+    function goToPosition(line, character) {
+        if (Editor.image || Editor.problem.length > 0) return
+        root.preview = false
+        const pos = highlighter.offsetOf(line, character)
+        if (pos < 0) return
+        area.cursorPosition = pos
+        area.forceActiveFocus()
+        const r = area.positionToRectangle(pos)
+        flick.contentY = Math.max(0, Math.min(r.y - flick.height / 3, flick.contentHeight - flick.height))
+    }
+
+    // Language server diagnostics: the worst severity of each line (for the gutter), counts
+    // for the header, and the next one after the cursor (F8).
+    readonly property var diagnostics: Editor.diagnostics
+    readonly property var lineSeverity: {
+        let out = ({})
+        for (const d of diagnostics)
+            for (let l = d.line; l <= Math.max(d.line, d.endLine); ++l)
+                if (!out[l] || d.severity < out[l]) out[l] = d.severity
+        return out
+    }
+    readonly property int errorCount: diagnostics.filter(d => d.severity === 1).length
+    readonly property int warningCount: diagnostics.filter(d => d.severity === 2).length
+    function severityColor(s) { return s === 1 ? Theme.danger : s === 2 ? Theme.warning : s === 3 ? Theme.info : Theme.textMuted }
+    function nextDiagnostic(step) {
+        const list = diagnostics.filter(d => d.severity <= 2).slice()
+        if (list.length === 0) return
+        list.sort((a, b) => a.line - b.line || a.character - b.character)
+        const here = highlighter.lineColumn(area.cursorPosition)
+        const after = (d) => d.line > here.line || (d.line === here.line && d.character > here.character)
+        let pick = step > 0 ? list.find(after) : list.slice().reverse().find(d => !after(d) && !(d.line === here.line && d.character === here.character))
+        if (!pick) pick = step > 0 ? list[0] : list[list.length - 1]
+        root.goToPosition(pick.line, pick.character)
+        hoverTip.showAt(highlighter.offsetOf(pick.line, pick.character), false)
+    }
+
     // Open files as tabs, for the panel's header (the frame takes this item).
     readonly property Item header: SxPanelTabs {
         emptyTitle: qsTr("Editor")
@@ -99,6 +136,8 @@ Item {
         function onCurrentChanged() { root.preview = Editor.markdown && root.preview }
         // A search result: the line in view, the cursor on it.
         function onRevealLine(line) { Qt.callLater(() => root.goToLine(line)) }
+        // A definition opened by Ctrl+click / F12.
+        function onRevealPosition(line, character) { Qt.callLater(() => root.goToPosition(line, character)) }
     }
 
     ColumnLayout {
@@ -128,6 +167,42 @@ Item {
                 color: Theme.textSecondary
                 font.pixelSize: Theme.fontSizeSm
                 elide: Text.ElideLeft
+            }
+            // Problems the language server found; a click goes to the next one (F8).
+            T.AbstractButton {
+                id: problems
+                visible: root.errorCount + root.warningCount > 0 && !root.showPreview
+                implicitHeight: Theme.sizeControlSm
+                implicitWidth: problemsRow.implicitWidth + 2 * Theme.spaceSm
+                hoverEnabled: true
+                onClicked: root.nextDiagnostic(1)
+                background: Rectangle { radius: Theme.radiusSm; color: problems.hovered ? Theme.bgHover : "transparent" }
+                contentItem: Item {
+                    Row {
+                        id: problemsRow
+                        anchors.centerIn: parent
+                        spacing: Theme.spaceSm
+                        Row {
+                            visible: root.errorCount > 0
+                            spacing: Theme.spaceXs
+                            anchors.verticalCenter: parent.verticalCenter
+                            Rectangle { width: 6; height: 6; radius: 3; color: Theme.danger; anchors.verticalCenter: parent.verticalCenter }
+                            SxLabel { text: root.errorCount; font.pixelSize: Theme.fontSizeSm; font.features: { "tnum": 1 } }
+                        }
+                        Row {
+                            visible: root.warningCount > 0
+                            spacing: Theme.spaceXs
+                            anchors.verticalCenter: parent.verticalCenter
+                            Rectangle { width: 6; height: 6; radius: 3; color: Theme.warning; anchors.verticalCenter: parent.verticalCenter }
+                            SxLabel { text: root.warningCount; font.pixelSize: Theme.fontSizeSm; font.features: { "tnum": 1 } }
+                        }
+                    }
+                }
+                SxToolTip {
+                    visible: problems.hovered
+                    text: qsTr("%n errors", "", root.errorCount) + ", " + qsTr("%n warnings", "", root.warningCount)
+                          + (Editor.lspName.length > 0 ? " · " + Editor.lspName : "") + " · F8"
+                }
             }
             SxSegmented {
                 visible: Editor.markdown
@@ -273,7 +348,116 @@ Item {
                     onTextChanged: if (!root.loading && root.loadedPath === Editor.path) Editor.edit(text)
                     onCursorRectangleChanged: if (activeFocus) flick.ensureVisible(cursorRectangle)
                     FontMetrics { id: fontMetrics; font: area.font }
+                    // The place under a resting pointer: its diagnostics and what the language
+                    // server says about the symbol (hover). Ctrl+click opens its definition.
+                    HoverHandler {
+                        id: pointer
+                        cursorShape: (point.modifiers & Qt.ControlModifier) && Editor.lspState === "ready" ? Qt.PointingHandCursor : Qt.IBeamCursor
+                        // Where the pointer last came to rest: small jitters keep the tip open.
+                        property point restAt: Qt.point(-100, -100)
+                        onPointChanged: {
+                            const p = point.position
+                            if (Math.abs(p.x - restAt.x) + Math.abs(p.y - restAt.y) < 4) return
+                            restAt = p
+                            if (!hoverTip.pointerInside) hoverTip.close()
+                            if (hovered) restTimer.restart()
+                        }
+                        onHoveredChanged: if (!hovered) { restTimer.stop(); leaveTimer.restart() }
+                    }
+                    // Out of the text: the tip closes unless the pointer went onto it.
+                    Timer {
+                        id: leaveTimer
+                        interval: 250
+                        onTriggered: if (!pointer.hovered && !hoverTip.pointerInside) hoverTip.close()
+                    }
+                    Timer {
+                        id: restTimer
+                        interval: 450
+                        onTriggered: {
+                                const p = pointer.point.position
+                            const pos = area.positionAt(p.x, p.y)
+                            const r = area.positionToRectangle(pos)
+                            // Only over the text itself, not the empty space after a line.
+                            if (Math.abs(r.x - p.x) > fontMetrics.averageCharacterWidth * 1.5 || p.y < r.y - 2 || p.y > r.y + r.height + 2) return
+                            hoverTip.showAt(pos, true)
+                        }
+                    }
+                    // Problems as wavy lines under their text (Qt Quick draws no underline from
+                    // a text layout's formats). Few, so each is placed from its rectangle; again
+                    // when the text or its width changes.
+                    Item {
+                        id: squiggles
+                        anchors.fill: parent
+                        property var segments: []
+                        function place() {
+                            let out = []
+                            const right = area.width - area.rightPadding
+                            const sorted = root.diagnostics.slice().sort((a, b) => b.severity - a.severity) // errors drawn last, on top
+                            for (const d of sorted) {
+                                if (d.severity > 2) continue
+                                const a = highlighter.offsetOf(d.line, d.character)
+                                let b = highlighter.offsetOf(d.endLine, d.endCharacter)
+                                if (a < 0) continue
+                                if (b <= a) b = a + 1
+                                const r1 = area.positionToRectangle(a)
+                                let r2 = area.positionToRectangle(b)
+                                const color = root.severityColor(d.severity)
+                                const min = fontMetrics.averageCharacterWidth
+                                if (Math.abs(r2.y - r1.y) < 1) {
+                                    out.push({ x: r1.x, y: r1.y + r1.height, w: Math.max(min, r2.x - r1.x), color: color })
+                                    continue
+                                }
+                                out.push({ x: r1.x, y: r1.y + r1.height, w: Math.max(min, right - r1.x), color: color })
+                                for (let y = r1.y + r1.height; y < r2.y - 1 && out.length < 400; y += r1.height)
+                                    out.push({ x: area.leftPadding, y: y + r1.height, w: right - area.leftPadding, color: color })
+                                if (r2.x > area.leftPadding + 1)
+                                    out.push({ x: area.leftPadding, y: r2.y + r2.height, w: r2.x - area.leftPadding, color: color })
+                            }
+                            segments = out
+                        }
+                        Timer { id: placeSquiggles; interval: 120; onTriggered: squiggles.place() }
+                        Connections {
+                            target: root
+                            function onDiagnosticsChanged() { placeSquiggles.restart() }
+                        }
+                        Connections {
+                            target: area
+                            function onWidthChanged() { placeSquiggles.restart() }
+                            function onContentHeightChanged() { placeSquiggles.restart() }
+                            function onLengthChanged() { placeSquiggles.restart() }
+                        }
+                        Repeater {
+                            model: squiggles.segments
+                            delegate: Canvas {
+                                required property var modelData
+                                x: modelData.x
+                                y: modelData.y - 3
+                                width: Math.ceil(modelData.w)
+                                height: 4
+                                onPaint: {
+                                    const ctx = getContext("2d")
+                                    ctx.clearRect(0, 0, width, height)
+                                    ctx.strokeStyle = modelData.color
+                                    ctx.lineWidth = 1
+                                    ctx.beginPath()
+                                    ctx.moveTo(0, 3)
+                                    for (let x = 0; x <= width; x += 2) ctx.lineTo(x, (x / 2) % 2 === 0 ? 3 : 1)
+                                    ctx.stroke()
+                                }
+                            }
+                        }
+                    }
+                    TapHandler {
+                        acceptedModifiers: Qt.ControlModifier
+                        onTapped: (eventPoint) => {
+                            const pos = area.positionAt(eventPoint.position.x, eventPoint.position.y)
+                            const at = highlighter.lineColumn(pos)
+                            area.cursorPosition = pos
+                            Editor.gotoDefinition(at.line, at.character)
+                        }
+                    }
                     CodeHighlighter {
+                        id: highlighter
                         document: area.textDocument
                         language: Editor.language
                         // Every match of the find bar (the current one is the selection).
@@ -288,8 +472,16 @@ Item {
                         })
                     }
                     Keys.onPressed: (event) => {
+                        hoverTip.close()
                         if (!(event.modifiers & Qt.ControlModifier)) {
-                            if (event.key === Qt.Key_F3 && finder.query.length > 0) {
+                            if (event.key === Qt.Key_F12) {
+                                const at = highlighter.lineColumn(area.cursorPosition)
+                                Editor.gotoDefinition(at.line, at.character)
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_F8) {
+                                root.nextDiagnostic(event.modifiers & Qt.ShiftModifier ? -1 : 1)
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_F3 && finder.query.length > 0) {
                                 finder.step(event.modifiers & Qt.ShiftModifier ? -1 : 1)
                                 event.accepted = true
                             } else if (event.key === Qt.Key_Escape && finder.visible) {
@@ -501,13 +693,25 @@ Item {
                 Repeater {
                     model: viewport.lines
                     delegate: Text {
+                        id: lineNo
                         required property var modelData
+                        readonly property int severity: root.lineSeverity[modelData.n - 1] || 0
                         anchors.right: parent.right
                         anchors.rightMargin: Theme.spaceSm
                         y: modelData.y + area.topPadding - flick.contentY
                         text: modelData.n
                         font: area.font
-                        color: Theme.textMuted
+                        color: severity === 1 ? Theme.danger : severity === 2 ? Theme.warning : Theme.textMuted
+                        // A line with a problem: a short bar at the gutter's edge.
+                        Rectangle {
+                            visible: lineNo.severity > 0 && lineNo.severity <= 2
+                            x: -lineNo.x + 2
+                            y: (lineNo.height - height) / 2
+                            width: 2
+                            height: lineNo.height - 4
+                            radius: 1
+                            color: root.severityColor(lineNo.severity)
+                        }
                     }
                 }
             }
@@ -526,6 +730,119 @@ Item {
                     width: parent.width - 2 * Theme.spaceLg
                     fontSize: Theme.fontSizeMd
                     markdown: root.showPreview ? area.text : ""
+                }
+            }
+        }
+    }
+
+    // Diagnostics and hover of one place: under its line, near the pointer.
+    T.Popup {
+        id: hoverTip
+        property int offset: -1
+        property var here: []
+        property string info: ""
+        readonly property bool pointerInside: tipHover.hovered
+        onClosed: { info = ""; here = [] }
+        parent: area
+        padding: Theme.spaceMd
+        // As wide as its text, at most the editor's width (or 440).
+        readonly property real maxContent: Math.max(160, Math.min(440, root.width - 2 * Theme.spaceSm)) - 2 * padding
+        // Explicit size: a popup sized only implicitly gives its background no height.
+        width: tipCol.implicitWidth + 2 * padding
+        height: tipCol.implicitHeight + 2 * padding
+        closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
+        // Under the line, inside the editor; above the line when there is no room below.
+        property rect anchorRect
+        function place(r) {
+            anchorRect = r
+            const left = area.mapToItem(root, 0, 0).x
+            x = Math.max(Theme.spaceSm - left, Math.min(r.x - Theme.spaceMd, root.width - left - width - Theme.spaceSm))
+            const below = r.y + r.height + Theme.spaceXs
+            y = below + height > flick.contentY + flick.height && r.y - height - Theme.spaceXs > flick.contentY
+                ? r.y - height - Theme.spaceXs : below
+        }
+        onWidthChanged: if (opened) place(anchorRect)
+        onHeightChanged: if (opened) place(anchorRect)
+        function showAt(pos, ask) {
+            const at = highlighter.lineColumn(pos)
+            if (at.line === undefined) return
+            offset = pos
+            here = root.diagnostics.filter(d => {
+                const before = (l, c) => l < at.line || (l === at.line && c <= at.character)
+                const endsAfter = d.endLine > at.line || (d.endLine === at.line && d.endCharacter >= at.character)
+                return before(d.line, d.character) && (endsAfter || (d.line === at.line && d.endLine === d.line && d.endCharacter === d.character && Math.abs(d.character - at.character) <= 1))
+            })
+            info = ""
+            const r = area.positionToRectangle(pos)
+            Qt.callLater(() => hoverTip.place(r))
+            place(r)
+            if (ask && Editor.lspState === "ready") Editor.hover(at.line, at.character)
+            if (here.length > 0) open()
+        }
+        Connections {
+            target: Editor
+            function onHoverReady(line, character, markdown) {
+                const at = highlighter.lineColumn(hoverTip.offset)
+                if (at.line !== line || at.character !== character || markdown.length === 0) return
+                hoverTip.info = markdown
+                if (!hoverTip.opened) hoverTip.open()
+            }
+        }
+        background: SxPopupBackground {
+            radius: Theme.radiusMd
+            HoverHandler { id: tipHover; onHoveredChanged: if (!hovered && !pointer.hovered) leaveTimer.restart() }
+        }
+        contentItem: Column {
+            id: tipCol
+            spacing: Theme.spaceSm
+            Repeater {
+                model: hoverTip.here
+                delegate: Row {
+                    required property var modelData
+                    spacing: Theme.spaceSm
+                    Rectangle {
+                        y: (Theme.fontSizeSm * 1.4 - height) / 2
+                        width: 6; height: 6; radius: 3
+                        color: root.severityColor(parent.modelData.severity)
+                    }
+                    SxLabel {
+                        width: Math.min(implicitWidth, hoverTip.maxContent - Theme.spaceSm - 6)
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                        font.pixelSize: Theme.fontSizeSm
+                        text: parent.modelData.message + (parent.modelData.source.length > 0 ? "  <font color='" + Theme.textMuted + "'>" + parent.modelData.source + (parent.modelData.code.length > 0 ? " " + parent.modelData.code : "") + "</font>" : "")
+                        textFormat: Text.StyledText
+                    }
+                }
+            }
+            Item { // a hairline as wide as the tip, without widening it
+                visible: hoverTip.here.length > 0 && hoverTip.info.length > 0
+                width: 0
+                height: 1
+                Rectangle { width: tipCol.width; height: 1; color: Theme.border }
+            }
+            // Hover: code (the signature) in the code font, docs as text; separators dropped.
+            Repeater {
+                model: {
+                    let out = []
+                    const parts = hoverTip.info.split(/^```.*$/m)
+                    for (let i = 0; i < parts.length; ++i) {
+                        const t = parts[i].replace(/^\s*(---|\*\*\*|___)\s*$/gm, "").trim()
+                        if (t.length > 0) out.push({ code: i % 2 === 1, text: t })
+                    }
+                    return out
+                }
+                delegate: Text {
+                    required property var modelData
+                    width: Math.min(implicitWidth, hoverTip.maxContent)
+                    wrapMode: modelData.code ? Text.WrapAnywhere : Text.Wrap
+                    textFormat: modelData.code ? Text.PlainText : Text.MarkdownText
+                    text: modelData.text
+                    font.family: modelData.code ? Theme.fontMonoResolved : Theme.fontUiResolved
+                    font.features: modelData.code ? { "calt": 0, "liga": 0 } : {}
+                    font.pixelSize: Theme.fontSizeSm
+                    color: modelData.code ? Theme.textPrimary : Theme.textSecondary
+                    onLinkActivated: (link) => Qt.openUrlExternally(link)
                 }
             }
         }

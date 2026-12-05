@@ -17,6 +17,7 @@
 #include "core/SessionStore.h"
 #include "core/Skills.h"
 #include "core/UsageStore.h"
+#include "lsp/LspHost.h"
 #include "mcp/McpHost.h"
 #include "providers/ProviderRegistry.h"
 #include "providers/anthropic/AnthropicProvider.h"
@@ -1431,6 +1432,8 @@ private slots:
         sm.ensureModel();
         sm.addProject(dir.filePath("proj"));
         sm.browser()->setAttached(true); // the browser panel is there
+        LspHost lsp(dir.filePath("lsp.json"));
+        sm.setLspHost(&lsp);
         QVERIFY(sm.send("go"));
         QTRY_VERIFY(cli->current);
         const ChatRequest &r = cli->last;
@@ -1440,6 +1443,8 @@ private slots:
         QVERIFY(names.contains("agent"));
         QVERIFY(names.contains("agent_control"));
         QVERIFY(names.contains("browser_click"));
+        QVERIFY(names.contains("lsp"));
+        QVERIFY(r.appendSystem.contains("mcp__skyrix__lsp"));
         QVERIFY(!names.contains("send_to_side_chat")); // no side chat open
         QVERIFY(r.disallowedTools.contains("Task"));
         QVERIFY(r.appendSystem.contains("mcp__skyrix__agent"));
@@ -1456,6 +1461,13 @@ private slots:
         r.runHostTool("agent_control", QJsonObject{{"action", "list"}}, reply);
         QTRY_VERIFY(answered);
         QVERIFY(!isError);
+        // lsp only reads: no approval; the answer comes back over the bridge.
+        answered = false;
+        r.runHostTool("lsp", QJsonObject{{"operation", "symbols"}, {"path", "notes.txt"}}, reply);
+        QTRY_VERIFY(answered);
+        QVERIFY(isError);
+        QVERIFY2(text.contains("notes.txt"), qPrintable(text));
+        QVERIFY(sm.permissionRequest().isEmpty());
 
         // A click asks: the card shows it, the answer goes back over the bridge.
         answered = false;

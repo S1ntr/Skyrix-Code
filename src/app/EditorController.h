@@ -3,8 +3,13 @@
 #include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QObject>
+#include <QPointer>
+#include <QSet>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantList>
+
+#include "lsp/LspHost.h"
 
 namespace skyrix {
 
@@ -29,6 +34,14 @@ class EditorController : public QObject {
     // The current file is a picture: shown, not edited (imageUrl changes when it does).
     Q_PROPERTY(bool image READ image NOTIFY currentChanged)
     Q_PROPERTY(QUrl imageUrl READ imageUrl NOTIFY documentsChanged)
+    // What the project's language server says about the current file's text (unsaved too):
+    // [{line, character, endLine, endCharacter (0-based, UTF-16 = QString units), severity
+    // 1 error … 4 hint, message, source}]
+    Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY diagnosticsChanged)
+    // The current file's server: "" none, "starting", "ready", "failed"; its name and error.
+    Q_PROPERTY(QString lspState READ lspState NOTIFY lspChanged)
+    Q_PROPERTY(QString lspName READ lspName NOTIFY lspChanged)
+    Q_PROPERTY(QString lspError READ lspError NOTIFY lspChanged)
 
 public:
     explicit EditorController(QObject *parent = nullptr);
@@ -64,6 +77,19 @@ public:
     Q_INVOKABLE void close(int index);
     Q_INVOKABLE bool anyDirty() const;
 
+    // Language features (src/app/EditorLanguage.cpp). Positions are 0-based, UTF-16 units.
+    void setLspHost(LspHost *host);
+    QVariantList diagnostics() const { return m_diagnostics; }
+    QString lspState() const;
+    QString lspName() const;
+    QString lspError() const;
+    // Type and docs of the symbol at a position: hoverReady(line, character, markdown) (empty
+    // markdown when there is none).
+    Q_INVOKABLE void hover(int line, int character);
+    // Opens the file where the symbol is defined at its line (notice() when it is outside the
+    // project or has no definition).
+    Q_INVOKABLE void gotoDefinition(int line, int character);
+
     static bool looksBinary(const QByteArray &head);
     static QString languageFor(const QString &fileName);
 
@@ -74,6 +100,12 @@ signals:
     void textReloaded(); // the editor must take `text` (open, switch, reload)
     void saveFailed(const QString &message);
     void revealLine(int line);
+    void diagnosticsChanged();
+    void lspChanged();
+    void hoverReady(int line, int character, const QString &markdown);
+    void notice(const QString &message);
+    // The cursor goes to this place in the current file (after a definition opened it).
+    void revealPosition(int line, int character);
 
 private:
     struct Doc {
@@ -94,6 +126,18 @@ private:
     QList<Doc> m_docs;
     int m_current = -1;
     QFileSystemWatcher m_watcher;
+
+    // Language server of the current file.
+    LspClient *lspClient(bool start);
+    void syncLsp();
+    void updateDiagnostics();
+    QPointer<LspHost> m_lsp;
+    QPointer<LspClient> m_client; // the current file's, once asked
+    QSet<LspClient *> m_watched;
+    QVariantList m_diagnostics;
+    QTimer m_lspSync;
+    int m_hoverTicket = 0;
+    bool m_lspWired = false;
 };
 
 } // namespace skyrix

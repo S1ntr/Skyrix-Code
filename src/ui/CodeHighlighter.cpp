@@ -1,6 +1,9 @@
 #include "ui/CodeHighlighter.h"
 
+#include <QTextBlock>
 #include <QTextDocument>
+
+#include <algorithm>
 
 namespace skyrix::qml {
 
@@ -82,6 +85,26 @@ void CodeHighlighter::applyMarks()
     for (const QVariant &v : std::as_const(m_marks))
         starts.append(v.toInt());
     m_highlighter->setMarks(starts, m_markLength, m_markColor);
+}
+
+int CodeHighlighter::offsetOf(int line, int character) const
+{
+    if (!m_document || !m_document->textDocument())
+        return -1;
+    const QTextBlock b = m_document->textDocument()->findBlockByNumber(line);
+    if (!b.isValid())
+        return -1;
+    return b.position() + std::clamp(character, 0, b.length() - 1);
+}
+
+QVariantMap CodeHighlighter::lineColumn(int offset) const
+{
+    if (!m_document || !m_document->textDocument())
+        return {};
+    const QTextBlock b = m_document->textDocument()->findBlock(offset);
+    if (!b.isValid())
+        return {};
+    return {{"line", b.blockNumber()}, {"character", offset - b.position()}};
 }
 
 } // namespace skyrix::qml

@@ -39,6 +39,9 @@ public:
     void setMarkLength(int length);
     QColor markColor() const { return m_markColor; }
     void setMarkColor(const QColor &color);
+    // A document offset as {line, character} (0-based) and back.
+    Q_INVOKABLE QVariantMap lineColumn(int offset) const;
+    Q_INVOKABLE int offsetOf(int line, int character) const;
 
 signals:
     void changed();

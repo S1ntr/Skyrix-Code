@@ -321,13 +321,17 @@ bool LspClient::sync(const QString &path)
     QFile f(path);
     if (QFileInfo(path).size() > kMaxFile || !f.open(QIODevice::ReadOnly))
         return false;
-    const QByteArray data = f.readAll();
-    const QByteArray hash = QCryptographicHash::hash(data, QCryptographicHash::Sha1);
+    syncText(path, QString::fromUtf8(f.readAll()));
+    return true;
+}
+
+void LspClient::syncText(const QString &path, const QString &text)
+{
+    const QByteArray hash = QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha1);
     const QString k = key(path);
     Doc &d = m_docs[k];
     if (d.version > 0 && d.hash == hash)
-        return true; // unchanged: what the server has is current
-    const QString text = QString::fromUtf8(data);
+        return; // unchanged: what the server has is current
     const QString uri = uriFor(path);
     d.hash = hash;
     d.fresh = false;
@@ -344,7 +348,6 @@ bool LspClient::sync(const QString &path)
                {{"textDocument", QJsonObject{{"uri", uri}, {"version", d.version}}},
                 {"contentChanges", QJsonArray{QJsonObject{{"text", text}}}}});
     }
-    return true;
 }
 
 QList<LspDiagnostic> LspClient::diagnostics(const QString &path, bool *fresh) const
@@ -454,10 +457,14 @@ void LspClient::store(const QString &path, const QJsonArray &items)
         d.diagnostics.clear();
         for (const auto &v : items) {
             const QJsonObject o = v.toObject();
-            const QJsonObject start = o.value("range").toObject().value("start").toObject();
+            const QJsonObject range = o.value("range").toObject();
+            const QJsonObject start = range.value("start").toObject();
+            const QJsonObject end = range.value("end").toObject();
             LspDiagnostic diag;
             diag.line = start.value("line").toInt();
             diag.character = start.value("character").toInt();
+            diag.endLine = end.value("line").toInt(diag.line);
+            diag.endCharacter = end.value("character").toInt(diag.character);
             diag.severity = o.value("severity").toInt(1);
             diag.message = o.value("message").toString();
             diag.source = o.value("source").toString();

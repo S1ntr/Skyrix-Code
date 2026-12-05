@@ -360,6 +360,11 @@ ApplicationWindow {
         target: Accounts
         function onLimitWarning(service, window, percent, resets) { win.limitToast(service, window, percent, resets) }
     }
+    // The editor's language features: no definition, one outside the project…
+    Connections {
+        target: Editor
+        function onNotice(message) { toasts.show(message, "", 5000) }
+    }
     // Monthly API budget (Settings → Usage): a toast at 80 % and when it is used up.
     Connections {
         target: Stats

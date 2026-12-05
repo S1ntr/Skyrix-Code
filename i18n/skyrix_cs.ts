@@ -818,6 +818,22 @@
         <source>No file open</source>
         <translation>Není otevřen žádný soubor</translation>
     </message>
+    <message numerus="yes">
+        <source>%n errors</source>
+        <translation>
+            <numerusform>%n chyba</numerusform>
+            <numerusform>%n chyby</numerusform>
+            <numerusform>%n chyb</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n warnings</source>
+        <translation>
+            <numerusform>%n varování</numerusform>
+            <numerusform>%n varování</numerusform>
+            <numerusform>%n varování</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>FilesPanel</name>
@@ -4652,6 +4668,22 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>Could not save %1: %2</source>
         <translation>%1 nelze uložit: %2</translation>
+    </message>
+    <message>
+        <source>The language server is still starting.</source>
+        <translation>Jazykový server se ještě spouští.</translation>
+    </message>
+    <message>
+        <source>No language server for this file.</source>
+        <translation>Pro tento soubor není jazykový server.</translation>
+    </message>
+    <message>
+        <source>No definition found.</source>
+        <translation>Definice nenalezena.</translation>
+    </message>
+    <message>
+        <source>Defined outside the project: %1:%2</source>
+        <translation>Definováno mimo projekt: %1:%2</translation>
     </message>
 </context>
 <context>

@@ -20,6 +20,7 @@ struct LspDiagnostic {
     int line = 0, character = 0; // 0-based, as LSP counts (UTF-16 units)
     int severity = 1;            // 1 error, 2 warning, 3 information, 4 hint
     QString message, source, code;
+    int endLine = -1, endCharacter = 0; // -1: the server gave no end
 };
 
 // One language server process for one project folder: JSON-RPC with Content-Length
@@ -49,6 +50,8 @@ public:
     // Opens the file in the server, or sends its new text when it changed on disk. Returns
     // false when the file cannot be read.
     bool sync(const QString &path);
+    // The same with text that is not on disk (an editor's unsaved changes).
+    void syncText(const QString &path, const QString &text);
     // Diagnostics the server published for the file's current text; `fresh` says whether
     // they came after the last sync.
     QList<LspDiagnostic> diagnostics(const QString &path, bool *fresh = nullptr) const;

@@ -107,6 +107,7 @@ add_library(skyrix_core STATIC
   src/app/SkillsController.cpp src/app/SkillsController.h
   src/app/PluginsController.cpp src/app/PluginsController.h
   src/app/EditorController.cpp src/app/EditorController.h
+  src/app/EditorLanguage.cpp
   src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h
   src/platform/Pty.cpp src/platform/Pty.h
   src/core/VtScreen.cpp src/core/VtScreen.h
