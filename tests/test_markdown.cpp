@@ -21,6 +21,9 @@ private slots:
         QVERIFY(h.contains("<s>gone</s>"));
         QVERIFY(h.contains("<u>under</u>"));
         QVERIFY(h.contains("font-family:'JetBrains Mono'"));
+        // Inline code adds no spaces of its own (they showed as gaps around it).
+        QVERIFY(h.contains(";\">code</span> <a"));
+        QVERIFY(!h.contains("&#8202;"));
         QVERIFY(h.contains("href=\"https://x.dev\""));
         QVERIFY(!h.contains("<script>")); // raw HTML is shown as text
         QVERIFY(h.contains("&lt;script&gt;"));

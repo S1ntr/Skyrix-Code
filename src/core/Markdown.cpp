@@ -128,8 +128,10 @@ int enterSpan(MD_SPANTYPE type, void *detail, void *userdata)
         h += "<u>";
         break;
     case MD_SPAN_CODE:
+        // The tint covers exactly the code: no spaces around it (rich text has no padding, and
+        // any space added for one comes out as a visible gap before the next word or stop).
         h += QStringLiteral(
-                 "<span style=\"font-family:'%1'; color:%2; background-color:%3;\">&#8202;")
+                 "<span style=\"font-family:'%1'; color:%2; background-color:%3;\">")
                  .arg(ctx->style.monoFamily, ctx->style.codeFg, ctx->style.codeBg);
         break;
     case MD_SPAN_A: {
@@ -172,7 +174,7 @@ int leaveSpan(MD_SPANTYPE type, void *, void *userdata)
         h += "</u>";
         break;
     case MD_SPAN_CODE:
-        h += "&#8202;</span>";
+        h += "</span>";
         break;
     case MD_SPAN_A:
         h += "</a>";
