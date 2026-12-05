@@ -199,6 +199,49 @@ private slots:
         }
     }
 
+    void treeFollowsAFolderThatKeepsChanging()
+    {
+        // Live: a change rescans at once; changes that keep coming (a build, a database being
+        // written) never hold the tree back, and a slow scan is never thrown away.
+        struct SlowIndex : IFileIndex {
+            int started = 0;
+            void scan(const QString &root, std::function<void(const FileScan &)> done) override
+            {
+                const int n = ++started;
+                QTimer::singleShot(150, [done, root, n] {
+                    FileScan s;
+                    s.root = root;
+                    for (int i = 0; i < n; ++i)
+                        s.files << QStringLiteral("f%1.txt").arg(i);
+                    done(s);
+                });
+            }
+        } index;
+        QTemporaryDir dir; // quiet: only the changes below count
+        FileTreeModel m(&index);
+        m.setRoot(dir.path());
+        QTRY_COMPARE(m.rowCount(), 1); // the first scan
+        const int before = index.started;
+        m.refreshSoon(); // a change: scanning again right away
+        QCOMPARE(index.started, before + 1);
+        // Changes every 20 ms for a second: the tree still updates several times meanwhile.
+        int seenRows = m.rowCount();
+        int updates = 0;
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 1000) {
+            m.refreshSoon();
+            QTest::qWait(20);
+            if (m.rowCount() != seenRows) {
+                seenRows = m.rowCount();
+                ++updates;
+            }
+        }
+        QVERIFY2(updates >= 3, qPrintable(QString::number(updates)));
+        // The last change is in once the folder is quiet.
+        QTRY_COMPARE(m.rowCount(), index.started);
+    }
+
     void modelBuildsSortedTreeWithStatus()
     {
         FileTreeModel m(nullptr);

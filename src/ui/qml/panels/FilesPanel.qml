@@ -13,7 +13,6 @@ Item {
     onActiveChanged: if (active) Files.refreshSoon()
     Component.onCompleted: Files.root = projectPath
 
-    function refresh() { Files.refresh() }
     function focusFilter() { filterField.forceActiveFocus(); filterField.selectAll() }
     function collapseAll() { root.expanded = []; tree.collapseRecursively() }
 
@@ -28,13 +27,7 @@ Item {
             tooltip: qsTr("Collapse all")
             onClicked: root.collapseAll()
         }
-        SxIconButton {
-            iconName: "refresh"
-            size: Theme.sizeControlSm + 2
-            iconSize: Theme.sizeIconSm
-            tooltip: qsTr("Refresh")
-            onClicked: root.refresh()
-        }
+        // No refresh button: the tree follows the disk by itself (DirWatcher).
     }
 
     // Filter: names as you type; "?" first searches inside the files.

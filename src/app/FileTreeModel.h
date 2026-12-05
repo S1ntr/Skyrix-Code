@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractItemModel>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QUrl>
 
@@ -128,10 +129,14 @@ private:
     std::unique_ptr<Node> m_tree;
     QHash<QString, Node *> m_byPath;
     bool m_loading = false;
+    bool m_rescan = false; // changes came in during the running scan
     int m_generation = 0;
     int m_contentSearch = 0;
     DirWatcher m_watcher; // the whole tree
     QTimer m_debounce;
+    // Since the last refresh started: a change refreshes at once, a burst of them (a build,
+    // a git checkout) once more right after instead of a scan per event.
+    QElapsedTimer m_lastRefresh;
     QStringList m_clip; // relative paths of our own cut/copy
     bool m_cut = false;
     void report(const FileOps::Result &r);

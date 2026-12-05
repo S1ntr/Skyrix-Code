@@ -13,6 +13,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <chrono>
 #include <thread>
 #endif
 
@@ -30,8 +31,16 @@ bool DirWatcher::relevant(const QString &rel)
 
 struct DirWatcher::Impl {
     HANDLE dir = INVALID_HANDLE_VALUE;
+    QString path; // native
     std::thread thread;
     std::atomic<bool> stop{false};
+
+    HANDLE reopen() const
+    {
+        return CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), FILE_LIST_DIRECTORY,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    }
 
     ~Impl() { close(); }
     void close()
@@ -58,10 +67,8 @@ void DirWatcher::setRoot(const QString &root)
     m_root = root.isEmpty() ? QString() : QDir::cleanPath(root);
     if (m_root.isEmpty())
         return;
-    d->dir =
-        CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(m_root).utf16()),
-                    FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                    nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    d->path = QDir::toNativeSeparators(m_root);
+    d->dir = d->reopen();
     if (d->dir == INVALID_HANDLE_VALUE)
         return;
     QPointer<DirWatcher> self(this);
@@ -75,8 +82,30 @@ void DirWatcher::setRoot(const QString &root)
                                       FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
                                           FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
                                       &bytes, nullptr, nullptr);
-            if (!ok || impl->stop)
+            if (impl->stop)
                 break;
+            if (!ok) {
+                // The handle failed (folder moved, network, too many changes): open it again
+                // after a moment and let the tree refresh once, never stop watching silently.
+                if (self)
+                    QMetaObject::invokeMethod(
+                        self.data(),
+                        [self] {
+                            if (self)
+                                emit self->changed({QStringLiteral("*")});
+                        },
+                        Qt::QueuedConnection);
+                for (int i = 0; i < 20 && !impl->stop; ++i)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                if (impl->stop)
+                    break;
+                const HANDLE again = impl->reopen();
+                if (again == INVALID_HANDLE_VALUE)
+                    continue;
+                CloseHandle(impl->dir);
+                impl->dir = again;
+                continue;
+            }
             QStringList paths;
             if (bytes == 0) {
                 paths << QStringLiteral("*"); // overflow: something changed
