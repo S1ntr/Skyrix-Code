@@ -1,4 +1,4 @@
-﻿import QtQuick
+import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
@@ -13,6 +13,9 @@ Rectangle {
 
     // Search (Ctrl+P): titles fuzzy, message text as is; a short pause while typing.
     property string query: ""
+    // Long projects show their latest sessions; the rest on request (per project id).
+    readonly property int recentLimit: 6
+    property var showAll: ({})
     Timer { id: searchTimer; interval: 120; onTriggered: root.query = searchField.text.trim() }
     readonly property var shownProjects: {
         Workspace.projects // follows renames, new sessions, running state
@@ -93,6 +96,8 @@ Rectangle {
                         sequence: "Ctrl+N"
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
+                        opacity: newBtn.hovered ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
                     }
                 }
                 background: Rectangle {
@@ -185,6 +190,7 @@ Rectangle {
                             current: Workspace.currentProjectId === projectBlock.modelData.id
                             onClicked: Workspace.setExpanded(projectBlock.modelData.id, !projectBlock.modelData.expanded)
                             onNewSessionClicked: Workspace.newSession(projectBlock.modelData.id)
+                            onMenuRequested: (anchor) => projectMenu.popup(anchor, 0, anchor.height + Theme.spaceXxs)
                             // Dev/screenshot hooks.
                             Connections {
                                 target: Workspace
@@ -230,8 +236,12 @@ Rectangle {
                             last: projectBlock.modelData.sessions.length === 0
                         }
 
+                        // Latest first, the rest folded away in long projects (never while searching).
+                        readonly property bool folded: root.query.length === 0 && !root.showAll[modelData.id]
+                                                       && modelData.sessions.length > root.recentLimit + 1
+                        readonly property var shownSessions: folded ? modelData.sessions.slice(0, root.recentLimit) : modelData.sessions
                         Repeater {
-                            model: projectBlock.modelData.expanded ? projectBlock.modelData.sessions : []
+                            model: projectBlock.modelData.expanded ? projectBlock.shownSessions : []
                             delegate: SessionRow {
                                 id: sessionRow
                                 required property var modelData
@@ -241,8 +251,10 @@ Rectangle {
                                 agent: modelData.agent
                                 time: modelData.time
                                 running: modelData.running
+                                waiting: modelData.waiting === true
                                 active: Workspace.currentSessionId === modelData.id
-                                last: index === projectBlock.modelData.sessions.length - 1
+                                last: index === projectBlock.shownSessions.length - 1 && !projectBlock.folded
+                                onMenuRequested: (anchor) => sessionMenu.popup(anchor, 0, anchor.height + Theme.spaceXxs)
                                 onClicked: Workspace.openSession(modelData.id)
                                 onRenamed: (title) => Sessions.renameSession(modelData.id, title)
                                 TapHandler {
@@ -264,6 +276,32 @@ Rectangle {
                                         onTriggered: confirm.ask("session", modelData.id, modelData.title)
                                     }
                                 }
+                            }
+                        }
+                        // The rest of a long project.
+                        T.ItemDelegate {
+                            id: moreRow
+                            visible: projectBlock.modelData.expanded && projectBlock.folded
+                            width: projectBlock.width
+                            implicitHeight: Theme.sizeControlMd
+                            hoverEnabled: true
+                            leftPadding: Theme.spaceXs + 2 + 12 + Theme.spaceXs + 1 + 10 + Theme.spaceSm + Theme.spaceXxs + Theme.spaceSm
+                            onClicked: {
+                                const all = Object.assign({}, root.showAll)
+                                all[projectBlock.modelData.id] = true
+                                root.showAll = all
+                            }
+                            contentItem: SxLabel {
+                                text: qsTr("Show %1 more").arg(projectBlock.modelData.sessions.length - root.recentLimit)
+                                font.pixelSize: Theme.fontSizeSm
+                                color: moreRow.hovered ? Theme.textPrimary : Theme.textMuted
+                            }
+                            // The thread ends here.
+                            Rectangle {
+                                x: Theme.spaceXs + 2 + 12 + Theme.spaceXs + 1 + 10
+                                width: 1
+                                height: parent.height / 2
+                                color: Theme.border
                             }
                         }
                     }

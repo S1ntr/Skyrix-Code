@@ -9,6 +9,7 @@ T.ItemDelegate {
     property var project
     property bool current: false
     signal newSessionClicked()
+    signal menuRequested(Item anchor) // the "…" button
 
     implicitHeight: Theme.sizeControlLg
     leftPadding: Theme.spaceXs + 2
@@ -41,28 +42,38 @@ T.ItemDelegate {
             font.weight: Theme.fontWeightMedium
             color: root.current || root.hovered ? Theme.textPrimary : Theme.textSecondary
         }
-        Item {
+        // Count of sessions; on hover the project's actions (new session, menu).
+        Row {
             id: tail
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            width: Theme.sizeControlSm
             height: Theme.sizeControlSm
             SxLabel {
-                anchors.centerIn: parent
                 visible: !root.hovered && !root.project.expanded && root.project.sessions.length > 0
+                width: Theme.sizeControlSm
+                height: parent.height
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: root.project.sessions.length
                 muted: true
                 font.pixelSize: Theme.fontSizeXs
                 font.features: { "tnum": 1 }
             }
             SxIconButton {
-                anchors.fill: parent
                 visible: root.hovered
                 size: Theme.sizeControlSm
                 iconSize: Theme.sizeIconSm
                 iconName: "plus"
                 tooltip: qsTr("New session in %1").arg(root.project.name)
                 onClicked: root.newSessionClicked()
+            }
+            SxIconButton {
+                id: moreButton
+                visible: root.hovered
+                size: Theme.sizeControlSm
+                iconSize: Theme.sizeIconSm
+                iconName: "more"
+                onClicked: root.menuRequested(moreButton)
             }
         }
     }

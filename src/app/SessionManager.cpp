@@ -122,6 +122,17 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     // Relative times in the sidebar ("5m", "2h") stay current.
     m_clock.setInterval(60 * 1000);
     connect(&m_clock, &QTimer::timeout, this, &SessionManager::rebuildProjects);
+    m_waitingCheck.setInterval(300);
+    connect(&m_waitingCheck, &QTimer::timeout, this, [this] {
+        QSet<QString> waiting;
+        for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
+            if (it->awaitingApproval || it->awaitingAnswer)
+                waiting.insert(it.key());
+        if (m_runs.isEmpty())
+            m_waitingCheck.stop();
+        if (waiting != m_waiting)
+            rebuildProjects(); // reads m_runs again
+    });
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::backgroundChanged);
     connect(&m_background, &BackgroundProcesses::changed, this, &SessionManager::backgroundChanged);
@@ -497,8 +508,20 @@ std::optional<ProjectRecord> SessionManager::project(const QString &id) const
     return std::nullopt;
 }
 
+bool SessionManager::waitingFor(const QString &sessionId) const
+{
+    const auto it = m_runs.constFind(sessionId);
+    return it != m_runs.constEnd() && (it->awaitingApproval || it->awaitingAnswer);
+}
+
 void SessionManager::rebuildProjects()
 {
+    m_waiting.clear();
+    for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
+        if (it->awaitingApproval || it->awaitingAnswer)
+            m_waiting.insert(it.key());
+    if (!m_runs.isEmpty() && !m_waitingCheck.isActive())
+        m_waitingCheck.start();
     const QDateTime now = QDateTime::currentDateTime();
     QVariantList out;
     for (const ProjectRecord &p : m_store.projects()) {
@@ -512,7 +535,8 @@ void SessionManager::rebuildProjects()
                                         {"title", s.title},
                                         {"agent", s.model},
                                         {"time", relativeTime(s.updatedAt, now)},
-                                        {"running", m_runs.contains(s.id)}});
+                                        {"running", m_runs.contains(s.id)},
+                                        {"waiting", waitingFor(s.id)}});
         }
         out.append(QVariantMap{{"id", p.id},
                                {"name", p.name},
@@ -2025,7 +2049,16 @@ void SessionManager::seedDemo()
          "Billing API",
          "~/work/billing-api",
          false,
-         {{"s-stripe", "Stripe webhook retries", "claude-sonnet-5-5", 60 * 24 * 9}}},
+         // Folded by default; expanded it shows the latest sessions and "Show more".
+         {{"s-stripe", "Stripe webhook retries", "claude-sonnet-5-5", 60 * 24 * 9},
+          {"s-inv", "Invoice PDF layout", "claude-sonnet-5-5", 60 * 24 * 10},
+          {"s-tax", "VAT rates per country", "claude-opus-5-5", 60 * 24 * 11},
+          {"s-idem", "Idempotency keys", "claude-sonnet-5-5", 60 * 24 * 12},
+          {"s-dun", "Dunning emails", "claude-haiku-5-5", 60 * 24 * 14},
+          {"s-ref", "Partial refunds", "claude-sonnet-5-5", 60 * 24 * 15},
+          {"s-meter", "Usage metering", "claude-opus-5-5", 60 * 24 * 18},
+          {"s-curr", "Currency rounding", "claude-sonnet-5-5", 60 * 24 * 21},
+          {"s-audit", "Audit log export", "claude-haiku-5-5", 60 * 24 * 25}}},
     };
     // The first demo project is a real temporary folder (changes card, branch).
     const QString demoRoot =

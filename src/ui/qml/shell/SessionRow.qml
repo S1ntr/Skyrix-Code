@@ -10,11 +10,13 @@ T.ItemDelegate {
     property string agent
     property string time
     property bool running: false
+    property bool waiting: false // the agent waits for an approval or an answer
     property bool active: false
     property bool last: false
     // Renaming in place (double-click or the menu): Enter keeps, Esc cancels.
     property bool editing: false
     signal renamed(string title)
+    signal menuRequested(Item anchor) // the "…" button
     function startRename() { editing = true; Qt.callLater(() => { edit.text = root.title; edit.selectAll(); edit.forceActiveFocus() }) }
     function finishRename(keep) {
         if (!editing) return
@@ -57,6 +59,17 @@ T.ItemDelegate {
         visible: !root.running
         z: 1
     }
+    // Waiting for the user: a steady amber dot on the thread.
+    Rectangle {
+        visible: root.waiting
+        width: 7
+        height: 7
+        radius: 3.5
+        x: root.threadX - width / 2 + 0.5
+        anchors.verticalCenter: parent.verticalCenter
+        color: Theme.warning
+        z: 3
+    }
     SxSignalDot {
         visible: root.running
         running: root.running
@@ -96,13 +109,32 @@ T.ItemDelegate {
             color: root.active || root.hovered ? Theme.textPrimary : Theme.textSecondary
             font.weight: root.active ? Theme.fontWeightMedium : Theme.fontWeightRegular
         }
-        SxLabel {
+        // Time or state; on hover the session's menu takes its place.
+        Item {
             id: timeLabel
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.running ? qsTr("working") : root.time
-            color: root.running ? Theme.accent : Theme.textMuted
-            font.pixelSize: Theme.fontSizeXs
+            width: Math.max(stateLabel.implicitWidth, more.visible ? more.width : 0)
+            height: parent.height
+            SxLabel {
+                id: stateLabel
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !more.visible
+                text: root.waiting ? qsTr("needs you") : root.running ? qsTr("working") : root.time
+                color: root.waiting ? Theme.warning : root.running ? Theme.accent : Theme.textMuted
+                font.pixelSize: Theme.fontSizeXs
+            }
+            SxIconButton {
+                id: more
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.hovered && !root.editing && !root.running && !root.waiting
+                size: Theme.sizeControlSm - 2
+                iconSize: Theme.sizeIconSm
+                iconName: "more"
+                onClicked: root.menuRequested(more)
+            }
         }
     }
 
@@ -119,8 +151,9 @@ T.ItemDelegate {
     }
 
     SxToolTip {
-        visible: root.hovered && !root.editing
-        text: root.running ? qsTr("Skyrix is working on this session (%1)").arg(root.agent) : root.agent
+        visible: root.hovered && !root.editing && !more.hovered
+        text: root.waiting ? qsTr("Waiting for you: an approval or an answer")
+            : root.running ? qsTr("Skyrix is working on this session (%1)").arg(root.agent) : root.agent
         delay: 900
     }
 }

@@ -309,6 +309,7 @@ private:
     void setCurrent(const QString &projectId, const QString &sessionId);
     void persistRunSettings();
     void rebuildProjects();
+    bool waitingFor(const QString &sessionId) const;
     QString systemPrompt(const ProjectRecord &p, const QString &mode) const;
     std::optional<ProjectRecord> project(const QString &id) const;
 
@@ -365,6 +366,10 @@ private:
     CheckpointStore m_checkpoints;
     int m_changesRevision = 0;
     QTimer m_clock;
+    // Sessions waiting for the user (an approval or an answer), for the sidebar; checked
+    // while any agent runs (the flags change in many places).
+    QTimer m_waitingCheck;
+    QSet<QString> m_waiting;
 };
 
 } // namespace skyrix
