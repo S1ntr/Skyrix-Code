@@ -1,0 +1,49 @@
+#pragma once
+
+#include <QImage>
+#include <QJsonObject>
+#include <QString>
+#include <QVariantMap>
+
+namespace skyrix {
+
+// A file or picture the user attached to a message. It is copied into the app's
+// attachment folder first (pictures scaled to what models take), so the message
+// never depends on the original staying where it was.
+struct Attachment {
+    QString path;      // the stored copy (absolute)
+    QString name;      // shown to the user, e.g. "screenshot.png"
+    QString kind;      // "image" | "file"
+    QString mediaType; // image/png, image/jpeg, … ; text/plain for files
+    int width = 0, height = 0;
+    qint64 bytes = 0;
+    QString error; // could not be attached (why)
+};
+
+struct AttachmentLimits {
+    int maxEdge = 1568;                         // longest side models use without scaling again
+    qint64 maxImageBytes = qint64(3700) * 1024; // under the 5 MB base64 cap of the APIs
+    qint64 maxFileBytes = qint64(256) * 1024;   // text files
+};
+
+// Both run off the UI thread (decoding and scaling a big picture takes a while).
+Attachment prepareAttachment(const QString &sourcePath, const QString &storeDir,
+                             const AttachmentLimits &limits = {});
+Attachment prepareImage(const QImage &image, const QString &name, const QString &storeDir,
+                        const AttachmentLimits &limits = {});
+
+// The message content block for a prepared attachment: an image block
+// ({type: image, source: {base64}}) or the file's text (<file name="…">…</file>).
+// Carries "skyrix_mention" for the transcript chip ("path\t\timage|attachment\t").
+// Empty when the stored copy is gone.
+QJsonObject attachmentBlock(const Attachment &a);
+
+// As QML and the message queue carry it: {path, name, kind, mediaType, width, height, bytes}.
+QVariantMap attachmentToVariant(const Attachment &a);
+Attachment attachmentFromVariant(const QVariantMap &m);
+
+// Rough token cost of an image block for context estimates (the API counts about
+// width*height/750; a model-sized picture is ~1.6k).
+constexpr qint64 kImageTokenEstimate = 1600;
+
+} // namespace skyrix

@@ -77,6 +77,7 @@ add_library(skyrix_core STATIC
   src/app/SessionBrowser.cpp
   src/app/SessionMcp.cpp
   src/app/McpController.cpp src/app/McpController.h
+  src/app/AttachmentsController.cpp src/app/AttachmentsController.h
   src/core/BrowserBridge.cpp src/core/BrowserBridge.h
   src/tools/BrowserTools.cpp src/tools/BrowserTools.h
   src/core/AgentTodos.cpp src/core/AgentTodos.h
@@ -99,6 +100,7 @@ add_library(skyrix_core STATIC
   src/core/ProjectMemory.cpp src/core/ProjectMemory.h
   src/core/SlashCommands.cpp src/core/SlashCommands.h
   src/core/ModelNames.cpp src/core/ModelNames.h
+  src/core/Attachments.cpp src/core/Attachments.h
   src/mcp/McpConfig.cpp src/mcp/McpConfig.h
   src/mcp/McpTransport.cpp src/mcp/McpTransport.h
   src/mcp/McpClient.cpp src/mcp/McpClient.h
@@ -173,6 +175,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxDialog.qml
     src/ui/qml/components/SxToastHost.qml
     src/ui/qml/components/SxProgressRing.qml
+    src/ui/qml/components/SxRoundedImage.qml
     src/ui/qml/components/SxTree.qml
     src/ui/qml/components/SxSignalLine.qml
     src/ui/qml/components/SxSignalDot.qml

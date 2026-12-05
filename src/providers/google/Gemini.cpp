@@ -57,6 +57,10 @@ QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
                 QJsonObject part;
                 if (type == QLatin1String("text")) {
                     part.insert("text", o.value("text").toString());
+                } else if (type == QLatin1String("image") && !assistant) {
+                    const QJsonObject src = o.value("source").toObject();
+                    part.insert("inlineData", QJsonObject{{"mimeType", src.value("media_type")},
+                                                          {"data", src.value("data")}});
                 } else if (type == QLatin1String("tool_use") && assistant) {
                     callNames.insert(o.value("id").toString(), o.value("name").toString());
                     part.insert("functionCall", QJsonObject{{"name", o.value("name")},

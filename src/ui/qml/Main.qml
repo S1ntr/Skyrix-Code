@@ -172,7 +172,7 @@ ApplicationWindow {
         else if (startupOverlay.indexOf("skills:") === 0) { settings.openPage("skills"); devTimer.start() }
         else if (startupOverlay.indexOf("popover:") === 0) devTimer.start()
         else if (startupOverlay.indexOf("send:") === 0 || startupOverlay.indexOf("dialog:") === 0
-                 || startupOverlay.indexOf("menu:") === 0) devTimer.start()
+                 || startupOverlay.indexOf("menu:") === 0 || startupOverlay.indexOf("attach:") === 0) devTimer.start()
         else if (startupOverlay.indexOf("session:") === 0) {
             // session:<id> or session:<id>:<hook> (e.g. session:s-tokens:changes)
             const parts = startupOverlay.substring(8).split(":")
@@ -350,7 +350,7 @@ ApplicationWindow {
     Loader { id: folderDialog; active: false; sourceComponent: Component { ProjectFolderDialog {} } }
     // Skills of the open project (Settings → Skills, "/" in the composer, the agent).
     Binding { target: Skills; property: "projectRoot"; value: Workspace.currentProject ? Workspace.currentProject.path : "" }
-    Timer { id: devTimer; interval: 200; onTriggered: Workspace.devOpen(/^(send|dialog|menu):/.test(win.startupOverlay) ? win.startupOverlay
+    Timer { id: devTimer; interval: 200; onTriggered: Workspace.devOpen(/^(send|dialog|menu|attach):/.test(win.startupOverlay) ? win.startupOverlay
                                    : win.startupOverlay.substring(win.startupOverlay.indexOf(":") + 1)) }
     Timer { id: sessionHookTimer; interval: 300; onTriggered: Workspace.devOpen(win.startupOverlay.split(":")[2]) }
     CommandPalette { id: palette }

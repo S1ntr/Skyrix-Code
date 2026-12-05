@@ -4,6 +4,8 @@
 
 #include "app/SessionManager.h"
 
+#include "core/Attachments.h"
+
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -58,10 +60,21 @@ QString SessionManager::compactSummaryOf(const MessageRecord &m)
 qint64 SessionManager::estimateTokens(const QJsonArray &messages, const QString &system)
 {
     // Serialized JSON over-counts a little (keys, escapes): compaction comes early
-    // rather than late.
-    return (QJsonDocument(messages).toJson(QJsonDocument::Compact).size() +
+    // rather than late. Pictures count as what the API charges, not their base64 size.
+    qint64 pictureBytes = 0;
+    qint64 pictures = 0;
+    for (const auto &m : messages)
+        for (const auto &b : m.toObject().value("content").toArray()) {
+            const QJsonObject o = b.toObject();
+            if (o.value("type").toString() == QLatin1String("image")) {
+                pictureBytes += o.value("source").toObject().value("data").toString().size();
+                ++pictures;
+            }
+        }
+    return (QJsonDocument(messages).toJson(QJsonDocument::Compact).size() - pictureBytes +
             system.toUtf8().size()) /
-           4;
+               4 +
+           pictures * kImageTokenEstimate;
 }
 
 qint64 SessionManager::compactReserve(qint64 window, qint64 maxOutputTokens)

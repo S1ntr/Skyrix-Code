@@ -1,6 +1,7 @@
 #include "app/SessionManager.h"
 
 #include "core/FuzzyMatcher.h"
+#include "core/Attachments.h"
 #include "core/Mentions.h"
 #include "mcp/McpHost.h"
 #include "core/ProjectMemory.h"
@@ -12,7 +13,9 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLinearGradient>
 #include <QLocale>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUuid>
@@ -104,9 +107,14 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
         QJsonDocument::fromJson(m_store.setting(QStringLiteral("queues")).toUtf8()).object();
     for (auto it = queues.constBegin(); it != queues.constEnd(); ++it)
         if (m_store.session(it.key()))
-            for (const QJsonValue &t : it.value().toArray())
-                if (!t.toString().isEmpty())
-                    m_queues[it.key()].append({newId(), t.toString()});
+            for (const QJsonValue &t : it.value().toArray()) {
+                // A text, or {text, attachments} when pictures or files came with it.
+                const QJsonObject o = t.toObject();
+                const QString text = t.isString() ? t.toString() : o.value("text").toString();
+                const QVariantList files = o.value("attachments").toArray().toVariantList();
+                if (!text.isEmpty() || !files.isEmpty())
+                    m_queues[it.key()].append({newId(), text, files});
+            }
     rebuildProjects();
 
     // Relative times in the sidebar ("5m", "2h") stay current.
@@ -245,13 +253,22 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
         return o;
     };
 
+    const bool cliPictures = targetProvider == QLatin1String("claude-subscription");
     QJsonArray out;
     for (const MessageRecord &m : messages) {
         const bool foreign = m.role == QLatin1String("assistant") && !targetProvider.isEmpty() &&
                              m.provider != targetProvider;
         QJsonArray content;
         for (const auto &b : m.content) {
-            QJsonObject o = stripInternal(b.toObject());
+            QJsonObject o = b.toObject();
+            // Claude Code (the Claude plan) takes pictures by path: it reads them itself.
+            if (cliPictures && o.value("type").toString() == QLatin1String("image")) {
+                const QString path =
+                    o.value("skyrix_mention").toString().section(QLatin1Char('\t'), 0, 0);
+                o = QJsonObject{{"type", "text"},
+                                {"text", QStringLiteral("[Attached image: %1]").arg(path)}};
+            }
+            o = stripInternal(o);
             if (foreign) {
                 const QString t = o.value("type").toString();
                 if (t == QLatin1String("text") && !o.value("text").toString().isEmpty())
@@ -336,9 +353,11 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
     auto startsTurn = [](const MessageRecord &m) {
         if (m.role != QLatin1String("user") || isCompactBoundary(m))
             return false;
-        for (const auto &b : m.content)
-            if (b.toObject().value("type").toString() == QLatin1String("text"))
+        for (const auto &b : m.content) {
+            const QString type = b.toObject().value("type").toString();
+            if (type == QLatin1String("text") || type == QLatin1String("image"))
                 return true;
+        }
         return false;
     };
     for (qsizetype i = 0; i < messages.size(); ++i) {
@@ -375,11 +394,12 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                     items[row].text = o.value("content").toString().left(4000);
                 }
             }
-            if (!parts.isEmpty()) {
+            const QString chips = mentionChips(m.content);
+            if (!parts.isEmpty() || !chips.isEmpty()) { // pictures alone are a message too
                 closeTurn();
                 turn = m.seq;
                 TranscriptModel::Item u{QStringLiteral("user"), parts.join(QStringLiteral("\n\n"))};
-                u.meta = mentionChips(m.content);
+                u.meta = chips;
                 u.title = QString::number(m.seq);
                 items.append(u);
             }
@@ -783,15 +803,15 @@ QString SessionManager::systemPrompt(const ProjectRecord &p, const QString &mode
            projectMemoryPrompt(loadProjectMemory(p.path));
 }
 
-bool SessionManager::send(const QString &rawText)
+bool SessionManager::send(const QString &rawText, const QVariantList &attachments)
 {
     const QString text = rawText.trimmed();
-    if (text.isEmpty() || m_currentProject.isEmpty())
+    if ((text.isEmpty() && attachments.isEmpty()) || m_currentProject.isEmpty())
         return false;
     if (compactCommand(text) && m_currentSession.isEmpty())
         return false; // nothing to compact yet
     if (running()) {
-        m_queues[m_currentSession].append({newId(), text});
+        m_queues[m_currentSession].append({newId(), text, attachments});
         saveQueues();
         emit queueChanged();
         return true;
@@ -802,7 +822,8 @@ bool SessionManager::send(const QString &rawText)
         SessionRecord s;
         s.id = newId();
         s.projectId = m_currentProject;
-        s.title = titleFrom(text);
+        s.title = !text.isEmpty() ? titleFrom(text)
+                                  : attachments.first().toMap().value("name").toString();
         s.model = m_model;
         if (IProvider *p = m_registry ? m_registry->providerForModel(m_model) : nullptr)
             s.provider = p->id();
@@ -816,7 +837,7 @@ bool SessionManager::send(const QString &rawText)
         setCurrent(m_currentProject, s.id);
     }
 
-    return deliver(m_currentSession, text);
+    return deliver(m_currentSession, text, attachments);
 }
 
 QString SessionManager::commandsDir() const
@@ -840,7 +861,8 @@ QVariantList SessionManager::slashCommandList() const
     return out;
 }
 
-bool SessionManager::deliver(const QString &sessionId, const QString &typed)
+bool SessionManager::deliver(const QString &sessionId, const QString &typed,
+                             const QVariantList &attachments)
 {
     // "/compact [focus]" is a command, never a message to the model.
     if (compactCommand(typed))
@@ -862,7 +884,14 @@ bool SessionManager::deliver(const QString &sessionId, const QString &typed)
     MessageRecord m;
     m.sessionId = sessionId;
     m.role = QStringLiteral("user");
-    m.content = textContent(text);
+    m.content = text.trimmed().isEmpty() ? QJsonArray() : textContent(text);
+    // Pictures and files the user attached: with the message, as the model takes them.
+    for (const QVariant &v : attachments)
+        if (const QJsonObject block = attachmentBlock(attachmentFromVariant(v.toMap()));
+            !block.isEmpty())
+            m.content.append(block);
+    if (m.content.isEmpty())
+        return false;
     // "@file" mentions: the agent gets the files' contents next to the message.
 
     if (const auto sess = m_store.session(sessionId)) {
@@ -938,7 +967,7 @@ QVariantList SessionManager::queue() const
 {
     QVariantList out;
     for (const Queued &q : m_queues.value(m_currentSession))
-        out.append(QVariantMap{{"id", q.id}, {"text", q.text}});
+        out.append(QVariantMap{{"id", q.id}, {"text", q.text}, {"attachments", q.attachments}});
     return out;
 }
 
@@ -963,16 +992,19 @@ void SessionManager::interrupt(const QString &sessionId)
         onFinished(sessionId, false, {}, {}); // demo run without a stream
 }
 
-bool SessionManager::sendNow(const QString &rawText)
+bool SessionManager::sendNow(const QString &rawText, const QVariantList &attachmentsIn)
 {
     QString text = rawText.trimmed();
+    QVariantList attachments = attachmentsIn;
     if (m_currentSession.isEmpty())
-        return send(text);
+        return send(text, attachments);
     QList<Queued> &q = m_queues[m_currentSession];
-    if (text.isEmpty()) {
+    if (text.isEmpty() && attachments.isEmpty()) {
         if (q.isEmpty())
             return false;
-        text = q.takeFirst().text;
+        const Queued first = q.takeFirst();
+        text = first.text;
+        attachments = first.attachments;
         saveQueues();
         emit queueChanged();
     }
@@ -980,14 +1012,21 @@ bool SessionManager::sendNow(const QString &rawText)
         interrupt(m_currentSession);
         addNotice(m_currentSession, tr("Interrupted to send your next message."));
     }
-    return deliver(m_currentSession, text);
+    return deliver(m_currentSession, text, attachments);
 }
 
 void SessionManager::sendQueuedNow(const QString &id)
 {
-    const QString text = takeQueued(id);
-    if (!text.isEmpty())
-        sendNow(text);
+    QList<Queued> &q = m_queues[m_currentSession];
+    for (qsizetype i = 0; i < q.size(); ++i) {
+        if (q[i].id != id)
+            continue;
+        const Queued item = q.takeAt(i);
+        saveQueues();
+        emit queueChanged();
+        sendNow(item.text, item.attachments);
+        return;
+    }
 }
 
 void SessionManager::removeQueued(const QString &id) { takeQueued(id); }
@@ -1013,11 +1052,11 @@ void SessionManager::drainQueue(const QString &sessionId)
     QList<Queued> &q = m_queues[sessionId];
     if (q.isEmpty())
         return;
-    const QString text = q.takeFirst().text;
+    const Queued item = q.takeFirst();
     saveQueues();
     if (sessionId == m_currentSession)
         emit queueChanged();
-    deliver(sessionId, text);
+    deliver(sessionId, item.text, item.attachments);
 }
 
 void SessionManager::saveQueues()
@@ -1026,7 +1065,11 @@ void SessionManager::saveQueues()
     for (auto it = m_queues.constBegin(); it != m_queues.constEnd(); ++it) {
         QJsonArray texts;
         for (const Queued &q : it.value())
-            texts.append(q.text);
+            texts.append(q.attachments.isEmpty()
+                             ? QJsonValue(q.text)
+                             : QJsonValue(QJsonObject{
+                                   {"text", q.text},
+                                   {"attachments", QJsonArray::fromVariantList(q.attachments)}}));
         if (!texts.isEmpty())
             all.insert(it.key(), texts);
     }
@@ -2140,6 +2183,26 @@ void SessionManager::seedDemo()
             {"type", "text"},
             {"text", QStringLiteral("<file path=\"tools/gen_theme.py\" lines=\"20-48\">\n</file>")},
             {"skyrix_mention", QStringLiteral("tools/gen_theme.py\t20-48\tfile\t")}});
+        add(s, "user", c);
+    }
+    {
+        // A screenshot with a question (a picture above the bubble).
+        QImage shot(640, 400, QImage::Format_RGB32);
+        {
+            QPainter p(&shot);
+            QLinearGradient g(0, 0, 640, 400);
+            g.setColorAt(0, QColor(0x14, 0x14, 0x14));
+            g.setColorAt(1, QColor(0x1f, 0x3a, 0x5f));
+            p.fillRect(shot.rect(), g);
+            p.fillRect(QRect(40, 40, 560, 36), QColor(0x2b, 0x2b, 0x2b));
+            p.fillRect(QRect(40, 100, 360, 240), QColor(0x1a, 0x1a, 0x1a));
+            p.fillRect(QRect(420, 100, 180, 240), QColor(0x3b, 0x8b, 0xff));
+        }
+        const Attachment a = prepareImage(shot, QStringLiteral("light-theme.png"),
+                                          QDir::temp().filePath(QStringLiteral("skyrix-demo")));
+        QJsonArray c = textContent(QStringLiteral("The sidebar looks off in the light theme, see?"));
+        if (a.error.isEmpty())
+            c.append(attachmentBlock(a));
         add(s, "user", c);
     }
     m_transcripts.clear();

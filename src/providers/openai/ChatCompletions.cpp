@@ -89,8 +89,29 @@ QJsonObject buildBody(const ChatRequest &request, const CompatOptions &options)
                                             {"tool_call_id", o.value("tool_use_id")},
                                             {"content", textOf(o.value("content"))}});
         }
-        if (!text.isEmpty())
+        // Pictures: content parts (text first, then each image as a data URL).
+        QJsonArray pictures;
+        for (const auto &b : blocks) {
+            const QJsonObject o = b.toObject();
+            if (o.value("type").toString() != QLatin1String("image"))
+                continue;
+            const QJsonObject src = o.value("source").toObject();
+            pictures.append(QJsonObject{
+                {"type", "image_url"},
+                {"image_url", QJsonObject{{"url", QStringLiteral("data:%1;base64,%2")
+                                                      .arg(src.value("media_type").toString(),
+                                                           src.value("data").toString())}}}});
+        }
+        if (!pictures.isEmpty()) {
+            QJsonArray parts;
+            if (!text.isEmpty())
+                parts.append(QJsonObject{{"type", "text"}, {"text", text}});
+            for (const auto &p : pictures)
+                parts.append(p);
+            messages.append(QJsonObject{{"role", "user"}, {"content", parts}});
+        } else if (!text.isEmpty()) {
             messages.append(QJsonObject{{"role", "user"}, {"content", text}});
+        }
     }
     QJsonObject body{{"model", request.model}, {"messages", messages}, {"stream", true}};
     if (!request.tools.isEmpty()) {

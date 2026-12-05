@@ -83,8 +83,8 @@ Item {
             busy: Sessions.running
             placeholder: Sessions.running ? qsTr("Queue a message. Ctrl+Enter sends it now")
                                           : qsTr("Reply or give the next instruction")
-            onSubmitted: (text) => Sessions.send(text)
-            onSubmitNowRequested: (text) => Sessions.sendNow(text)
+            onSubmitted: (text, attachments) => Sessions.send(text, attachments)
+            onSubmitNowRequested: (text, attachments) => Sessions.sendNow(text, attachments)
             onStopRequested: Sessions.stop()
         }
     }

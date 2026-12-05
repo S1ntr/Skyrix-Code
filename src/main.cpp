@@ -35,6 +35,7 @@
 #include "app/SettingsSearchController.h"
 #include "app/SkillsController.h"
 #include "app/StatsController.h"
+#include "app/AttachmentsController.h"
 #include "app/McpController.h"
 #include "mcp/McpDemoServer.h"
 #include "mcp/McpHost.h"
@@ -298,6 +299,9 @@ int main(int argc, char *argv[])
     QObject::connect(&sessions, &skyrix::SessionManager::currentChanged, &mcp,
                      &skyrix::McpController::refresh);
     skyrix::qml::McpSingleton::instance = &mcp;
+    // Pictures and files attached in the composer (copies, next to the app data).
+    skyrix::AttachmentsController attachments(dataDir + QStringLiteral("/attachments"));
+    skyrix::qml::AttachmentsSingleton::instance = &attachments;
     sessions.setMcpHost(&mcpHost);
     // The Claude plan source gets the same skills as a plugin (--plugin-dir), rebuilt
     // for each turn so installs and switches apply at once.

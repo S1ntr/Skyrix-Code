@@ -1,6 +1,7 @@
 ﻿import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
+import QtQuick.Dialogs
 import Skyrix
 
 // Prompt composer. Run settings (agent, model, thinking, permissions) sit in the
@@ -11,26 +12,87 @@ Rectangle {
     property bool busy: false
     property bool large: false
     property string placeholder: qsTr("Describe the change you want")
-    signal submitted(string text)
+    signal submitted(string text, var attachments)
     signal stopRequested()
-    // Ctrl+Enter: send immediately, interrupting the agent. Empty text = oldest queued message.
-    signal submitNowRequested(string text)
+    // Ctrl+Enter: send immediately, interrupting the agent. Empty = oldest queued message.
+    signal submitNowRequested(string text, var attachments)
     readonly property bool hasText: input.text.trim().length > 0
     readonly property bool narrow: width < 640
+
+    // --- Attachments: pictures and files (dropped, picked with +, pasted) ----------
+    // [{key, ticket, loading, path, name, kind: image | file, width, height}] in order.
+    property var attachments: []
+    property int attachmentKey: 0
+    readonly property bool preparing: attachments.some(a => a.loading)
+    readonly property var readyAttachments: attachments.filter(a => !a.loading)
+    readonly property bool canSend: (hasText || readyAttachments.length > 0) && !preparing
+    readonly property bool hasContent: hasText || attachments.length > 0
+    function placeholders(ticket, n) {
+        const list = attachments.slice()
+        for (let i = 0; i < n; ++i)
+            list.push({ key: ++attachmentKey, ticket: ticket, loading: true, name: "", kind: "image" })
+        attachments = list
+    }
+    // Files from a drop, the + dialog or the clipboard: project text files become
+    // @mentions at the cursor, everything else is attached.
+    function addUrls(urls) {
+        if (!urls || urls.length === 0) return
+        const sorted = Attachments.sort(urls, Files.root)
+        for (const m of sorted.mentions) {
+            const plain = !/[\s"]/.test(m.path)
+            const token = "@" + (plain ? m.path : "\"" + m.path + "\"") + (m.isDir && plain ? "/" : "") + " "
+            const pos = input.cursorPosition
+            const before = pos > 0 && !/\s/.test(input.text[pos - 1]) ? " " : ""
+            input.insert(pos, before + token)
+        }
+        if (sorted.attach.length > 0)
+            placeholders(Attachments.add(sorted.attach), sorted.attach.length)
+        input.forceActiveFocus()
+    }
+    function removeAttachment(key) { attachments = attachments.filter(a => a.key !== key) }
+    function takeAttachments() {
+        const out = readyAttachments.map(a => ({ path: a.path, name: a.name, kind: a.kind, mediaType: a.mediaType,
+                                                 width: a.width, height: a.height, bytes: a.bytes }))
+        attachments = []
+        return out
+    }
+    Connections {
+        target: Attachments
+        function onPrepared(ticket, items) {
+            if (!root.attachments.some(a => a.ticket === ticket)) return // removed meanwhile
+            const list = []
+            let placed = false
+            for (const a of root.attachments) {
+                if (a.ticket !== ticket) { list.push(a); continue }
+                if (placed) continue
+                placed = true // where the placeholders were
+                for (const it of items) {
+                    if (list.some(x => !x.loading && x.path === it.path)) continue // the same picture twice
+                    list.push(Object.assign({ key: ++root.attachmentKey, ticket: -1, loading: false }, it))
+                }
+            }
+            root.attachments = list
+        }
+        function onFailed(ticket, errors) {
+            root.attachments = root.attachments.filter(a => !(a.loading && a.ticket === ticket))
+            Workspace.toastRequested(errors.join("\n"), "danger")
+        }
+    }
 
     // While busy, Enter queues the message (the session decides); idle, it sends.
     function submit() {
         const text = input.text
-        if (text.trim().length === 0) return
+        if (!root.canSend) return
         input.text = "" // before emitting: the handler may replace this view
-        Workspace.rememberPrompt(text)
-        root.submitted(text)
+        if (text.trim().length > 0) Workspace.rememberPrompt(text)
+        root.submitted(text, root.takeAttachments())
     }
     function submitNow() {
         const text = input.text
+        if (root.preparing) return
         input.text = ""
         if (text.trim().length > 0) Workspace.rememberPrompt(text)
-        root.submitNowRequested(text)
+        root.submitNowRequested(text, root.takeAttachments())
     }
     function handleReturn(event) {
         // The specific Return/Enter handlers run before Keys.onPressed: the open "@" list
@@ -177,6 +239,119 @@ Rectangle {
         anchors.leftMargin: Theme.spaceMd + 2
         spacing: Theme.spaceSm
 
+        // Attached pictures (thumbnails) and files, each with × to take it back.
+        Flow {
+            id: strip
+            visible: root.attachments.length > 0
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.spaceXxs
+            spacing: Theme.spaceSm
+            Repeater {
+                model: root.attachments
+                delegate: Item {
+                    id: tile
+                    required property var modelData
+                    readonly property bool picture: modelData.kind === "image"
+                    width: picture ? Theme.sizeAttachment : Math.min(fileRow.implicitWidth + 2 * Theme.spaceMd, 220)
+                    height: Theme.sizeAttachment
+                    HoverHandler { id: tileHover }
+
+                    Rectangle {
+                        id: frame
+                        anchors.fill: parent
+                        radius: Theme.radiusLg
+                        color: Theme.bgActive
+                        clip: true
+                        // Still being read and scaled: a quiet pulse.
+                        SequentialAnimation on opacity {
+                            running: tile.modelData.loading
+                            loops: Animation.Infinite
+                            alwaysRunToEnd: true
+                            NumberAnimation { from: 1; to: 0.55; duration: Theme.motionSlow * 3; easing.type: Easing.InOutSine }
+                            NumberAnimation { from: 0.55; to: 1; duration: Theme.motionSlow * 3; easing.type: Easing.InOutSine }
+                        }
+                        SxRoundedImage {
+                            visible: tile.picture && !tile.modelData.loading
+                            anchors.fill: parent
+                            source: visible ? Attachments.fileUrl(tile.modelData.path) : ""
+                            background: Theme.bgSurface
+                        }
+                        Row {
+                            id: fileRow
+                            visible: !tile.picture && !tile.modelData.loading
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Theme.spaceMd
+                            spacing: Theme.spaceSm
+                            SxIcon { name: "file-text"; size: Theme.sizeIconLg; color: Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                SxLabel {
+                                    text: tile.modelData.name || ""
+                                    font.pixelSize: Theme.fontSizeSm
+                                    width: Math.min(implicitWidth, 220 - 2 * Theme.spaceMd - Theme.sizeIconLg - Theme.spaceSm)
+                                    elide: Text.ElideMiddle
+                                }
+                                SxLabel {
+                                    text: tile.modelData.bytes >= 1024 ? Math.round(tile.modelData.bytes / 1024) + " KB" : (tile.modelData.bytes || 0) + " B"
+                                    muted: true
+                                    font.pixelSize: Theme.fontSizeXs
+                                }
+                            }
+                        }
+                        SxIcon {
+                            visible: tile.modelData.loading
+                            anchors.centerIn: parent
+                            name: "file-image"
+                            size: Theme.sizeIconLg
+                            color: Theme.textMuted
+                        }
+                    }
+                    // Hairline (pictures draw their own).
+                    Rectangle {
+                        visible: !tile.picture || tile.modelData.loading
+                        anchors.fill: parent
+                        radius: Theme.radiusLg
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Theme.border
+                    }
+                    SxToolTip {
+                        visible: tileHover.hovered && !tile.modelData.loading
+                        text: tile.picture ? qsTr("%1 · %2×%3").arg(tile.modelData.name).arg(tile.modelData.width).arg(tile.modelData.height)
+                                           : tile.modelData.name || ""
+                    }
+                    // Take it back.
+                    T.AbstractButton {
+                        id: removeBtn
+                        width: Theme.sizeControlSm - Theme.spaceXs
+                        height: width
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.margins: -Theme.spaceXs
+                        visible: tileHover.hovered || removeBtn.hovered || removeBtn.visualFocus
+                        hoverEnabled: true
+                        focusPolicy: Qt.NoFocus
+                        Accessible.name: qsTr("Remove %1").arg(tile.modelData.name || qsTr("attachment"))
+                        onClicked: root.removeAttachment(tile.modelData.key)
+                        background: Rectangle {
+                            radius: width / 2
+                            color: removeBtn.hovered ? Theme.textPrimary : Theme.bgElevated
+                            border.width: 1
+                            border.color: Theme.borderStrong
+                        }
+                        contentItem: Item {
+                            SxIcon {
+                                anchors.centerIn: parent
+                                name: "x"
+                                size: Theme.sizeIconSm - 4
+                                color: removeBtn.hovered ? Theme.bgElevated : Theme.textPrimary
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Grows with the text up to a maximum, then scrolls (wheel, keys, the cursor stays
         // in view). Shift+Enter starts a new line.
         Flickable {
@@ -216,6 +391,27 @@ Rectangle {
             font.pixelSize: Theme.fontSizeLg
             topPadding: Theme.spaceXs
             Keys.onPressed: (event) => {
+                // Ctrl+V with a picture (a screenshot) or files copied in a file manager.
+                if (event.matches(StandardKey.Paste)) {
+                    if (Attachments.clipboardHasImage()) {
+                        root.placeholders(Attachments.pasteImage(), 1)
+                        event.accepted = true
+                        return
+                    }
+                    const files = Attachments.clipboardFiles()
+                    if (files.length > 0) {
+                        root.addUrls(files)
+                        event.accepted = true
+                        return
+                    }
+                }
+                // Backspace at the very start takes back the last attachment.
+                if (event.key === Qt.Key_Backspace && input.cursorPosition === 0 && input.selectedText.length === 0
+                        && root.attachments.length > 0 && !root.mentionOpen) {
+                    root.removeAttachment(root.attachments[root.attachments.length - 1].key)
+                    event.accepted = true
+                    return
+                }
                 if (!root.mentionOpen) {
                     if (event.key === Qt.Key_Up && !(event.modifiers & Qt.ShiftModifier) && root.onFirstLine()
                             && (input.length === 0 || root.recall >= 0))
@@ -261,7 +457,14 @@ Rectangle {
             Layout.fillWidth: true
             spacing: Theme.spaceXxs
 
-            SxIconButton { iconName: "paperclip"; tooltip: qsTr("Attach files or images"); size: Theme.sizeControlSm + 2; iconSize: Theme.sizeIconSm }
+            // Pictures and files: also by dropping them here or pasting (Ctrl+V).
+            SxIconButton {
+                iconName: "plus"
+                tooltip: qsTr("Add images or files")
+                size: Theme.sizeControlSm + 2
+                iconSize: Theme.sizeIconMd
+                onClicked: filePicker.open()
+            }
             Rectangle { implicitWidth: 1; implicitHeight: 14; color: Theme.border; Layout.leftMargin: Theme.spaceXs; Layout.rightMargin: Theme.spaceXs }
 
             SxModelPicker {
@@ -334,18 +537,59 @@ Rectangle {
             SxButton {
                 variant: "primary"
                 round: true
-                iconName: !root.busy ? "send" : root.hasText ? "layers" : "x"
+                iconName: !root.busy ? "send" : root.hasContent ? "layers" : "x"
                 implicitWidth: Theme.sizeControlMd
-                Accessible.name: !root.busy ? qsTr("Send") : root.hasText ? qsTr("Add to queue") : qsTr("Stop")
-                enabled: root.busy || root.hasText
-                onClicked: root.busy && !root.hasText ? root.stopRequested() : root.submit()
+                Accessible.name: !root.busy ? qsTr("Send") : root.hasContent ? qsTr("Add to queue") : qsTr("Stop")
+                // While a picture is still being prepared, sending waits for it.
+                enabled: root.busy && !root.hasContent || root.canSend
+                onClicked: root.busy && !root.hasContent ? root.stopRequested() : root.submit()
                 SxToolTip {
                     visible: parent.hovered
-                    text: !root.busy ? qsTr("Send (Enter)")
-                        : root.hasText ? qsTr("Add to queue (Enter) · Send now (Ctrl+Enter)")
+                    text: root.preparing ? qsTr("Preparing attachments…")
+                        : !root.busy ? qsTr("Send (Enter)")
+                        : root.hasContent ? qsTr("Add to queue (Enter) · Send now (Ctrl+Enter)")
                         : qsTr("Stop the agent")
                 }
             }
+        }
+    }
+
+    FileDialog {
+        id: filePicker
+        title: qsTr("Add images or files")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [qsTr("Images and text files (*)"), qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp)")]
+        onAccepted: root.addUrls(selectedFiles)
+    }
+
+    // Drop pictures and files from the file manager or the Files panel.
+    DropArea {
+        id: drop
+        anchors.fill: parent
+        keys: ["text/uri-list"]
+        onEntered: (drag) => {
+            if (!drag.hasUrls) { drag.accepted = false; return }
+            drag.accept(Qt.CopyAction) // never a move: the Files panel would move the file
+        }
+        onDropped: (dropEvent) => {
+            if (!dropEvent.hasUrls) return
+            dropEvent.accept(Qt.CopyAction)
+            root.addUrls(dropEvent.urls)
+        }
+    }
+    Rectangle {
+        anchors.fill: parent
+        radius: root.radius
+        visible: drop.containsDrag
+        color: Theme.bgSurface
+        opacity: 0.94
+        border.width: 1
+        border.color: Theme.accent
+        Row {
+            anchors.centerIn: parent
+            spacing: Theme.spaceSm
+            SxIcon { name: "plus"; size: Theme.sizeIconMd; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+            SxLabel { text: qsTr("Drop to attach"); font.weight: Theme.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
         }
     }
 
@@ -429,11 +673,13 @@ Rectangle {
         }
     }
 
-    // Dev hook (--open popover:mention): a query typed in the composer.
+    // Dev hooks (--open popover:mention, slash, attach:<paths>).
     Connections {
         target: Workspace
         function onDevOpen(what) {
             if (what === "slash") { input.forceActiveFocus(); root.setText("/"); return }
+            // --open "attach:<path>|<path>": as if dropped on the composer.
+            if (what.indexOf("attach:") === 0) { root.addUrls(what.substring(7).split("|")); return }
             if (what !== "mention") return
             input.forceActiveFocus()
             root.setText("Fix the colours in @design/tokens.json and look at @READ")

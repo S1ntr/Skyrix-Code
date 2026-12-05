@@ -80,15 +80,19 @@ Flickable {
             id: u
             readonly property var d: parent
             // Attached @mentions: "path<TAB>lines<TAB>kind<TAB>note" per line.
-            readonly property var chips: u.d && u.d.meta.length > 0
-                ? u.d.meta.split("\n").map(l => { const f = l.split("\t"); return { path: f[0], lines: f[1] || "", isDir: f[2] === "dir", note: f[3] || "" } })
+            // Attached pictures and files: "path<TAB><TAB>image|attachment<TAB><TAB>name".
+            readonly property var all: u.d && u.d.meta.length > 0
+                ? u.d.meta.split("\n").map(l => { const f = l.split("\t"); return { path: f[0], lines: f[1] || "", kind: f[2] || "file", isDir: f[2] === "dir", note: f[3] || "", name: f[4] || "" } })
                 : []
+            readonly property var chips: all.filter(c => c.kind !== "image")
+            readonly property var pictures: all.filter(c => c.kind === "image")
+            readonly property bool hasText: u.d ? u.d.text.length > 0 : false
             // The text with the attached mentions in the accent colour.
             readonly property string richText: {
                 if (!u.d) return ""
                 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
                 let out = esc(u.d.text)
-                for (const c of u.chips) {
+                for (const c of u.chips.filter(c => c.kind !== "attachment")) {
                     const plain = "@" + c.path, quoted = "@\"" + c.path + "\""
                     const range = c.lines.length > 0 ? ":" + c.lines : ""
                     for (const tok of [quoted + range, plain + range]) {
@@ -98,13 +102,14 @@ Flickable {
                 }
                 return out.replace(/\n/g, "<br>")
             }
-            implicitHeight: bubble.height + (chips.length > 0 ? chipFlow.height + Theme.spaceXs : 0)
+            implicitHeight: (pictures.length > 0 ? pictureFlow.height + (hasText ? Theme.spaceXs : 0) : 0)
+                            + (hasText ? bubble.height : 0) + (chips.length > 0 ? chipFlow.height + Theme.spaceXs : 0)
             HoverHandler { id: userHover }
             // Rewind: go back to before this message (files and conversation).
             SxIconButton {
                 anchors.right: bubble.left
                 anchors.rightMargin: Theme.spaceXs
-                anchors.verticalCenter: bubble.verticalCenter
+                anchors.verticalCenter: u.hasText ? bubble.verticalCenter : pictureFlow.verticalCenter
                 visible: (userHover.hovered || hovered) && !root.running && u.d && Number(u.d.title) > 0
                 iconName: "rotate-ccw"
                 size: Theme.sizeControlSm
@@ -115,8 +120,35 @@ Flickable {
             // The user's turn: a quiet tonal bubble, no frame, the corner by the edge it
             // comes from tighter. Line spacing only for several lines, so one short line
             // sits in the middle of a compact pill.
+            // Pictures above the text, right-aligned like the bubble.
+            Flow {
+                id: pictureFlow
+                visible: u.pictures.length > 0
+                anchors.right: parent.right
+                width: parent.width * 0.75
+                height: visible ? implicitHeight : 0
+                layoutDirection: Qt.RightToLeft
+                spacing: Theme.spaceXs
+                Repeater {
+                    model: u.pictures.slice().reverse()
+                    delegate: SxRoundedImage {
+                        id: pic
+                        required property var modelData
+                        readonly property real aspect: sourceSize.height > 0 ? sourceSize.width / sourceSize.height : 1
+                        height: u.pictures.length === 1 ? Theme.sizeMessageImage : Theme.sizeMessageImage * 0.6
+                        width: Math.max(height * 0.5, Math.min(height * aspect, pictureFlow.width))
+                        source: Attachments.fileUrl(modelData.path)
+                        background: Theme.bgApp
+                        HoverHandler { id: picHover }
+                        SxToolTip { visible: picHover.hovered; text: pic.modelData.name }
+                    }
+                }
+            }
             Rectangle {
                 id: bubble
+                visible: u.hasText
+                anchors.top: pictureFlow.visible ? pictureFlow.bottom : parent.top
+                anchors.topMargin: pictureFlow.visible ? Theme.spaceXs : 0
                 anchors.right: parent.right
                 // At least as wide as one line is tall: a single character is a round pill.
                 width: Math.max(Math.ceil(lineMetrics.height) + 2 * (Theme.spaceSm + 1), Math.min(parent.width * 0.75, Math.ceil(txt.implicitWidth) + 2 * Theme.spaceMd + 2))
@@ -146,7 +178,7 @@ Flickable {
             Flow {
                 id: chipFlow
                 visible: u.chips.length > 0
-                anchors.top: bubble.bottom
+                anchors.top: u.hasText ? bubble.bottom : pictureFlow.bottom
                 anchors.topMargin: Theme.spaceXs
                 anchors.right: parent.right
                 width: parent.width * 0.8
@@ -157,11 +189,13 @@ Flickable {
                     delegate: T.AbstractButton {
                         id: chip
                         required property var modelData
-                        readonly property string name: modelData.path.substring(modelData.path.lastIndexOf("/") + 1)
+                        readonly property bool copy: modelData.kind === "attachment" // a file's copy, not a project file
+                        readonly property string name: copy && modelData.name.length > 0 ? modelData.name
+                                                     : modelData.path.substring(modelData.path.lastIndexOf("/") + 1)
                         implicitWidth: chipRow.implicitWidth + 2 * Theme.spaceSm
                         implicitHeight: Theme.sizeControlSm
                         hoverEnabled: true
-                        enabled: !modelData.isDir
+                        enabled: !modelData.isDir && !copy
                         onClicked: Workspace.openFile(modelData.path)
                         contentItem: Item {
                             Row {
@@ -170,7 +204,7 @@ Flickable {
                                 spacing: Theme.spaceXs + 1
                                 SxIcon {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    name: chip.modelData.isDir ? "folder" : "file"
+                                    name: chip.modelData.isDir ? "folder" : chip.copy ? "file-text" : "file"
                                     size: 12
                                     color: Theme.textMuted
                                 }
@@ -190,7 +224,7 @@ Flickable {
                         }
                         SxToolTip {
                             visible: chip.hovered
-                            text: chip.modelData.path + (chip.modelData.note.length > 0 ? " — " + chip.modelData.note : "")
+                            text: (chip.copy ? chip.name : chip.modelData.path) + (chip.modelData.note.length > 0 ? " — " + chip.modelData.note : "")
                         }
                     }
                 }

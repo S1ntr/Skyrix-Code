@@ -130,10 +130,11 @@ public:
     Q_INVOKABLE QVariantList slashCommandList() const;
     // Starts a turn in the current session (creating it from the draft). False when
     // there is no project or the session is already running.
-    Q_INVOKABLE bool send(const QString &text);
+    // attachments: as Attachments (QML) prepared them ({path, name, kind, mediaType, …}).
+    Q_INVOKABLE bool send(const QString &text, const QVariantList &attachments = {});
     // Sends right away: interrupts a running turn first. Empty text sends the
     // oldest queued message instead.
-    Q_INVOKABLE bool sendNow(const QString &text);
+    Q_INVOKABLE bool sendNow(const QString &text, const QVariantList &attachments = {});
     Q_INVOKABLE void sendQueuedNow(const QString &id);
     Q_INVOKABLE void removeQueued(const QString &id);
     // Removes a queued message and returns its text, for editing in the composer.
@@ -267,10 +268,12 @@ private:
     struct Queued {
         QString id;
         QString text;
+        QVariantList attachments;
     };
 
     TranscriptModel *transcriptFor(const QString &sessionId);
-    bool deliver(const QString &sessionId, const QString &text);
+    bool deliver(const QString &sessionId, const QString &text,
+                 const QVariantList &attachments = {});
     void drainQueue(const QString &sessionId);
     void saveQueues(); // app setting "queues": {session id: [text]}
     QString commandsDir() const;

@@ -1,0 +1,206 @@
+#include "core/Attachments.h"
+
+#include <QBuffer>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
+#include <QPainter>
+#include <QStringDecoder>
+
+namespace skyrix {
+
+namespace {
+
+QString hashName(const QByteArray &bytes)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha1).toHex().left(16));
+}
+
+bool writeFile(const QString &path, const QByteArray &bytes)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    if (QFileInfo::exists(path) && QFileInfo(path).size() == bytes.size())
+        return true; // the same content was attached before
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(bytes) == bytes.size();
+}
+
+QByteArray encode(const QImage &image, const char *format, int quality = -1)
+{
+    QByteArray out;
+    QBuffer buf(&out);
+    buf.open(QIODevice::WriteOnly);
+    image.save(&buf, format, quality);
+    return out;
+}
+
+} // namespace
+
+Attachment prepareImage(const QImage &source, const QString &name, const QString &storeDir,
+                        const AttachmentLimits &limits)
+{
+    Attachment a;
+    a.kind = QStringLiteral("image");
+    a.name = name.isEmpty() ? QStringLiteral("image.png") : name;
+    if (source.isNull()) {
+        a.error = QObject::tr("The picture could not be read.");
+        return a;
+    }
+    QImage img = source;
+    if (std::max(img.width(), img.height()) > limits.maxEdge)
+        img = img.scaled(limits.maxEdge, limits.maxEdge, Qt::KeepAspectRatio,
+                         Qt::SmoothTransformation);
+    QByteArray bytes = encode(img, "PNG");
+    QString ext = QStringLiteral("png");
+    a.mediaType = QStringLiteral("image/png");
+    if (bytes.size() > limits.maxImageBytes) {
+        // A photo: JPEG, on white where it was transparent; smaller until it fits.
+        QImage flat(img.size(), QImage::Format_RGB32);
+        flat.fill(Qt::white);
+        {
+            QPainter p(&flat);
+            p.drawImage(0, 0, img);
+        }
+        int quality = 85;
+        bytes = encode(flat, "JPEG", quality);
+        while (bytes.size() > limits.maxImageBytes && flat.width() > 64) {
+            if (quality > 60)
+                quality -= 15;
+            else
+                flat = flat.scaled(flat.width() * 3 / 4, flat.height() * 3 / 4, Qt::KeepAspectRatio,
+                                   Qt::SmoothTransformation);
+            bytes = encode(flat, "JPEG", quality);
+        }
+        img = std::move(flat);
+        ext = QStringLiteral("jpg");
+        a.mediaType = QStringLiteral("image/jpeg");
+    }
+    a.width = img.width();
+    a.height = img.height();
+    a.bytes = bytes.size();
+    a.path = QDir(storeDir).filePath(hashName(bytes) + QLatin1Char('.') + ext);
+    if (bytes.isEmpty() || !writeFile(a.path, bytes))
+        a.error = QObject::tr("The picture could not be saved.");
+    return a;
+}
+
+Attachment prepareAttachment(const QString &sourcePath, const QString &storeDir,
+                             const AttachmentLimits &limits)
+{
+    Attachment a;
+    const QFileInfo info(sourcePath);
+    a.name = info.fileName();
+    if (!info.isFile()) {
+        a.error = info.isDir() ? QObject::tr("%1 is a folder.").arg(a.name)
+                               : QObject::tr("%1 was not found.").arg(a.name);
+        return a;
+    }
+
+    QImageReader reader(sourcePath);
+    reader.setAutoTransform(true);
+    const QByteArray format = reader.format().toLower();
+    if (!format.isEmpty() && reader.canRead() && format != "svg" && format != "pdf") {
+        // Formats the APIs take as they are, when small enough: kept byte for byte
+        // (an animated GIF stays animated).
+        static const QList<QByteArray> direct = {"png", "jpeg", "jpg", "gif", "webp"};
+        const QSize size = reader.size();
+        if (direct.contains(format) && info.size() <= limits.maxImageBytes && size.isValid() &&
+            std::max(size.width(), size.height()) <= limits.maxEdge) {
+            QFile f(sourcePath);
+            if (f.open(QIODevice::ReadOnly)) {
+                const QByteArray bytes = f.readAll();
+                const QString ext =
+                    format == "jpg" ? QStringLiteral("jpeg") : QString::fromLatin1(format);
+                a.kind = QStringLiteral("image");
+                a.mediaType = QStringLiteral("image/") + ext;
+                a.width = size.width();
+                a.height = size.height();
+                a.bytes = bytes.size();
+                a.path = QDir(storeDir).filePath(hashName(bytes) + QLatin1Char('.') + ext);
+                if (!writeFile(a.path, bytes))
+                    a.error = QObject::tr("The picture could not be saved.");
+                return a;
+            }
+        }
+        const Attachment img = prepareImage(reader.read(), a.name, storeDir, limits);
+        return img;
+    }
+
+    // Anything else must be text.
+    a.kind = QStringLiteral("file");
+    a.mediaType = QStringLiteral("text/plain");
+    if (info.size() > limits.maxFileBytes) {
+        a.error =
+            QObject::tr("%1 is too large to attach (%2 KB at most). Mention it with @ instead.")
+                .arg(a.name)
+                .arg(limits.maxFileBytes / 1024);
+        return a;
+    }
+    QFile f(sourcePath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        a.error = QObject::tr("%1 could not be read.").arg(a.name);
+        return a;
+    }
+    const QByteArray bytes = f.readAll();
+    QStringDecoder utf8(QStringDecoder::Utf8);
+    (void)utf8.decode(bytes); // only whether it is valid UTF-8
+    if (utf8.hasError() || bytes.contains('\0')) {
+        a.error = QObject::tr("%1 is neither text nor a picture.").arg(a.name);
+        return a;
+    }
+    a.bytes = bytes.size();
+    a.path = QDir(storeDir).filePath(hashName(bytes) + QLatin1Char('/') + a.name);
+    if (!writeFile(a.path, bytes))
+        a.error = QObject::tr("%1 could not be saved.").arg(a.name);
+    return a;
+}
+
+QJsonObject attachmentBlock(const Attachment &a)
+{
+    QFile f(a.path);
+    if (a.path.isEmpty() || !f.open(QIODevice::ReadOnly))
+        return {};
+    const QByteArray bytes = f.readAll();
+    // "path<TAB>lines<TAB>kind<TAB>note<TAB>name", as the transcript reads mention chips.
+    // Kinds: "image", "attachment" (a file's copy; "file" is an @mention of the project).
+    const QString chip =
+        a.path + QStringLiteral("\t\t") +
+        (a.kind == QLatin1String("image") ? a.kind : QStringLiteral("attachment")) +
+        QStringLiteral("\t\t") + a.name;
+    if (a.kind == QLatin1String("image"))
+        return {{"type", "image"},
+                {"source", QJsonObject{{"type", "base64"},
+                                       {"media_type", a.mediaType},
+                                       {"data", QString::fromLatin1(bytes.toBase64())}}},
+                {"skyrix_mention", chip}};
+    QString name = a.name;
+    name.replace(QLatin1Char('"'), QLatin1Char('\''));
+    return {{"type", "text"},
+            {"text",
+             QStringLiteral("<file name=\"%1\">\n%2\n</file>").arg(name, QString::fromUtf8(bytes))},
+            {"skyrix_mention", chip}};
+}
+
+QVariantMap attachmentToVariant(const Attachment &a)
+{
+    return {{"path", a.path},   {"name", a.name},     {"kind", a.kind},  {"mediaType", a.mediaType},
+            {"width", a.width}, {"height", a.height}, {"bytes", a.bytes}};
+}
+
+Attachment attachmentFromVariant(const QVariantMap &m)
+{
+    Attachment a;
+    a.path = m.value("path").toString();
+    a.name = m.value("name").toString();
+    a.kind = m.value("kind").toString();
+    a.mediaType = m.value("mediaType").toString();
+    a.width = m.value("width").toInt();
+    a.height = m.value("height").toInt();
+    a.bytes = m.value("bytes").toLongLong();
+    return a;
+}
+
+} // namespace skyrix

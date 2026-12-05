@@ -8,6 +8,7 @@
 #include "app/SessionManager.h"
 #include "app/StatsController.h"
 #include "app/TranscriptModel.h"
+#include "core/Attachments.h"
 #include "core/Database.h"
 #include "core/SessionStore.h"
 #include "core/Skills.h"
@@ -1300,6 +1301,54 @@ private slots:
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
         QCOMPARE(msgs.size(), 4);
         QCOMPARE(msgs[2].content[0].toObject()["text"].toString(), QStringLiteral("second"));
+    }
+
+    void picturesGoWithTheMessageAndTheQueue()
+    {
+        Env env;
+        QImage img(30, 20, QImage::Format_RGB32);
+        img.fill(Qt::blue);
+        const Attachment a = prepareImage(img, "shot.png", env.projectDir + "/../store");
+        QVERIFY(a.error.isEmpty());
+        const QVariantList pics{attachmentToVariant(a)};
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("", pics));          // a picture alone is a message
+        QVERIFY(sm.send("and this?", pics)); // queued with its picture
+        QCOMPARE(sm.queue()[0].toMap()["attachments"].toList().size(), 1);
+        // The queue survives a restart with its pictures.
+        {
+            SessionManager again(env.db.connectionName(), &env.registry, &env.stats);
+            again.openSession(sm.currentSessionId());
+            QCOMPARE(again.queue()[0].toMap()["attachments"].toList().size(), 1);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(env.server.requests().size(), 2, 5000);
+        QVERIFY(waitIdle(sm));
+        const QJsonArray first =
+            QJsonDocument::fromJson(env.server.requests()[0].body).object()["messages"].toArray();
+        const QJsonArray content = first[0].toObject()["content"].toArray();
+        QCOMPARE(content.size(), 1);
+        QCOMPARE(content[0].toObject()["type"].toString(), QStringLiteral("image"));
+        QVERIFY(!content[0].toObject().contains("skyrix_mention"));
+        const QJsonArray second = lastRequest(env.server)["messages"].toArray();
+        const QJsonArray last = second[2].toObject()["content"].toArray();
+        QCOMPARE(last[0].toObject()["text"].toString(), QStringLiteral("and this?"));
+        QCOMPARE(last[1].toObject()["type"].toString(), QStringLiteral("image"));
+
+        // The transcript shows the picture-only message too, with its chip.
+        auto *t = sm.transcript();
+        int users = 0;
+        for (int r = 0; r < t->rowCount(); ++r)
+            if (t->data(t->index(r, 0), TranscriptModel::KindRole).toString() == "user") {
+                ++users;
+                QVERIFY(t->data(t->index(r, 0), TranscriptModel::MetaRole)
+                            .toString()
+                            .contains("\timage\t"));
+            }
+        QCOMPARE(users, 2);
     }
 
     void sendNowInterruptsAndQueuePauses()

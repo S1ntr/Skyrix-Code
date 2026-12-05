@@ -7,6 +7,7 @@
 #include <QQmlEngine>
 
 #include "app/AccountsController.h"
+#include "app/AttachmentsController.h"
 #include "app/EditorController.h"
 #include "app/FileTreeModel.h"
 #include "app/MarkdownService.h"
@@ -91,6 +92,19 @@ struct ProvidersSingleton {
 public:
     static inline skyrix::ProvidersController *instance = nullptr;
     static skyrix::ProvidersController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct AttachmentsSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::AttachmentsController)
+    QML_NAMED_ELEMENT(Attachments)
+    QML_SINGLETON
+public:
+    static inline skyrix::AttachmentsController *instance = nullptr;
+    static skyrix::AttachmentsController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

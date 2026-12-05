@@ -31,8 +31,8 @@ Item {
             width: parent.width
             large: true
             enabled: root.project !== null
-            onSubmitted: (text) => Sessions.send(text)
-            onSubmitNowRequested: (text) => Sessions.sendNow(text)
+            onSubmitted: (text, attachments) => Sessions.send(text, attachments)
+            onSubmitNowRequested: (text, attachments) => Sessions.sendNow(text, attachments)
             // Dev hook (--open send:<text>): submits through the real composer path.
             Connections {
                 target: Workspace
