@@ -55,6 +55,7 @@
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
 #include "providers/ProviderRegistry.h"
+#include "providers/acp/AcpProvider.h"
 #include "providers/anthropic/AnthropicProvider.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
 #include "providers/codex_cli/CodexProvider.h"
@@ -305,6 +306,32 @@ int main(int argc, char *argv[])
         });
         codexPlan->setTurnsDisabled(parser.isSet(demoUsageOpt));
         registry.add(std::move(codexPlan));
+    }
+    // Gemini and OpenCode: turns through their own CLI in ACP mode, as the active account.
+    for (const skyrix::acp::AgentSpec &spec :
+         {skyrix::acp::AgentSpec::gemini(), skyrix::acp::AgentSpec::opencode()}) {
+        auto agent = std::make_unique<skyrix::acp::Provider>(spec);
+        const QString service = spec.service;
+        agent->setAccountSource([&accounts, service] {
+            skyrix::acp::AccountRef ref;
+            if (const auto a = accounts.activeAccount(service)) {
+                ref.id = a->id;
+                ref.executable = accounts.executable(service);
+                ref.env = accounts.environmentFor(*a);
+                ref.signedIn = a->signedIn;
+                ref.models = a->models;
+            }
+            return ref;
+        });
+        agent->setSessionMap(
+            [&cliSessions](const QString &key) {
+                return cliSessions.setting(QStringLiteral("cli.session.") + key);
+            },
+            [&cliSessions](const QString &key, const QString &value) {
+                cliSessions.setSetting(QStringLiteral("cli.session.") + key, value);
+            });
+        agent->setTurnsDisabled(parser.isSet(demoUsageOpt));
+        registry.add(std::move(agent));
     }
     skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(),
                                           &registry);

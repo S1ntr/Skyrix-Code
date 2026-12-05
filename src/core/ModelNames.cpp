@@ -83,6 +83,10 @@ ModelVendor modelVendor(const QString &provider, const QString &model)
         return toVendor(*byId(QStringLiteral("anthropic")));
     if (m.startsWith(QLatin1String("sub:codex:")))
         return toVendor(*byId(QStringLiteral("openai")));
+    if (m.startsWith(QLatin1String("sub:gemini:")))
+        return toVendor(*byId(QStringLiteral("google")));
+    if (m.startsWith(QLatin1String("sub:opencode:")))
+        m = m.mid(13); // the agent's own provider/model
     // Routers name the vendor first: "meta-llama/llama-3.3-70b".
     if (const qsizetype slash = m.indexOf(QLatin1Char('/')); slash > 0) {
         const QString slug = m.left(slash);
@@ -107,6 +111,8 @@ ModelVendor modelVendor(const QString &provider, const QString &model)
         return toVendor(*byId(QStringLiteral("anthropic")));
     if (p == QLatin1String("codex-subscription"))
         return toVendor(*byId(QStringLiteral("openai")));
+    if (p == QLatin1String("gemini-subscription"))
+        return toVendor(*byId(QStringLiteral("google")));
     if (const VendorEntry *e = byId(p))
         return toVendor(*e);
     if (p == QLatin1String("ollama"))
@@ -130,6 +136,10 @@ QString modelNameFromId(const QString &model)
         s = QStringLiteral("claude-") + s.mid(11); // plan alias: "opus" -> Claude Opus
     if (s.startsWith(QLatin1String("sub:codex:")))
         s = s.mid(10);
+    else if (s.startsWith(QLatin1String("sub:gemini:")))
+        s = s.mid(11);
+    else if (s.startsWith(QLatin1String("sub:opencode:")))
+        s = s.mid(13);
     s = s.mid(s.lastIndexOf(QLatin1Char('/')) + 1);
     static const QRegularExpression bracket(QStringLiteral("\\[[^\\]]*\\]$"));
     s.remove(bracket); // "claude-opus-4-1[1m]"

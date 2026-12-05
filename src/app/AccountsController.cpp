@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 
 #include "core/SessionStore.h"
+#include "providers/acp/AcpProvider.h"
 #include "providers/claude_cli/CliInfo.h"
 #include "providers/codex_cli/CodexInfo.h"
 
@@ -387,6 +388,33 @@ void AccountsController::requestInfo(const QString &id, bool force)
         m_infoAt.insert(id, now);
         return probeCodex(id, false);
     }
+    if (a->service == QLatin1String("gemini") || a->service == QLatin1String("opencode")) {
+        // The models: from a session the agent opens over ACP (no prompt, nothing used).
+        const QString exe = executable(a->service);
+        if (exe.isEmpty() || !a->signedIn)
+            return;
+        m_infoAt.insert(id, now);
+        auto *r =
+            new acp::InfoRequest(a->service == QLatin1String("gemini") ? acp::AgentSpec::gemini()
+                                                                       : acp::AgentSpec::opencode(),
+                                 exe, environmentFor(*a), a->configDir, this);
+        connect(r, &acp::InfoRequest::finished, this,
+                [this, r, id](bool ok, const QJsonArray &models, const QString &) {
+                    QTimer::singleShot(3000, r, &QObject::deleteLater);
+                    auto acc = m_store.account(id);
+                    if (!ok || !acc || models.isEmpty())
+                        return;
+                    const QString json =
+                        QString::fromUtf8(QJsonDocument(models).toJson(QJsonDocument::Compact));
+                    if (json == acc->models)
+                        return;
+                    acc->models = json;
+                    m_store.update(*acc);
+                    emit changed();
+                });
+        r->start();
+        return;
+    }
     if (a->service != QLatin1String("claude"))
         return; // no limits to ask for
     claudecli::AccountRef ref;
@@ -502,6 +530,8 @@ void AccountsController::probeFiles(const QString &id, AgentService::Probe probe
     acc->checkedAt = QDateTime::currentDateTime();
     m_store.update(*acc);
     emit changed();
+    if (acc->signedIn)
+        requestInfo(id, true); // the models it runs
 }
 
 void AccountsController::refreshAll()
@@ -641,6 +671,21 @@ void AccountsController::seedDemo()
         c.weeklyResets = now.addDays(5);
         c.models = QString::fromUtf8(QJsonDocument(codexModels).toJson(QJsonDocument::Compact));
         m_store.add(c);
+    }
+    // OpenCode, its models as its ACP session lists them.
+    {
+        AgentAccount o;
+        o.id = QStringLiteral("demo-opencode");
+        o.service = QStringLiteral("opencode");
+        o.plan = QStringLiteral("zen");
+        o.configDir = QDir::cleanPath(m_dataDir + QStringLiteral("/accounts/opencode/") + o.id);
+        o.signedIn = true;
+        o.active = true;
+        o.createdAt = now.addSecs(5);
+        o.models = QStringLiteral(
+            "[{\"value\":\"opencode/big-pickle\",\"name\":\"opencode/Big Pickle\"},"
+            "{\"value\":\"opencode/grok-code\",\"name\":\"opencode/Grok Code Fast\"}]");
+        m_store.add(o);
     }
     emit changed();
 }

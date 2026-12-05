@@ -290,7 +290,9 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
 
     // Official CLIs read pictures by path themselves.
     const bool cliPictures = targetProvider == QLatin1String("claude-subscription") ||
-                             targetProvider == QLatin1String("codex-subscription");
+                             targetProvider == QLatin1String("codex-subscription") ||
+                             targetProvider == QLatin1String("gemini-subscription") ||
+                             targetProvider == QLatin1String("opencode-subscription");
     QJsonArray out;
     for (const MessageRecord &m : messages) {
         const bool foreign = m.role == QLatin1String("assistant") && !targetProvider.isEmpty() &&

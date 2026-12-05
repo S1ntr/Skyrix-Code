@@ -1,0 +1,319 @@
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <cstdio>
+#include <iostream>
+#include <string>
+
+#include "core/ToolLabels.h"
+#include "providers/acp/AcpProvider.h"
+
+using namespace skyrix;
+using namespace skyrix::acp;
+
+namespace {
+
+void say(const QJsonObject &o)
+{
+    const QByteArray line = QJsonDocument(o).toJson(QJsonDocument::Compact) + '\n';
+    std::fwrite(line.constData(), 1, size_t(line.size()), stdout);
+    std::fflush(stdout);
+}
+
+QJsonObject update(const QJsonObject &u)
+{
+    return {{"method", "session/update"},
+            {"params", QJsonObject{{"sessionId", "s1"}, {"update", u}}}};
+}
+
+// Stands in for an ACP agent (the test runs itself with "acp-fake"): a session with a model
+// selector and a plan mode, a prompt that thinks, asks to run a command, edits a file and
+// answers. Lines it got go to SKYRIX_FAKE_LOG.
+int fakeAgent()
+{
+    QFile log(qEnvironmentVariable("SKYRIX_FAKE_LOG"));
+    log.open(QIODevice::WriteOnly);
+    std::string raw;
+    QJsonValue promptId;
+    while (std::getline(std::cin, raw)) {
+        const QByteArray line = QByteArray::fromStdString(raw).trimmed();
+        log.write(line + '\n');
+        log.flush();
+        const QJsonObject m = QJsonDocument::fromJson(line).object();
+        const QString method = m.value("method").toString();
+        const QJsonValue id = m.value("id");
+        const QJsonObject models{
+            {"id", "model"},
+            {"category", "model"},
+            {"type", "select"},
+            {"currentValue", "fast"},
+            {"options", QJsonArray{QJsonObject{{"value", "fast"}, {"name", "Fast"}},
+                                   QJsonObject{{"value", "smart"}, {"name", "Smart"}}}}};
+        if (method == QLatin1String("initialize")) {
+            say({{"id", id},
+                 {"result",
+                  QJsonObject{{"protocolVersion", 1},
+                              {"agentCapabilities", QJsonObject{{"loadSession", true}}}}}});
+        } else if (method == QLatin1String("session/new")) {
+            say({{"id", id},
+                 {"result",
+                  QJsonObject{{"sessionId", "s1"},
+                              {"configOptions", QJsonArray{models}},
+                              {"modes", QJsonObject{{"currentModeId", "build"},
+                                                    {"availableModes",
+                                                     QJsonArray{QJsonObject{{"id", "build"}},
+                                                                QJsonObject{{"id", "plan"}}}}}}}}});
+        } else if (method == QLatin1String("session/load")) {
+            say(update({{"sessionUpdate", "agent_message_chunk"},
+                        {"content", QJsonObject{{"type", "text"}, {"text", "OLD HISTORY"}}}}));
+            say({{"id", id}, {"result", QJsonObject{{"configOptions", QJsonArray{models}}}}});
+        } else if (method == QLatin1String("session/set_config_option") ||
+                   method == QLatin1String("session/set_mode")) {
+            say({{"id", id}, {"result", QJsonObject()}});
+        } else if (method == QLatin1String("session/prompt")) {
+            promptId = id;
+            say(update({{"sessionUpdate", "agent_thought_chunk"},
+                        {"content", QJsonObject{{"type", "text"}, {"text", "Thinking"}}}}));
+            say(update({{"sessionUpdate", "tool_call"},
+                        {"toolCallId", "t1"},
+                        {"title", "Run tests"},
+                        {"kind", "execute"},
+                        {"status", "pending"},
+                        {"rawInput", QJsonObject{{"command", "make test"}}}}));
+            say({{"id", 77},
+                 {"method", "session/request_permission"},
+                 {"params",
+                  QJsonObject{{"sessionId", "s1"},
+                              {"toolCall", QJsonObject{{"toolCallId", "t1"}}},
+                              {"options", QJsonArray{QJsonObject{{"optionId", "yes"},
+                                                                 {"name", "Allow"},
+                                                                 {"kind", "allow_once"}},
+                                                     QJsonObject{{"optionId", "no"},
+                                                                 {"name", "Reject"},
+                                                                 {"kind", "reject_once"}}}}}}});
+        } else if (id.toInteger() == 77) {
+            const bool ok = m.value("result")
+                                .toObject()
+                                .value("outcome")
+                                .toObject()
+                                .value("optionId")
+                                .toString() == QLatin1String("yes");
+            say(update({{"sessionUpdate", "tool_call_update"},
+                        {"toolCallId", "t1"},
+                        {"status", ok ? "completed" : "failed"},
+                        {"content",
+                         QJsonArray{QJsonObject{
+                             {"type", "content"},
+                             {"content", QJsonObject{{"type", "text"},
+                                                     {"text", ok ? "2 passed" : "denied"}}}}}}}));
+            say(update(
+                {{"sessionUpdate", "tool_call"},
+                 {"toolCallId", "t2"},
+                 {"title", "Edit a.py"},
+                 {"kind", "edit"},
+                 {"status", "completed"},
+                 {"content", QJsonArray{QJsonObject{
+                                 {"type", "diff"},
+                                 {"path", qEnvironmentVariable("SKYRIX_FAKE_ROOT") + "/a.py"},
+                                 {"oldText", "x = 1\n"},
+                                 {"newText", "x = 2\ny = 3\n"}}}}}));
+            say(update({{"sessionUpdate", "agent_message_chunk"},
+                        {"content", QJsonObject{{"type", "text"}, {"text", "All "}}}}));
+            say(update({{"sessionUpdate", "agent_message_chunk"},
+                        {"content", QJsonObject{{"type", "text"}, {"text", "done."}}}}));
+            say(update({{"sessionUpdate", "usage_update"}, {"used", 5000}, {"size", 200000}}));
+            say({{"id", promptId}, {"result", QJsonObject{{"stopReason", "end_turn"}}}});
+        }
+    }
+    return 0;
+}
+
+AgentSpec fakeSpec()
+{
+    AgentSpec s = AgentSpec::opencode();
+    s.args = {"acp-fake"};
+    return s;
+}
+
+} // namespace
+
+class TestAcp : public QObject {
+    Q_OBJECT
+private slots:
+    void decides()
+    {
+        QCOMPARE(decide("ask", "read"), QString("allow"));
+        QCOMPARE(decide("ask", "edit"), QString("ask"));
+        QCOMPARE(decide("ask", "execute"), QString("ask"));
+        QCOMPARE(decide("auto", "edit"), QString("allow"));
+        QCOMPARE(decide("auto", "execute"), QString("ask"));
+        QCOMPARE(decide("plan", "edit"), QString("reject"));
+        QCOMPARE(decide("plan", "search"), QString("allow"));
+        QCOMPARE(decide("full", "execute"), QString("allow"));
+    }
+
+    void models()
+    {
+        const QJsonArray config =
+            QJsonDocument::fromJson(
+                "[{\"id\":\"mode\",\"category\":\"mode\",\"options\":[]},"
+                "{\"id\":\"model\",\"category\":\"model\",\"type\":\"select\",\"options\":["
+                "{\"group\":\"g\",\"name\":\"G\",\"options\":[{\"value\":\"opencode/"
+                "a\",\"name\":\"A\"}]},"
+                "{\"value\":\"venice/b\",\"name\":\"venice/B\"}]}]")
+                .array();
+        const QJsonArray options = modelOptions(config);
+        QCOMPARE(options.size(), 2);
+        const QList<ModelInfo> m = modelsFrom(options, AgentSpec::opencode());
+        QCOMPARE(m[0].id, QString("sub:opencode:opencode/a"));
+        QCOMPARE(m[1].displayName, QString("venice/B"));
+        QCOMPARE(m[1].provider, QString("opencode-subscription"));
+    }
+
+    void decodes()
+    {
+        Decoder d("C:/proj");
+        QList<AgentEvent> all;
+        all += d.consume({{"sessionUpdate", "agent_message_chunk"},
+                          {"content", QJsonObject{{"type", "text"}, {"text", "Hi"}}}});
+        all += d.consume({{"sessionUpdate", "tool_call"},
+                          {"toolCallId", "r"},
+                          {"title", "Read file"},
+                          {"kind", "read"},
+                          {"locations", QJsonArray{QJsonObject{{"path", "C:/proj/src/a.py"}}}}});
+        all += d.consume({{"sessionUpdate", "tool_call_update"},
+                          {"toolCallId", "r"},
+                          {"status", "completed"},
+                          {"rawOutput", QJsonObject{{"output", "content"}}}});
+        all += d.consume({{"sessionUpdate", "tool_call_update"},
+                          {"toolCallId", "r"},
+                          {"status", "completed"}}); // again
+        all += d.consume({{"sessionUpdate", "agent_message_chunk"},
+                          {"content", QJsonObject{{"type", "text"}, {"text", "Bye"}}}});
+        all += d.finish("end_turn");
+        int results = 0;
+        for (const AgentEvent &e : all)
+            if (e.type == AgentEvent::Type::ToolResult)
+                ++results;
+        QCOMPARE(results, 1); // a repeated update is not a second result
+        const QJsonArray c = d.assistantContent();
+        QCOMPARE(c.size(), 3); // text, tool, text: the tool splits the message
+        QCOMPARE(c[1].toObject().value("input").toObject().value("file_path").toString(),
+                 QString("src/a.py"));
+        QCOMPARE(c[1].toObject().value("result").toString(), QString("content"));
+        QCOMPARE(all.last().type, AgentEvent::Type::MessageStop);
+
+        Decoder stopped;
+        stopped.finish("cancelled");
+        QVERIFY(stopped.failed());
+    }
+
+    // A whole prompt against a stand-in agent: the model switched, a command asked about,
+    // an edit allowed by the mode, the answer stored; the next prompt loads the same session
+    // and its replayed history does not show.
+    void promptAgainstFakeAgent()
+    {
+        QTemporaryDir tmp;
+        const QString log = tmp.filePath("agent.log");
+        AccountRef acc;
+        acc.id = "o1";
+        acc.executable = QCoreApplication::applicationFilePath();
+        acc.signedIn = true;
+        acc.models =
+            "[{\"value\":\"fast\",\"name\":\"Fast\"},{\"value\":\"smart\",\"name\":\"Smart\"}]";
+        acc.env = QProcessEnvironment::systemEnvironment();
+        acc.env.insert("SKYRIX_FAKE_LOG", log);
+        acc.env.insert("SKYRIX_FAKE_ROOT", QDir::cleanPath(tmp.path()));
+        QHash<QString, QString> sessions;
+        Provider p(fakeSpec());
+        p.setAccountSource([&] { return acc; });
+        p.setSessionMap([&](const QString &k) { return sessions.value(k); },
+                        [&](const QString &k, const QString &v) { sessions.insert(k, v); });
+        QCOMPARE(p.models().size(), 2);
+
+        ChatRequest req;
+        req.model = "sub:opencode:smart";
+        req.permissionMode = "auto"; // edits go, commands ask
+        req.sessionKey = "k";
+        req.workingDirectory = QDir::cleanPath(tmp.path());
+        req.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "run the tests"}}};
+        ProviderStream *s = p.stream(req, this);
+        QSignalSpy events(s, &ProviderStream::event);
+        QSignalSpy finished(s, &ProviderStream::finished);
+        auto asked = [&events] {
+            for (const auto &a : events)
+                if (a.first().value<AgentEvent>().type == AgentEvent::Type::PermissionRequest)
+                    return a.first().value<AgentEvent>();
+            return AgentEvent();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!asked().toolId.isEmpty(), 15000);
+        QCOMPARE(asked().toolName, QString("shell"));
+        QCOMPARE(asked().input.value("command").toString(), QString("make test"));
+        s->answerPermission(asked().toolId, true, {});
+        QVERIFY(finished.wait(15000));
+        QVERIFY(finished.first().at(0).toBool());
+        const QJsonArray content = finished.first().at(1).toJsonArray();
+        QCOMPARE(content.last().toObject().value("text").toString(), QString("All done."));
+        QJsonObject edit;
+        for (const auto &v : content)
+            if (v.toObject().value("name").toString() == QLatin1String("apply_patch"))
+                edit = v.toObject();
+        QCOMPARE(edit.value("input").toObject().value("file_path").toString(), QString("a.py"));
+        QCOMPARE(cliEditMeta("apply_patch", edit.value("input").toObject()), QString("+2 −1"));
+        bool context = false;
+        for (const auto &a : events)
+            if (a.first().value<AgentEvent>().type == AgentEvent::Type::ContextUpdate)
+                context = a.first().value<AgentEvent>().contextWindow == 200000;
+        QVERIFY(context);
+
+        QFile f(log);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray sent = f.readAll();
+        QVERIFY2(sent.contains("\"method\":\"session/set_config_option\""), sent.constData());
+        QVERIFY(sent.contains("\"value\":\"smart\""));
+        QVERIFY(sent.contains("\"optionId\":\"yes\""));
+        QVERIFY(sessions.value("opencode:o1:k").startsWith("s1 "));
+        delete s;
+        QTest::qWait(300);
+
+        // Next message: the session is loaded (its replay is not this turn); plan mode
+        // switches the agent's own plan mode and rejects the command by itself.
+        req.messages.append(QJsonObject{{"role", "assistant"}, {"content", content}});
+        req.messages.append(QJsonObject{{"role", "user"}, {"content", "again"}});
+        req.permissionMode = "plan";
+        req.model = "sub:opencode:fast";
+        ProviderStream *s2 = p.stream(req, this);
+        QSignalSpy events2(s2, &ProviderStream::event);
+        QSignalSpy finished2(s2, &ProviderStream::finished);
+        QVERIFY(finished2.wait(15000));
+        for (const auto &a : events2) {
+            const AgentEvent e = a.first().value<AgentEvent>();
+            QVERIFY(e.type != AgentEvent::Type::PermissionRequest);
+            QVERIFY(!e.text.contains("OLD HISTORY"));
+        }
+        QFile f2(log);
+        QVERIFY(f2.open(QIODevice::ReadOnly));
+        const QByteArray sent2 = f2.readAll();
+        QVERIFY2(sent2.contains("\"method\":\"session/load\""), sent2.constData());
+        QVERIFY(sent2.contains("\"optionId\":\"no\""));
+        QVERIFY(sent2.contains("Plan mode"));
+        delete s2;
+        QTest::qWait(500);
+    }
+};
+
+int main(int argc, char **argv)
+{
+    if (argc > 1 && QByteArray(argv[1]) == "acp-fake")
+        return fakeAgent();
+    QCoreApplication app(argc, argv);
+    TestAcp t;
+    return QTest::qExec(&t, argc, argv);
+}
+
+#include "test_acp.moc"

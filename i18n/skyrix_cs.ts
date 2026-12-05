@@ -2780,7 +2780,7 @@
     </message>
     <message>
         <source>Could not start %1: %2</source>
-        <translation>Nelze spustit %1: %2</translation>
+        <translation>%1 se nepodařilo spustit: %2</translation>
     </message>
     <message>
         <source>Only absolute http(s) URLs can be fetched.</source>
@@ -3173,6 +3173,10 @@
     <message>
         <source>Codex reported an error.</source>
         <translation>Codex nahlásil chybu.</translation>
+    </message>
+    <message>
+        <source>The model declined to answer.</source>
+        <translation>Model odmítl odpovědět.</translation>
     </message>
 </context>
 <context>
@@ -4646,7 +4650,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>Could not start %1: %2</source>
-        <translation>Nelze spustit %1: %2</translation>
+        <translation>%1 se nepodařilo spustit: %2</translation>
     </message>
     <message>
         <source>[%1 bytes of older output dropped]
@@ -6320,7 +6324,7 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <name>skyrix::StdioTransport</name>
     <message>
         <source>Could not start %1: %2</source>
-        <translation>Nepodařilo se spustit %1: %2</translation>
+        <translation>%1 se nepodařilo spustit: %2</translation>
     </message>
     <message>
         <source>The server exited (code %1).</source>
@@ -6337,6 +6341,28 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>The server sent a message that is too large.</source>
         <translation>Server poslal příliš velkou zprávu.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::acp::InfoRequest</name>
+    <message>
+        <source>No answer in time.</source>
+        <translation>Odpověď nepřišla včas.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::acp::Stream</name>
+    <message>
+        <source>%1 exited (code %2) before finishing the turn.</source>
+        <translation>%1 skončil (kód %2) před dokončením kola.</translation>
+    </message>
+    <message>
+        <source>Could not start %1: %2</source>
+        <translation>%1 se nepodařilo spustit: %2</translation>
+    </message>
+    <message>
+        <source>No signed-in %1 account. Add one in Settings → Subscriptions.</source>
+        <translation>Žádný přihlášený účet %1. Přidejte ho v Nastavení → Předplatná.</translation>
     </message>
 </context>
 <context>
