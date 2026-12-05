@@ -518,6 +518,19 @@ void SessionManager::setCurrent(const QString &projectId, const QString &session
         return;
     m_currentProject = projectId;
     m_currentSession = sessionId;
+    // After a restart the last usage still describes the context before a compaction no
+    // request has followed yet: estimate from the summary, as right after compacting.
+    if (!sessionId.isEmpty() && !m_compactedAt.contains(sessionId)) {
+        const QList<MessageRecord> messages = m_store.messages(sessionId);
+        for (qsizetype i = messages.size() - 1; i >= 0; --i) {
+            if (messages[i].role == QLatin1String("assistant"))
+                break;
+            if (isCompactBoundary(messages[i])) {
+                m_compactedAt.insert(sessionId, estimateTokens(buildHistory(messages), {}));
+                break;
+            }
+        }
+    }
     m_store.setSetting(QStringLiteral("ui.project"), projectId);
     emit currentChanged();
     emit runningChanged();

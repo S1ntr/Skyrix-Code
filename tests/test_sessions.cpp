@@ -307,9 +307,10 @@ private slots:
     {
         Env env;
         env.server.enqueue(sse("anthropic_text_turn.sse"));
-        env.server.enqueue({400,
-                            {{"Content-Type", "application/json"}},
-                            R"({"type":"error","error":{"type":"invalid_request_error","message":"no"}})"});
+        env.server.enqueue(
+            {400,
+             {{"Content-Type", "application/json"}},
+             R"({"type":"error","error":{"type":"invalid_request_error","message":"no"}})"});
         env.server.enqueue(sse("anthropic_text_turn.sse"));
         SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
         sm.ensureModel();
@@ -352,6 +353,9 @@ private slots:
         auto *t = sm2.transcript();
         QCOMPARE(t->data(t->index(t->rowCount() - 1, 0), TranscriptModel::KindRole).toString(),
                  QString("compact"));
+        // After a restart Context shows the compacted estimate, not the last (long) usage.
+        QCOMPARE(sm2.contextTokens(), sm.contextTokens());
+        QVERIFY(sm2.contextTokens() != store.lastContextTokens(sm.currentSessionId()));
     }
 
     void skillsInPromptAndSlashInvocation()
@@ -373,9 +377,10 @@ private slots:
         QVERIFY(sm.send("/pdf fill the tax form"));
         QVERIFY(waitIdle(sm));
         const QJsonObject body = QJsonDocument::fromJson(env.server.requests()[0].body).object();
-        const QString system = body["system"].isString()
-                                   ? body["system"].toString()
-                                   : QString::fromUtf8(QJsonDocument(body["system"].toArray()).toJson());
+        const QString system =
+            body["system"].isString()
+                ? body["system"].toString()
+                : QString::fromUtf8(QJsonDocument(body["system"].toArray()).toJson());
         QVERIFY(system.contains("# Skills"));
         QVERIFY(system.contains("- pdf: Fill PDF forms."));
         bool hasTool = false;
@@ -424,7 +429,8 @@ private slots:
         QCOMPARE(meta(sm.transcript()), QStringLiteral("notes.md\t2-2\tfile\t"));
         SessionManager sm2(env.db.connectionName(), &env.registry, &env.stats);
         sm2.openSession(sid);
-        QCOMPARE(sm2.transcript()->data(sm2.transcript()->index(0, 0), TranscriptModel::TextRole)
+        QCOMPARE(sm2.transcript()
+                     ->data(sm2.transcript()->index(0, 0), TranscriptModel::TextRole)
                      .toString(),
                  QStringLiteral("Summarise @notes.md:2, and @missing.txt"));
         QCOMPARE(meta(sm2.transcript()), QStringLiteral("notes.md\t2-2\tfile\t"));
