@@ -99,6 +99,10 @@ void PanelLayout::open(const QString &id)
 {
     if (id.isEmpty() || isOpen(id))
         return;
+    if (reopen(id)) {
+        bump();
+        return;
+    }
     // Below in the newest column with room, else in any, else a new column.
     Column *into = nullptr;
     if (!m_columns.isEmpty() && m_columns.last().ids.size() < kRows)
@@ -120,8 +124,58 @@ void PanelLayout::open(const QString &id)
     bump();
 }
 
+bool PanelLayout::reopen(const QString &id)
+{
+    const auto it = m_parked.constFind(id);
+    if (it == m_parked.cend())
+        return false;
+    const Spot spot = *it;
+    m_parked.erase(it);
+    const int columns = int(m_columns.size());
+    if (spot.alone) {
+        m_columns.insert(std::min(spot.column, columns), Column{{id}, spot.columnWeight});
+    } else if (spot.column < columns && m_columns[spot.column].ids.size() < kRows) {
+        QStringList &ids = m_columns[spot.column].ids;
+        ids.insert(std::min<qsizetype>(spot.row, ids.size()), id);
+    } else {
+        return false; // its column is gone or full: placed like a new panel
+    }
+    m_weights[id] = spot.weight;
+    return true;
+}
+
+void PanelLayout::setBusy(const QString &id, bool busy)
+{
+    if (id.isEmpty() || m_busy.contains(id) == busy)
+        return;
+    if (busy)
+        m_busy.append(id);
+    else
+        m_busy.removeOne(id);
+    emit busyChanged();
+}
+
+void PanelLayout::minimize(const QString &id)
+{
+    for (qsizetype i = 0; i < m_columns.size(); ++i) {
+        const qsizetype row = m_columns[i].ids.indexOf(id);
+        if (row < 0)
+            continue;
+        const Spot spot{int(i), int(row), m_columns[i].ids.size() == 1, m_weights.value(id, 1),
+                        m_columns[i].weight};
+        close(id);
+        m_parked.insert(id, spot);
+        emit changed(); // `minimized` (close() already bumped the revision)
+        return;
+    }
+}
+
 void PanelLayout::close(const QString &id)
 {
+    if (m_parked.remove(id) > 0 && !isOpen(id)) {
+        bump();
+        return;
+    }
     for (qsizetype i = 0; i < m_columns.size(); ++i) {
         if (!m_columns[i].ids.removeOne(id))
             continue;
@@ -280,6 +334,7 @@ void PanelLayout::restore(const QString &state)
 {
     m_columns.clear();
     m_weights.clear();
+    m_parked.clear();
     const QJsonArray cols = QJsonDocument::fromJson(state.toUtf8()).array();
     QStringList seen;
     const auto weightOf = [](const QJsonObject &o) {

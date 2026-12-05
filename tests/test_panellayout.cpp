@@ -131,6 +131,53 @@ private slots:
         QCOMPARE(m.panels(), QStringList({"a"}));
         QCOMPARE(rect(m, "a"), QRect(0, 0, 801, 601));
     }
+
+    void minimizedPanelComesBackWhereItWas()
+    {
+        PanelLayout l;
+        for (const char *id : {"a", "b", "c", "d"})
+            l.open(id); // [a b] [c d]
+        l.resizeRow("c", 200, 601);
+        l.resizeColumn(0, 300, 801);
+        const QVariantMap before = l.arrange(801, 601);
+
+        l.minimize("c");
+        QCOMPARE(l.minimized(), QStringList({"c"}));
+        QCOMPARE(l.panels(), QStringList({"a", "b", "d"}));
+        l.open("c");
+        QVERIFY(l.minimized().isEmpty());
+        QCOMPARE(l.panels(), QStringList({"a", "b", "c", "d"}));
+        QCOMPARE(l.arrange(801, 601), before);
+
+        // Alone in its column: the column comes back at its place and width.
+        l.close("d");
+        const QVariantMap two = l.arrange(801, 601);
+        l.minimize("a");
+        l.minimize("b"); // the first column is gone
+        QCOMPARE(l.columns(), 1);
+        l.open("b");
+        l.open("a");
+        QCOMPARE(l.panels(), QStringList({"a", "b", "c"}));
+        QCOMPARE(l.arrange(801, 601), two);
+
+        // Closing for good forgets the place.
+        l.minimize("c");
+        l.close("c");
+        QVERIFY(l.minimized().isEmpty());
+    }
+
+    void busyPanels()
+    {
+        PanelLayout l;
+        QSignalSpy spy(&l, &PanelLayout::busyChanged);
+        l.setBusy("browser", true);
+        l.setBusy("browser", true);
+        QCOMPARE(l.busy(), QStringList({"browser"}));
+        QCOMPARE(spy.count(), 1);
+        l.setBusy("browser", false);
+        QVERIFY(l.busy().isEmpty());
+        QCOMPARE(spy.count(), 2);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestPanelLayout)

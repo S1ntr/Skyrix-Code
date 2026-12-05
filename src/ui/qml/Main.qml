@@ -135,10 +135,18 @@ ApplicationWindow {
         else if (startupOverlay === "statusbar:drag") { settings.openPage("statusbar"); devTimer.start() }
         else if (startupOverlay.indexOf("panel:") === 0) {
             const p = startupOverlay.split(":")
-            // panel:<name>[,<name>…], panel:split (files + editor), panel:hidden
+            // panel:<name>[,<name>…], panel:split (files + editor), panel:hidden;
+            // ~name: opened, then minimized; name!: an agent is working in it.
             const open = p[1] === "split" || p[1] === "hidden" ? ["files"] : p[1].split(",")
             Panels.restore("")
-            for (const name of open) Panels.open(name === "editor" ? "files" : name)
+            for (let name of open) {
+                const kept = name.startsWith("~"), busy = name.endsWith("!")
+                name = name.replace(/^~|!$/g, "")
+                if (name === "editor") name = "files"
+                Panels.open(name)
+                if (kept) Panels.minimize(name)
+                if (busy) Panels.setBusy(name, true)
+            }
             rightVisible = p[1] !== "hidden"
             devTimer.start()
         }

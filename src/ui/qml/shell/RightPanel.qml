@@ -11,12 +11,22 @@ Rectangle {
     signal panelClicked(string panel) // an icon in the top bar
     signal hideRequested()
     color: Theme.bgApp
+    // Minimized panels that unfold from their icon when they open again.
+    property var unfold: []
+    Connections {
+        target: Panels
+        function onChanged() {
+            const add = Panels.minimized.filter((p) => root.unfold.indexOf(p) < 0)
+            if (add.length > 0) root.unfold = root.unfold.concat(add)
+        }
+    }
 
     // Divider from the chat: starts below the top bar (the bar's own line runs under the icons).
     Rectangle { y: Theme.sizeTitleBar; width: 1; height: parent.height - Theme.sizeTitleBar; color: Theme.border }
 
     // Top bar: the panel controls sit at the window's right edge (PanelCluster).
     PanelCluster {
+        id: cluster
         anchors.right: parent.right
         anchors.rightMargin: Theme.spaceSm
         y: (Theme.sizeTitleBar - height) / 2
@@ -204,7 +214,44 @@ Rectangle {
         y: cell ? cell.y : 0
         width: cell ? cell.width : 400
         height: cell ? cell.height : 400
-        opacity: dragger.active ? 0.5 : 1
+        opacity: (dragger.active ? 0.5 : 1) * fade
+
+        // Minimize folds the panel into its icon in the top bar (its content lives on);
+        // opening unfolds it from there, back in its place.
+        property real fade: 1
+        transform: Scale { id: fold }
+        function aimAtIcon() {
+            const p = cluster.iconCenter(panel, frame)
+            fold.origin.x = p.x
+            fold.origin.y = p.y
+        }
+        function minimize() {
+            if (foldIn.running) return
+            aimAtIcon()
+            z = 5
+            foldIn.start()
+        }
+        ParallelAnimation {
+            id: foldIn
+            NumberAnimation { target: fold; properties: "xScale,yScale"; to: 0.05; duration: Theme.motionNormal; easing.type: Easing.InCubic }
+            NumberAnimation { target: frame; property: "fade"; to: 0; duration: Theme.motionNormal; easing.type: Easing.InCubic }
+            onFinished: {
+                Panels.minimize(frame.panel)
+                frame.z = 0
+                fold.xScale = 1
+                fold.yScale = 1
+                frame.fade = 1
+            }
+        }
+        ParallelAnimation {
+            id: foldOut
+            NumberAnimation { target: fold; properties: "xScale,yScale"; from: 0.05; to: 1; duration: Theme.motionNormal; easing.type: Easing.OutCubic }
+            NumberAnimation { target: frame; property: "fade"; from: 0; to: 1; duration: Theme.motionNormal; easing.type: Easing.OutCubic }
+        }
+        onVisibleChanged: if (visible && root.unfold.indexOf(panel) >= 0) {
+            root.unfold = root.unfold.filter((p) => p !== panel)
+            Qt.callLater(() => { frame.aimAtIcon(); foldOut.start() })
+        }
 
         Item {
             id: header
@@ -255,11 +302,11 @@ Rectangle {
                     implicitHeight: childrenRect.height
                 }
                 SxIconButton {
-                    iconName: "x"
+                    iconName: "minus"
                     size: Theme.sizeControlSm + 2
                     iconSize: Theme.sizeIconSm
-                    tooltip: qsTr("Close %1").arg(frame.title.toLowerCase())
-                    onClicked: Panels.close(frame.panel)
+                    tooltip: qsTr("Minimize %1").arg(frame.title.toLowerCase())
+                    onClicked: frame.minimize()
                 }
             }
         }
