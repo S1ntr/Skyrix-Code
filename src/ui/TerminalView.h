@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "core/TerminalText.h"
 #include "core/VtScreen.h"
 #include "platform/Pty.h"
 
@@ -36,6 +37,13 @@ class TerminalView : public QQuickPaintedItem {
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
     Q_PROPERTY(int columns READ columns NOTIFY sizeChanged)
     Q_PROPERTY(int rows READ rows NOTIFY sizeChanged)
+    // Search (find / findNext): every match is marked, the current one stronger.
+    Q_PROPERTY(int matchCount READ matchCount NOTIFY searchChanged)
+    Q_PROPERTY(int matchIndex READ matchIndex NOTIFY searchChanged)
+    Q_PROPERTY(QColor matchColor MEMBER m_matchColor NOTIFY colorsChanged)
+    Q_PROPERTY(QColor currentMatchColor MEMBER m_currentMatchColor NOTIFY colorsChanged)
+    Q_PROPERTY(QColor linkColor MEMBER m_linkColor NOTIFY colorsChanged)
+    Q_PROPERTY(bool cursorBlink MEMBER m_cursorBlink NOTIFY colorsChanged)
 
 public:
     explicit TerminalView(QQuickItem *parent = nullptr);
@@ -64,6 +72,8 @@ public:
     bool hasSelection() const { return m_hasSelection; }
     int columns() const { return m_screen.columns(); }
     int rows() const { return m_screen.rows(); }
+    int matchCount() const { return int(m_matches.size()); }
+    int matchIndex() const { return m_matchIndex; }
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void restart();
@@ -74,6 +84,10 @@ public:
     // Sends text to the program as if typed (used by the "run in terminal" actions).
     Q_INVOKABLE void sendText(const QString &text);
     Q_INVOKABLE void kill();
+    // Marks every occurrence and goes to the latest one; returns how many there are.
+    Q_INVOKABLE int find(const QString &query);
+    Q_INVOKABLE void findNext(bool backward = false);
+    Q_INVOKABLE void clearSearch();
 
     void paint(QPainter *painter) override;
 
@@ -88,6 +102,11 @@ signals:
     void sizeChanged();
     void finished(int exitCode);
     void contextMenuRequested(qreal x, qreal y);
+    void searchChanged();
+    // Ctrl+click on a path in the output (resolved against the shell's folder, exists).
+    void fileActivated(const QString &path, int line, int column);
+    // Ctrl+F: the panel opens its search bar.
+    void findRequested();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -97,6 +116,9 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void hoverMoveEvent(QHoverEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
     void focusOutEvent(QFocusEvent *event) override;
@@ -123,6 +145,30 @@ private:
     QString selectedText() const;
     void setSelection(Pos a, Pos b);
     QByteArray encodeKey(QKeyEvent *event) const;
+    void showMatch();
+    void updateHoverLink(const QPointF &p, Qt::KeyboardModifiers mods);
+    bool activateLink(const QPointF &p);
+    void restartBlink();
+
+    // Search
+    QString m_query;
+    QList<terminaltext::Match> m_matches;
+    int m_matchIndex = -1;
+    QTimer m_research; // output arrived while searching: search again, at most every 250 ms
+    QColor m_matchColor{0xE0, 0xA8, 0x3A, 0x55}, m_currentMatchColor{0xE0, 0xA8, 0x3A, 0xC0};
+    // Links (Ctrl + pointer)
+    struct HoverLink {
+        int line = -1, from = 0, to = 0; // cells [from, to)
+        bool url = false;
+        QString target; // URL or absolute path
+        int row = 0, column = 0;
+    } m_link;
+    QPointF m_pointer{-1, -1};
+    QColor m_linkColor{0x3B, 0x8B, 0xFF};
+    // Cursor blink: on while typing or output arrives, then blinks.
+    bool m_cursorBlink = true;
+    bool m_blinkOn = true;
+    QTimer m_blink;
 
     std::unique_ptr<IPty> m_pty;
     VtScreen m_screen{80, 24, 5000};

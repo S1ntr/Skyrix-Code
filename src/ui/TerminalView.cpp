@@ -2,13 +2,16 @@
 
 #include <QClipboard>
 #include <QCursor>
+#include <QDesktopServices>
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyleHints>
+#include <QUrl>
 #include <QWheelEvent>
 #include <cmath>
 
@@ -55,6 +58,28 @@ TerminalView::TerminalView(QQuickItem *parent) : QQuickPaintedItem(parent)
     for (int i = 0; i < 16; ++i)
         m_palette[i] = QColor::fromHsv(0, 0, 40 + i * 12);
     updateMetrics();
+    setAcceptHoverEvents(true);
+
+    m_research.setSingleShot(true);
+    m_research.setInterval(250);
+    connect(&m_research, &QTimer::timeout, this, [this] {
+        if (m_query.isEmpty())
+            return;
+        // Keep the current match where it was (by its place in the text).
+        const terminaltext::Match keep = m_matchIndex >= 0 && m_matchIndex < m_matches.size()
+                                             ? m_matches[m_matchIndex]
+                                             : terminaltext::Match{};
+        m_matches = terminaltext::find(m_screen, m_query);
+        const int at = int(m_matches.indexOf(keep));
+        m_matchIndex = at >= 0 ? at : int(m_matches.size()) - 1;
+        emit searchChanged();
+        update();
+    });
+    m_blink.setInterval(530);
+    connect(&m_blink, &QTimer::timeout, this, [this] {
+        m_blinkOn = !m_blinkOn;
+        update();
+    });
 }
 
 TerminalView::~TerminalView()
@@ -248,6 +273,68 @@ void TerminalView::onOutput(const QByteArray &data)
     m_lastScrollback = m_screen.scrollbackSize();
     if (!m_repaint.isActive())
         m_repaint.start();
+    if (!m_query.isEmpty() && !m_research.isActive())
+        m_research.start();
+    restartBlink();
+}
+
+void TerminalView::restartBlink()
+{
+    // Solid while something happens; blinks only when the terminal waits for input.
+    m_blinkOn = true;
+    if (m_cursorBlink && hasActiveFocus() && !m_exited)
+        m_blink.start();
+    else
+        m_blink.stop();
+}
+
+// --- Search ----------------------------------------------------------------------------
+
+int TerminalView::find(const QString &query)
+{
+    m_query = query;
+    m_research.stop();
+    m_matches = terminaltext::find(m_screen, query);
+    // Start from the latest output: that is what one usually looks for.
+    m_matchIndex = int(m_matches.size()) - 1;
+    showMatch();
+    emit searchChanged();
+    update();
+    return int(m_matches.size());
+}
+
+void TerminalView::findNext(bool backward)
+{
+    if (m_matches.isEmpty())
+        return;
+    const int n = int(m_matches.size());
+    m_matchIndex = ((m_matchIndex + (backward ? -1 : 1)) % n + n) % n;
+    showMatch();
+    emit searchChanged();
+    update();
+}
+
+void TerminalView::clearSearch()
+{
+    m_query.clear();
+    m_matches.clear();
+    m_matchIndex = -1;
+    m_research.stop();
+    emit searchChanged();
+    update();
+}
+
+void TerminalView::showMatch()
+{
+    if (m_matchIndex < 0 || m_matchIndex >= m_matches.size())
+        return;
+    const int line = m_matches[m_matchIndex].line;
+    const int top = topLine(), rows = m_screen.rows();
+    if (line >= top && line < top + rows)
+        return; // already on screen
+    // Bring it to the middle of the view, within the scrollback.
+    const int wantTop = std::clamp(line - rows / 2, 0, m_screen.scrollbackSize());
+    m_scroll = m_screen.scrollbackSize() - wantTop;
 }
 
 void TerminalView::sendText(const QString &text)
@@ -348,6 +435,18 @@ void TerminalView::paint(QPainter *p)
                 }
             }
         }
+        // Search matches on this line (the list is ordered by line).
+        if (!m_matches.isEmpty()) {
+            const int abs = top + r;
+            auto it =
+                std::lower_bound(m_matches.cbegin(), m_matches.cend(), abs,
+                                 [](const terminaltext::Match &m, int l) { return m.line < l; });
+            for (; it != m_matches.cend() && it->line == abs; ++it) {
+                const bool current = int(it - m_matches.cbegin()) == m_matchIndex;
+                p->fillRect(QRectF(it->column * m_cellW, y, it->length * m_cellW, m_cellH),
+                            current ? m_currentMatchColor : m_matchColor);
+            }
+        }
         // Text, merged into runs of the same style.
         c = 0;
         while (c < n) {
@@ -388,11 +487,17 @@ void TerminalView::paint(QPainter *p)
                 p->fillRect(QRectF(c * m_cellW, y + m_cellH / 2, w, 1), fg);
             c = e;
         }
+        // The link under the pointer (Ctrl held): underlined in the link colour.
+        if (m_link.line == top + r)
+            p->fillRect(QRectF(m_link.from * m_cellW, y + m_ascent + 2,
+                               (m_link.to - m_link.from) * m_cellW, 1),
+                        m_linkColor);
     }
 
     // Cursor.
     const int cr = m_screen.cursorRow() + (m_screen.scrollbackSize() - top);
-    if (m_screen.cursorVisible() && cr >= 0 && cr < rows && !m_exited) {
+    if (m_screen.cursorVisible() && cr >= 0 && cr < rows && !m_exited &&
+        (!focused || m_blinkOn || !m_cursorBlink)) {
         const QRectF box(m_screen.cursorColumn() * m_cellW, cr * m_cellH, m_cellW, m_cellH);
         if (focused) {
             p->fillRect(box, m_cursor);
@@ -548,6 +653,16 @@ void TerminalView::keyPressEvent(QKeyEvent *e)
     const bool ctrl = mods & Qt::ControlModifier, shift = mods & Qt::ShiftModifier;
     const int key = e->key();
     e->accept();
+    restartBlink();
+    if (key == Qt::Key_Control) { // links light up under the pointer while Ctrl is held
+        updateHoverLink(m_pointer, mods);
+        return;
+    }
+    // Ctrl+Shift+F finds (Ctrl+F stays the shell's: forward a character).
+    if (ctrl && shift && key == Qt::Key_F) {
+        emit findRequested();
+        return;
+    }
 
     if (ctrl && shift && key == Qt::Key_C) {
         copy();
@@ -609,12 +724,82 @@ QVariant TerminalView::inputMethodQuery(Qt::InputMethodQuery q) const
 void TerminalView::focusInEvent(QFocusEvent *e)
 {
     QQuickPaintedItem::focusInEvent(e);
+    restartBlink();
     update();
 }
 void TerminalView::focusOutEvent(QFocusEvent *e)
 {
     QQuickPaintedItem::focusOutEvent(e);
+    m_blink.stop();
+    m_blinkOn = true;
     update();
+}
+
+void TerminalView::keyReleaseEvent(QKeyEvent *e)
+{
+    if (e->key() == Qt::Key_Control)
+        updateHoverLink(m_pointer, e->modifiers() & ~Qt::ControlModifier);
+    QQuickPaintedItem::keyReleaseEvent(e);
+}
+
+// --- Links -----------------------------------------------------------------------------
+
+void TerminalView::hoverMoveEvent(QHoverEvent *e)
+{
+    m_pointer = e->position();
+    updateHoverLink(m_pointer, e->modifiers());
+}
+
+void TerminalView::hoverLeaveEvent(QHoverEvent *e)
+{
+    Q_UNUSED(e);
+    m_pointer = {-1, -1};
+    updateHoverLink(m_pointer, Qt::NoModifier);
+}
+
+void TerminalView::updateHoverLink(const QPointF &pt, Qt::KeyboardModifiers mods)
+{
+    HoverLink found;
+    if ((mods & Qt::ControlModifier) && pt.x() >= 0 && pt.y() >= 0 && pt.y() < height()) {
+        const Pos at = posAt(pt);
+        const terminaltext::LineText lt = terminaltext::lineText(m_screen.line(at.line));
+        for (const terminaltext::Link &l : terminaltext::links(lt.text)) {
+            const int from = lt.columns.value(l.start, -1);
+            const int to = lt.columns.value(l.start + l.length - 1, -2) + 1;
+            if (at.col < from || at.col >= to)
+                continue;
+            QString target = l.target;
+            if (!l.url) {
+                // Relative to the shell's folder; the file must be there.
+                QString p = target;
+                if (p.startsWith(QLatin1String("~/")) || p.startsWith(QLatin1String("~\\")))
+                    p = QDir::homePath() + p.mid(1);
+                const QFileInfo fi(QDir::isAbsolutePath(p) ? p : QDir(m_cwd).filePath(p));
+                if (!fi.exists() || fi.isDir())
+                    break;
+                target = fi.absoluteFilePath();
+            }
+            found = {at.line, from, to, l.url, target, l.line, l.column};
+            break;
+        }
+    }
+    if (found.line != m_link.line || found.from != m_link.from || found.target != m_link.target) {
+        m_link = found;
+        setCursor(QCursor(m_link.line >= 0 ? Qt::PointingHandCursor : Qt::IBeamCursor));
+        update();
+    }
+}
+
+bool TerminalView::activateLink(const QPointF &pt)
+{
+    updateHoverLink(pt, Qt::ControlModifier);
+    if (m_link.line < 0)
+        return false;
+    if (m_link.url)
+        QDesktopServices::openUrl(QUrl(m_link.target));
+    else
+        emit fileActivated(m_link.target, m_link.row, m_link.column);
+    return true;
 }
 
 // --- Clipboard / selection -------------------------------------------------------------
@@ -730,6 +915,8 @@ void TerminalView::mousePressEvent(QMouseEvent *e)
     }
     if (e->button() != Qt::LeftButton)
         return;
+    if ((e->modifiers() & Qt::ControlModifier) && activateLink(e->position()))
+        return; // Ctrl+click opened a link or a file
     m_anchor = posAt(e->position());
     m_selecting = true;
     if (m_hasSelection)

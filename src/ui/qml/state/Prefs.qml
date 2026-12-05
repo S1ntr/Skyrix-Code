@@ -40,6 +40,14 @@ QtObject {
 
     function resetStatusItems() { setStatusItems(statusDefault) }
 
+    // Terminal text size in pixels (Settings → Appearance).
+    readonly property int terminalFontDefault: Theme.fontSizeMd
+    property int terminalFontSize: Number(LayoutState.globalValue("terminal.fontSize", terminalFontDefault)) || terminalFontDefault
+    function setTerminalFontSize(px) {
+        terminalFontSize = Math.max(9, Math.min(24, px))
+        LayoutState.setGlobalValue("terminal.fontSize", terminalFontSize)
+    }
+
     Component.onCompleted: {
         const raw = LayoutState.globalValue("statusBar", "")
         if (!raw) return

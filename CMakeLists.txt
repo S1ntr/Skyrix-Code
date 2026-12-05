@@ -92,6 +92,7 @@ add_library(skyrix_core STATIC
   src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h
   src/platform/Pty.cpp src/platform/Pty.h
   src/core/VtScreen.cpp src/core/VtScreen.h
+  src/core/TerminalText.cpp src/core/TerminalText.h
   src/core/Mentions.cpp src/core/Mentions.h
   src/core/ProjectMemory.cpp src/core/ProjectMemory.h
   src/core/SlashCommands.cpp src/core/SlashCommands.h

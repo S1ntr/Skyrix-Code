@@ -87,12 +87,19 @@ Item {
                     visible: index === root.current
                     active: visible && root.active
                     fontFamily: Theme.fontMonoResolved
-                    fontPixelSize: Theme.fontSizeMd
                     foreground: Theme.textPrimary
                     background: Theme.bgApp
                     cursorColor: Theme.textPrimary
                     selectionColor: Theme.termSelection
                     palette: root.palette
+                    // Matches in the warning tone (information, not the signal); the
+                    // current one stronger. Links in the signal colour.
+                    matchColor: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.28)
+                    currentMatchColor: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.7)
+                    linkColor: Theme.signalStart
+                    fontPixelSize: Prefs.terminalFontSize
+                    onFileActivated: (path, line) => Workspace.openFile(path, line)
+                    onFindRequested: findBar.show()
                     onVisibleChanged: if (visible && root.active) forceActiveFocus()
                     onActiveChanged: if (active) forceActiveFocus()
                     onFinished: (code) => {}
@@ -108,8 +115,99 @@ Item {
         SxMenuItem { text: qsTr("Copy"); iconName: "copy"; shortcutText: "Ctrl+Shift+C"; enabled: menu.view && menu.view.hasSelection; onTriggered: menu.view.copy() }
         SxMenuItem { text: qsTr("Paste"); iconName: "clipboard"; shortcutText: "Ctrl+V"; onTriggered: menu.view.paste() }
         SxMenuItem { text: qsTr("Select all"); iconName: "file"; shortcutText: "Ctrl+Shift+A"; onTriggered: menu.view.selectAll() }
+        SxMenuItem { text: qsTr("Find"); iconName: "search"; shortcutText: "Ctrl+Shift+F"; onTriggered: findBar.show() }
         SxMenuSeparator {}
         SxMenuItem { text: qsTr("Restart shell"); iconName: "refresh"; onTriggered: menu.view.restart() }
+    }
+
+    // Find in the current terminal: floats over its top right corner.
+    Rectangle {
+        id: findBar
+        // itemAt() is not reactive: count and current make it re-evaluate.
+        readonly property var view: views.count > root.current && root.current >= 0 ? views.itemAt(root.current) : null
+        property bool open: false
+        function show() {
+            open = true
+            field.forceActiveFocus()
+            field.selectAll()
+            if (field.text.length > 0 && view) view.find(field.text)
+        }
+        function hide() {
+            open = false
+            field.text = ""
+            if (view) { view.clearSearch(); view.forceActiveFocus() }
+        }
+        visible: open && tabs.count > 0
+        z: 5
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: Theme.spaceXs
+        anchors.rightMargin: Theme.spaceMd
+        width: Math.min(parent.width - 2 * Theme.spaceMd, 340)
+        height: Theme.sizeControlMd + 2 * Theme.spaceXxs
+        radius: Theme.radiusMd
+        color: Theme.bgElevated
+        border.width: 1
+        border.color: Theme.borderStrong
+        onViewChanged: if (open && view) view.find(field.text)
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: Theme.spaceXxs
+            anchors.rightMargin: Theme.spaceXs
+            spacing: 2
+            SxIcon {
+                Layout.leftMargin: Theme.spaceSm
+                name: "search"
+                size: Theme.sizeIconSm
+                color: Theme.textMuted
+            }
+            SxTextField {
+                id: field
+                objectName: "terminalFind"
+                Layout.fillWidth: true
+                variant: "plain"
+                leftPadding: Theme.spaceSm
+                placeholderText: qsTr("Find in terminal")
+                font.pixelSize: Theme.fontSizeSm
+                onTextChanged: if (findBar.view) { if (text.length > 0) findBar.view.find(text); else findBar.view.clearSearch() }
+                Keys.onReturnPressed: (event) => { if (findBar.view) findBar.view.findNext(!(event.modifiers & Qt.ShiftModifier)) }
+                Keys.onEnterPressed: (event) => { if (findBar.view) findBar.view.findNext(!(event.modifiers & Qt.ShiftModifier)) }
+                Keys.onEscapePressed: findBar.hide()
+            }
+            SxLabel {
+                text: !findBar.view || field.text.length === 0 ? ""
+                    : findBar.view.matchCount === 0 ? qsTr("No results")
+                    : qsTr("%1 of %2").arg(findBar.view.matchIndex + 1).arg(findBar.view.matchCount)
+                muted: true
+                font.pixelSize: Theme.fontSizeSm
+                font.features: { "tnum": 1 }
+                rightPadding: Theme.spaceXs
+            }
+            // Latest output is at the bottom: "up" goes to older matches.
+            SxIconButton {
+                iconName: "chevron-down"; rotation: 180
+                size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
+                tooltip: qsTr("Previous (Enter)")
+                enabled: findBar.view && findBar.view.matchCount > 0
+                opacity: enabled ? 1 : 0.4
+                onClicked: findBar.view.findNext(true)
+            }
+            SxIconButton {
+                iconName: "chevron-down"
+                size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
+                tooltip: qsTr("Next (Shift+Enter)")
+                enabled: findBar.view && findBar.view.matchCount > 0
+                opacity: enabled ? 1 : 0.4
+                onClicked: findBar.view.findNext(false)
+            }
+            SxIconButton {
+                iconName: "x"
+                size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
+                tooltip: qsTr("Close (Esc)")
+                onClicked: findBar.hide()
+            }
+        }
     }
 
     // Every terminal was closed.

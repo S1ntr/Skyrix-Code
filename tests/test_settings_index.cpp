@@ -34,6 +34,14 @@ private slots:
         QCOMPARE(hits.first().pageLabel, QStringLiteral("Appearance"));
     }
 
+    void terminalFont()
+    {
+        SettingsIndex index;
+        const auto hits = index.search(QStringLiteral("terminal font"));
+        QVERIFY(!hits.isEmpty());
+        QCOMPARE(hits.first().entry.anchor, QStringLiteral("terminal-font"));
+    }
+
     void fiveHourFindsLimits()
     {
         SettingsIndex index;

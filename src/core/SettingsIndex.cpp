@@ -143,6 +143,8 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
     // Appearance
     e << entry("appearance", "theme", tr("Theme"),
                {tr("dark"), tr("light"), tr("high contrast"), tr("mode"), tr("colors")});
+    e << entry("appearance", "terminal-font", tr("Terminal text size"),
+               {tr("font"), tr("terminal"), tr("zoom"), tr("shell")});
 
     // Subscriptions: the limits each account shows.
     e << entry("subscriptions", "service:claude", tr("5-hour limit"),

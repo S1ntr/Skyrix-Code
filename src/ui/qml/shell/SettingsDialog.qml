@@ -353,6 +353,63 @@ T.Dialog {
                     }
                 }
             }
+
+            // Terminal: text size, with a live sample.
+            Column {
+                objectName: "settings:terminal-font"
+                width: Math.min(parent ? parent.width : 520, 520)
+                spacing: Theme.spaceSm
+                SxLabel { text: qsTr("Terminal"); font.weight: Theme.fontWeightMedium }
+                RowLayout {
+                    width: parent.width
+                    spacing: Theme.spaceMd
+                    SxLabel { Layout.fillWidth: true; text: qsTr("Text size"); secondary: true }
+                    SxIconButton {
+                        iconName: "minus"
+                        size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
+                        tooltip: qsTr("Smaller")
+                        enabled: Prefs.terminalFontSize > 9
+                        onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontSize - 1)
+                    }
+                    SxLabel {
+                        Layout.preferredWidth: 44
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("%1 px").arg(Prefs.terminalFontSize)
+                        font.features: { "tnum": 1 }
+                    }
+                    SxIconButton {
+                        iconName: "plus"
+                        size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
+                        tooltip: qsTr("Larger")
+                        enabled: Prefs.terminalFontSize < 24
+                        onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontSize + 1)
+                    }
+                    SxButton {
+                        text: qsTr("Default")
+                        variant: "ghost"
+                        visible: Prefs.terminalFontSize !== Prefs.terminalFontDefault
+                        onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontDefault)
+                    }
+                }
+                Rectangle {
+                    width: parent.width
+                    height: sample.implicitHeight + 2 * Theme.spaceMd
+                    radius: Theme.radiusMd
+                    color: Theme.bgApp
+                    border.width: 1
+                    border.color: Theme.border
+                    SxLabel {
+                        id: sample
+                        x: Theme.spaceMd
+                        y: Theme.spaceMd
+                        width: parent.width - 2 * Theme.spaceMd
+                        text: "PS C:\\projects\\skyrix> ctest --preset dev\n100% tests passed out of 31"
+                        mono: true
+                        font.pixelSize: Prefs.terminalFontSize
+                        elide: Text.ElideRight
+                    }
+                }
+            }
         }
     }
 
