@@ -80,9 +80,13 @@ Rectangle {
     }
 
     // While busy, Enter queues the message (the session decides); idle, it sends.
+    // Not sendable yet (e.g. no project chosen): Enter keeps the text and reports held().
+    property bool hold: false
+    signal held()
     function submit() {
         const text = input.text
         if (!root.canSend) return
+        if (root.hold) { root.held(); return }
         input.text = "" // before emitting: the handler may replace this view
         if (text.trim().length > 0) Workspace.rememberPrompt(text)
         root.submitted(text, root.takeAttachments())
@@ -90,6 +94,7 @@ Rectangle {
     function submitNow() {
         const text = input.text
         if (root.preparing) return
+        if (root.hold) { root.held(); return }
         input.text = ""
         if (text.trim().length > 0) Workspace.rememberPrompt(text)
         root.submitNowRequested(text, root.takeAttachments())

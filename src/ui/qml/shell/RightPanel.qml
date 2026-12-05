@@ -160,7 +160,11 @@ Rectangle {
             SideChatPanel { id: sideChat; anchors.fill: parent }
             Connections {
                 target: Sessions
-                function onSideRequested() { Qt.callLater(sideChat.focusInput) }
+                // /sidechat: the model picked in the panel applies before the question goes.
+                function onSideRequested() {
+                    if (sideChat.chosenModel.length > 0) Sessions.setSideModel(sideChat.chosenModel)
+                    Qt.callLater(sideChat.focusInput)
+                }
             }
         }
 

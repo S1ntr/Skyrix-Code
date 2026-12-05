@@ -30,9 +30,12 @@ Item {
             id: composer
             width: parent.width
             large: true
-            enabled: root.project !== null
-            onSubmitted: (text, attachments) => Sessions.send(text, attachments)
-            onSubmitNowRequested: (text, attachments) => Sessions.sendNow(text, attachments)
+            // A prompt can be written before the project is chosen; it waits for one.
+            hold: root.project === null
+            onHeld: picker.openNear()
+            // Kept when it could not start (the text is not lost).
+            onSubmitted: (text, attachments) => { if (!Sessions.send(text, attachments)) composer.setText(text) }
+            onSubmitNowRequested: (text, attachments) => { if (!Sessions.sendNow(text, attachments)) composer.setText(text) }
             // Dev hook (--open send:<text>): submits through the real composer path.
             Connections {
                 target: Workspace

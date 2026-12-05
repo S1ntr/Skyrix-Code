@@ -11,25 +11,37 @@ Item {
     readonly property var side: Sessions.side
     readonly property bool hasSession: side.available === true
     readonly property bool busy: side.running === true
+    // Picked before the side chat exists: it starts on this model.
+    property string chosenModel: ""
+    readonly property string modelId: side.exists ? side.model : (chosenModel.length > 0 ? chosenModel : Workspace.model)
+    function ensureSide() {
+        if (root.side.exists) return true
+        if (!Sessions.openSide()) return false
+        if (root.chosenModel.length > 0) Sessions.setSideModel(root.chosenModel)
+        return true
+    }
 
     function send() {
         const text = input.text.trim()
-        if (text.length === 0 || !root.hasSession) return
+        if (text.length === 0 || !root.hasSession || !root.ensureSide()) return
         if (Sessions.sendSide(text)) input.text = ""
     }
     function focusInput() { input.forceActiveFocus() }
 
     // The model it answers with, and starting over (for the frame's header).
+    // Always there: the model can be chosen before the first question.
     readonly property Item actions: Row {
         spacing: Theme.spaceXxs
-        visible: root.hasSession
         SxModelPicker {
             anchors.verticalCenter: parent.verticalCenter
             compact: root.width < 300
             providers: Workspace.providers
             models: Workspace.models
-            currentId: root.side.exists ? root.side.model : Workspace.model
-            onPicked: (id) => { Sessions.openSide(); Sessions.setSideModel(id) }
+            currentId: root.modelId
+            onPicked: (id) => {
+                root.chosenModel = id
+                if (root.side.exists) Sessions.setSideModel(id)
+            }
         }
         SxIconButton {
             anchors.verticalCenter: parent.verticalCenter
