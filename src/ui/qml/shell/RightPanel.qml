@@ -47,15 +47,22 @@ Rectangle {
             return Panels.arrange(Math.floor(width), Math.floor(height))
         }
 
+        // Browser and terminal live in loaders: closing for good drops their state.
         Frame {
+            id: browserFrame
             panel: "browser"; title: qsTr("Browser"); icon: "globe"
-            BrowserPanel { anchors.fill: parent }
+            Loader { anchors.fill: parent; active: browserFrame.alive; sourceComponent: BrowserPanel {} }
         }
         Frame {
             id: terminalFrame
             panel: "terminal"; title: qsTr("Terminal"); icon: "terminal"
-            headerItem: terminalPanel.header
-            TerminalPanel { id: terminalPanel; anchors.fill: parent; active: terminalFrame.visible }
+            headerItem: terminalLoader.item ? terminalLoader.item.header : null
+            Loader {
+                id: terminalLoader
+                anchors.fill: parent
+                active: terminalFrame.alive
+                sourceComponent: TerminalPanel { active: terminalFrame.visible }
+            }
         }
         // Files, and an open file in the editor to the left of the tree: one panel. The
         // tree keeps its width, the editor takes the rest; the line between them moves.
@@ -229,6 +236,16 @@ Rectangle {
         // dragging it reports the new x.
         property real divider: -1
         signal dividerMoved(real x)
+        // False after a hard close: content with state (loaders) is destroyed until reopened.
+        property bool alive: true
+        function closeForGood() {
+            alive = false
+            root.unfold = root.unfold.filter((p) => p !== panel)
+            if (panel === "files") // open files without unsaved changes go with it
+                for (let i = Editor.documents.length - 1; i >= 0; --i)
+                    if (!Editor.documents[i].dirty) Editor.close(i)
+            Panels.close(panel)
+        }
 
         visible: cell !== undefined
         x: cell ? cell.x : 0
@@ -269,7 +286,12 @@ Rectangle {
             NumberAnimation { target: fold; properties: "xScale,yScale"; from: 0.05; to: 1; duration: Theme.motionNormal; easing.type: Easing.OutCubic }
             NumberAnimation { target: frame; property: "fade"; from: 0; to: 1; duration: Theme.motionNormal; easing.type: Easing.OutCubic }
         }
-        onVisibleChanged: if (visible && root.unfold.indexOf(panel) >= 0) {
+        onVisibleChanged: if (visible) alive = true
+        Connections {
+            target: frame
+            function onVisibleChanged() { if (frame.visible && root.unfold.indexOf(frame.panel) >= 0) frame.unfoldNow() }
+        }
+        function unfoldNow() {
             root.unfold = root.unfold.filter((p) => p !== panel)
             Qt.callLater(() => { frame.aimAtIcon(); foldOut.start() })
         }
@@ -326,8 +348,15 @@ Rectangle {
                     iconName: "minus"
                     size: Theme.sizeControlSm + 2
                     iconSize: Theme.sizeIconSm
-                    tooltip: qsTr("Minimize %1").arg(frame.title.toLowerCase())
+                    tooltip: qsTr("Minimize %1 (keeps it as it is)").arg(frame.title.toLowerCase())
                     onClicked: frame.minimize()
+                }
+                SxIconButton {
+                    iconName: "x"
+                    size: Theme.sizeControlSm + 2
+                    iconSize: Theme.sizeIconSm
+                    tooltip: qsTr("Close %1").arg(frame.title.toLowerCase())
+                    onClicked: frame.closeForGood()
                 }
             }
         }
