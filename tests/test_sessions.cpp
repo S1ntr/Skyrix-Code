@@ -231,8 +231,15 @@ private slots:
         SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
         sm.ensureModel();
         sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        {
+            QFile f(QDir(env.projectDir).filePath("AGENTS.md"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("Always run the linter.");
+        }
         QVERIFY(sm.send("fix the 100% width bug in the sidebar"));
         QVERIFY(waitIdle(sm));
+        // Project memory goes into the system prompt.
+        QVERIFY(env.server.requests()[0].body.contains("Always run the linter."));
         const QString id = sm.currentSessionId();
         sm.renameSession(id, "  Sidebar   layout ");
         QCOMPARE(sm.projects()[0].toMap()["sessions"].toList()[0].toMap()["title"].toString(),

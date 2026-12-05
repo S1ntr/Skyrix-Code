@@ -2,6 +2,7 @@
 
 #include "core/FuzzyMatcher.h"
 #include "core/Mentions.h"
+#include "core/ProjectMemory.h"
 #include "core/Skills.h"
 
 #include <QDir>
@@ -751,8 +752,9 @@ QString SessionManager::systemPrompt(const ProjectRecord &p, const QString &mode
                "or tests when you can. Paths are relative to the project root. If the user denies "
                "a tool call, do not retry it unchanged; adjust or ask. Be concise. Answer in "
                "GitHub-flavored Markdown; put code in fenced blocks with a language tag.")
-        .arg(p.name, QDir::toNativeSeparators(p.path), QSysInfo::prettyProductName(),
-             ShellTool::shellName(), QDate::currentDate().toString(Qt::ISODate), modeText);
+               .arg(p.name, QDir::toNativeSeparators(p.path), QSysInfo::prettyProductName(),
+                    ShellTool::shellName(), QDate::currentDate().toString(Qt::ISODate), modeText) +
+           projectMemoryPrompt(loadProjectMemory(p.path));
 }
 
 bool SessionManager::send(const QString &rawText)
