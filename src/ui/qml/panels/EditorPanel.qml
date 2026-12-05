@@ -19,7 +19,9 @@ Item {
         target: Workspace
         function onDevOpen(what) {
             if (what.indexOf("editor") !== 0 && what !== "split") return
-            Editor.open(what === "editor:code" ? "src/main.cpp" : "README.md")
+            // editor:file=<project-relative path>: any file (e.g. highlighting checks)
+            Editor.open(what.indexOf("editor:file=") === 0 ? what.substring(12)
+                        : what === "editor:code" ? "src/main.cpp" : "README.md")
             root.preview = what === "editor:preview"
         }
     }

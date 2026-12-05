@@ -162,6 +162,28 @@ private slots:
         h.setLanguage("");
         QCOMPARE(colorAt(0, 0), QString());
     }
+
+    void highlightsLongHtmlToTheEnd()
+    {
+        // As the editor does it: language first, then the file's text; many slices.
+        QString page;
+        for (int i = 0; i < 120; ++i)
+            page += "<div class=\"a\">\n  <style>\n    body { margin: 0; }\n  </style>\n  <p>x</p>\n</div>\n";
+        QTextDocument doc;
+        DocumentHighlighter h(&doc);
+        h.setColors({{"keyword", QColor("#ff0000")}, {"punctuation", QColor("#00ff00")}});
+        h.setLanguage("html");
+        doc.setPlainText(page);
+        auto coloured = [&](int block) {
+            return !doc.findBlockByNumber(block).layout()->formats().isEmpty();
+        };
+        QTRY_VERIFY(coloured(doc.blockCount() - 2)); // the last tag line, after all slices
+        int bare = 0;
+        for (int b = 0; b < doc.blockCount() - 1; ++b)
+            if (doc.findBlockByNumber(b).text().contains('<') && !coloured(b))
+                ++bare;
+        QCOMPARE(bare, 0);
+    }
 };
 
 QTEST_MAIN(TestEditor)
