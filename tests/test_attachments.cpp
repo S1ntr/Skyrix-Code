@@ -9,6 +9,7 @@
 #include "app/SessionManager.h"
 #include "core/Attachments.h"
 #include "core/SessionStore.h"
+#include "providers/ProviderCatalog.h"
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
 
@@ -192,6 +193,36 @@ private slots:
         QCOMPARE(gp.size(), 2);
         QCOMPARE(gp[1].toObject()["inlineData"].toObject()["mimeType"].toString(),
                  QStringLiteral("image/png"));
+    }
+
+    void blindModelsGetANote()
+    {
+        int replaced = -1;
+        const QJsonArray out = withoutPictures(requestWithPicture().messages, &replaced);
+        QCOMPARE(replaced, 1);
+        const QJsonArray c = out[0].toObject()["content"].toArray();
+        QCOMPARE(c[0].toObject()["text"].toString(), QStringLiteral("what is this?"));
+        QCOMPARE(c[1].toObject()["type"].toString(), QStringLiteral("text"));
+        QVERIFY(c[1].toObject()["text"].toString().contains("cannot see pictures"));
+
+        // Providers that report it: OpenRouter's input modalities, Mistral's capabilities.
+        ProviderSpec router;
+        router.id = "openrouter";
+        const QJsonObject page{
+            {"data",
+             QJsonArray{
+                 QJsonObject{
+                     {"id", "deepseek/deepseek-chat"},
+                     {"architecture", QJsonObject{{"input_modalities", QJsonArray{"text"}}}}},
+                 QJsonObject{{"id", "openai/gpt-4o"},
+                             {"architecture",
+                              QJsonObject{{"input_modalities", QJsonArray{"text", "image"}}}}}}}};
+        QString next;
+        const QList<ModelInfo> models = parseModels(router, page, &next);
+        QCOMPARE(models.size(), 2);
+        QVERIFY(models[0].visionKnown && !models[0].supportsVision);
+        QVERIFY(models[1].visionKnown && models[1].supportsVision);
+        QVERIFY(modelFromJson(modelToJson(models[0])).visionKnown);
     }
 
     void historyAndEstimates()

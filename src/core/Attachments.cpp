@@ -238,4 +238,33 @@ QJsonObject inlineImage(const QJsonObject &block)
     return out;
 }
 
+QJsonArray withoutPictures(const QJsonArray &messages, int *replaced)
+{
+    int n = 0;
+    QJsonArray out;
+    for (const auto &mv : messages) {
+        QJsonObject m = mv.toObject();
+        QJsonArray content;
+        for (const auto &bv : m.value("content").toArray()) {
+            const QJsonObject b = bv.toObject();
+            if (b.value("type").toString() != QLatin1String("image")) {
+                content.append(b);
+                continue;
+            }
+            ++n;
+            // (Request history: the Skyrix keys with the picture's name are gone already.)
+            content.append(QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QObject::tr("[The user attached a picture; this model cannot see pictures.]")}});
+        }
+        if (m.value("content").isArray())
+            m.insert("content", content);
+        out.append(m);
+    }
+    if (replaced)
+        *replaced = n;
+    return out;
+}
+
 } // namespace skyrix

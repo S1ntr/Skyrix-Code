@@ -37,6 +37,7 @@ struct ModelInfo {
     bool supportsSampling = false; // temperature/top_p/top_k accepted
     bool supportsForcedToolChoice = false;
     bool supportsVision = false;
+    bool visionKnown = false; // the provider says whether it takes pictures (else: try)
     bool supportsCaching = false;
     Pricing pricing;
     bool pricingKnown = false; // only when the provider API reports prices

@@ -193,6 +193,7 @@ ModelInfo parseModel(const QJsonObject &m)
                 info.effortLevels.append(QString::fromLatin1(lvl));
     }
     info.supportsVision = supported(caps, "image_input");
+    info.visionKnown = caps.contains("image_input");
     info.supportsCaching = true; // prompt caching is an API feature on every current model
     return info;
 }
@@ -266,6 +267,10 @@ QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, 
             info.pricing.cacheWrite =
                 pricing.value("input_cache_write").toString().toDouble() * 1e6;
             info.pricingKnown = true;
+            const QJsonArray inputs =
+                m.value("architecture").toObject().value("input_modalities").toArray();
+            info.visionKnown = !inputs.isEmpty();
+            info.supportsVision = inputs.contains(QJsonValue("image"));
             // Reasoning effort only where OpenRouter says the model accepts it.
             if (m.value("supported_parameters").toArray().contains(QJsonValue("reasoning"))) {
                 info.supportsEffort = true;
@@ -277,6 +282,9 @@ QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, 
             info.maxOutputTokens = m.value("max_completion_tokens").toInteger();
         } else if (spec.id == "mistral") {
             info.contextWindow = m.value("max_context_length").toInteger();
+            const QJsonObject caps = m.value("capabilities").toObject();
+            info.visionKnown = caps.contains("vision");
+            info.supportsVision = caps.value("vision").toBool();
         }
         out.append(info);
     }
@@ -297,6 +305,7 @@ QJsonObject modelToJson(const ModelInfo &m)
             {"supportsEffort", m.supportsEffort},
             {"effortLevels", efforts},
             {"supportsVision", m.supportsVision},
+            {"visionKnown", m.visionKnown},
             {"supportsCaching", m.supportsCaching},
             {"pricingKnown", m.pricingKnown},
             {"priceIn", m.pricing.input},
@@ -318,6 +327,7 @@ ModelInfo modelFromJson(const QJsonObject &o)
     for (const auto &e : o.value("effortLevels").toArray())
         m.effortLevels.append(e.toString());
     m.supportsVision = o.value("supportsVision").toBool();
+    m.visionKnown = o.value("visionKnown").toBool();
     m.supportsCaching = o.value("supportsCaching").toBool();
     m.pricingKnown = o.value("pricingKnown").toBool();
     m.pricing = {o.value("priceIn").toDouble(), o.value("priceOut").toDouble(),

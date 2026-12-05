@@ -227,6 +227,7 @@ private:
         QHash<int, int> rows; // provider block index → transcript row
         QString model;
         QString servedModel; // the id the source reports it ran (an alias resolved)
+        bool blindNoticeShown = false; // "cannot see pictures" said once per turn
         QString provider;
         QString status;
         Usage usage;

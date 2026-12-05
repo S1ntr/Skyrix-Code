@@ -1174,6 +1174,22 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     req.model = model;
     req.system = systemPrompt(*proj, mode);
     req.messages = buildHistory(m_store.messages(sessionId), provider->id());
+    // A model that cannot see pictures (as its provider reports, or DeepSeek's API, which
+    // takes none) gets a note instead: the request would be refused every turn.
+    {
+        bool blind = provider->id() == QLatin1String("deepseek");
+        for (const ModelInfo &mi : provider->models())
+            if (mi.id == model && mi.visionKnown && !mi.supportsVision)
+                blind = true;
+        int replaced = 0;
+        if (blind)
+            req.messages = withoutPictures(req.messages, &replaced);
+        if (replaced > 0 && !m_runs.value(sessionId).blindNoticeShown) {
+            m_runs[sessionId].blindNoticeShown = true;
+            addNotice(sessionId,
+                      tr("%1 cannot see pictures: it gets a note in their place.").arg(model));
+        }
+    }
     req.effort = session->effort.isEmpty() ? m_effort : session->effort;
     const bool cliTools = provider->runsOwnTools();
     if (!cliTools) {

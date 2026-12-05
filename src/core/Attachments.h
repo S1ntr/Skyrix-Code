@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QVariantMap>
@@ -42,6 +43,10 @@ QJsonObject attachmentBlock(const Attachment &a);
 // for a request; a text note when the file is gone. Other blocks come back as they are.
 // UI thread only (a small cache).
 QJsonObject inlineImage(const QJsonObject &block);
+
+// The history for a model that cannot see pictures: each picture becomes a short text
+// note. `replaced` counts them.
+QJsonArray withoutPictures(const QJsonArray &messages, int *replaced = nullptr);
 
 // As QML and the message queue carry it: {path, name, kind, mediaType, width, height, bytes}.
 QVariantMap attachmentToVariant(const Attachment &a);
