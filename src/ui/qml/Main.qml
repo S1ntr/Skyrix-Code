@@ -10,7 +10,9 @@ ApplicationWindow {
     height: 900
     minimumWidth: 640
     minimumHeight: 480
-    visible: true
+    // Dev runs show the window themselves, without taking the user's focus.
+    property bool startupHidden: false
+    visible: !startupHidden
     title: "Skyrix Code"
     color: Theme.bgApp
     font.family: Theme.fontUiResolved
