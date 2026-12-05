@@ -20,7 +20,12 @@ public:
         TitleRole,
         MetaRole,
         IconRole,
-        CommandRole
+        CommandRole,
+        LabelRole,    // tool: the action in words ("Ran" / "Running" while live)
+        CodeRole,     // tool: the target is code (mono)
+        FailedRole,   // tool: the call failed
+        JoinPrevRole, // tool/thinking: the row above is agent work too (one thread)
+        JoinNextRole  // tool/thinking: the row below is agent work too
     };
     struct Item {
         QString kind; // user | assistant | thinking | tool | error | notice
@@ -30,6 +35,8 @@ public:
         QString meta;
         QString icon;
         QString command; // a shell command the call ran: "Run in terminal" offers it again
+        QString tool;    // tool rows: the tool's name (label from core/ToolLabels)
+        bool failed = false;
     };
 
     explicit TranscriptModel(QObject *parent = nullptr);
@@ -39,7 +46,7 @@ public:
     // Appends text to item `row`; UI update is batched.
     void appendText(int row, const QString &text);
     void setStreaming(int row, bool streaming);
-    void setMeta(int row, const QString &meta);
+    void setMeta(int row, const QString &meta, bool failed = false);
     void setText(int row, const QString &text);
     void flush();
     const Item &at(int row) const { return m_items.at(row); }
@@ -52,6 +59,7 @@ signals:
     void countChanged();
 
 private:
+    bool isWork(int row) const; // a tool or thinking row
     QList<Item> m_items;
     QSet<int> m_dirty;
     QTimer m_flush;

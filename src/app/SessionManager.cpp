@@ -1,5 +1,7 @@
 #include "app/SessionManager.h"
 
+#include "core/ToolLabels.h"
+
 #include "core/Attachments.h"
 #include "core/FuzzyMatcher.h"
 #include "core/Mentions.h"
@@ -411,10 +413,12 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                     const int row = toolRows.value(o.value("tool_use_id").toString(), -1);
                     if (row < 0)
                         continue;
+                    const bool failed = o.value("is_error").toBool();
                     QString meta = o.value("skyrix_meta").toString();
-                    if (meta.isEmpty())
-                        meta = o.value("is_error").toBool() ? tr("error") : tr("done");
+                    if (meta.isEmpty() && failed)
+                        meta = tr("error");
                     items[row].meta = meta;
+                    items[row].failed = failed && meta != tr("interrupted");
                     items[row].text = o.value("content").toString().left(4000);
                 }
             }
@@ -447,12 +451,14 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
             } else if (type == QLatin1String("skyrix_tool")) {
                 TranscriptModel::Item t =
                     cliToolItem(b.value("name").toString(), b.value("input").toObject());
-                t.meta = b.value("is_error").toBool() ? tr("error") : tr("done");
+                t.failed = b.value("is_error").toBool();
+                t.meta = t.failed ? tr("error") : QString();
                 t.text = b.value("result").toString().left(4000);
                 items.append(t);
             } else if (type == QLatin1String("tool_use")) {
                 TranscriptModel::Item t{QStringLiteral("tool")};
                 const QString name = b.value("name").toString();
+                t.tool = name;
                 const ITool *tool = tools ? tools->find(name) : nullptr;
                 const bool mcp = !tool && name.startsWith(QLatin1String("mcp__"));
                 t.title = tool  ? tool->title(b.value("input").toObject())
@@ -484,14 +490,8 @@ TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJs
 {
     TranscriptModel::Item t{QStringLiteral("tool")};
     t.command = shellCommandOf(name, input);
-    QString target;
-    for (const char *key : {"file_path", "notebook_path", "command", "pattern", "url", "query",
-                            "path", "description"}) {
-        target = input.value(QLatin1String(key)).toString().simplified();
-        if (!target.isEmpty())
-            break;
-    }
-    t.title = target.isEmpty() ? name : name + QLatin1Char(' ') + target.left(120);
+    t.tool = name;
+    t.title = cliToolTarget(name, input); // the action itself is the row's label
     const QString n = name.toLower();
     if (n == QLatin1String("read"))
         t.icon = QStringLiteral("eye");
@@ -506,10 +506,14 @@ TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJs
         t.icon = QStringLiteral("folder");
     else
         t.icon = QStringLiteral("terminal");
-    if (name == QLatin1String("TodoWrite")) { // the list itself shows above the composer
-        t.title = tr("Updated the to-do list");
+    if (n == QLatin1String("todowrite")) // the list itself shows above the composer
         t.icon = QStringLiteral("check");
-    }
+    else if (n == QLatin1String("toolsearch"))
+        t.icon = QStringLiteral("plug");
+    else if (n == QLatin1String("exitplanmode"))
+        t.icon = QStringLiteral("plan");
+    else if (n.startsWith(QLatin1String("mcp__")))
+        t.icon = QStringLiteral("plug");
     return t;
 }
 
@@ -1446,13 +1450,15 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
             TranscriptModel::Item item = cliToolItem(e.toolName, e.input);
             item.streaming = true;
             run.cliToolRows.insert(e.toolId, t->append(item));
-            run.status = tr("Running %1").arg(e.toolName);
+            run.status = toolLabel(e.toolName).live;
+            if (run.status.isEmpty())
+                run.status = tr("Working");
         }
         break;
     case T::ToolResult:
         if (const int row = run.cliToolRows.value(e.toolId, -1); row >= 0) {
             t->setText(row, e.text.left(4000));
-            t->setMeta(row, e.isError ? tr("error") : tr("done"));
+            t->setMeta(row, e.isError ? tr("error") : QString(), e.isError);
             t->setStreaming(row, false);
             run.status = tr("Working");
         }
@@ -1643,6 +1649,7 @@ void SessionManager::nextTool(const QString &sessionId)
     ITool *tool = toolFor(sessionId, call.name);
     TranscriptModel::Item item{QStringLiteral("tool")};
     item.title = tool ? tool->title(call.input) : call.name;
+    item.tool = call.name;
     item.icon = tool ? tool->icon() : QStringLiteral("terminal");
     item.command = shellCommandOf(call.name, call.input);
     item.streaming = true;
@@ -1710,7 +1717,9 @@ void SessionManager::runTool(const QString &sessionId)
     const Run::Call &call = run.calls[run.callIndex];
     ITool *tool = toolFor(sessionId, call.name);
     run.awaitingApproval = false;
-    run.status = tr("Running %1").arg(call.name);
+    run.status = toolLabel(call.name).live;
+    if (run.status.isEmpty())
+        run.status = tr("Working");
     if (sessionId == m_currentSession) {
         emit permissionChanged();
         emit runningChanged();
@@ -1748,7 +1757,7 @@ void SessionManager::finishTool(const QString &sessionId, const ToolResult &resu
     run.results.append(block);
     TranscriptModel *t = transcriptFor(sessionId);
     t->setText(call.row, result.content.left(4000));
-    t->setMeta(call.row, result.meta);
+    t->setMeta(call.row, result.meta, result.isError);
     t->setStreaming(call.row, false);
     nextTool(sessionId);
 }
@@ -2560,15 +2569,43 @@ void SessionManager::seedDemo()
                    QJsonObject{{"type", "tool_result"},
                                {"tool_use_id", "d1"},
                                {"content", "src/platform/Pty.cpp\nsrc/platform/SecretStore.cpp"},
-                               {"skyrix_meta", "2 file(s)"}},
+                               {"skyrix_meta", "2 files"}},
                    QJsonObject{{"type", "tool_result"},
                                {"tool_use_id", "d2"},
                                {"content", "     1\t#include \"platform/Pty.h\""},
-                               {"skyrix_meta", "184 line(s)"}},
+                               {"skyrix_meta", "184 lines"}},
                    QJsonObject{{"type", "tool_result"},
                                {"tool_use_id", "d3"},
                                {"content", "Edited src/platform/Pty.cpp."},
                                {"skyrix_meta", "+12 −3"}}});
+    // Calls an official CLI ran itself (Claude Code), with thinking between them.
+    auto cliCall = [](const char *name, const QJsonObject &input, const char *result,
+                      bool error = false) {
+        QJsonObject b{{"type", "skyrix_tool"},
+                      {"name", QString::fromLatin1(name)},
+                      {"input", input},
+                      {"result", QString::fromLatin1(result)}};
+        if (error)
+            b.insert("is_error", true);
+        return b;
+    };
+    add(tools, "assistant",
+        QJsonArray{
+            QJsonObject{{"type", "thinking"},
+                        {"thinking", QStringLiteral("Check how other projects size the PTY.")}},
+            cliCall("ToolSearch", {{"query", "select:WebSearch,WebFetch"}}, "Loaded 2 tools."),
+            cliCall("WebSearch", {{"query", "ConPTY resize pseudo console"}}, "8 results"),
+            cliCall("Bash", {{"command", "ctest --preset dev -R pty"}},
+                    "1 of 3 tests failed: test_pty::resize", true),
+            QJsonObject{
+                {"type", "thinking"},
+                {"thinking", QStringLiteral("Resize races the first read; file an issue.")}},
+            cliCall("mcp__github__create_issue", {{"title", "PTY resize race"}}, "#214"),
+            QJsonObject{{"type", "text"},
+                        {"text", QStringLiteral("The resize test fails because the first read "
+                                                "races the resize. I filed it and will fix the "
+                                                "order next.")}}},
+        QStringLiteral("end_turn"));
     // Load the transcript before the pending turn: its call is shown live below.
     transcriptFor(tools);
     add(tools, "assistant",
@@ -2581,6 +2618,7 @@ void SessionManager::seedDemo()
         TranscriptModel *tt = transcriptFor(tools);
         TranscriptModel::Item row{QStringLiteral("tool")};
         row.title = QStringLiteral("cmake --build --preset dev");
+        row.tool = QStringLiteral("shell");
         row.icon = QStringLiteral("terminal");
         row.streaming = true;
         Run pending;
@@ -2622,6 +2660,7 @@ void SessionManager::seedDemo()
         TranscriptModel *pt = transcriptFor(planning);
         TranscriptModel::Item row{QStringLiteral("tool")};
         row.title = QStringLiteral("MDX blog pipeline");
+        row.tool = QStringLiteral("submit_plan");
         row.icon = QStringLiteral("plan");
         row.streaming = true;
         Run pending;
@@ -2664,6 +2703,7 @@ void SessionManager::seedDemo()
             QStringLiteral("tool_use"));
         TranscriptModel::Item row{QStringLiteral("tool")};
         row.title = ask.value("question").toString();
+        row.tool = QStringLiteral("ask_user");
         row.icon = QStringLiteral("message");
         row.streaming = true;
         Run pending;

@@ -752,7 +752,7 @@ private slots:
                 QCOMPARE(t->data(t->index(r, 0), TranscriptModel::TitleRole).toString(),
                          QStringLiteral("src/main.cpp"));
                 QCOMPARE(t->data(t->index(r, 0), TranscriptModel::MetaRole).toString(),
-                         QStringLiteral("1 line(s)"));
+                         QStringLiteral("1 line"));
             }
         QVERIFY(sawTool);
 
@@ -762,9 +762,8 @@ private slots:
         auto *t2 = sm2.transcript();
         bool restored = false;
         for (int r = 0; r < t2->rowCount(); ++r)
-            restored =
-                restored ||
-                t2->data(t2->index(r, 0), TranscriptModel::MetaRole).toString() == "1 line(s)";
+            restored = restored ||
+                       t2->data(t2->index(r, 0), TranscriptModel::MetaRole).toString() == "1 line";
         QVERIFY(restored);
     }
 
@@ -1151,15 +1150,16 @@ private slots:
             QStringList out;
             for (int r = 0; r < t->rowCount(); ++r)
                 if (t->data(t->index(r, 0), TranscriptModel::KindRole).toString() == "tool")
-                    out << t->data(t->index(r, 0), TranscriptModel::TitleRole).toString() + "|" +
-                               t->data(t->index(r, 0), TranscriptModel::MetaRole).toString() + "|" +
-                               t->data(t->index(r, 0), TranscriptModel::TextRole).toString();
+                    out << t->data(t->index(r, 0), TranscriptModel::LabelRole).toString() + " " +
+                               t->data(t->index(r, 0), TranscriptModel::TitleRole).toString() +
+                               "|" + t->data(t->index(r, 0), TranscriptModel::MetaRole).toString() +
+                               "|" + t->data(t->index(r, 0), TranscriptModel::TextRole).toString();
             return out;
         };
-        QCOMPARE(toolRows(sm.transcript()), QStringList({"Read a.txt|done|hello"}));
+        QCOMPARE(toolRows(sm.transcript()), QStringList({"Read a.txt||hello"}));
         SessionManager sm2(db.connectionName(), &registry, &stats);
         sm2.openSession(sm.currentSessionId());
-        QCOMPARE(toolRows(sm2.transcript()), QStringList({"Read a.txt|done|hello"}));
+        QCOMPARE(toolRows(sm2.transcript()), QStringList({"Read a.txt||hello"}));
         // Another provider gets the text of that turn, never the CLI's tool record.
         SessionStore store(db.connectionName());
         const QJsonArray h =
@@ -1238,7 +1238,7 @@ private slots:
         QVERIFY(sm.send("list files"));
         QTRY_VERIFY(!sm.permissionRequest().isEmpty());
         QVariantMap req = sm.permissionRequest();
-        QCOMPARE(req["title"].toString(), QString("Bash ls"));
+        QCOMPARE(req["title"].toString(), QString("ls"));
         QCOMPARE(req["kind"].toString(), QString("execute"));
         QCOMPARE(req["preview"].toString(), QString("ls"));
         sm.approve("session");

@@ -103,6 +103,7 @@ add_library(skyrix_core STATIC
   src/core/ProjectMemory.cpp src/core/ProjectMemory.h
   src/core/SlashCommands.cpp src/core/SlashCommands.h
   src/core/ModelNames.cpp src/core/ModelNames.h
+  src/core/ToolLabels.cpp src/core/ToolLabels.h
   src/core/Attachments.cpp src/core/Attachments.h
   src/mcp/McpConfig.cpp src/mcp/McpConfig.h
   src/mcp/McpTransport.cpp src/mcp/McpTransport.h

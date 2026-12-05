@@ -45,7 +45,7 @@ ToolResult SkillTool::run(const QJsonObject &input, const ToolContext &ctx) cons
     if (!error.isEmpty())
         return {error, true, QObject::tr("error")};
     const int lines = int(text.count(QLatin1Char('\n'))) + 1;
-    return {text, false, QObject::tr("%n line(s)", nullptr, lines)};
+    return {text, false, countText(lines, QObject::tr("1 line"), QObject::tr("%1 lines"))};
 }
 
 ToolJob *SkillTool::start(const QJsonObject &input, const ToolContext &ctx, QObject *parent)

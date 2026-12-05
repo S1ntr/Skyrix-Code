@@ -1,5 +1,7 @@
 #include "app/TranscriptModel.h"
 
+#include "core/ToolLabels.h"
+
 namespace skyrix {
 
 TranscriptModel::TranscriptModel(QObject *parent) : QAbstractListModel(parent)
@@ -29,6 +31,10 @@ int TranscriptModel::append(const Item &item)
     m_items.append(item);
     endInsertRows();
     emit countChanged();
+    if (row > 0 && isWork(row - 1)) { // the row above now joins (or ends) the thread
+        const QModelIndex prev = index(row - 1);
+        emit dataChanged(prev, prev, {JoinNextRole});
+    }
     return row;
 }
 
@@ -49,16 +55,26 @@ void TranscriptModel::setStreaming(int row, bool streaming)
     flush();
     m_items[row].streaming = streaming;
     const QModelIndex i = index(row);
-    emit dataChanged(i, i, {StreamingRole});
+    emit dataChanged(i, i, {StreamingRole, LabelRole});
 }
 
-void TranscriptModel::setMeta(int row, const QString &meta)
+void TranscriptModel::setMeta(int row, const QString &meta, bool failed)
 {
-    if (row < 0 || row >= m_items.size() || m_items[row].meta == meta)
+    if (row < 0 || row >= m_items.size() ||
+        (m_items[row].meta == meta && m_items[row].failed == failed))
         return;
     m_items[row].meta = meta;
+    m_items[row].failed = failed;
     const QModelIndex i = index(row);
-    emit dataChanged(i, i, {MetaRole});
+    emit dataChanged(i, i, {MetaRole, FailedRole});
+}
+
+bool TranscriptModel::isWork(int row) const
+{
+    if (row < 0 || row >= m_items.size())
+        return false;
+    const QString &k = m_items.at(row).kind;
+    return k == QLatin1String("tool") || k == QLatin1String("thinking");
 }
 
 void TranscriptModel::setText(int row, const QString &text)
@@ -110,6 +126,20 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
         return it.icon;
     case CommandRole:
         return it.command;
+    case LabelRole: {
+        if (it.tool.isEmpty())
+            return QString();
+        const ToolLabel l = toolLabel(it.tool);
+        return it.streaming ? l.live : l.done;
+    }
+    case CodeRole:
+        return !it.tool.isEmpty() && toolLabel(it.tool).code;
+    case FailedRole:
+        return it.failed;
+    case JoinPrevRole:
+        return isWork(index.row()) && isWork(index.row() - 1);
+    case JoinNextRole:
+        return isWork(index.row()) && isWork(index.row() + 1);
     default:
         return {};
     }
@@ -117,9 +147,10 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
 
 QHash<int, QByteArray> TranscriptModel::roleNames() const
 {
-    return {{KindRole, "kind"},      {TextRole, "text"}, {StreamingRole, "streaming"},
-            {TitleRole, "title"},    {MetaRole, "meta"}, {IconRole, "icon"},
-            {CommandRole, "command"}};
+    return {{KindRole, "kind"},       {TextRole, "text"},         {StreamingRole, "streaming"},
+            {TitleRole, "title"},     {MetaRole, "meta"},         {IconRole, "icon"},
+            {CommandRole, "command"}, {LabelRole, "label"},       {CodeRole, "code"},
+            {FailedRole, "failed"},   {JoinPrevRole, "joinPrev"}, {JoinNextRole, "joinNext"}};
 }
 
 } // namespace skyrix

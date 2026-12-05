@@ -47,6 +47,11 @@ Flickable {
                 required property string meta
                 required property string icon
                 required property string command
+                required property string label
+                required property bool code
+                required property bool failed
+                required property bool joinPrev
+                required property bool joinNext
                 readonly property bool isLast: index === rep.count - 1
                 width: msgs.width
                 sourceComponent: kind === "user" ? userMsg
@@ -245,158 +250,240 @@ Flickable {
         }
     }
 
+    // The agent's work between its messages (thinking, tool calls) reads as one thread:
+    // a hairline through small nodes, like the sessions hanging off a project in the
+    // sidebar. Each row says what was done in words, then what it was done to; a running
+    // call is the signal dot on the thread. No boxes: output opens below, on the thread.
+    component WorkRail: Item {
+        id: rail
+        property bool joinPrev: false
+        property bool joinNext: false
+        property string iconName: ""
+        property color iconColor: Theme.textMuted
+        property bool live: false
+        property real reach: height // where the thread ends below (the next row's top)
+        readonly property real node: Theme.sizeControlMd / 2 // centre of the node
+        readonly property real lineX: Math.floor(width / 2)
+        readonly property real gap: Theme.sizeIconSm / 2 + Theme.spaceXxs + 1
+        width: Theme.sizeControlSm
+        Rectangle {
+            visible: rail.joinPrev
+            x: rail.lineX
+            width: 1
+            height: Math.max(0, rail.node - rail.gap)
+            color: Theme.borderStrong
+        }
+        Rectangle {
+            visible: rail.joinNext
+            x: rail.lineX
+            y: rail.node + rail.gap
+            width: 1
+            height: Math.max(0, rail.reach - y)
+            color: Theme.borderStrong
+        }
+        SxIcon {
+            visible: !rail.live
+            x: Math.round((rail.width - size) / 2)
+            y: Math.round(rail.node - size / 2)
+            name: rail.iconName
+            size: Theme.sizeIconSm
+            color: rail.iconColor
+        }
+        SxSignalDot {
+            visible: rail.live
+            running: rail.live
+            size: 8
+            x: Math.round((rail.width - size) / 2)
+            y: Math.round(rail.node - size / 2)
+        }
+    }
+
+    // Output of a call / text of a thought, opened below its row, on the thread.
+    component WorkDetail: Rectangle {
+        id: detail
+        property alias text: detailText.text
+        property bool code: true
+        radius: Theme.radiusSm
+        color: code ? Theme.codeBg : "transparent"
+        height: Math.min(detailText.implicitHeight + (code ? 2 * Theme.spaceSm : 0), 280)
+        Flickable {
+            anchors.fill: parent
+            anchors.margins: parent.code ? Theme.spaceSm : 0
+            contentHeight: detailText.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            SxLabel {
+                id: detailText
+                width: parent.width
+                textFormat: Text.PlainText
+                mono: detail.code
+                font.pixelSize: detail.code ? Theme.fontSizeSm : Theme.fontSizeMd
+                wrapMode: detail.code ? Text.WrapAnywhere : Text.Wrap
+                elide: Text.ElideNone
+                lineHeight: detail.code ? 1.0 : 1.45
+                muted: !detail.code
+                secondary: detail.code
+            }
+        }
+    }
+
     Component {
         id: thinkingMsg
-        Column {
+        Item {
             id: th
             readonly property var d: parent
             readonly property bool live: d ? d.streaming : false
             readonly property bool hasText: d ? d.text.length > 0 : false
             property bool open: false
-            spacing: Theme.spaceXs
+            readonly property real fullHeight: thHead.height + (open && hasText ? thDetail.height + Theme.spaceXs : 0)
+            // Joined to the next row of work: no gap, the thread runs on.
+            implicitHeight: fullHeight - (d && d.joinNext ? msgs.spacing : 0)
 
-            MouseArea {
-                width: head.implicitWidth
-                height: Theme.sizeControlSm
-                enabled: th.hasText
-                cursorShape: th.hasText ? Qt.PointingHandCursor : Qt.ArrowCursor
-                hoverEnabled: true
-                onClicked: th.open = !th.open
-                Row {
-                    id: head
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Theme.spaceXs
-                    SxIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: th.hasText ? (th.open ? "chevron-down" : "chevron-right") : "sparkle"
-                        size: Theme.sizeIconSm
-                        color: parent.parent.containsMouse ? Theme.textSecondary : Theme.textMuted
-                    }
-                    SxLabel {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: th.live ? qsTr("Thinking…") : qsTr("Thought")
-                        muted: !parent.parent.containsMouse
-                        secondary: parent.parent.containsMouse
-                    }
-                }
+            WorkRail {
+                height: th.fullHeight
+                joinPrev: th.d ? th.d.joinPrev : false
+                joinNext: th.d ? th.d.joinNext : false
+                iconName: "sparkle"
+                iconColor: thHead.containsMouse ? Theme.textSecondary : Theme.textMuted
             }
-            Item {
-                visible: th.open && th.hasText
+            MouseArea {
+                id: thHead
                 width: parent.width
-                height: visible ? thinkText.implicitHeight : 0
+                z: -1 // under the rail: the hover spans the whole row
+                height: Theme.sizeControlMd
+                enabled: th.hasText
+                hoverEnabled: true
+                cursorShape: th.hasText ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: th.open = !th.open
                 Rectangle {
-                    x: Theme.sizeIconSm / 2 - 0.5
-                    width: 1
-                    height: parent.height
-                    color: Theme.border
+                    anchors.fill: parent
+                    radius: Theme.radiusSm
+                    color: thHead.containsMouse ? Theme.bgHover : "transparent"
                 }
                 SxLabel {
-                    id: thinkText
-                    x: Theme.sizeIconSm + Theme.spaceXs
-                    width: parent.width - x
-                    text: th.d ? th.d.text : ""
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    muted: true
-                    lineHeight: 1.45
+                    x: Theme.sizeControlSm + Theme.spaceXs
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: th.live ? qsTr("Thinking…") : qsTr("Thought")
+                    color: thHead.containsMouse ? Theme.textSecondary : Theme.textMuted
                 }
+                SxIcon {
+                    visible: th.hasText && (thHead.containsMouse || th.open)
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.spaceSm
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: th.open ? "chevron-down" : "chevron-right"
+                    size: Theme.sizeIconSm
+                    color: Theme.textMuted
+                }
+            }
+            WorkDetail {
+                id: thDetail
+                visible: th.open && th.hasText
+                x: Theme.sizeControlSm + Theme.spaceXs
+                y: thHead.height + Theme.spaceXs
+                width: parent.width - x
+                code: false
+                text: th.d ? th.d.text : ""
             }
         }
     }
 
     Component {
         id: toolRow
-        // One tool call: icon, target, status; click to see its output.
-        Rectangle {
+        // One tool call: what was done (label), to what (target), and only the status that
+        // says something (+12 −3, 184 lines, exit 1); click opens its output.
+        Item {
             id: t
             readonly property var d: parent
             readonly property bool live: d ? d.streaming : false
             readonly property bool hasOutput: d ? d.text.length > 0 : false
-            readonly property bool failed: d ? ["error", "denied", "blocked", "timeout", "interrupted", "unknown tool"].indexOf(d.meta) >= 0
-                                               || d.meta.indexOf("exit ") === 0 && d.meta !== "exit 0" : false
+            readonly property bool failed: d ? d.failed || (d.meta.indexOf("exit ") === 0 && d.meta !== "exit 0") : false
+            // "done" (older sessions) and "exit 0" are the normal case: nothing to say.
+            readonly property string status: d && d.meta !== "done" && d.meta !== "exit 0" ? d.meta : ""
+            readonly property bool sentence: d ? d.label.length === 0 : false
             property bool open: false
-            implicitHeight: head.height + (open && hasOutput ? out.height + Theme.spaceSm : 0)
-            radius: Theme.radiusSm
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.border
-            clip: true
+            readonly property real fullHeight: head.height + (open && hasOutput ? out.height + Theme.spaceXs : 0)
+            implicitHeight: fullHeight - (d && d.joinNext ? msgs.spacing : 0)
 
+            WorkRail {
+                height: t.fullHeight
+                joinPrev: t.d ? t.d.joinPrev : false
+                joinNext: t.d ? t.d.joinNext : false
+                live: t.live
+                iconName: t.d && t.d.icon ? t.d.icon : "terminal"
+                iconColor: t.failed ? Theme.danger : head.containsMouse ? Theme.textSecondary : Theme.textMuted
+            }
             MouseArea {
                 id: head
                 width: parent.width
-                height: 34
+                z: -1 // under the rail: the hover spans the whole row
+                height: Theme.sizeControlMd
                 enabled: t.hasOutput
                 hoverEnabled: true
                 cursorShape: t.hasOutput ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: t.open = !t.open
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Theme.radiusSm
+                    color: head.containsMouse && t.hasOutput ? Theme.bgHover : "transparent"
+                }
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: Theme.spaceMd
-                    anchors.rightMargin: Theme.spaceMd
+                    anchors.leftMargin: Theme.sizeControlSm + Theme.spaceXs
+                    anchors.rightMargin: Theme.spaceSm
                     spacing: Theme.spaceSm
-                    SxIcon { name: t.d && t.d.icon ? t.d.icon : "terminal"; size: Theme.sizeIconSm; color: Theme.textMuted }
                     SxLabel {
+                        // The action in words; a tool whose title is a sentence shows only that.
+                        text: t.d ? (t.sentence ? t.d.title : t.d.label) : ""
+                        color: t.live ? Theme.textPrimary : Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: t.sentence
+                        Layout.maximumWidth: t.sentence ? -1 : head.width * 0.45
+                    }
+                    SxLabel {
+                        visible: !t.sentence && text.length > 0
                         text: t.d ? t.d.title : ""
-                        mono: !(t.d && t.d.icon === "message") // questions are prose
-                        font.pixelSize: Theme.fontSizeSm
-                        secondary: true
+                        mono: t.d ? t.d.code : false
+                        font.pixelSize: t.d && t.d.code ? Theme.fontSizeSm : Theme.fontSizeMd
+                        color: Theme.textMuted
                         elide: Text.ElideMiddle
                         Layout.fillWidth: true
                     }
+                    Item { visible: !t.sentence && (!t.d || t.d.title.length === 0); Layout.fillWidth: true }
                     // A shell command: run it again in the terminal, by hand.
                     SxIconButton {
-                        visible: t.d && t.d.command.length > 0 && !t.live && (head.containsMouse || hovered)
+                        visible: t.d && t.d.command.length > 0 && !t.live
+                        opacity: head.containsMouse || hovered ? 1 : 0
+                        enabled: opacity > 0
                         iconName: "play"
                         size: Theme.sizeControlSm - 2
                         iconSize: Theme.sizeIconSm - 1
                         tooltip: qsTr("Run in terminal")
                         onClicked: Workspace.runInTerminal(t.d.command)
                     }
-                    SxSignalDot { visible: t.live; running: t.live }
                     SxLabel {
-                        visible: !t.live
-                        text: t.d ? t.d.meta : ""
-                        mono: true
+                        visible: !t.live && t.status.length > 0
+                        text: t.status
                         font.pixelSize: Theme.fontSizeSm
+                        font.features: { "tnum": 1 }
                         color: t.failed ? Theme.danger : Theme.textMuted
                     }
                     SxIcon {
                         visible: t.hasOutput
+                        opacity: head.containsMouse || t.open ? 1 : 0
                         name: t.open ? "chevron-down" : "chevron-right"
                         size: Theme.sizeIconSm
-                        color: head.containsMouse ? Theme.textSecondary : Theme.textMuted
+                        color: Theme.textMuted
                     }
                 }
             }
-            Rectangle {
+            WorkDetail {
                 id: out
                 visible: t.open && t.hasOutput
-                x: Theme.spaceSm
-                y: head.height
-                width: parent.width - 2 * Theme.spaceSm
-                height: Math.min(outText.implicitHeight + 2 * Theme.spaceSm, 280)
-                radius: Theme.radiusXs
-                color: Theme.codeBg
-                Flickable {
-                    anchors.fill: parent
-                    anchors.margins: Theme.spaceSm
-                    contentHeight: outText.implicitHeight
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    SxLabel {
-                        id: outText
-                        width: parent.width
-                        text: t.d ? t.d.text : ""
-                        textFormat: Text.PlainText
-                        mono: true
-                        font.pixelSize: Theme.fontSizeSm
-                        wrapMode: Text.WrapAnywhere
-                        elide: Text.ElideNone
-                        secondary: true
-                    }
-                }
+                x: Theme.sizeControlSm + Theme.spaceXs
+                y: head.height + Theme.spaceXs
+                width: parent.width - x
+                text: t.d ? t.d.text : ""
             }
         }
     }

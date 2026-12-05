@@ -228,7 +228,8 @@ ToolResult ReadFileTool::run(const QJsonObject &input, const ToolContext &ctx)
     }
     if (offset > 1 || last < total)
         out += QObject::tr("(lines %1–%2 of %3)\n").arg(offset).arg(last).arg(total);
-    return {out, false, QObject::tr("%n line(s)", nullptr, last - offset + 1)};
+    return {out, false,
+            countText(last - offset + 1, QObject::tr("1 line"), QObject::tr("%1 lines"))};
 }
 
 // --- write_file ----------------------------------------------------------------
@@ -433,7 +434,8 @@ ToolResult ListDirTool::run(const QJsonObject &input, const ToolContext &ctx)
     if (out.isEmpty())
         return {QObject::tr("(empty directory)"), false, QObject::tr("empty")};
     return {out.join(QLatin1Char('\n')), false,
-            QObject::tr("%n entry(s)", nullptr, int(std::min<qsizetype>(entries.size(), kMax)))};
+            countText(std::min<qsizetype>(entries.size(), kMax), QObject::tr("1 entry"),
+                      QObject::tr("%1 entries"))};
 }
 
 // --- glob ----------------------------------------------------------------------
@@ -558,7 +560,7 @@ ToolResult GlobTool::run(const QJsonObject &input, const ToolContext &ctx)
     if (out.isEmpty())
         return {QObject::tr("No files match."), false, QObject::tr("no matches")};
     return {out.join(QLatin1Char('\n')), false,
-            QObject::tr("%n file(s)", nullptr, int(hits.size()))};
+            countText(int(hits.size()), QObject::tr("1 file"), QObject::tr("%1 files"))};
 }
 
 // --- grep ----------------------------------------------------------------------
@@ -671,7 +673,8 @@ ToolResult GrepTool::run(const QJsonObject &input, const ToolContext &ctx)
     }
     if (out.isEmpty())
         return {QObject::tr("No matches."), false, QObject::tr("no matches")};
-    return {out.join(QLatin1Char('\n')), false, QObject::tr("%n match(es)", nullptr, matches)};
+    return {out.join(QLatin1Char('\n')), false,
+            countText(matches, QObject::tr("1 match"), QObject::tr("%1 matches"))};
 }
 
 } // namespace skyrix
