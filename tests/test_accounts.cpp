@@ -89,6 +89,42 @@ private slots:
         QVERIFY(env.contains("PATH") || env.contains("Path"));
     }
 
+    void emailsCanBeHidden()
+    {
+        // Fixed-length stars: neither the name, the domain nor their lengths show.
+        QCOMPARE(maskEmail("jane.doe@example.com"), QStringLiteral("j*****@e*****.com"));
+        QCOMPARE(maskEmail("a@b.co.uk"), QStringLiteral("a*****@b*****.uk"));
+        QCOMPARE(maskEmail("not an email"), QStringLiteral("not an email"));
+        QCOMPARE(maskEmail(""), QString());
+        QCOMPARE(maskEmailsIn("Work (jane@corp.io)"), QStringLiteral("Work (j*****@c*****.io)"));
+
+        Database db(m_dir.filePath("hide.db"), "acc-hide");
+        AccountStore s(db.connectionName());
+        AgentAccount a{"h1", "claude", "me@home.net", m_dir.filePath("h1")};
+        a.createdAt = QDateTime::currentDateTime();
+        a.email = "jane.doe@example.com";
+        a.active = true;
+        QVERIFY(s.add(a));
+        {
+            AccountsController c(db.connectionName(), m_dir.filePath("data"));
+            QVERIFY(!c.hideEmails());
+            QCOMPARE(c.activeAccounts()["claude"].toMap()["email"].toString(),
+                     QStringLiteral("jane.doe@example.com"));
+            QSignalSpy changed(&c, &AccountsController::changed);
+            c.setHideEmails(true);
+            QCOMPARE(changed.size(), 1);
+            const QVariantMap m = c.activeAccounts()["claude"].toMap();
+            QCOMPARE(m["email"].toString(), QStringLiteral("j*****@e*****.com"));
+            QCOMPARE(m["label"].toString(), QStringLiteral("m*****@h*****.net"));
+            QVERIFY(m["editLabel"].toString().isEmpty()); // stars are never saved as the label
+            const QVariantMap listed = c.services()[0].toMap()["accounts"].toList()[0].toMap();
+            QCOMPARE(listed["email"].toString(), QStringLiteral("j*****@e*****.com"));
+        }
+        // Remembered.
+        AccountsController again(db.connectionName(), m_dir.filePath("data"));
+        QVERIFY(again.hideEmails());
+    }
+
     void storeActiveIsExclusive()
     {
         Database db(m_dir.filePath("a.db"), "acc-store");

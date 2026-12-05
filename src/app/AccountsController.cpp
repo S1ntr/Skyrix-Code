@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 
+#include "core/SessionStore.h"
 #include "providers/claude_cli/CliInfo.h"
 
 #include <QDir>
@@ -78,6 +79,21 @@ AccountsController::AccountsController(QString dbConnection, QString dataDir, QO
     m_infoTimer.setInterval(5 * 60 * 1000);
     connect(&m_infoTimer, &QTimer::timeout, this, &AccountsController::refreshInfo);
     m_infoTimer.start();
+    m_hideEmails =
+        SessionStore(m_store.connectionName()).setting(QStringLiteral("privacy.hideEmails")) ==
+        QLatin1String("1");
+}
+
+void AccountsController::setHideEmails(bool on)
+{
+    if (on == m_hideEmails)
+        return;
+    m_hideEmails = on;
+    SessionStore(m_store.connectionName())
+        .setSetting(QStringLiteral("privacy.hideEmails"),
+                    on ? QStringLiteral("1") : QStringLiteral("0"));
+    emit hideEmailsChanged();
+    emit changed();
 }
 
 std::optional<AgentService> AccountsController::spec(const QString &service) const
@@ -119,7 +135,9 @@ QProcessEnvironment AccountsController::environmentFor(const AgentAccount &a) co
 
 namespace {
 
-QVariantMap accountMap(const AgentAccount &a)
+// `hide`: addresses masked (Settings → Appearance), the real ones never reach the UI. The
+// label to edit leaves a masked address out rather than saving the stars over it.
+QVariantMap accountMap(const AgentAccount &a, bool hide)
 {
     // A window that has reset since the last report starts empty.
     const QDateTime now = QDateTime::currentDateTime();
@@ -128,8 +146,9 @@ QVariantMap accountMap(const AgentAccount &a)
     };
     return QVariantMap{
         {"id", a.id},
-        {"label", a.label},
-        {"email", a.email},
+        {"label", hide ? maskEmailsIn(a.label) : a.label},
+        {"editLabel", hide && maskEmailsIn(a.label) != a.label ? QString() : a.label},
+        {"email", hide ? maskEmail(a.email) : a.email},
         {"plan", a.plan},
         {"signedIn", a.signedIn},
         {"active", a.active},
@@ -148,7 +167,7 @@ QVariantMap AccountsController::activeAccounts() const
     QVariantMap out;
     for (const AgentService &s : serviceSpecs())
         if (const auto a = m_store.active(s.id))
-            out.insert(s.id, accountMap(*a));
+            out.insert(s.id, accountMap(*a, m_hideEmails));
     return out;
 }
 
@@ -158,7 +177,7 @@ QVariantList AccountsController::services() const
     for (const AgentService &s : serviceSpecs()) {
         QVariantList accounts;
         for (const AgentAccount &a : m_store.accounts(s.id)) {
-            QVariantMap m = accountMap(a);
+            QVariantMap m = accountMap(a, m_hideEmails);
             m.insert("busy", m_busy.value(a.id));
             accounts.append(m);
         }

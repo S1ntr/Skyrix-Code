@@ -412,6 +412,29 @@ T.Dialog {
                 }
             }
 
+            // Privacy: addresses masked wherever accounts show (Subscriptions, status bar).
+            RowLayout {
+                objectName: "settings:hide-emails"
+                width: themeSection.rowWidth
+                spacing: Theme.spaceMd
+                Column {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    SxLabel { text: qsTr("Hide email addresses"); font.weight: Theme.fontWeightMedium }
+                    SxLabel {
+                        width: parent.width
+                        text: qsTr("Accounts show as j*****@e*****.com, for screen sharing and recordings.")
+                        secondary: true
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                    }
+                }
+                SxSwitch {
+                    checked: Accounts.hideEmails
+                    onToggled: Accounts.hideEmails = checked
+                }
+            }
+
             // Terminal: text size, with a live sample.
             Column {
                 objectName: "settings:terminal-font"

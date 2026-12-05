@@ -41,6 +41,8 @@ class AccountsController : public QObject {
     // Active account per service (status bar): {service: {id, label, email, plan,
     //   signedIn, fiveHour, weekly, fiveHourResets, weeklyResets}}; absent = none.
     Q_PROPERTY(QVariantMap active READ activeAccounts NOTIFY changed)
+    // Email addresses shown masked everywhere (Settings → Appearance); stored in settings.
+    Q_PROPERTY(bool hideEmails READ hideEmails WRITE setHideEmails NOTIFY hideEmailsChanged)
 
 public:
     // True when `after` (models a CLI reported) lists only models of `before` (stored JSON),
@@ -50,6 +52,8 @@ public:
 
     QVariantList services() const;
     QVariantMap activeAccounts() const;
+    bool hideEmails() const { return m_hideEmails; }
+    void setHideEmails(bool on);
     static QList<AgentService> serviceSpecs();
 
     // Creates an account and opens the service's sign-in. Returns its id.
@@ -90,6 +94,7 @@ public:
 
 signals:
     void changed();
+    void hideEmailsChanged();
     void activeChanged(const QString &service);
     // The active account of `service` has used `percent` (80 or 95) of a plan window
     // (window = "fiveHour" | "weekly"); `resets` = ISO time it empties again (may be empty).
@@ -106,6 +111,7 @@ private:
     QHash<QString, QString> m_busy; // account id → signing-in | checking | removing
     QHash<QString, QString> m_overrides;
     bool m_newConsole = true;
+    bool m_hideEmails = false;
     bool m_infoEnabled = true;
     QHash<QString, QDateTime> m_infoAt; // account id → last asked
     // Answers that listed fewer models on the same plan, waiting for a second opinion.

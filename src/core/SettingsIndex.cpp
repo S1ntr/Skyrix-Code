@@ -150,6 +150,8 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
     e << entry("appearance", "theme", tr("Theme"),
                {tr("dark"), tr("light"), tr("high contrast"), tr("mode"), tr("colors"),
                 tr("Classic"), tr("Midnight"), tr("Ember"), tr("Forest")});
+    e << entry("appearance", "hide-emails", tr("Hide email addresses"),
+               {tr("privacy"), tr("email"), tr("mask"), tr("streaming"), tr("screen sharing")});
     e << entry("appearance", "terminal-font", tr("Terminal text size"),
                {tr("font"), tr("terminal"), tr("zoom"), tr("shell")});
 

@@ -31,9 +31,18 @@ struct AgentAccount {
     QString models; // JSON array as last reported by the CLI
 };
 
+// An email address that cannot be read or guessed: first letter of the name and of the
+// domain, the top-level domain, the rest as a fixed number of asterisks (the real length
+// shows nothing either). "jane.doe@example.com" → "j*****@e*****.com". Text that is no
+// address comes back as it is.
+QString maskEmail(const QString &email);
+// Every address inside `text` masked (a label the user typed may hold one).
+QString maskEmailsIn(const QString &text);
+
 class AccountStore {
 public:
     explicit AccountStore(QString connectionName);
+    QString connectionName() const { return m_conn; }
 
     QList<AgentAccount> accounts(const QString &service = {}) const; // creation order
     std::optional<AgentAccount> account(const QString &id) const;

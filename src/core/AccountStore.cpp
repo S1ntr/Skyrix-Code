@@ -1,10 +1,46 @@
 #include "core/AccountStore.h"
 
+#include <QRegularExpression>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QVariant>
 
 namespace skyrix {
+
+namespace {
+
+const QRegularExpression &emailPattern()
+{
+    static const QRegularExpression re(
+        QStringLiteral(R"([A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})"));
+    return re;
+}
+
+} // namespace
+
+QString maskEmail(const QString &email)
+{
+    const QString e = email.trimmed();
+    const qsizetype at = e.indexOf(QLatin1Char('@'));
+    const qsizetype dot = e.lastIndexOf(QLatin1Char('.'));
+    if (at < 1 || dot < at + 2 || dot == e.size() - 1)
+        return email;
+    const QString stars(5, QLatin1Char('*'));
+    return e.left(1) + stars + QLatin1Char('@') + e.mid(at + 1, 1) + stars + e.mid(dot);
+}
+
+QString maskEmailsIn(const QString &text)
+{
+    QString out;
+    qsizetype last = 0;
+    auto it = emailPattern().globalMatch(text);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out += text.mid(last, m.capturedStart() - last) + maskEmail(m.captured());
+        last = m.capturedEnd();
+    }
+    return out + text.mid(last);
+}
 
 namespace {
 

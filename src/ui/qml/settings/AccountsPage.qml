@@ -279,7 +279,7 @@ ColumnLayout {
                     size: Theme.sizeControlSm
                     iconSize: Theme.sizeIconSm
                     tooltip: qsTr("Edit description")
-                    onClicked: { labelField.text = row.account.label; row.editing = true; labelField.forceActiveFocus() }
+                    onClicked: { labelField.text = row.account.editLabel; row.editing = true; labelField.forceActiveFocus() }
                 }
                 SxIconButton {
                     iconName: "refresh"
