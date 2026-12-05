@@ -21,7 +21,7 @@ class TextViewport : public QObject {
     // Line numbers of the lines in view: [{n, y}] (y in the text's document, a wrapped line
     // once at its first row), and the number of lines (for the gutter's width).
     Q_PROPERTY(QVariantList lines READ lines NOTIFY linesChanged)
-    Q_PROPERTY(int lineCount READ lineCount NOTIFY linesChanged)
+    Q_PROPERTY(int lineCount READ lineCount NOTIFY lineCountChanged)
 
 public:
     using QObject::QObject;
@@ -36,6 +36,7 @@ public:
 signals:
     void changed();
     void linesChanged();
+    void lineCountChanged();
 
 private slots:
     void refresh();

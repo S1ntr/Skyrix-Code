@@ -61,11 +61,14 @@ void TextViewport::updateLines()
             out.append(QVariantMap{{"n", b.blockNumber() + 1}, {"y", r.top()}});
     }
     const int count = doc->blockCount();
-    if (out == m_lines && count == m_lineCount)
-        return;
-    m_lines = out;
-    m_lineCount = count;
-    emit linesChanged();
+    if (count != m_lineCount) {
+        m_lineCount = count;
+        emit lineCountChanged();
+    }
+    if (out != m_lines) {
+        m_lines = out;
+        emit linesChanged();
+    }
 }
 
 void TextViewport::setFlickable(QQuickItem *flickable)
