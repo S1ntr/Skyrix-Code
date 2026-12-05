@@ -10,6 +10,8 @@ Rectangle {
     id: root
     signal panelClicked(string panel) // an icon in the top bar
     signal hideRequested()
+    // Folds an open panel into its icon (as its own minimize button does).
+    signal minimizeRequested(string panel)
     color: Theme.bgApp
     // Minimized panels that unfold from their icon when they open again.
     property var unfold: []
@@ -220,6 +222,10 @@ Rectangle {
 
     component Frame: Item {
         id: frame
+        Connections {
+            target: root
+            function onMinimizeRequested(panel) { if (panel === frame.panel && frame.visible) frame.minimize() }
+        }
         property string panel
         property string title
         property string icon

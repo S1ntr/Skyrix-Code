@@ -55,6 +55,12 @@ ApplicationWindow {
         Panels.open(panel === "editor" ? "files" : panel)
         setRight(true)
     }
+    // A panel's icon in the top bar: shows the panel, or folds it away when it is shown.
+    // Its content lives on while minimized (the agent keeps driving the browser).
+    function togglePanel(panel) {
+        if (rightOpen && Panels.isOpen(panel)) rightContent.minimizeRequested(panel)
+        else showPanel(panel)
+    }
     // An open file widens the side panel for the editor (left of the tree) and gives the
     // width back when the last one closes.
     property bool editorShown: false
@@ -260,7 +266,7 @@ ApplicationWindow {
                     leftCollapsed: win.compact || !win.leftVisible
                     onToggleLeft: win.toggleLeft()
                     panelOpen: win.rightOpen
-                    onPanelClicked: (panel) => win.showPanel(panel)
+                    onPanelClicked: (panel) => win.togglePanel(panel)
                     onTogglePanel: win.toggleRight()
                 }
                 Item {
@@ -292,7 +298,7 @@ ApplicationWindow {
         id: rightContent
         parent: win.medium ? rightDrawer.contentItem : rightSlot
         anchors.fill: parent
-        onPanelClicked: (panel) => win.showPanel(panel)
+        onPanelClicked: (panel) => win.togglePanel(panel)
         onHideRequested: win.setRight(false)
     }
 
