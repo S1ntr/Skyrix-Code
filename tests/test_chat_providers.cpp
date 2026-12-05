@@ -232,6 +232,39 @@ private slots:
         QVERIFY(!gemini::buildBody(request("g"), ModelInfo{}).contains("generationConfig"));
     }
 
+    void geminiToolSchemas()
+    {
+        // As MCP servers write them (zod-to-json-schema and friends).
+        const QJsonObject in{
+            {"$schema", "http://json-schema.org/draft-07/schema#"},
+            {"type", "object"},
+            {"additionalProperties", false},
+            {"properties",
+             QJsonObject{
+                 {"owner", QJsonObject{{"type", "string"}, {"default", "me"}}},
+                 {"labels",
+                  QJsonObject{{"type", "array"},
+                              {"items", QJsonObject{{"type", "string"}, {"$ref", "#/x"}}}}},
+                 {"due", QJsonObject{{"type", QJsonArray{"string", "null"}}, {"format", "date"}}}}},
+            {"required", QJsonArray{"owner", "ghost"}}};
+        ChatRequest r = request("g");
+        r.tools = {{"mcp__gh__create", "Create", in}};
+        const QJsonObject p = gemini::buildBody(r, ModelInfo{})["tools"]
+                                  .toArray()[0]
+                                  .toObject()["functionDeclarations"]
+                                  .toArray()[0]
+                                  .toObject()["parameters"]
+                                  .toObject();
+        QVERIFY(!p.contains("$schema"));
+        QVERIFY(!p.contains("additionalProperties"));
+        const QJsonObject props = p["properties"].toObject();
+        QVERIFY(!props["owner"].toObject().contains("default"));
+        QVERIFY(!props["labels"].toObject()["items"].toObject().contains("$ref"));
+        QCOMPARE(props["due"].toObject()["type"].toString(), QStringLiteral("string"));
+        QVERIFY(props["due"].toObject()["nullable"].toBool());
+        QCOMPARE(p["required"].toArray(), QJsonArray{"owner"});
+    }
+
     void geminiDecoder()
     {
         gemini::Decoder d;

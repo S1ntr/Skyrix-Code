@@ -16,6 +16,8 @@ inline constexpr const char *kDefaultBaseUrl = "https://generativelanguage.googl
 // Body for POST /v1beta/models/{model}:streamGenerateContent?alt=sse. History
 // uses Skyrix block arrays; text blocks become parts and keep their
 // `thoughtSignature`, thinking blocks are not resent.
+// A tool's JSON Schema reduced to what Gemini's function declarations accept.
+QJsonObject schema(const QJsonObject &jsonSchema);
 QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model);
 
 // Each SSE event is a GenerateContentResponse chunk. Parts with `thought: true`
@@ -46,7 +48,7 @@ private:
     int m_blockIndex = -1;
     QString m_thinking;
     QString m_text;
-    QString m_signature; // thoughtSignature of the answer, resent with it
+    QString m_signature;        // thoughtSignature of the answer, resent with it
     QList<QJsonObject> m_calls; // functionCall parts as tool_use blocks
 };
 

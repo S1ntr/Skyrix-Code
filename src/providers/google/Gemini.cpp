@@ -38,6 +38,59 @@ QNetworkRequest request(const QString &base, const QString &path, const QString 
 
 } // namespace
 
+QJsonObject schema(const QJsonObject &in)
+{
+    // Gemini takes an OpenAPI subset: other JSON Schema keys ($schema, additionalProperties,
+    // $ref, default, …, common in MCP tools) make it refuse the whole request.
+    static const QStringList keep = {"type",      "format",   "description",     "nullable",
+                                     "enum",      "required", "minItems",        "maxItems",
+                                     "minimum",   "maximum",  "title",           "minLength",
+                                     "maxLength", "pattern",  "propertyOrdering"};
+    QJsonObject out;
+    for (auto it = in.begin(); it != in.end(); ++it) {
+        const QString k = it.key();
+        if (k == QLatin1String("properties")) {
+            QJsonObject props;
+            const QJsonObject p = it.value().toObject();
+            for (auto pi = p.begin(); pi != p.end(); ++pi)
+                props.insert(pi.key(), schema(pi.value().toObject()));
+            out.insert(k, props);
+        } else if (k == QLatin1String("items")) {
+            out.insert(k, schema(it.value().toObject()));
+        } else if (k == QLatin1String("anyOf") || k == QLatin1String("oneOf")) {
+            QJsonArray any;
+            for (const auto &v : it.value().toArray())
+                any.append(schema(v.toObject()));
+            out.insert(QStringLiteral("anyOf"), any);
+        } else if (k == QLatin1String("type") && it.value().isArray()) {
+            // ["string", "null"]: the type, nullable.
+            QString type;
+            for (const auto &v : it.value().toArray())
+                if (v.toString() == QLatin1String("null"))
+                    out.insert("nullable", true);
+                else if (type.isEmpty())
+                    type = v.toString();
+            if (!type.isEmpty())
+                out.insert(k, type);
+        } else if (keep.contains(k)) {
+            out.insert(k, it.value());
+        }
+    }
+    // Required names must exist as properties.
+    if (out.contains("required")) {
+        const QJsonObject props = out.value("properties").toObject();
+        QJsonArray req;
+        for (const auto &r : out.value("required").toArray())
+            if (props.contains(r.toString()))
+                req.append(r);
+        if (req.isEmpty())
+            out.remove("required");
+        else
+            out.insert("required", req);
+    }
+    return out;
+}
+
 QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
 {
     QJsonArray contents;
@@ -97,8 +150,9 @@ QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
     if (!request.tools.isEmpty()) {
         QJsonArray decls;
         for (const ToolSpec &t : request.tools)
-            decls.append(QJsonObject{
-                {"name", t.name}, {"description", t.description}, {"parameters", t.inputSchema}});
+            decls.append(QJsonObject{{"name", t.name},
+                                     {"description", t.description},
+                                     {"parameters", schema(t.inputSchema)}});
         body.insert("tools", QJsonArray{QJsonObject{{"functionDeclarations", decls}}});
     }
     if (!request.system.isEmpty())
