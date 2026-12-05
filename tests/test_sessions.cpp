@@ -17,6 +17,7 @@
 #include "providers/ProviderRegistry.h"
 #include "providers/anthropic/AnthropicProvider.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
+#include "tools/ToolRegistry.h"
 
 using namespace skyrix;
 
@@ -202,6 +203,39 @@ private slots:
         QCOMPARE(sm.side()["model"].toString(), QStringLiteral("claude-sonnet-5-5"));
         QCOMPARE(sm.model(), QStringLiteral("claude-opus-5-5"));
         const QString side = sm.side()["id"].toString();
+
+        // The agents write to each other: the side chat's message reaches the main agent
+        // as its next turn; after a few rounds without the user they stop.
+        for (int i = 0; i < 6; ++i)
+            env.server.enqueue(sse("anthropic_text_turn.sse"));
+        ITool *toMain = sm.tools()->find("send_to_main");
+        QVERIFY(toMain);
+        QVERIFY(!sm.tools()->find("send_to_side_chat")->spec().name.isEmpty());
+        auto call = [&](const QString &text) {
+            ToolJob *job = toMain->start({{"message", text}}, {env.projectDir, side}, this);
+            ToolResult result{QStringLiteral("no result"), true, {}};
+            bool got = false;
+            connect(job, &ToolJob::finished, this, [&](const ToolResult &r) {
+                result = r;
+                got = true;
+            });
+            QTest::qWaitFor([&] { return got; }, 2000);
+            return result;
+        };
+        QVERIFY(!call("The loader reads config.toml first.").isError);
+        QTRY_VERIFY(env.server.requests().size() == 3);
+        QVERIFY(waitIdle(sm));
+        const QJsonArray mainMsgs =
+            QJsonDocument::fromJson(env.server.requests()[2].body).object()["messages"].toArray();
+        QVERIFY(QJsonDocument(mainMsgs.last().toObject())
+                    .toJson()
+                    .contains("Message from the side chat"));
+        for (int i = 1; i < 6; ++i)
+            QVERIFY(!call("more").isError);
+        QVERIFY(call("one too many").isError);
+        QVERIFY(sm.sendSide("thanks")); // the user writes: the limit starts over
+        QVERIFY(!call("again").isError);
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.running() && !sm.side()["running"].toBool(), 10000);
         sm.deleteSession(main);
         SessionStore store(env.db.connectionName());
         QVERIFY(!store.session(side));

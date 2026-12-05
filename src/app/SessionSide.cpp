@@ -9,16 +9,124 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTimer>
 #include <QUuid>
 
 #include "providers/IProvider.h"
 #include "providers/ProviderRegistry.h"
+#include "tools/ToolRegistry.h"
 
 namespace skyrix {
 
 namespace {
 QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+
+const char *kToSide = "send_to_side_chat";
+const char *kToMain = "send_to_main";
+
+// A message to the other chat of a main session / side chat pair. It only hands the
+// message over (never waits for an answer: the other agent replies with its own message).
+class RelayTool : public ITool {
+public:
+    using Send = std::function<ToolResult(const ToolContext &, const QString &)>;
+    RelayTool(bool toSide, Send send) : m_toSide(toSide), m_send(std::move(send)) {}
+    QString name() const override { return QLatin1String(m_toSide ? kToSide : kToMain); }
+    QString description() const override
+    {
+        return m_toSide ? QStringLiteral(
+                              "Sends a message to the side chat the user opened next to this "
+                              "session (another agent that can read the project). Use it to "
+                              "answer or brief it. It does not wait for a reply: the side chat "
+                              "answers with a message of its own.")
+                        : QStringLiteral(
+                              "Sends a message to the main agent of this session, e.g. a finding "
+                              "the user asked you to pass on. It does not wait for a reply: the "
+                              "main agent reads it after its current step.");
+    }
+    QJsonObject inputSchema() const override
+    {
+        return {{"type", "object"},
+                {"properties", QJsonObject{{"message", QJsonObject{{"type", "string"}}}}},
+                {"required", QJsonArray{"message"}}};
+    }
+    ToolKind kind() const override { return ToolKind::Read; } // nothing to approve
+    QString title(const QJsonObject &input) const override
+    {
+        return input.value("message").toString().simplified().left(80);
+    }
+    QString icon() const override { return QStringLiteral("message"); }
+    ToolJob *start(const QJsonObject &input, const ToolContext &ctx, QObject *parent) override
+    {
+        return new ImmediateJob(m_send(ctx, input.value("message").toString().trimmed()), parent);
+    }
+
+private:
+    bool m_toSide;
+    Send m_send;
+};
 } // namespace
+
+bool SessionManager::isRelayTool(const QString &name)
+{
+    return name == QLatin1String(kToSide) || name == QLatin1String(kToMain);
+}
+
+void SessionManager::installSideTools()
+{
+    for (const bool toSide : {true, false})
+        m_tools->add(std::make_unique<RelayTool>(
+            toSide, [this](const ToolContext &ctx, const QString &message) {
+                return relay(ctx.sessionId, message);
+            }));
+}
+
+ToolResult SessionManager::relay(const QString &fromSession, const QString &message)
+{
+    const auto from = m_store.session(fromSession);
+    if (!from)
+        return {tr("This session no longer exists."), true, tr("error")};
+    const bool fromSide = !from->parentId.isEmpty();
+    const QString mainId = fromSide ? from->parentId : from->id;
+    const QString target = fromSide ? from->parentId : sideIdOf(from->id);
+    if (target.isEmpty())
+        return {tr("There is no side chat for this session."), true, tr("error")};
+    if (message.isEmpty())
+        return {tr("The message is empty."), true, tr("error")};
+    // Two agents writing to each other stop after a few rounds until the user writes.
+    int &hops = m_relayHops[mainId];
+    if (hops >= kMaxRelayHops)
+        return {tr("Not sent: the two chats have exchanged %1 messages since the user last "
+                   "wrote. Wait for the user.")
+                    .arg(kMaxRelayHops),
+                true, tr("limit")};
+    ++hops;
+    const QString text =
+        (fromSide ? tr("Message from the side chat:") : tr("Message from the main agent:")) +
+        QStringLiteral("\n\n") + message;
+    // Never into a running turn (between a tool call and its result): after it, in order.
+    if (m_runs.contains(target)) {
+        m_queues[target].append({newId(), text, {}, fromSide ? "side" : "main"});
+        saveQueues();
+        if (target == m_currentSession)
+            emit queueChanged();
+    } else {
+        const QString from = fromSide ? QStringLiteral("side") : QStringLiteral("main");
+        QTimer::singleShot(0, this, [this, target, text, from] {
+            if (m_runs.contains(target)) {
+                m_queues[target].append({newId(), text, {}, from});
+                saveQueues();
+            } else {
+                deliver(target, text, {}, from);
+            }
+            noteSide(target);
+        });
+    }
+    return {fromSide ? tr("Delivered to the main agent. It reads it after its current step; "
+                          "do not wait for a reply.")
+                     : tr("Delivered to the side chat. It answers with a message of its own; "
+                          "do not wait for it."),
+            false, tr("sent")};
+}
 
 bool SessionManager::sideCommand(const QString &text)
 {
@@ -101,6 +209,7 @@ bool SessionManager::sendSide(const QString &rawText)
     if (text.isEmpty() || !openSide())
         return false;
     const QString id = sideIdOf(m_currentSession);
+    m_relayHops.remove(m_currentSession); // the user wrote: the agents may talk again
     if (m_runs.contains(id)) {
         m_queues[id].append({newId(), text, {}});
         saveQueues();
@@ -191,7 +300,9 @@ QString SessionManager::sidePrompt(const QString &parentId) const
         "You are the side chat of a coding session in Skyrix Code. The user asks you questions "
         "on the side while the main agent works on the task; answer them briefly and "
         "directly. You can read the project (read-only); you never change files or run "
-        "commands, and you do not take over the main agent's task.");
+        "commands, and you do not take over the main agent's task. When the user wants the "
+        "main agent to know something, send it with send_to_main; messages from the main agent "
+        "reach you the same way.");
     prompt +=
         QStringLiteral("\n\nThe main session \"%1\" so far:\n<main_session>\n%2\n</main_session>")
             .arg(parent ? parent->title : QString(),

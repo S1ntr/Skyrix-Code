@@ -290,11 +290,12 @@ private:
         QString id;
         QString text;
         QVariantList attachments;
+        QString relayFrom; // "side" | "main": a message of the other agent of the pair
     };
 
     TranscriptModel *transcriptFor(const QString &sessionId);
     bool deliver(const QString &sessionId, const QString &text,
-                 const QVariantList &attachments = {});
+                 const QVariantList &attachments = {}, const QString &relayFrom = {});
     void drainQueue(const QString &sessionId);
     void saveQueues(); // app setting "queues": {session id: [text]}
     QString commandsDir() const;
@@ -331,6 +332,7 @@ private:
     void noteSide(const QString &sessionId); // sideChanged when it is the current side chat
     QString sidePrompt(const QString &parentId) const;
     static QString conversationText(const QList<MessageRecord> &messages, qsizetype maxChars);
+    static bool isRelayTool(const QString &name);
     QString systemPrompt(const ProjectRecord &p, const QString &mode) const;
     std::optional<ProjectRecord> project(const QString &id) const;
 
@@ -371,6 +373,12 @@ private:
     mutable QHash<QString, TodoList> m_todos;
     TodoList &todoList(const QString &sessionId) const;
     void installTodoTool();
+    void installSideTools(); // send_to_side_chat / send_to_main
+    // An agent's message to the other chat of the pair; the reply for the sending agent.
+    ToolResult relay(const QString &fromSession, const QString &message);
+    // Agent-to-agent messages since the user last wrote in the pair (by main session id).
+    QHash<QString, int> m_relayHops;
+    static constexpr int kMaxRelayHops = 6;
     void applyCliTodos(const QString &sessionId, const QJsonObject &input);
     void forgetTodos(const QString &sessionId);
     void seedDemoTodos(const QString &sessionId);

@@ -56,6 +56,7 @@ Flickable {
                                : kind === "error" ? errorBox
                                : kind === "changes" ? changesCard
                                : kind === "compact" ? compactRow
+                               : kind === "relay" ? relayMsg
                                : noticeRow
             }
         }
@@ -459,6 +460,52 @@ Flickable {
                 text: parent.d ? parent.d.text : ""
                 muted: true
                 font.pixelSize: Theme.fontSizeSm
+            }
+        }
+    }
+
+    // A message of the other agent of a main session / side chat pair: its own voice, a
+    // signal rule on the left, where it came from on top.
+    Component {
+        id: relayMsg
+        Item {
+            id: rl
+            readonly property var d: parent
+            implicitHeight: rlBody.implicitHeight + 2 * Theme.spaceXs
+            Rectangle {
+                width: 2
+                height: parent.height
+                radius: 1
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.signalStart }
+                    GradientStop { position: 1.0; color: Theme.signalEnd }
+                }
+            }
+            Column {
+                id: rlBody
+                x: Theme.spaceMd
+                y: Theme.spaceXs
+                width: parent.width - x
+                spacing: Theme.spaceXs
+                Row {
+                    spacing: Theme.spaceXs
+                    SxIcon { anchors.verticalCenter: parent.verticalCenter; name: "message"; size: Theme.sizeIconSm; color: Theme.textMuted }
+                    SxLabel {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: rl.d && rl.d.icon === "side" ? qsTr("From the side chat") : qsTr("From the main agent")
+                        muted: true
+                        font.pixelSize: Theme.fontSizeXs
+                        font.weight: Theme.fontWeightMedium
+                    }
+                }
+                SxLabel {
+                    width: parent.width
+                    text: rl.d ? rl.d.text : ""
+                    secondary: true
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    textFormat: Text.PlainText
+                }
             }
         }
     }

@@ -141,6 +141,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(this, &SessionManager::currentChanged, this, &SessionManager::questionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::todosChanged);
     installTodoTool();
+    installSideTools();
     installBrowserTools();
     connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
     connect(this, &SessionManager::runSettingsChanged, this, &SessionManager::contextChanged);
@@ -413,10 +414,18 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 }
             }
             const QString chips = mentionChips(m.content);
+            const QString relay =
+                m.content.isEmpty() ? QString()
+                                    : m.content.first().toObject().value("skyrix_relay").toString();
             if (!parts.isEmpty() || !chips.isEmpty()) { // pictures alone are a message too
                 closeTurn();
                 turn = m.seq;
-                TranscriptModel::Item u{QStringLiteral("user"), parts.join(QStringLiteral("\n\n"))};
+                TranscriptModel::Item u{relay.isEmpty() ? QStringLiteral("user")
+                                                        : QStringLiteral("relay"),
+                                        parts.join(QStringLiteral("\n\n"))};
+                u.icon = relay;
+                if (!relay.isEmpty())
+                    u.text = u.text.mid(u.text.indexOf(QLatin1String("\n\n")) + 2);
                 u.meta = chips;
                 u.title = QString::number(m.seq);
                 items.append(u);
@@ -849,7 +858,8 @@ bool SessionManager::send(const QString &rawText, const QVariantList &attachment
     if ((text.isEmpty() && attachments.isEmpty()) || m_currentProject.isEmpty())
         return false;
     if (compactCommand(text) && m_currentSession.isEmpty())
-        return false; // nothing to compact yet
+        return false;                     // nothing to compact yet
+    m_relayHops.remove(m_currentSession); // the user wrote: the agents may talk again
     // "/sidechat [question]": the side chat, never a message to the main agent (nor queued).
     if (sideCommand(text)) {
         if (!openSide())
@@ -911,7 +921,7 @@ QVariantList SessionManager::slashCommandList() const
 }
 
 bool SessionManager::deliver(const QString &sessionId, const QString &typed,
-                             const QVariantList &attachments)
+                             const QVariantList &attachments, const QString &relayFrom)
 {
     // "/compact [focus]" is a command, never a message to the model.
     if (compactCommand(typed))
@@ -970,9 +980,19 @@ bool SessionManager::deliver(const QString &sessionId, const QString &typed,
                         {"skyrix_skill", skill->name}});
         }
     }
+    // The other agent of the pair wrote it: marked, shown as its message.
+    if (!relayFrom.isEmpty() && !m.content.isEmpty()) {
+        QJsonObject first = m.content.first().toObject();
+        first.insert("skyrix_relay", relayFrom);
+        m.content[0] = first;
+    }
     if (!m_store.appendMessage(m))
         return false;
-    TranscriptModel::Item item{QStringLiteral("user"), text};
+    TranscriptModel::Item item{
+        relayFrom.isEmpty() ? QStringLiteral("user") : QStringLiteral("relay"), text};
+    item.icon = relayFrom;
+    if (!relayFrom.isEmpty()) // the heading line is for the model; the row says who wrote
+        item.text = text.mid(text.indexOf(QLatin1String("\n\n")) + 2);
     item.meta = mentionChips(m.content);
     item.title = QString::number(m.seq);
     transcriptFor(sessionId)->append(item);
@@ -1105,7 +1125,7 @@ void SessionManager::drainQueue(const QString &sessionId)
     saveQueues();
     if (sessionId == m_currentSession)
         emit queueChanged();
-    deliver(sessionId, item.text, item.attachments);
+    deliver(sessionId, item.text, item.attachments, item.relayFrom);
 }
 
 void SessionManager::saveQueues()
@@ -1251,13 +1271,25 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     if (!cliTools && side) {
         // Reading tools only: nothing in a side chat waits for an approval or an answer.
         for (const ToolSpec &t : m_tools->specs(true))
-            if (const ITool *tool = m_tools->find(t.name); tool && tool->kind() == ToolKind::Read &&
-                                                           t.name != QLatin1String("ask_user") &&
-                                                           t.name != QLatin1String("todo"))
+            if (const ITool *tool = m_tools->find(t.name);
+                tool && tool->kind() == ToolKind::Read && t.name != QLatin1String("ask_user") &&
+                t.name != QLatin1String("todo") && !isRelayTool(t.name))
                 req.tools.append(t);
+        if (const ITool *toMain = m_tools->find(QStringLiteral("send_to_main")))
+            req.tools.append(toMain->spec());
     } else if (!cliTools) {
         req.system += mcpPrompt(proj->path); // reads the MCP configuration again
         req.tools = toolSpecs(proj->path, mode);
+        // The user opened a side chat: the agents can write to each other.
+        if (!sideIdOf(sessionId).isEmpty())
+            if (const ITool *toSide = m_tools->find(QStringLiteral("send_to_side_chat"))) {
+                req.tools.append(toSide->spec());
+                req.system += QStringLiteral(
+                    "\n\nThe user has a side chat open next to this session (another agent that "
+                    "reads the project). Messages from it arrive as user messages starting with "
+                    "\"Message from the side chat:\"; answer it with send_to_side_chat when "
+                    "it asks you something.");
+            }
         // Skills: names and descriptions; the agent loads one with the `skill` tool.
         // (An official CLI source has its own skills.)
         if (m_skills)
@@ -2149,6 +2181,16 @@ void SessionManager::seedDemo()
                 "`tools/gen_theme.py` reads **`design/tokens.json`** and writes `Theme.qml` at "
                 "configure time. The main agent is changing `textMuted` there right now, so the "
                 "light theme picks it up on the next configure.")),
+            QStringLiteral("end_turn"));
+        add(side.id, "user",
+            QJsonArray{QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QStringLiteral("Message from the main agent:\n\nDone: textMuted is #8A8A8A "
+                                "in the light theme now. Can you check the contrast?")},
+                {"skyrix_relay", "main"}}});
+        add(side.id, "assistant",
+            textContent(QStringLiteral("4.6 : 1 on `bgApp`, so it passes AA for body text.")),
             QStringLiteral("end_turn"));
     }
     // The context meter with real figures: a 200k window, most of it used.
