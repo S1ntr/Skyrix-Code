@@ -459,10 +459,14 @@ Item {
                             font.weight: Theme.fontWeightMedium
                             color: mcpRow.state === "ready" ? Theme.textPrimary : Theme.textSecondary
                             elide: Text.ElideRight
-                            Layout.maximumWidth: mcpRow.width * 0.6
+                            // Own width, not a share of the row's: that fed back into the layout.
+                            Layout.preferredWidth: implicitWidth
+                            Layout.minimumWidth: Math.min(implicitWidth, 64)
                         }
                         SxLabel {
                             Layout.fillWidth: true
+                            Layout.preferredWidth: 0
+                            Layout.minimumWidth: 0
                             text: mcpRow.state === "ready" ? (mcpRow.modelData.toolCount === 1 ? qsTr("1 tool") : qsTr("%1 tools").arg(mcpRow.modelData.toolCount))
                                 : mcpRow.state === "starting" ? qsTr("Starting…")
                                 : mcpRow.state === "pending" ? qsTr("Needs approval")
