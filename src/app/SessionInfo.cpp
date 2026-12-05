@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 
 #include "core/GitInfo.h"
 #include "core/ProjectMemory.h"
@@ -68,6 +69,12 @@ void SessionManager::refreshProjectInfo()
         emit projectInfoChanged();
     }
 
+    // The hook files may have changed too: announced only when they did.
+    if (const QString key = QString::fromUtf8(QJsonDocument::fromVariant(hooks()).toJson());
+        key != m_hooksKey) {
+        m_hooksKey = key;
+        emit hooksChanged();
+    }
     if (m_gitProbe) // one at a time; the latest answer wins
         return;
     ToolJob *job = startGitJob(

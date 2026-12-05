@@ -791,6 +791,57 @@ private slots:
         QVERIFY(seen.isEmpty());
     }
 
+    void projectHookBlocksAToolOnceApproved()
+    {
+        Env env;
+        QDir().mkpath(env.projectDir + "/.skyrix");
+        QDir().mkpath(env.projectDir + "/src");
+        QFile src(env.projectDir + "/src/main.cpp");
+        QVERIFY(src.open(QIODevice::WriteOnly));
+        src.write("int main() {}\n");
+        src.close();
+        // A PreToolUse hook for Read that blocks with a reason (exit code 2, reason on stderr).
+#ifdef Q_OS_WIN
+        const QString command = "[Console]::Error.WriteLine('no reading here'); exit 2";
+#else
+        const QString command = "echo 'no reading here' >&2; exit 2";
+#endif
+        QJsonObject hook{{"type", "command"}, {"command", command}};
+        QJsonObject settings{
+            {"hooks",
+             QJsonObject{{"PreToolUse", QJsonArray{QJsonObject{{"matcher", "Read"},
+                                                               {"hooks", QJsonArray{hook}}}}}}}};
+        QFile f(env.projectDir + "/.skyrix/settings.json");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(settings).toJson());
+        f.close();
+
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        // Not approved: it waits, and does not run.
+        QVERIFY(sm.hooks()["pending"].toBool());
+        env.server.enqueue(sse("anthropic_tool_turn.sse")); // read_file src/main.cpp
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QVERIFY(sm.send("read it"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY(QString::fromUtf8(env.server.requests()[1].body).contains("int main"));
+
+        // Approved: the read is blocked with the hook's reason.
+        sm.approveHooks();
+        QVERIFY(sm.hooks()["approved"].toBool());
+        env.server.enqueue(sse("anthropic_tool_turn.sse"));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QVERIFY(sm.send("read it again"));
+        QVERIFY(QTest::qWaitFor([&] { return env.server.requests().size() >= 4 && !sm.running(); },
+                                20000));
+        const QJsonArray msgs = lastRequest(env.server)["messages"].toArray();
+        const QString result = QJsonDocument(msgs.last().toObject()).toJson();
+        QVERIFY2(result.contains("Blocked by a hook: no reading here"),
+                 qPrintable(result.left(400)));
+        QVERIFY(!result.contains("int main"));
+    }
+
     void stoppingTheMainAgentStopsItsSubagents()
     {
         Env env;

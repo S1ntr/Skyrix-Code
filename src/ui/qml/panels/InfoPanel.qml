@@ -14,6 +14,8 @@ Item {
     readonly property bool hasProject: (info.path || "").length > 0
     readonly property var files: info.files || []
     readonly property var memory: info.memory || []
+    readonly property var hooksInfo: Sessions.hooks
+    readonly property var hookList: hooksInfo.hooks || []
     // While a subagent is renamed the list holds still (its row keeps the text field).
     property string openAgent: ""
     property string renamingAgent: ""
@@ -262,6 +264,88 @@ Item {
                         }
                     }
                 }
+            }
+
+            // --- Hooks: the user's commands at points of the agent's work. The project's own
+            // run only once approved (they come with the repository). ---------------------------
+            SectionHead {
+                visible: root.hookList.length > 0
+                text: qsTr("Hooks")
+                trailing: root.hooksInfo.pending ? "" : root.hookList.length === 1 ? qsTr("1 active") : qsTr("%1 active").arg(root.hookList.length)
+            }
+            // The project's hooks wait, said quietly like an MCP server that waits.
+            RowLayout {
+                visible: root.hooksInfo.pending === true
+                Layout.fillWidth: true
+                spacing: Theme.spaceSm
+                SxLabel {
+                    Layout.fillWidth: true
+                    text: root.hooksInfo.projectCount === 1 ? qsTr("The project's hook needs approval")
+                                                            : qsTr("The project's %1 hooks need approval").arg(root.hooksInfo.projectCount)
+                    color: Theme.warning
+                    font.pixelSize: Theme.fontSizeSm
+                    elide: Text.ElideRight
+                    HoverHandler { id: pendingHover }
+                    SxToolTip {
+                        visible: pendingHover.hovered
+                        text: qsTr("They come with the repository and run commands on your computer. Check them below first.")
+                    }
+                }
+                SxButton {
+                    text: qsTr("Allow")
+                    variant: "primary"
+                    implicitHeight: Theme.sizeControlSm
+                    onClicked: Sessions.approveHooks()
+                }
+            }
+            Repeater {
+                model: root.hookList
+                delegate: RowLayout {
+                    id: hookRow
+                    required property var modelData
+                    readonly property bool waiting: modelData.scope === "project" && root.hooksInfo.pending === true
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.sizeControlSm + 2
+                    spacing: Theme.spaceSm
+                    SxIcon {
+                        Layout.leftMargin: Theme.spaceXs
+                        name: "zap"
+                        size: Theme.sizeIconSm
+                        color: hookRow.waiting ? Theme.textMuted : Theme.textSecondary
+                    }
+                    SxLabel {
+                        text: hookRow.modelData.event + (hookRow.modelData.matcher.length > 0 && hookRow.modelData.matcher !== "*" ? " · " + hookRow.modelData.matcher : "")
+                        font.pixelSize: Theme.fontSizeSm
+                        color: hookRow.waiting ? Theme.textMuted : Theme.textSecondary
+                    }
+                    SxLabel {
+                        id: hookCommand
+                        Layout.fillWidth: true
+                        text: hookRow.modelData.command
+                        mono: true
+                        muted: true
+                        font.pixelSize: Theme.fontSizeXs
+                        elide: Text.ElideMiddle
+                        HoverHandler { id: hookHover }
+                        SxToolTip {
+                            visible: hookHover.hovered
+                            text: hookRow.modelData.command + "\n" + (hookRow.modelData.scope === "user" ? qsTr("Your settings") : qsTr("Project settings"))
+                        }
+                    }
+                    SxLabel {
+                        Layout.rightMargin: Theme.spaceXs
+                        text: hookRow.modelData.scope === "user" ? qsTr("yours") : qsTr("project")
+                        muted: true
+                        font.pixelSize: Theme.fontSizeXs
+                    }
+                }
+            }
+            SxButton {
+                visible: root.hooksInfo.approved === true
+                variant: "ghost"
+                implicitHeight: Theme.sizeControlSm
+                text: qsTr("Stop the project's hooks")
+                onClicked: Sessions.revokeHooks()
             }
 
             // Commands the agent runs in the background (dev servers, watchers, long builds).

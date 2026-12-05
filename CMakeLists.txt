@@ -76,6 +76,7 @@ add_library(skyrix_core STATIC
   src/app/SessionSide.cpp
   src/app/SessionAgents.cpp
   src/app/SessionInfo.cpp
+  src/app/SessionHooks.cpp
   src/app/SessionRules.cpp
   src/app/SessionPlan.cpp
   src/app/SessionTodos.cpp
@@ -88,6 +89,7 @@ add_library(skyrix_core STATIC
   src/core/AgentTodos.cpp src/core/AgentTodos.h
   src/core/AgentDefs.cpp src/core/AgentDefs.h
   src/core/GitInfo.cpp src/core/GitInfo.h
+  src/core/Hooks.cpp src/core/Hooks.h
   src/tools/TodoTool.cpp src/tools/TodoTool.h
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h

@@ -173,6 +173,7 @@ void SessionManager::installAgentTool()
 {
     m_tools->add(std::make_unique<AgentTool>());
     connect(this, &SessionManager::currentChanged, this, &SessionManager::agentsChanged);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::hooksChanged);
     m_tools->add(std::make_unique<AgentControlTool>(
         [this](const ToolContext &ctx, const QJsonObject &input) {
             return agentControl(ctx.sessionId, input);

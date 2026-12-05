@@ -54,7 +54,7 @@ Row {
                 }
                 readonly property bool busy: Panels.busy.indexOf(modelData.panel) >= 0
                 // The project's own MCP servers wait for approval (in the Info panel).
-                readonly property bool asks: modelData.panel === "session" && Mcp.pendingCount > 0
+                readonly property bool asks: modelData.panel === "session" && (Mcp.pendingCount > 0 || Sessions.hooks.pending === true)
                 // Minimized: its content lives on (a terminal keeps running), a click brings
                 // it back where it was.
                 Rectangle {

@@ -15,6 +15,7 @@
 #include "core/AgentTodos.h"
 #include "core/BrowserBridge.h"
 #include "core/CheckpointStore.h"
+#include "core/Hooks.h"
 #include "core/PermissionService.h"
 #include "core/SessionStore.h"
 #include "tools/BackgroundProcesses.h"
@@ -191,6 +192,12 @@ public:
     QAbstractItemModel *sideTranscript();
     // Subagents the current project can use: [{name, description, scope, model, tools, path}].
     Q_INVOKABLE QVariantList agentList() const;
+    // Hooks of the current project (SessionHooks.cpp): {hooks: [{event, matcher, command,
+    // scope, file}], projectCount, userCount, approved, pending, userFile}.
+    Q_PROPERTY(QVariantMap hooks READ hooks NOTIFY hooksChanged)
+    QVariantMap hooks() const;
+    Q_INVOKABLE void approveHooks(); // the project's hooks as they are now
+    Q_INVOKABLE void revokeHooks();
     // The current project for the information panel (SessionInfo.cpp): {path, name, memory:
     // [{name, path, bytes, cut}], isRepo, branch, upstream, ahead, behind, files: [{path,
     // status, added, removed, staged}], added, removed}. Git fields arrive asynchronously.
@@ -273,6 +280,7 @@ signals:
     void sideRequested(); // /sidechat: the UI shows the side chat
     void agentsChanged();
     void projectInfoChanged();
+    void hooksChanged();
 
 private:
     struct Run {
@@ -330,6 +338,13 @@ private:
     TranscriptModel *transcriptFor(const QString &sessionId);
     bool deliver(const QString &sessionId, const QString &text,
                  const QVariantList &attachments = {}, const QString &relayFrom = {});
+    // After the prompt hooks: stores the message (with what the hooks added) and starts the turn.
+    bool deliverNow(const QString &sessionId, const QString &text, const QVariantList &attachments,
+                    const QString &relayFrom, const QString &hookContext);
+    void decideTool(const QString &sessionId, const QString &hookDecision); // permission
+    void recordToolResult(const QString &sessionId, const ToolResult &result);
+    void notifyHooks(const QString &sessionId, const QString &message); // Notification
+    static constexpr int kMaxStopHookRounds = 3;
     void drainQueue(const QString &sessionId);
     void saveQueues(); // app setting "queues": {session id: [text]}
     QString commandsDir() const;
@@ -434,7 +449,16 @@ private:
     QHash<QString, AgentRun> m_agentRuns;
     QHash<QString, int> m_agentCount; // main session id -> subagents started (for handles)
     QVariantMap m_projectInfo;
-    QVariantMap m_demoInfo; // dev (--demo-usage): the demo projects have no folder
+    // Hooks (SessionHooks.cpp). Runs the matching hooks of `event` and calls `done` with the
+    // combined outcome; false (and no call) when none applies.
+    QString hooksSettingsFile() const;
+    QString rootOf(const QString &sessionId) const;
+    QList<HookCommand> activeHooks(const QString &root) const;
+    bool runHooks(const QString &sessionId, const QString &event, const QString &tool,
+                  QJsonObject payload, std::function<void(const HookOutcome &)> done);
+    QString m_hooksKey;                   // what the panel last saw of the hooks
+    QHash<QString, int> m_stopHookRounds; // Stop hooks that kept the agent going, per session
+    QVariantMap m_demoInfo;               // dev (--demo-usage): the demo projects have no folder
     QPointer<ToolJob> m_gitProbe;
     QString agentByHandle(const QString &parentId, const QString &handle) const;
     bool holdAgent(const QString &sessionId); // paused: true = the next step waits

@@ -411,7 +411,8 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 const QJsonObject o = b.toObject();
                 const QString type = o.value("type").toString();
                 if (type == QLatin1String("text")) {
-                    if (o.contains("skyrix_mention") || o.contains("skyrix_skill"))
+                    if (o.contains("skyrix_mention") || o.contains("skyrix_skill") ||
+                        o.contains("skyrix_hook"))
                         continue; // attached file: shown as a chip under the message
                     parts << o.value("text").toString();
                 } else if (type == QLatin1String("tool_result")) {
@@ -882,8 +883,9 @@ bool SessionManager::send(const QString &rawText, const QVariantList &attachment
     if ((text.isEmpty() && attachments.isEmpty()) || m_currentProject.isEmpty())
         return false;
     if (compactCommand(text) && m_currentSession.isEmpty())
-        return false;                     // nothing to compact yet
-    m_relayHops.remove(m_currentSession); // the user wrote: the agents may talk again
+        return false;                          // nothing to compact yet
+    m_relayHops.remove(m_currentSession);      // the user wrote: the agents may talk again
+    m_stopHookRounds.remove(m_currentSession); // and Stop hooks may send it back again
     // "/sidechat [question]": the side chat, never a message to the main agent (nor queued).
     if (sideCommand(text)) {
         if (!openSide())
@@ -947,6 +949,39 @@ QVariantList SessionManager::slashCommandList() const
 bool SessionManager::deliver(const QString &sessionId, const QString &typed,
                              const QVariantList &attachments, const QString &relayFrom)
 {
+    // What the user typed passes their hooks first (not relayed messages, nor a subagent's
+    // task): SessionStart for a new session, then UserPromptSubmit, which may block it.
+    const auto sess = m_store.session(sessionId);
+    if (!relayFrom.isEmpty() || !sess || sess->isAgent() || compactCommand(typed))
+        return deliverNow(sessionId, typed, attachments, relayFrom, {});
+    auto prompt = [this, sessionId, typed, attachments](const QString &startContext) {
+        const bool hooked = runHooks(
+            sessionId, QStringLiteral("UserPromptSubmit"), {}, QJsonObject{{"prompt", typed}},
+            [this, sessionId, typed, attachments, startContext](const HookOutcome &o) {
+                if (o.block) {
+                    addError(sessionId, tr("Blocked by a hook"),
+                             o.reason + QStringLiteral("\n\n> ") +
+                                 QString(typed).replace(QLatin1Char('\n'), QStringLiteral("\n> ")));
+                    return;
+                }
+                QStringList context{startContext, o.context};
+                context.removeAll(QString());
+                deliverNow(sessionId, typed, attachments, {}, context.join(QStringLiteral("\n\n")));
+            });
+        return hooked || deliverNow(sessionId, typed, attachments, {}, startContext);
+    };
+    if (m_store.messages(sessionId).isEmpty() &&
+        runHooks(sessionId, QStringLiteral("SessionStart"), {},
+                 QJsonObject{{"source", QStringLiteral("startup")}},
+                 [prompt](const HookOutcome &o) { prompt(o.context); }))
+        return true;
+    return prompt({});
+}
+
+bool SessionManager::deliverNow(const QString &sessionId, const QString &typed,
+                                const QVariantList &attachments, const QString &relayFrom,
+                                const QString &hookContext)
+{
     // "/compact [focus]" is a command, never a message to the model.
     if (compactCommand(typed))
         return compactSession(sessionId, typed.mid(8).trimmed());
@@ -975,6 +1010,12 @@ bool SessionManager::deliver(const QString &sessionId, const QString &typed,
             m.content.append(block);
     if (m.content.isEmpty())
         return false;
+    // What the user's hooks added (SessionStart, UserPromptSubmit): for the model only.
+    if (!hookContext.trimmed().isEmpty())
+        m.content.append(QJsonObject{
+            {"type", "text"},
+            {"text", QStringLiteral("Context from the user's hooks:\n\n") + hookContext.trimmed()},
+            {"skyrix_hook", true}});
     // "@file" mentions: the agent gets the files' contents next to the message.
 
     if (const auto sess = m_store.session(sessionId)) {
@@ -1633,6 +1674,23 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
         emit runningChanged();
     noteSide(sessionId);
     runEnded(sessionId);
+    // Stop hooks may send the agent back to work (at most three times until the user writes).
+    if (ok && m_stopHookRounds.value(sessionId) < kMaxStopHookRounds)
+        runHooks(sessionId, QStringLiteral("Stop"), {},
+                 QJsonObject{{"stop_hook_active", m_stopHookRounds.value(sessionId) > 0}},
+                 [this, sessionId](const HookOutcome &o) {
+                     if (!o.block || o.reason.trimmed().isEmpty())
+                         return;
+                     ++m_stopHookRounds[sessionId];
+                     const QString text = tr("A Stop hook asks you to continue:") +
+                                          QStringLiteral("\n\n") + o.reason.trimmed();
+                     if (m_runs.contains(sessionId)) {
+                         m_queues[sessionId].append({newId(), text, {}, QStringLiteral("hook")});
+                         saveQueues();
+                     } else {
+                         deliverNow(sessionId, text, {}, QStringLiteral("hook"), {});
+                     }
+                 });
 
     // A completed turn hands over to the next queued message; a stopped or failed
     // one pauses the queue until the user acts.
@@ -1693,6 +1751,7 @@ void SessionManager::nextTool(const QString &sessionId)
     if (isPlanTool(call.name)) {
         run.awaitingPlan = true;
         run.status = tr("Waiting for your review of the plan");
+        notifyHooks(sessionId, tr("Skyrix is waiting for your review of the plan"));
         if (sessionId == m_currentSession) {
             emit planChanged();
             emit runningChanged();
@@ -1706,6 +1765,7 @@ void SessionManager::nextTool(const QString &sessionId)
         }
         run.awaitingAnswer = true;
         run.status = tr("Waiting for your answer");
+        notifyHooks(sessionId, tr("Skyrix is waiting for your answer"));
         if (sessionId == m_currentSession) {
             emit questionChanged();
             emit runningChanged();
@@ -1713,7 +1773,41 @@ void SessionManager::nextTool(const QString &sessionId)
         return;
     }
 
-    switch (m_permissions.decide(sessionId, *tool, call.input, run.ctx, run.mode)) {
+    // Hooks see the call first (PreToolUse): they may block it, allow it or make it ask.
+    const QString callId = call.id;
+    if (runHooks(sessionId, QStringLiteral("PreToolUse"), call.name,
+                 QJsonObject{{"tool_input", hookToolInput(call.name, call.input)}},
+                 [this, sessionId, callId](const HookOutcome &o) {
+                     const auto r = m_runs.constFind(sessionId);
+                     if (r == m_runs.constEnd() || !r->inTools || r->callIndex < 0 ||
+                         r->callIndex >= r->calls.size() || r->calls[r->callIndex].id != callId)
+                         return; // stopped meanwhile
+                     if (o.block || o.decision == QLatin1String("deny")) {
+                         finishTool(sessionId, {tr("Blocked by a hook: %1").arg(o.reason), true,
+                                                tr("blocked")});
+                         return;
+                     }
+                     decideTool(sessionId, o.decision);
+                 })) {
+        run.status = tr("Running hooks");
+        return;
+    }
+    decideTool(sessionId, {});
+}
+
+void SessionManager::decideTool(const QString &sessionId, const QString &hookDecision)
+{
+    Run &run = m_runs[sessionId];
+    const Run::Call &call = run.calls[run.callIndex];
+    ITool *tool = toolFor(sessionId, call.name);
+    PermissionService::Decision decision =
+        m_permissions.decide(sessionId, *tool, call.input, run.ctx, run.mode);
+    // A hook may allow what would ask, or make it ask; deny rules and Plan mode still win.
+    if (decision == PermissionService::Decision::Ask && hookDecision == QLatin1String("allow"))
+        decision = PermissionService::Decision::Allow;
+    else if (decision == PermissionService::Decision::Allow && hookDecision == QLatin1String("ask"))
+        decision = PermissionService::Decision::Ask;
+    switch (decision) {
     case PermissionService::Decision::Allow:
         runTool(sessionId);
         return;
@@ -1744,6 +1838,8 @@ void SessionManager::nextTool(const QString &sessionId)
             if (a->parentId == m_currentSession)
                 emit agentsChanged();
         }
+        notifyHooks(sessionId,
+                    tr("Skyrix needs your permission to use %1").arg(hookToolName(call.name)));
         return;
     }
 }
@@ -1778,6 +1874,35 @@ void SessionManager::runTool(const QString &sessionId)
 }
 
 void SessionManager::finishTool(const QString &sessionId, const ToolResult &result)
+{
+    const auto it = m_runs.constFind(sessionId);
+    if (it == m_runs.constEnd() || it->callIndex < 0 || it->callIndex >= it->calls.size())
+        return;
+    // Hooks see a successful call's result (PostToolUse); what they say goes to the model.
+    const Run::Call &done = it->calls[it->callIndex];
+    const QString callId = done.id;
+    if (!result.isError &&
+        runHooks(sessionId, QStringLiteral("PostToolUse"), done.name,
+                 QJsonObject{{"tool_input", hookToolInput(done.name, done.input)},
+                             {"tool_response", result.content.left(100000)}},
+                 [this, sessionId, callId, result](const HookOutcome &o) {
+                     const auto r = m_runs.constFind(sessionId);
+                     if (r == m_runs.constEnd() || r->callIndex < 0 ||
+                         r->callIndex >= r->calls.size() || r->calls[r->callIndex].id != callId)
+                         return;
+                     ToolResult out = result;
+                     if (o.block)
+                         out.content +=
+                             QStringLiteral("\n\n") + tr("Hook feedback: %1").arg(o.reason);
+                     if (!o.context.isEmpty())
+                         out.content += QStringLiteral("\n\n") + o.context;
+                     recordToolResult(sessionId, out);
+                 }))
+        return;
+    recordToolResult(sessionId, result);
+}
+
+void SessionManager::recordToolResult(const QString &sessionId, const ToolResult &result)
 {
     auto it = m_runs.find(sessionId);
     if (it == m_runs.end() || it->callIndex < 0 || it->callIndex >= it->calls.size())
