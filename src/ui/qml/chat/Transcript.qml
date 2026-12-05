@@ -112,27 +112,31 @@ Flickable {
                 tooltip: qsTr("Rewind to here")
                 onClicked: rewindDialog.ask(Number(u.d.title))
             }
+            // The user's turn: a quiet tonal bubble, no frame, the corner by the edge it
+            // comes from tighter. Line spacing only for several lines, so one short line
+            // sits in the middle of a compact pill.
             Rectangle {
                 id: bubble
                 anchors.right: parent.right
-                width: Math.min(parent.width * 0.8, txt.implicitWidth + 2 * Theme.spaceLg)
-                height: txt.implicitHeight + 2 * Theme.spaceMd
-                radius: Theme.radiusLg
-                color: Theme.bgSurface
-                border.width: 1
+                width: Math.max(height, Math.min(parent.width * 0.75, Math.ceil(txt.implicitWidth) + 2 * Theme.spaceMd + 2))
+                height: Math.ceil(txt.implicitHeight) + 2 * (Theme.spaceSm + 1)
+                radius: Theme.radiusXl
+                bottomRightRadius: Theme.radiusSm
+                color: Theme.bgHover
+                border.width: Theme.mode === "highContrast" ? 1 : 0
                 border.color: Theme.border
                 SxLabel {
                     id: txt
-                    anchors.fill: parent
-                    anchors.margins: Theme.spaceMd
-                    anchors.leftMargin: Theme.spaceLg
-                    anchors.rightMargin: Theme.spaceLg
+                    x: Theme.spaceMd + 1
+                    y: Theme.spaceSm + 1
+                    width: parent.width - 2 * (Theme.spaceMd + 1)
                     text: u.chips.length > 0 ? u.richText : (u.d ? u.d.text : "")
                     textFormat: u.chips.length > 0 ? Text.StyledText : Text.PlainText
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     font.pixelSize: Theme.fontSizeLg
-                    lineHeight: 1.45
+                    color: Theme.textPrimary
+                    lineHeight: lineCount > 1 ? 1.35 : 1.0
                 }
             }
             Flow {
