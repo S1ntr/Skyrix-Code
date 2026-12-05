@@ -181,6 +181,43 @@ private slots:
         bridge.setAttached(false);
         QVERIFY(done && !got.ok);
     }
+
+    void closedBrowserOpensForTheAgent()
+    {
+        // The user closed the panel: the agent's request opens it and goes once it is up.
+        BrowserBridge bridge;
+        bridge.setOpenable(true);
+        QVERIFY(bridge.available()); // the tools stay offered
+        QSignalSpy open(&bridge, &BrowserBridge::openRequested);
+        QSignalSpy requested(&bridge, &BrowserBridge::requested);
+        BrowserReply got;
+        int answers = 0;
+        auto done = [&](const BrowserReply &r) {
+            got = r;
+            ++answers;
+        };
+        bridge.request("open", {{"url", "http://x"}}, done);
+        bridge.request("snapshot", {}, done);
+        QCOMPARE(open.size(), 1); // one opening for both
+        QCOMPARE(answers, 0);
+        QCOMPARE(requested.size(), 0);
+        bridge.setAttached(true); // the panel came up
+        QCOMPARE(requested.size(), 2);
+        QCOMPARE(requested[0][1].toString(), QStringLiteral("open"));
+        bridge.reply(requested[0][0].toInt(), true, "opened");
+        bridge.reply(requested[1][0].toInt(), true, "page");
+        QCOMPARE(answers, 2);
+        QVERIFY(got.ok);
+
+        // It never comes up: the waiting request fails instead of hanging.
+        bridge.setAttached(false);
+        bridge.openTimeoutMs = 50;
+        answers = 0;
+        bridge.request("snapshot", {}, done);
+        QTRY_COMPARE(answers, 1);
+        QVERIFY(!got.ok);
+        QVERIFY(got.error.contains("did not open"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestBrowserTools)

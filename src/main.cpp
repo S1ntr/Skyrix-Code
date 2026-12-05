@@ -378,6 +378,8 @@ int main(int argc, char *argv[])
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
 #ifdef SKYRIX_HAS_WEBENGINE
+    // The agent's browser tools stay available with the panel closed: it opens for them.
+    sessions.browser()->setOpenable(true);
     engine.rootContext()->setContextProperty(QStringLiteral("skyrixHasWebEngine"), true);
 #else
     engine.rootContext()->setContextProperty(QStringLiteral("skyrixHasWebEngine"), false);

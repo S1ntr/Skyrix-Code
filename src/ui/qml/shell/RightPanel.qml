@@ -55,6 +55,27 @@ Rectangle {
             panel: "browser"; title: qsTr("Browser"); icon: "globe"
             headerItem: browserLoader.item ? browserLoader.item.header : null
             Loader { id: browserLoader; anchors.fill: parent; active: browserFrame.alive; sourceComponent: BrowserPanel {} }
+            // The agent reached for the browser after the user closed it: it comes back
+            // minimized (the top bar shows the agent at work; a click shows it).
+            Connections {
+                target: Sessions.browser
+                function onOpenRequested() {
+                    browserFrame.alive = true
+                    if (!Panels.isOpen("browser") && Panels.minimized.indexOf("browser") < 0) {
+                        Panels.open("browser")
+                        Panels.minimize("browser")
+                    }
+                }
+            }
+            // Dev (--open panel:browser:reopen): closed for good, then an agent request.
+            Connections {
+                target: Workspace
+                function onDevOpen(what) {
+                    if (what !== "browser:reopen") return
+                    browserFrame.closeForGood()
+                    Qt.callLater(() => Sessions.browser.devRequest("open", { url: "data:text/html,<title>Reopened</title><p>ok</p>" }))
+                }
+            }
         }
         Frame {
             id: terminalFrame
