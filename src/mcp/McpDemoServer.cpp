@@ -31,6 +31,7 @@ QJsonObject textResult(const QString &text, bool error = false)
 int runDemoMcpServer()
 {
     std::cerr << "demo MCP server ready" << std::endl; // stderr is the log
+    bool morePrompts = false; // "demo/addPrompt" adds one and says the list changed
     std::string line;
     while (std::getline(std::cin, line)) {
         const QJsonObject m = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
@@ -39,11 +40,13 @@ int runDemoMcpServer()
         if (id.isUndefined() || id.isNull())
             continue; // notifications
         if (method == QLatin1String("initialize")) {
-            reply(id, {{"protocolVersion", m.value("params").toObject().value("protocolVersion")},
-                       {"capabilities",
-                        QJsonObject{{"tools", QJsonObject()}, {"resources", QJsonObject()}}},
-                       {"serverInfo", QJsonObject{{"name", "skyrix-demo"}, {"version", "1.0"}}},
-                       {"instructions", "Use echo to repeat text."}});
+            reply(id,
+                  {{"protocolVersion", m.value("params").toObject().value("protocolVersion")},
+                   {"capabilities", QJsonObject{{"tools", QJsonObject()},
+                                                {"resources", QJsonObject()},
+                                                {"prompts", QJsonObject{{"listChanged", true}}}}},
+                   {"serverInfo", QJsonObject{{"name", "skyrix-demo"}, {"version", "1.0"}}},
+                   {"instructions", "Use echo to repeat text."}});
         } else if (method == QLatin1String("tools/list")) {
             const QJsonObject text{
                 {"type", "object"},
@@ -60,6 +63,42 @@ int runDemoMcpServer()
                                QJsonObject{{"name", "crash"},
                                            {"description", "Ends the server."},
                                            {"inputSchema", QJsonObject{{"type", "object"}}}}}}});
+        } else if (method == QLatin1String("prompts/list")) {
+            // Two pages: the second one only when asked for with the cursor.
+            const bool second =
+                m.value("params").toObject().value("cursor").toString() == QLatin1String("p2");
+            QJsonArray prompts;
+            if (!second) {
+                prompts.append(QJsonObject{{"name", "greet"}, {"description", "Says hello"}});
+            } else {
+                prompts.append(QJsonObject{
+                    {"name", "review"},
+                    {"description", "Reviews a file"},
+                    {"arguments", QJsonArray{QJsonObject{{"name", "path"}, {"required", true}}}}});
+                if (morePrompts)
+                    prompts.append(QJsonObject{{"name", "summarize"}, {"description", "Sums up"}});
+            }
+            QJsonObject result{{"prompts", prompts}};
+            if (!second)
+                result.insert("nextCursor", "p2");
+            reply(id, result);
+        } else if (method == QLatin1String("prompts/get")) {
+            const QString name = m.value("params").toObject().value("name").toString();
+            reply(id,
+                  {{"messages",
+                    QJsonArray{QJsonObject{
+                        {"role", "user"},
+                        {"content", QJsonObject{{"type", "text"}, {"text", "Prompt " + name}}}}}}});
+        } else if (method == QLatin1String("demo/addPrompt")) {
+            morePrompts = true;
+            reply(id, {});
+            std::cout << QJsonDocument(
+                             QJsonObject{{"jsonrpc", "2.0"},
+                                         {"method", "notifications/prompts/list_changed"}})
+                             .toJson(QJsonDocument::Compact)
+                             .constData()
+                      << '\n'
+                      << std::flush;
         } else if (method == QLatin1String("resources/list")) {
             reply(id, {{"resources", QJsonArray{QJsonObject{{"uri", "demo://readme"},
                                                             {"name", "Readme"},

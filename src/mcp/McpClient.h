@@ -74,6 +74,7 @@ public:
 signals:
     void stateChanged();
     void toolsChanged();
+    void promptsChanged();
 
 private:
     struct Pending {
@@ -85,6 +86,7 @@ private:
     void onFailed(const QString &error, int httpStatus);
     void handshake();
     void fetchTools(const QString &cursor, QList<McpToolDef> sofar);
+    void fetchPrompts(const QString &cursor, QList<McpPromptDef> sofar);
     void notify(const QString &method, const QJsonObject &params = {});
     void setState(State s, const QString &error = {});
     void failAll(const QString &error);
@@ -102,7 +104,9 @@ private:
     QString m_instructions;
     QHash<qint64, Pending> m_pending;
     qint64 m_next = 1;
-    int m_toolsFetch = 0; // the latest tools/list round; older answers are dropped
+    int m_toolsFetch = 0;      // the latest tools/list round; older answers are dropped
+    int m_promptsFetch = 0;    // the same for prompts/list
+    bool m_hasPrompts = false; // the server offers prompts (initialize capabilities)
 };
 
 } // namespace skyrix

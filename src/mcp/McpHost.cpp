@@ -308,6 +308,7 @@ void McpHost::startServer(const QString &root, Server &s)
             rebuildTools(*sp);
             emit changed(root);
         });
+        connect(client, &McpClient::promptsChanged, this, [this, root] { emit changed(root); });
     }
     s.client->start();
 }

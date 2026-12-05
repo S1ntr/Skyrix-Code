@@ -62,6 +62,8 @@ void McpClient::stop()
         m_transport.release()->deleteLater();
     }
     m_tools.clear();
+    m_prompts.clear();
+    m_hasPrompts = false;
     emit toolsChanged();
 }
 
@@ -104,6 +106,8 @@ void McpClient::onFailed(const QString &error, int httpStatus)
     setState(State::Failed, text); // first: callbacks see a failed server
     failAll(text);
     m_tools.clear();
+    m_prompts.clear();
+    m_hasPrompts = false;
     emit toolsChanged();
 }
 
@@ -170,6 +174,8 @@ void McpClient::onMessage(const QJsonObject &m)
             if (method == QLatin1String("notifications/tools/list_changed") &&
                 m_state == State::Ready)
                 fetchTools({}, {});
+            else if (method == QLatin1String("notifications/prompts/list_changed") && m_hasPrompts)
+                fetchPrompts({}, {});
             return;
         }
         // A request of the server's.
@@ -235,12 +241,9 @@ void McpClient::handshake()
                 m_transport->setProtocolVersion(version.isEmpty() ? protocolVersion() : version);
             notify(QStringLiteral("notifications/initialized"));
             // Prompts become slash commands; they never hold the server's tools back.
-            if (result.value("capabilities").toObject().contains("prompts"))
-                request(QStringLiteral("prompts/list"), {},
-                        [this](const QJsonObject &list, const QString &err) {
-                            if (err.isEmpty())
-                                m_prompts = parseMcpPrompts(list);
-                        });
+            m_hasPrompts = result.value("capabilities").toObject().contains("prompts");
+            if (m_hasPrompts)
+                fetchPrompts({}, {});
             if (result.value("capabilities").toObject().contains("tools"))
                 fetchTools({}, {});
             else
@@ -301,6 +304,31 @@ QJsonObject mcpPromptArguments(const McpPromptDef &prompt, const QString &rest)
         left = sp < 0 ? QString() : left.mid(sp + 1).trimmed();
     }
     return out;
+}
+
+void McpClient::fetchPrompts(const QString &cursor, QList<McpPromptDef> sofar)
+{
+    if (cursor.isEmpty())
+        ++m_promptsFetch;
+    const int round = m_promptsFetch;
+    QJsonObject params;
+    if (!cursor.isEmpty())
+        params.insert("cursor", cursor);
+    request(
+        QStringLiteral("prompts/list"), params,
+        [this, round, sofar](const QJsonObject &result, const QString &error) mutable {
+            if (round != m_promptsFetch || !error.isEmpty())
+                return; // a newer round runs, or the server keeps the prompts it had
+            sofar << parseMcpPrompts(result);
+            const QString next = result.value("nextCursor").toString();
+            if (!next.isEmpty() && sofar.size() < 2000) {
+                fetchPrompts(next, sofar);
+                return;
+            }
+            m_prompts = sofar;
+            emit promptsChanged();
+        },
+        30000);
 }
 
 void McpClient::fetchTools(const QString &cursor, QList<McpToolDef> sofar)

@@ -316,6 +316,20 @@ private slots:
         QCOMPARE(client.tools().size(), 3);
         QCOMPARE(client.instructions(), QStringLiteral("Use echo to repeat text."));
 
+        // Prompts come in pages (nextCursor) and again when the server says they changed.
+        const auto promptNames = [&client] {
+            QStringList names;
+            for (const McpPromptDef &p : client.prompts())
+                names << p.name;
+            return names;
+        };
+        QTRY_COMPARE(promptNames(), QStringList({"greet", "review"}));
+        QCOMPARE(client.prompts()[1].required, QStringList({"path"}));
+        QSignalSpy promptsSpy(&client, &McpClient::promptsChanged);
+        client.request("demo/addPrompt", {}, {});
+        QTRY_COMPARE(promptNames(), QStringList({"greet", "review", "summarize"}));
+        QCOMPARE(promptsSpy.size(), 1);
+
         QString got, error = "unset";
         client.request("tools/call", {{"name", "echo"}, {"arguments", QJsonObject{{"text", "hi"}}}},
                        [&](const QJsonObject &result, const QString &e) {
