@@ -4,7 +4,9 @@ import QtQuick.Templates as T
 import Skyrix
 
 // Files the agent changed in one turn, against their state before the turn.
-// Review per file and per hunk; undo a hunk, a file or the whole turn.
+// A quiet surface: what changed at a glance (a mark per file, folder dimmed, the share
+// of added and removed lines as a split line), the diff of a file a click away, and
+// undo (a hunk, a file, the whole turn) shown where the pointer is.
 Rectangle {
     id: root
     property int turnSeq: 0
@@ -13,36 +15,73 @@ Rectangle {
     readonly property int added: files.reduce((n, f) => n + f.added, 0)
     readonly property int removed: files.reduce((n, f) => n + f.removed, 0)
 
-    implicitHeight: col.implicitHeight + 2 * Theme.spaceSm
+    implicitHeight: col.implicitHeight + 2 * Theme.spaceXs
     radius: Theme.radiusMd
-    color: "transparent"
+    color: Theme.bgSurface
     border.width: 1
-    border.color: Theme.border
+    border.color: Qt.alpha(Theme.border, 0.6)
+    HoverHandler { id: cardHover }
+
+    // Added and removed lines as one split line (its length is fixed: the share matters).
+    component Split: Item {
+        property int plus: 0
+        property int minus: 0
+        readonly property real total: Math.max(1, plus + minus)
+        implicitWidth: 28
+        implicitHeight: 4
+        Rectangle {
+            width: parent.width * parent.plus / parent.total
+            height: parent.height
+            radius: 2
+            color: Theme.synAdded
+        }
+        Rectangle {
+            anchors.right: parent.right
+            width: parent.width * parent.minus / parent.total - (parent.plus > 0 && parent.minus > 0 ? 2 : 0)
+            height: parent.height
+            radius: 2
+            color: Theme.synRemoved
+        }
+    }
+    component Counts: Row {
+        property int plus: 0
+        property int minus: 0
+        spacing: Theme.spaceXs
+        SxLabel { visible: parent.plus > 0; text: "+" + parent.plus; mono: true; font.pixelSize: Theme.fontSizeXs; color: Theme.synAdded }
+        SxLabel { visible: parent.minus > 0; text: "−" + parent.minus; mono: true; font.pixelSize: Theme.fontSizeXs; color: Theme.synRemoved }
+    }
 
     ColumnLayout {
         id: col
-        anchors.fill: parent
-        anchors.margins: Theme.spaceSm
-        spacing: Theme.spaceXxs
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Theme.spaceXs
+        spacing: 0
 
+        // Summary: how much, and undoing the turn.
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.spaceXs
+            Layout.preferredHeight: Theme.sizeControlMd
+            Layout.leftMargin: Theme.spaceSm
+            Layout.rightMargin: Theme.spaceXxs
             spacing: Theme.spaceSm
-            SxIcon { name: "file-diff"; size: Theme.sizeIconSm; color: Theme.textMuted }
             SxLabel {
-                text: root.files.length === 0 ? qsTr("All changes of this turn were undone")
-                    : root.files.length === 1 ? qsTr("Changed 1 file") : qsTr("Changed %1 files").arg(root.files.length)
+                text: root.files.length === 0 ? qsTr("Changes undone")
+                    : root.files.length === 1 ? qsTr("1 file edited") : qsTr("%1 files edited").arg(root.files.length)
                 secondary: root.files.length > 0
                 muted: root.files.length === 0
+                font.pixelSize: Theme.fontSizeSm
                 font.weight: Theme.fontWeightMedium
             }
-            SxLabel { visible: root.added > 0; text: "+" + root.added; mono: true; font.pixelSize: Theme.fontSizeSm; color: Theme.synAdded }
-            SxLabel { visible: root.removed > 0; text: "−" + root.removed; mono: true; font.pixelSize: Theme.fontSizeSm; color: Theme.synRemoved }
+            Split { visible: root.files.length > 0; plus: root.added; minus: root.removed; Layout.alignment: Qt.AlignVCenter }
+            Counts { visible: root.files.length > 0; plus: root.added; minus: root.removed }
             Item { Layout.fillWidth: true }
             SxButton {
                 visible: root.files.length > 1
-                text: qsTr("Undo all")
+                opacity: cardHover.hovered ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
+                text: qsTr("Undo turn")
                 iconName: "rotate-ccw"
                 variant: "ghost"
                 implicitHeight: Theme.sizeControlSm
@@ -56,6 +95,10 @@ Rectangle {
                 id: fileItem
                 required property var modelData
                 property bool open: false
+                readonly property string dir: modelData.name.lastIndexOf("/") >= 0 ? modelData.name.substring(0, modelData.name.lastIndexOf("/") + 1) : ""
+                readonly property string base: modelData.name.substring(dir.length)
+                readonly property color mark: !modelData.existed ? Theme.synAdded
+                                            : modelData.deleted ? Theme.synRemoved : Theme.textMuted
                 Layout.fillWidth: true
                 spacing: 0
                 Connections { target: Workspace; function onDevOpen(what) { if (what === "changes") fileItem.open = true } }
@@ -63,42 +106,60 @@ Rectangle {
                 T.ItemDelegate {
                     id: fileRow
                     Layout.fillWidth: true
-                    implicitHeight: Theme.sizeControlMd
+                    implicitHeight: Theme.sizeControlSm + 4
                     hoverEnabled: true
-                    leftPadding: Theme.spaceXs
+                    leftPadding: Theme.spaceSm
                     rightPadding: Theme.spaceXxs
                     topPadding: 0
                     bottomPadding: 0
                     onClicked: fileItem.open = !fileItem.open
                     contentItem: RowLayout {
                         spacing: Theme.spaceSm
-                        SxIcon { name: fileItem.open ? "chevron-down" : "chevron-right"; size: Theme.sizeIconSm; color: Theme.textMuted }
-                        SxLabel {
+                        // New, deleted or edited: a mark, the word on hover.
+                        Rectangle {
+                            implicitWidth: 6
+                            implicitHeight: 6
+                            radius: 3
+                            color: fileItem.mark
+                            HoverHandler { id: markHover }
+                            SxToolTip {
+                                visible: markHover.hovered
+                                text: !fileItem.modelData.existed ? qsTr("New file") : fileItem.modelData.deleted ? qsTr("Deleted") : qsTr("Edited")
+                            }
+                        }
+                        Text {
                             Layout.fillWidth: true
-                            text: fileItem.modelData.name
-                            mono: true
+                            textFormat: Text.StyledText
+                            elide: Text.ElideLeft
+                            font.family: Theme.fontMonoResolved
                             font.pixelSize: Theme.fontSizeSm
-                            elide: Text.ElideMiddle
+                            color: fileRow.hovered || fileItem.open ? Theme.textPrimary : Theme.textSecondary
+                            // The folder steps back, the file name carries the row.
+                            text: (fileItem.dir.length > 0 ? "<font color='" + Theme.textMuted + "'>" + fileItem.dir.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</font>" : "")
+                                  + fileItem.base.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                            font.strikeout: fileItem.modelData.deleted === true
                         }
-                        SxLabel {
-                            visible: !fileItem.modelData.existed || fileItem.modelData.deleted
-                            text: !fileItem.modelData.existed ? qsTr("new") : qsTr("deleted")
-                            muted: true
-                            font.pixelSize: Theme.fontSizeXs
-                        }
-                        SxLabel { visible: fileItem.modelData.added > 0; text: "+" + fileItem.modelData.added; mono: true; font.pixelSize: Theme.fontSizeSm; color: Theme.synAdded }
-                        SxLabel { visible: fileItem.modelData.removed > 0; text: "−" + fileItem.modelData.removed; mono: true; font.pixelSize: Theme.fontSizeSm; color: Theme.synRemoved }
+                        Counts { plus: fileItem.modelData.added; minus: fileItem.modelData.removed }
                         SxIconButton {
+                            opacity: fileRow.hovered ? 1 : 0
                             iconName: "rotate-ccw"
                             size: Theme.sizeControlSm
                             iconSize: Theme.sizeIconSm
-                            tooltip: !fileItem.modelData.existed ? qsTr("Undo: delete this new file") : qsTr("Undo all changes to this file")
+                            tooltip: !fileItem.modelData.existed ? qsTr("Undo: delete this new file") : qsTr("Undo changes to this file")
                             onClicked: Sessions.revertFile(root.turnSeq, fileItem.modelData.path)
+                        }
+                        SxIcon {
+                            name: "chevron-right"
+                            size: Theme.sizeIconSm
+                            color: Theme.textMuted
+                            rotation: fileItem.open ? 90 : 0
+                            Behavior on rotation { NumberAnimation { duration: Theme.motionFast } }
                         }
                     }
                     background: Rectangle { radius: Theme.radiusSm; color: fileRow.hovered ? Theme.bgHover : "transparent" }
                 }
 
+                // The diff, hunk by hunk: changed lines on a tint of their colour.
                 Repeater {
                     model: fileItem.open ? fileItem.modelData.hunks : []
                     delegate: Rectangle {
@@ -106,47 +167,67 @@ Rectangle {
                         required property var modelData
                         required property int index
                         Layout.fillWidth: true
-                        Layout.leftMargin: Theme.spaceLg
+                        Layout.leftMargin: Theme.spaceSm
+                        Layout.rightMargin: Theme.spaceXxs
                         Layout.topMargin: Theme.spaceXxs
-                        Layout.bottomMargin: Theme.spaceXxs
-                        implicitHeight: Math.min(hunkLines.implicitHeight, 320) + 2 * Theme.spaceSm
+                        Layout.bottomMargin: Theme.spaceXs
+                        implicitHeight: Math.min(hunkLines.implicitHeight, 320) + 2 * Theme.spaceXs
                         radius: Theme.radiusSm
                         color: Theme.codeBg
+                        clip: true
                         HoverHandler { id: hunkHover }
                         Flickable {
                             anchors.fill: parent
-                            anchors.margins: Theme.spaceSm
-                            anchors.rightMargin: undoHunk.width + Theme.spaceSm
+                            anchors.topMargin: Theme.spaceXs
+                            anchors.bottomMargin: Theme.spaceXs
                             contentWidth: Math.max(width, hunkLines.implicitWidth)
                             contentHeight: hunkLines.implicitHeight
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             Column {
                                 id: hunkLines
+                                width: Math.max(parent.width, implicitWidth)
                                 Repeater {
                                     model: hunk.modelData.display.split("\n")
-                                    delegate: SxLabel {
+                                    delegate: Rectangle {
                                         required property string modelData
-                                        text: modelData.length > 0 ? modelData : " "
-                                        textFormat: Text.PlainText
-                                        mono: true
-                                        font.pixelSize: Theme.fontSizeSm
-                                        elide: Text.ElideNone
-                                        color: modelData.indexOf("+ ") === 0 ? Theme.synAdded
-                                             : modelData.indexOf("- ") === 0 ? Theme.synRemoved : Theme.textSecondary
+                                        readonly property bool plus: modelData.indexOf("+ ") === 0
+                                        readonly property bool minus: modelData.indexOf("- ") === 0
+                                        width: hunkLines.width
+                                        implicitWidth: line.implicitWidth + 2 * Theme.spaceSm
+                                        implicitHeight: line.implicitHeight
+                                        color: plus ? Qt.alpha(Theme.synAdded, 0.12) : minus ? Qt.alpha(Theme.synRemoved, 0.12) : "transparent"
+                                        // A bar at the edge marks the line's kind.
+                                        Rectangle {
+                                            visible: parent.plus || parent.minus
+                                            width: 2
+                                            height: parent.height
+                                            color: parent.plus ? Theme.synAdded : Theme.synRemoved
+                                        }
+                                        SxLabel {
+                                            id: line
+                                            x: Theme.spaceSm
+                                            text: parent.modelData.length > 0 ? parent.modelData : " "
+                                            textFormat: Text.PlainText
+                                            mono: true
+                                            font.pixelSize: Theme.fontSizeSm
+                                            elide: Text.ElideNone
+                                            color: parent.plus || parent.minus ? Theme.textPrimary : Theme.textSecondary
+                                        }
                                     }
                                 }
                             }
                         }
                         SxButton {
-                            id: undoHunk
                             anchors.top: parent.top
                             anchors.right: parent.right
-                            anchors.margins: Theme.spaceXs
+                            anchors.margins: Theme.spaceXxs
                             implicitHeight: Theme.sizeControlSm
                             text: qsTr("Undo")
-                            variant: "ghost"
-                            opacity: hunkHover.hovered || hovered ? 1 : 0.55
+                            iconName: "rotate-ccw"
+                            variant: "secondary"
+                            opacity: hunkHover.hovered ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
                             onClicked: Sessions.revertHunk(root.turnSeq, fileItem.modelData.path, hunk.index)
                         }
                     }
