@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Skyrix
 
-// Session panel → Context: how full the window is and, where the agent reports it
+// Info panel → Context: how full the window is and, where the agent reports it
 // (Claude Code), what fills it. In Skyrix's own terms: one capacity line (used, free,
 // kept for compacting), the parts ranked as bars in graphite with the conversation in
 // the signal colour, and the groups behind them as chips. Only reported numbers.

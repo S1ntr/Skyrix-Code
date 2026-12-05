@@ -151,8 +151,8 @@ Rectangle {
             }
         }
         Frame {
-            panel: "session"; title: qsTr("Session"); icon: "activity"
-            SessionPanel { anchors.fill: parent }
+            panel: "session"; title: qsTr("Info"); icon: "info"
+            InfoPanel { anchors.fill: parent }
         }
         Frame {
             panel: "sidechat"; title: qsTr("Side chat"); icon: "message"

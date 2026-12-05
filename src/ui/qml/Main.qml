@@ -192,7 +192,11 @@ ApplicationWindow {
             // session:<id> or session:<id>:<hook> (e.g. session:s-tokens:changes)
             const parts = startupOverlay.substring(8).split(":")
             Workspace.openSession(parts[0])
-            if (parts.length > 1) sessionHookTimer.start()
+            if (parts.length > 1 && parts[1].indexOf("panel=") === 0) { // session:<id>:panel=<name>
+                Panels.restore("")
+                Panels.open(parts[1].substring(6))
+                rightVisible = true
+            } else if (parts.length > 1) sessionHookTimer.start()
         }
     }
     onClosing: saveLayout()

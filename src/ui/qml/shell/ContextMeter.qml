@@ -9,7 +9,7 @@ import Skyrix
 T.AbstractButton {
     id: root
     property var info: Sessions.contextInfo
-    // The agent's own count, when it gave one, so the popover and the Session panel agree.
+    // The agent's own count, when it gave one, so the popover and the Info panel agree.
     readonly property var detail: info.detail || ({})
     readonly property bool hasDetail: detail.categories !== undefined
     readonly property real tokens: hasDetail ? detail.total : info.tokens !== undefined ? info.tokens : -1
@@ -182,7 +182,7 @@ T.AbstractButton {
                 Val { visible: root.compactAt > 0; text: qsTr("%1 · %2").arg(root.shortCount(root.compactAt)).arg(root.pct(root.compactAt / root.window)) }
             }
 
-            // The biggest parts; the whole breakdown is in the Session panel.
+            // The biggest parts; the whole breakdown is in the Info panel.
             ColumnLayout {
                 visible: root.hasDetail
                 Layout.fillWidth: true

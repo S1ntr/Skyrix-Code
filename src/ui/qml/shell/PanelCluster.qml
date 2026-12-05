@@ -31,7 +31,7 @@ Row {
                 { panel: "files",    icon: "folder",   tip: qsTr("Files") },
                 { panel: "terminal", icon: "terminal", tip: qsTr("Terminal") },
                 { panel: "browser",  icon: "globe",    tip: qsTr("Browser") },
-                { panel: "session",  icon: "activity", tip: qsTr("Session") },
+                { panel: "session",  icon: "info", tip: qsTr("Info") },
                 { panel: "sidechat", icon: "message",  tip: qsTr("Side chat") }
             ]
             delegate: SxIconButton {
@@ -53,7 +53,7 @@ Row {
                     visible: button.shown
                 }
                 readonly property bool busy: Panels.busy.indexOf(modelData.panel) >= 0
-                // The project's own MCP servers wait for approval (in the Session panel).
+                // The project's own MCP servers wait for approval (in the Info panel).
                 readonly property bool asks: modelData.panel === "session" && Mcp.pendingCount > 0
                 // Minimized: its content lives on (a terminal keeps running), a click brings
                 // it back where it was.

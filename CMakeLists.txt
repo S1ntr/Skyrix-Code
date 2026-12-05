@@ -75,6 +75,7 @@ add_library(skyrix_core STATIC
   src/app/SessionCompact.cpp
   src/app/SessionSide.cpp
   src/app/SessionAgents.cpp
+  src/app/SessionInfo.cpp
   src/app/SessionRules.cpp
   src/app/SessionPlan.cpp
   src/app/SessionTodos.cpp
@@ -220,8 +221,9 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/LeftSidebar.qml
     src/ui/qml/shell/RightPanel.qml
     src/ui/qml/panels/FilesPanel.qml
-    src/ui/qml/panels/SessionPanel.qml
+    src/ui/qml/panels/InfoPanel.qml
     src/ui/qml/panels/ContextDetail.qml
+    src/ui/qml/panels/AgentRow.qml
     src/ui/qml/panels/SideChatPanel.qml
     src/ui/qml/panels/EditorPanel.qml
     src/ui/qml/panels/BrowserPanel.qml

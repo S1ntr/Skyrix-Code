@@ -1,0 +1,469 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Templates as T
+import Skyrix
+
+// Side panel → Info: everything worth knowing about the open project and session in one
+// place, top to bottom by how often it matters: the project (folder, branch), its changes
+// in git (lines added and removed), the context window, the subagents (with controls),
+// the memory files the agent reads, background commands and MCP servers. Only real data.
+Item {
+    id: root
+    readonly property real tokens: Sessions.contextTokens
+    readonly property var info: Sessions.projectInfo
+    readonly property bool hasProject: (info.path || "").length > 0
+    readonly property var files: info.files || []
+    readonly property var memory: info.memory || []
+    readonly property var agents: Sessions.agents
+    readonly property var background: Sessions.backgroundCommands
+    readonly property bool hasContext: Workspace.currentSessionId.length > 0 && root.tokens >= 0
+    readonly property var mcpServers: Mcp.servers
+    readonly property bool hasMcp: mcpServers.length > 0 || Mcp.configErrors.length > 0
+    property bool allFiles: false
+    readonly property int fileCap: 12
+
+    function statusColor(s) {
+        return s === "M" || s === "R" ? Theme.warning : s === "A" || s === "?" ? Theme.success : Theme.danger
+    }
+    function diffText(added, removed) {
+        let out = []
+        if (added > 0) out.push("<font color=\"" + Theme.success + "\">+" + added + "</font>")
+        if (removed > 0) out.push("<font color=\"" + Theme.danger + "\">−" + removed + "</font>")
+        return out.join(" ")
+    }
+    function fileName(p) { return p.substring(p.lastIndexOf("/") + 1) }
+    function dirName(p) { const i = p.lastIndexOf("/"); return i > 0 ? p.substring(0, i) : "" }
+    function size(bytes) { return bytes >= 1024 ? Math.round(bytes / 1024) + " KB" : bytes + " B" }
+
+    // Fresh whenever it is shown, after each turn, and every few seconds while visible.
+    onVisibleChanged: if (visible) Sessions.refreshProjectInfo()
+    Component.onCompleted: if (visible) Sessions.refreshProjectInfo()
+    Connections {
+        target: Sessions
+        function onCurrentChanged() { if (root.visible) Sessions.refreshProjectInfo() }
+        function onRunningChanged() { if (root.visible && !Sessions.running) Sessions.refreshProjectInfo() }
+    }
+    Timer { interval: 5000; repeat: true; running: root.visible; onTriggered: Sessions.refreshProjectInfo() }
+
+    // A section title: muted, sentence case, with an optional figure on the right.
+    component SectionHead: RowLayout {
+        property alias text: headLabel.text
+        property alias trailing: trailingLabel.text
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.spaceXl
+        spacing: Theme.spaceSm
+        SxLabel { id: headLabel; secondary: true; Layout.fillWidth: true }
+        SxLabel {
+            id: trailingLabel
+            visible: text.length > 0
+            textFormat: Text.StyledText
+            font.pixelSize: Theme.fontSizeSm
+            font.features: { "tnum": 1 }
+            muted: true
+        }
+    }
+
+    Flickable {
+        id: flick
+        anchors.fill: parent
+        contentHeight: content.implicitHeight + 2 * Theme.spaceLg
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        T.ScrollBar.vertical: SxScrollBar {}
+        ColumnLayout {
+            id: content
+            x: Theme.spaceLg
+            y: Theme.spaceLg
+            width: flick.width - 2 * Theme.spaceLg
+            spacing: Theme.spaceSm
+
+            // --- Project: folder and branch ---------------------------------------------
+            RowLayout {
+                visible: root.hasProject
+                Layout.fillWidth: true
+                spacing: Theme.spaceSm
+                SxMonogram {
+                    name: root.info.name || ""
+                    size: Theme.sizeControlMd
+                    active: true
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    SxLabel {
+                        Layout.fillWidth: true
+                        text: root.info.name || ""
+                        font.weight: Theme.fontWeightMedium
+                        elide: Text.ElideRight
+                    }
+                    SxLabel {
+                        id: pathLabel
+                        Layout.fillWidth: true
+                        text: root.info.path || ""
+                        muted: true
+                        font.pixelSize: Theme.fontSizeXs
+                        elide: Text.ElideMiddle
+                        HoverHandler { id: pathHover }
+                        SxToolTip { visible: pathHover.hovered && pathLabel.truncated; text: pathLabel.text }
+                    }
+                }
+            }
+            RowLayout {
+                visible: root.hasProject
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spaceXs
+                spacing: Theme.spaceXs + Theme.spaceXxs
+                SxIcon { name: "git-branch"; size: Theme.sizeIconSm; color: Theme.textMuted }
+                SxLabel {
+                    text: root.info.isRepo === false ? qsTr("Not a git repository")
+                        : root.info.isRepo ? (root.info.branch || qsTr("detached HEAD")) : "…"
+                    mono: root.info.isRepo === true && (root.info.branch || "").length > 0
+                    font.pixelSize: Theme.fontSizeSm
+                    color: root.info.isRepo ? Theme.textPrimary : Theme.textMuted
+                }
+                SxLabel {
+                    visible: (root.info.upstream || "").length > 0
+                    text: (root.info.ahead > 0 ? "↑" + root.info.ahead + " " : "")
+                        + (root.info.behind > 0 ? "↓" + root.info.behind + " " : "")
+                        + root.info.upstream
+                    muted: true
+                    font.pixelSize: Theme.fontSizeXs
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Item { Layout.fillWidth: true; visible: (root.info.upstream || "").length === 0 }
+            }
+
+            // --- Changes: the working tree against the last commit ------------------------
+            SectionHead {
+                visible: root.info.isRepo === true
+                text: root.files.length === 0 ? qsTr("Changes") : root.files.length === 1 ? qsTr("1 changed file") : qsTr("%1 changed files").arg(root.files.length)
+                trailing: root.diffText(root.info.added || 0, root.info.removed || 0)
+            }
+            SxLabel {
+                visible: root.info.isRepo === true && root.files.length === 0
+                text: qsTr("Nothing changed since the last commit.")
+                muted: true
+                font.pixelSize: Theme.fontSizeSm
+            }
+            Repeater {
+                model: root.allFiles ? root.files : root.files.slice(0, root.fileCap)
+                delegate: T.AbstractButton {
+                    id: fileRow
+                    required property var modelData
+                    readonly property bool gone: modelData.status === "D"
+                    Layout.fillWidth: true
+                    implicitHeight: Theme.sizeControlSm + 2
+                    hoverEnabled: true
+                    enabled: !gone
+                    onClicked: Workspace.openFile(root.info.path + "/" + modelData.path)
+                    background: Rectangle {
+                        radius: Theme.radiusSm
+                        color: fileRow.hovered ? Theme.bgHover : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        spacing: Theme.spaceSm
+                        SxLabel {
+                            Layout.leftMargin: Theme.spaceXs
+                            Layout.preferredWidth: Theme.sizeIconSm
+                            horizontalAlignment: Text.AlignHCenter
+                            text: fileRow.modelData.status === "?" ? "U" : fileRow.modelData.status
+                            mono: true
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Theme.fontWeightMedium
+                            color: root.statusColor(fileRow.modelData.status)
+                        }
+                        SxLabel {
+                            text: root.fileName(fileRow.modelData.path)
+                            font.pixelSize: Theme.fontSizeSm
+                            font.strikeout: fileRow.gone
+                            color: fileRow.hovered ? Theme.textPrimary : Theme.textSecondary
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: fileRow.width * 0.55
+                        }
+                        SxLabel {
+                            Layout.fillWidth: true
+                            text: root.dirName(fileRow.modelData.path)
+                            muted: true
+                            font.pixelSize: Theme.fontSizeXs
+                            elide: Text.ElideMiddle
+                        }
+                        SxLabel {
+                            Layout.rightMargin: Theme.spaceXs
+                            text: root.diffText(Math.max(0, fileRow.modelData.added), Math.max(0, fileRow.modelData.removed))
+                            textFormat: Text.StyledText
+                            font.pixelSize: Theme.fontSizeXs
+                            font.features: { "tnum": 1 }
+                        }
+                    }
+                    SxToolTip { visible: fileRow.hovered; text: fileRow.modelData.path }
+                }
+            }
+            SxButton {
+                visible: root.files.length > root.fileCap
+                variant: "ghost"
+                implicitHeight: Theme.sizeControlSm
+                text: root.allFiles ? qsTr("Show fewer") : qsTr("Show all %1").arg(root.files.length)
+                onClicked: root.allFiles = !root.allFiles
+            }
+
+            // --- Context window ------------------------------------------------------------
+            ContextDetail {
+                visible: root.hasContext
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spaceXl
+            }
+
+            // --- Subagents: the main agent's helpers, with the same controls it has ---------
+            SectionHead {
+                visible: root.agents.length > 0
+                text: qsTr("Subagents")
+                trailing: {
+                    const live = root.agents.filter(a => a.state === "running" || a.state === "pausing").length
+                    return live > 0 ? qsTr("%1 running").arg(live) : ""
+                }
+            }
+            Repeater {
+                model: root.agents
+                delegate: AgentRow { required property var modelData; agent: modelData; Layout.fillWidth: true }
+            }
+
+            // --- Memory: the instruction files sent with every request ----------------------
+            SectionHead {
+                visible: root.memory.length > 0
+                text: qsTr("Memory")
+                trailing: qsTr("read every request")
+            }
+            Repeater {
+                model: root.memory
+                delegate: T.AbstractButton {
+                    id: memRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: Theme.sizeControlSm + 2
+                    hoverEnabled: true
+                    onClicked: Workspace.openFile(modelData.path)
+                    background: Rectangle {
+                        radius: Theme.radiusSm
+                        color: memRow.hovered ? Theme.bgHover : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        spacing: Theme.spaceSm
+                        SxIcon {
+                            Layout.leftMargin: Theme.spaceXs
+                            name: "file-text"
+                            size: Theme.sizeIconSm
+                            color: Theme.textMuted
+                        }
+                        SxLabel {
+                            Layout.fillWidth: true
+                            text: memRow.modelData.name
+                            font.pixelSize: Theme.fontSizeSm
+                            color: memRow.hovered ? Theme.textPrimary : Theme.textSecondary
+                        }
+                        SxLabel {
+                            Layout.rightMargin: Theme.spaceXs
+                            text: root.size(memRow.modelData.bytes) + (memRow.modelData.cut ? " · " + qsTr("cut") : "")
+                            muted: true
+                            font.pixelSize: Theme.fontSizeXs
+                        }
+                    }
+                }
+            }
+
+            // Commands the agent runs in the background (dev servers, watchers, long builds).
+            SxLabel {
+                visible: root.background.length > 0
+                Layout.topMargin: Theme.spaceXl
+                text: qsTr("Background")
+                secondary: true
+            }
+            Repeater {
+                model: root.background
+                delegate: RowLayout {
+                    id: bgRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceSm
+                    Item {
+                        implicitWidth: Theme.sizeIconSm
+                        implicitHeight: Theme.sizeIconSm
+                        SxSignalDot { anchors.centerIn: parent; visible: bgRow.modelData.running; size: Theme.spaceXs + Theme.spaceXxs }
+                        SxIcon {
+                            anchors.centerIn: parent
+                            visible: !bgRow.modelData.running
+                            name: bgRow.modelData.stopped ? "minus" : bgRow.modelData.exitCode === 0 ? "check" : "x"
+                            size: Theme.sizeIconSm
+                            color: bgRow.modelData.stopped || bgRow.modelData.exitCode === 0 ? Theme.textMuted : Theme.danger
+                        }
+                    }
+                    SxLabel {
+                        Layout.fillWidth: true
+                        text: bgRow.modelData.command
+                        mono: true
+                        elide: Text.ElideRight
+                        font.pixelSize: Theme.fontSizeSm
+                        color: bgRow.modelData.running ? Theme.textPrimary : Theme.textSecondary
+                    }
+                    SxLabel {
+                        visible: !bgRow.modelData.running
+                        text: bgRow.modelData.stopped ? qsTr("stopped") : qsTr("exit %1").arg(bgRow.modelData.exitCode)
+                        mono: true
+                        muted: true
+                        font.pixelSize: Theme.fontSizeXs
+                    }
+                    SxIconButton {
+                        visible: bgRow.modelData.running
+                        iconName: "x"
+                        size: Theme.sizeControlSm
+                        iconSize: Theme.sizeIconSm
+                        tooltip: qsTr("Stop %1").arg(bgRow.modelData.id)
+                        onClicked: Sessions.stopBackground(bgRow.modelData.id)
+                    }
+                }
+            }
+
+            // MCP servers of the project: the user's and the project's .mcp.json. A project's
+            // own servers wait for the user's approval (what would run is shown).
+            RowLayout {
+                visible: root.hasMcp
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spaceXl
+                SxLabel { text: qsTr("MCP servers"); secondary: true; Layout.fillWidth: true }
+                SxIconButton {
+                    iconName: "pencil"
+                    size: Theme.sizeControlSm
+                    iconSize: Theme.sizeIconSm
+                    tooltip: qsTr("Edit .mcp.json")
+                    onClicked: Mcp.openConfig("project")
+                }
+            }
+            Repeater {
+                model: root.hasMcp ? Mcp.configErrors : []
+                delegate: SxLabel {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    text: modelData
+                    color: Theme.danger
+                    font.pixelSize: Theme.fontSizeXs
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                }
+            }
+            Repeater {
+                model: root.mcpServers
+                delegate: ColumnLayout {
+                    id: mcpRow
+                    required property var modelData
+                    readonly property string state: modelData.state
+                    readonly property bool asking: state === "pending" || state === "denied"
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceXxs
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.sizeControlSm
+                        spacing: Theme.spaceSm
+                        Item {
+                            implicitWidth: Theme.sizeIconSm
+                            implicitHeight: Theme.sizeIconSm
+                            SxSignalDot { anchors.centerIn: parent; visible: mcpRow.state === "starting"; size: Theme.spaceXs + Theme.spaceXxs }
+                            SxIcon {
+                                anchors.centerIn: parent
+                                visible: mcpRow.state !== "starting"
+                                name: mcpRow.state === "failed" ? "x" : "plug"
+                                size: Theme.sizeIconSm
+                                color: mcpRow.state === "ready" ? Theme.textPrimary
+                                     : mcpRow.state === "failed" ? Theme.danger : Theme.textMuted
+                            }
+                        }
+                        SxLabel {
+                            text: mcpRow.modelData.name
+                            font.pixelSize: Theme.fontSizeSm
+                            font.weight: Theme.fontWeightMedium
+                            color: mcpRow.state === "ready" ? Theme.textPrimary : Theme.textSecondary
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: mcpRow.width * 0.6
+                        }
+                        SxLabel {
+                            Layout.fillWidth: true
+                            text: mcpRow.state === "ready" ? (mcpRow.modelData.toolCount === 1 ? qsTr("1 tool") : qsTr("%1 tools").arg(mcpRow.modelData.toolCount))
+                                : mcpRow.state === "starting" ? qsTr("Starting…")
+                                : mcpRow.state === "pending" ? qsTr("Needs approval")
+                                : mcpRow.state === "denied" ? qsTr("Blocked")
+                                : mcpRow.state === "failed" ? qsTr("Failed") : qsTr("Stopped")
+                            muted: true
+                            font.pixelSize: Theme.fontSizeXs
+                            elide: Text.ElideRight
+                            HoverHandler { id: toolsHover }
+                            SxToolTip {
+                                visible: toolsHover.hovered && mcpRow.state === "ready" && mcpRow.modelData.toolCount > 0
+                                text: mcpRow.modelData.tools.join(", ")
+                            }
+                        }
+                        SxIconButton {
+                            visible: !mcpRow.asking
+                            iconName: "rotate-ccw"
+                            size: Theme.sizeControlSm
+                            iconSize: Theme.sizeIconSm
+                            tooltip: qsTr("Restart %1").arg(mcpRow.modelData.name)
+                            onClicked: Mcp.restart(mcpRow.modelData.name)
+                        }
+                    }
+                    // What runs: shown before approving, and with every failure.
+                    SxLabel {
+                        visible: mcpRow.asking || mcpRow.state === "failed"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Theme.sizeIconSm + Theme.spaceSm
+                        text: mcpRow.state === "failed" && mcpRow.modelData.error.length > 0 ? mcpRow.modelData.error : mcpRow.modelData.summary
+                        mono: mcpRow.state !== "failed"
+                        color: mcpRow.state === "failed" ? Theme.danger : Theme.textMuted
+                        font.pixelSize: Theme.fontSizeXs
+                        wrapMode: Text.WrapAnywhere
+                        elide: Text.ElideNone
+                        maximumLineCount: 3
+                    }
+                    RowLayout {
+                        visible: mcpRow.asking
+                        Layout.leftMargin: Theme.sizeIconSm + Theme.spaceSm
+                        Layout.topMargin: Theme.spaceXxs
+                        spacing: Theme.spaceXs
+                        SxButton {
+                            text: qsTr("Allow")
+                            variant: "primary"
+                            implicitHeight: Theme.sizeControlSm
+                            onClicked: Mcp.approve(mcpRow.modelData.name)
+                        }
+                        SxButton {
+                            visible: mcpRow.state === "pending"
+                            text: qsTr("Block")
+                            implicitHeight: Theme.sizeControlSm
+                            onClicked: Mcp.deny(mcpRow.modelData.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Column {
+        anchors.centerIn: parent
+        visible: !root.hasProject
+        width: Math.min(parent.width - 2 * Theme.spaceXl, 280)
+        spacing: Theme.spaceSm
+        SxIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "info"; size: 20; color: Theme.textMuted }
+        SxLabel {
+            horizontalAlignment: Text.AlignHCenter
+            width: parent.width
+            topPadding: Theme.spaceXs
+            font.weight: Theme.fontWeightMedium
+            text: qsTr("Pick a project")
+        }
+        SxLabel {
+            horizontalAlignment: Text.AlignHCenter
+            width: parent.width
+            text: qsTr("Its folder, git changes, context and agents show here.")
+            muted: true
+            wrapMode: Text.Wrap
+        }
+    }
+}

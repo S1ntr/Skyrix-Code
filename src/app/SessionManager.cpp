@@ -2795,6 +2795,61 @@ void SessionManager::seedDemo()
         m_runs.insert(asking, pending);
     }
 
+    // Info panel: the demo projects have no folder, so their git state and memory are given.
+    m_demoInfo = QVariantMap{
+        {"path", QStringLiteral("C:\\Users\\dev\\Projects\\skyrix-code")},
+        {"name", QStringLiteral("skyrix-code")},
+        {"isRepo", true},
+        {"branch", QStringLiteral("feat/conpty-resize")},
+        {"upstream", QStringLiteral("origin/feat/conpty-resize")},
+        {"ahead", 2},
+        {"behind", 0},
+        {"added", 148},
+        {"removed", 37},
+        {"files",
+         QVariantList{
+             QVariantMap{
+                 {"path", "src/platform/Pty.cpp"}, {"status", "M"}, {"added", 42}, {"removed", 18}},
+             QVariantMap{
+                 {"path", "src/platform/Pty.h"}, {"status", "M"}, {"added", 6}, {"removed", 2}},
+             QVariantMap{{"path", "src/ui/TerminalView.cpp"},
+                         {"status", "M"},
+                         {"added", 31},
+                         {"removed", 17}},
+             QVariantMap{{"path", "tests/test_pty_resize.cpp"},
+                         {"status", "?"},
+                         {"added", 69},
+                         {"removed", 0}},
+             QVariantMap{
+                 {"path", "docs/old-notes.md"}, {"status", "D"}, {"added", 0}, {"removed", 0}}}},
+        {"memory",
+         QVariantList{
+             QVariantMap{{"name", "AGENTS.md"}, {"path", ""}, {"bytes", 6144}, {"cut", false}},
+             QVariantMap{{"name", "CLAUDE.md"}, {"path", ""}, {"bytes", 2210}, {"cut", false}}}}};
+    {
+        auto demoAgent = [this](const char *id, const char *handle, const char *def,
+                                const char *title, const char *state, const char *step,
+                                const char *report, const char *meta) {
+            AgentRun a;
+            a.parentId = QStringLiteral("s-pty");
+            a.handle = QString::fromLatin1(handle);
+            a.def = QString::fromLatin1(def);
+            a.title = QString::fromLatin1(title);
+            a.state = QString::fromLatin1(state);
+            a.lastStep = QString::fromLatin1(step);
+            a.report = QString::fromUtf8(report);
+            a.meta = QString::fromUtf8(meta);
+            m_agentRuns.insert(QString::fromLatin1(id), a);
+        };
+        demoAgent("demo-a1", "a1", "explore", "Find every PTY resize caller", "done", "",
+                  "Two callers: TerminalView::geometryChange (src/ui/TerminalView.cpp:212) and "
+                  "TerminalPanel's font change (src/ui/qml/panels/TerminalPanel.qml:88).",
+                  "6 tool calls · 14 s");
+        demoAgent("demo-a2", "a2", "general-purpose", "Write the resize regression test", "running",
+                  "Edited tests/test_pty_resize.cpp", "", "");
+        demoAgent("demo-a3", "a3", "code-reviewer", "Review the PTY diff", "paused",
+                  "Read src/platform/Pty.cpp", "", "");
+    }
     m_currentProject = QStringLiteral("skyrix");
     rebuildProjects();
     emit currentChanged();

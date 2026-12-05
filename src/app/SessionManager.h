@@ -191,6 +191,12 @@ public:
     QAbstractItemModel *sideTranscript();
     // Subagents the current project can use: [{name, description, scope, model, tools, path}].
     Q_INVOKABLE QVariantList agentList() const;
+    // The current project for the information panel (SessionInfo.cpp): {path, name, memory:
+    // [{name, path, bytes, cut}], isRepo, branch, upstream, ahead, behind, files: [{path,
+    // status, added, removed, staged}], added, removed}. Git fields arrive asynchronously.
+    Q_PROPERTY(QVariantMap projectInfo READ projectInfo NOTIFY projectInfoChanged)
+    QVariantMap projectInfo() const { return m_projectInfo; }
+    Q_INVOKABLE void refreshProjectInfo();
     // Subagents of the current session, newest first: [{id, handle, name, title, state,
     // lastStep, report, meta, steps, waiting}].
     Q_PROPERTY(QVariantList agents READ agents NOTIFY agentsChanged)
@@ -266,6 +272,7 @@ signals:
     void permissionRulesChanged();
     void sideRequested(); // /sidechat: the UI shows the side chat
     void agentsChanged();
+    void projectInfoChanged();
 
 private:
     struct Run {
@@ -425,6 +432,9 @@ private:
     // Subagent session id -> its run; kept after it ends (status, follow-up messages).
     QHash<QString, AgentRun> m_agentRuns;
     QHash<QString, int> m_agentCount; // main session id -> subagents started (for handles)
+    QVariantMap m_projectInfo;
+    QVariantMap m_demoInfo; // dev (--demo-usage): the demo projects have no folder
+    QPointer<ToolJob> m_gitProbe;
     QString agentByHandle(const QString &parentId, const QString &handle) const;
     bool holdAgent(const QString &sessionId); // paused: true = the next step waits
     ToolResult agentControl(const QString &parentId, const QJsonObject &input);
