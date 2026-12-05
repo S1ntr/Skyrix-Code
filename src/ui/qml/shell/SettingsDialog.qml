@@ -29,6 +29,11 @@ T.Dialog {
     readonly property bool searching: searchField.text.trim().length > 0
     property string pendingAnchor: ""
     onClosed: searchField.text = ""
+    // Installed or removed skills change what the search can find.
+    Connections {
+        target: Skills
+        function onChanged() { if (root.searching) root.results = SettingsSearch.search(searchField.text) }
+    }
 
     function openResult(hit) {
         page = hit.page

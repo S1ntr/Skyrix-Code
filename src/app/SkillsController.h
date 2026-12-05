@@ -63,6 +63,7 @@ signals:
     void installed(const QString &name);
 
 private:
+    void installFinished(const QString &error, const QString &name);
     void loadSettings();
     void saveSettings() const;
     void setPreview(const SkillPackage &pkg);

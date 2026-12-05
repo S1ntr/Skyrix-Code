@@ -34,12 +34,12 @@ struct SkillSource {
 // files are downloaded when it is installed (fetch()).
 struct SkillPackage {
     QString name, description, license;
-    QString skillMd;                          // SKILL.md as published
-    QList<QPair<QString, qint64>> listing;    // every file of the skill: relative path, size
-    QList<QPair<QString, QByteArray>> files;  // downloaded so far (SKILL.md after the preview)
-    qint64 size = 0;                          // of all files
-    SkillSource source;                     // with ref and path resolved
-    QList<QPair<QString, QString>> choices; // several skills in the repository: (name, path)
+    QString skillMd;                         // SKILL.md as published
+    QList<QPair<QString, qint64>> listing;   // every file of the skill: relative path, size
+    QList<QPair<QString, QByteArray>> files; // downloaded so far (SKILL.md after the preview)
+    qint64 size = 0;                         // of all files
+    SkillSource source;                      // with ref and path resolved
+    QList<QPair<QString, QString>> choices;  // several skills in the repository: (name, path)
     QString error;
     bool ok() const { return error.isEmpty() && choices.isEmpty() && !skillMd.isEmpty(); }
     bool complete() const { return files.size() == listing.size(); }
@@ -55,9 +55,11 @@ public:
     // failure).
     virtual void fetch(const SkillPackage &package, std::function<void(int, int)> progress,
                        std::function<void(const SkillPackage &)> done) = 0;
-    // Writes the package to the skills folder (replacing a skill of the same name).
-    // Returns the installed folder, or empty with `error` set.
-    virtual QString install(const SkillPackage &package, QString *error) = 0;
+    // Writes the package to the skills folder (replacing a skill of the same name) on a
+    // worker thread. `done(folder, error)` runs once on the caller's thread: the installed
+    // folder, or empty with `error` set.
+    virtual void install(const SkillPackage &package,
+                         std::function<void(const QString &, const QString &)> done) = 0;
 };
 
 class SkillInstaller : public QObject, public ISkillInstaller {
@@ -71,7 +73,11 @@ public:
     void preview(const QString &link, std::function<void(const SkillPackage &)> done) override;
     void fetch(const SkillPackage &package, std::function<void(int, int)> progress,
                std::function<void(const SkillPackage &)> done) override;
-    QString install(const SkillPackage &package, QString *error) override;
+    void install(const SkillPackage &package,
+                 std::function<void(const QString &, const QString &)> done) override;
+    // The file work of install(), blocking; safe on any thread.
+    static QString writePackage(const QString &skillsDir, const SkillPackage &package,
+                                QString *error);
 
     // Generous: real skills ship component libraries and assets (thousands of files).
     static constexpr int kMaxFiles = 5000;

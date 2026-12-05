@@ -7,12 +7,15 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPromise>
 #include <QRegularExpression>
+#include <QThreadPool>
 #include <QUuid>
 
 #include "core/Skills.h"
@@ -438,7 +441,36 @@ QString SkillInstaller::folderName(const QString &name)
     return n.left(64).isEmpty() ? QStringLiteral("skill") : n.left(64);
 }
 
-QString SkillInstaller::install(const SkillPackage &pkg, QString *error)
+void SkillInstaller::install(const SkillPackage &package,
+                             std::function<void(const QString &, const QString &)> done)
+{
+    // Thousands of files (taste-skill: 1 631, 35 MB) must not stall the UI: written on
+    // the pool, reported back here. Gone with the installer, the watcher drops the result.
+    struct Result {
+        QString dir, error;
+    };
+    auto promise = std::make_shared<QPromise<Result>>();
+    auto *watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [watcher, done = std::move(done)] {
+        const Result r = watcher->future().resultCount() > 0 ? watcher->result() : Result{};
+        watcher->deleteLater();
+        if (done)
+            done(r.dir, r.dir.isEmpty() && r.error.isEmpty()
+                            ? tr("The skill could not be installed.")
+                            : r.error);
+    });
+    promise->start();
+    watcher->setFuture(promise->future());
+    QThreadPool::globalInstance()->start([promise, package, dir = m_dir] {
+        Result r;
+        r.dir = writePackage(dir, package, &r.error);
+        promise->addResult(r);
+        promise->finish();
+    });
+}
+
+QString SkillInstaller::writePackage(const QString &skillsDir, const SkillPackage &pkg,
+                                     QString *error)
 {
     auto fail = [error](const QString &e) {
         if (error)
@@ -448,9 +480,9 @@ QString SkillInstaller::install(const SkillPackage &pkg, QString *error)
     if (!pkg.ok())
         return fail(pkg.error.isEmpty() ? tr("Nothing to install.") : pkg.error);
     const QString name = folderName(pkg.name);
-    QDir root(m_dir);
+    QDir root(skillsDir);
     if (!root.mkpath(QStringLiteral(".")))
-        return fail(tr("The skills folder could not be created: %1").arg(m_dir));
+        return fail(tr("The skills folder could not be created: %1").arg(skillsDir));
     // Written next to the target first, then swapped in: never a half-installed skill.
     const QString tmp =
         root.filePath(QStringLiteral(".install-") + QUuid::createUuid().toString(QUuid::Id128));

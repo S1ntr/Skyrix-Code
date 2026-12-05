@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QtTest>
 
 #include "FakeHttpServer.h"
@@ -109,8 +110,17 @@ private slots:
         QCOMPARE(progress, QList<int>({2, 2}));
         QCOMPARE(server.requests()[3].path, QByteArray("/o/r/main/skills/pdf/references/a.md"));
 
-        QString err;
-        const QString installed = inst.install(p, &err);
+        // Written on a worker thread; the result comes back on this one, never inline.
+        QString installed, err;
+        bool written = false;
+        inst.install(p, [&](const QString &d, const QString &e) {
+            QCOMPARE(QThread::currentThread(), qApp->thread());
+            installed = d;
+            err = e;
+            written = true;
+        });
+        QVERIFY(!written);
+        QVERIFY(QTest::qWaitFor([&] { return written; }, 10000));
         QVERIFY2(!installed.isEmpty(), qPrintable(err));
         QVERIFY(QFile::exists(installed + "/SKILL.md"));
         QVERIFY(QFile::exists(installed + "/references/a.md"));
@@ -119,7 +129,7 @@ private slots:
         SkillCatalog cat(dir.filePath("skills"), {});
         QVERIFY(cat.find("pdf", {}));
         // Installing again replaces it (update).
-        QVERIFY(!inst.install(p, &err).isEmpty());
+        QVERIFY(!SkillInstaller::writePackage(dir.filePath("skills"), p, &err).isEmpty());
         QCOMPARE(QDir(dir.filePath("skills")).entryList(QDir::Dirs | QDir::NoDotAndDotDot),
                  QStringList({"pdf"}));
     }

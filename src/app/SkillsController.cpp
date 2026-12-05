@@ -160,22 +160,36 @@ void SkillsController::install()
         [self, generation](const SkillPackage &pkg) {
             if (!self || generation != self->m_generation)
                 return; // cancelled
-            QString error = pkg.error;
-            if (error.isEmpty() && self->m_installer->install(pkg, &error).isEmpty() &&
-                error.isEmpty())
-                error = tr("The skill could not be installed.");
-            if (!error.isEmpty()) {
-                self->m_state = QStringLiteral("ready");
-                self->m_previewMap.remove(QStringLiteral("done"));
-                emit self->previewChanged();
-                emit self->failed(error);
+            if (!pkg.error.isEmpty()) {
+                self->installFinished(pkg.error, pkg.name);
                 return;
             }
-            const QString name = pkg.name;
-            self->clearPreview();
-            self->refresh();
-            emit self->installed(name);
+            // Downloaded: the files are written off the UI thread.
+            self->m_previewMap.insert(QStringLiteral("writing"), true);
+            emit self->previewChanged();
+            self->m_installer->install(
+                pkg, [self, generation, name = pkg.name](const QString &, const QString &error) {
+                    if (self && generation == self->m_generation)
+                        self->installFinished(error, name);
+                    else if (self)
+                        self->refresh(); // cancelled meanwhile, but it is on disk now
+                });
         });
+}
+
+void SkillsController::installFinished(const QString &error, const QString &name)
+{
+    if (!error.isEmpty()) {
+        m_state = QStringLiteral("ready");
+        m_previewMap.remove(QStringLiteral("done"));
+        m_previewMap.remove(QStringLiteral("writing"));
+        emit previewChanged();
+        emit failed(error);
+        return;
+    }
+    clearPreview();
+    refresh();
+    emit installed(name);
 }
 
 void SkillsController::setEnabled(const QString &name, bool enabled)

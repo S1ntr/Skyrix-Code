@@ -108,7 +108,8 @@ Item {
                         SxButton { text: qsTr("Cancel"); variant: "ghost"; onClicked: { Skills.clearPreview(); link.text = "" } }
                         SxButton {
                             readonly property bool busy: Skills.previewState === "installing"
-                            text: busy ? qsTr("Installing %1 / %2").arg(Skills.preview.done || 0).arg(Skills.preview.total || 0)
+                            text: busy && Skills.preview.writing ? qsTr("Saving…")
+                                 : busy ? qsTr("Installing %1 / %2").arg(Skills.preview.done || 0).arg(Skills.preview.total || 0)
                                  : Skills.preview.update ? qsTr("Update") : qsTr("Install")
                             variant: "primary"
                             enabled: !busy
