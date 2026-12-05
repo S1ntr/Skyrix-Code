@@ -20,7 +20,6 @@ Row {
         Repeater {
             model: [
                 { panel: "files",    icon: "folder",   tip: qsTr("Files") },
-                { panel: "editor",   icon: "file",     tip: qsTr("Editor") },
                 { panel: "terminal", icon: "terminal", tip: qsTr("Terminal") },
                 { panel: "browser",  icon: "globe",    tip: qsTr("Browser") },
                 { panel: "session",  icon: "activity", tip: qsTr("Session") }

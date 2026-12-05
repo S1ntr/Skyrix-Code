@@ -47,16 +47,67 @@ Rectangle {
             headerItem: terminalPanel.header
             TerminalPanel { id: terminalPanel; anchors.fill: parent; active: terminalFrame.visible }
         }
+        // Files, and an open file in the editor to the left of the tree: one panel. The
+        // tree keeps its width, the editor takes the rest; the line between them moves.
         Frame {
             id: filesFrame
             panel: "files"; title: qsTr("Files"); icon: "folder"
             actionsItem: filesPanel.actions
-            FilesPanel { id: filesPanel; anchors.fill: parent; active: filesFrame.visible }
-        }
-        Frame {
-            panel: "editor"; title: qsTr("Editor"); icon: "file"
-            headerItem: editorPanel.header
-            EditorPanel { id: editorPanel; anchors.fill: parent }
+            headerItem: filesHead
+            readonly property bool editing: Editor.documents.length > 0
+            property real treeWidth: Number(LayoutState.value("filesTree", Theme.sizeFilesTreeDefault))
+            readonly property real treeShown: editing
+                ? Math.round(Math.max(Theme.sizeFilesTreeMin, Math.min(treeWidth, width - Theme.sizeEditorMin - 1))) : width
+            divider: editing ? width - treeShown - 1 : -1
+            onDividerMoved: (x) => {
+                treeWidth = Math.max(Theme.sizeFilesTreeMin, Math.min(width - x - 1, width - Theme.sizeEditorMin - 1))
+                LayoutState.setValue("filesTree", treeWidth)
+            }
+
+            EditorPanel {
+                id: editorPanel
+                visible: filesFrame.editing
+                width: Math.max(0, filesFrame.divider)
+                height: parent.height
+            }
+            FilesPanel {
+                id: filesPanel
+                x: filesFrame.editing ? filesFrame.divider + 1 : 0
+                width: filesFrame.treeShown
+                height: parent.height
+                active: filesFrame.visible
+            }
+            // Header: the editor's tabs above the editor, "Files" above the tree.
+            Item {
+                id: filesHead
+                // The tree's left edge in this item (the header row starts `lead` into the frame).
+                readonly property real treeX: (filesFrame.editing ? filesFrame.divider + 1 : 0) - filesFrame.lead
+                Item {
+                    id: tabsBox
+                    visible: filesFrame.editing
+                    width: Math.max(0, filesHead.treeX - Theme.spaceSm)
+                    height: parent.height
+                    clip: true
+                    Component.onCompleted: {
+                        editorPanel.header.parent = tabsBox
+                        editorPanel.header.anchors.fill = tabsBox
+                    }
+                }
+                SxIcon {
+                    id: filesIcon
+                    x: filesHead.treeX + Theme.spaceMd
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "folder"; size: Theme.sizeIconSm; color: Theme.textMuted
+                }
+                SxLabel {
+                    anchors.left: filesIcon.right
+                    anchors.leftMargin: Theme.spaceXs + Theme.spaceXxs
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Files")
+                    font.weight: Theme.fontWeightMedium
+                }
+            }
         }
         Frame {
             panel: "session"; title: qsTr("Session"); icon: "activity"
@@ -141,6 +192,12 @@ Rectangle {
         onHeaderItemChanged: if (headerItem) { headerItem.parent = headSlot; headerItem.anchors.fill = headSlot }
         default property alias content: body.data
         readonly property var cell: area.geometry.panels[panel]
+        // Where the header row starts (its content's left edge in the frame).
+        readonly property real lead: headerItem ? Theme.spaceXs + 2 : Theme.spaceMd
+        // A line splitting the panel top to bottom, header included, at this x (-1: none);
+        // dragging it reports the new x.
+        property real divider: -1
+        signal dividerMoved(real x)
 
         visible: cell !== undefined
         x: cell ? cell.x : 0
@@ -155,7 +212,7 @@ Rectangle {
             height: Theme.sizeControlMd + Theme.spaceSm
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: frame.headerItem ? Theme.spaceXs + 2 : Theme.spaceMd
+                anchors.leftMargin: frame.lead
                 anchors.rightMargin: Theme.spaceSm
                 spacing: Theme.spaceXs
                 // Icon and title: the drag handle (the buttons stay out of it).
@@ -211,6 +268,23 @@ Rectangle {
             anchors.fill: parent
             anchors.topMargin: header.height
             clip: true
+        }
+        Rectangle {
+            visible: frame.divider >= 0
+            x: frame.divider
+            width: 1
+            height: parent.height
+            color: split.pressed ? Theme.focusRing : split.containsMouse ? Theme.borderStrong : Theme.border
+            MouseArea {
+                id: split
+                anchors.centerIn: parent
+                width: 7
+                height: parent.height
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: Qt.SplitHCursor
+                onPositionChanged: (mouse) => { if (pressed) frame.dividerMoved(mapToItem(frame, mouse.x, 0).x) }
+            }
         }
     }
 }

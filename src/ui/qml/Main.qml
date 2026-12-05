@@ -51,8 +51,32 @@ ApplicationWindow {
     }
     // Opens a panel (below or beside the others) or, when it is open, leaves it there.
     function showPanel(panel) {
-        Panels.open(panel)
+        // The editor is the left part of Files.
+        Panels.open(panel === "editor" ? "files" : panel)
         setRight(true)
+    }
+    // An open file widens the side panel for the editor (left of the tree) and gives the
+    // width back when the last one closes.
+    property bool editorShown: false
+    property real editorExtra: 0
+    function fitEditor() {
+        const on = Editor.documents.length > 0 && Panels.isOpen("files")
+        if (on === editorShown) return
+        editorShown = on
+        if (medium || !rightVisible) { editorExtra = 0; return }
+        const w = rightSlot.width
+        if (on) {
+            const target = Math.max(w, Math.min(rightSpace - 100, w + Theme.sizeEditorDefault))
+            editorExtra = target - w
+            rightSlot.SplitView.preferredWidth = target
+        } else if (editorExtra > 0) {
+            rightSlot.SplitView.preferredWidth = Math.max(Theme.sizeRightPanelMin, w - editorExtra)
+            editorExtra = 0
+        }
+    }
+    Connections {
+        target: Editor
+        function onDocumentsChanged() { Qt.callLater(win.fitEditor) }
     }
     // The side panel widens for a new column (leaving the chat comfortable room) and
     // gives the width back with it.
@@ -74,6 +98,7 @@ ApplicationWindow {
             if (Panels.panels.length === 0) win.setRight(false) // the last one closed
             else win.lastPanel = Panels.panels[Panels.panels.length - 1]
             Qt.callLater(win.fitColumns)
+            Qt.callLater(win.fitEditor)
         }
     }
     function setTheme(mode) {
@@ -96,6 +121,8 @@ ApplicationWindow {
         const ps = LayoutState.value("panels")
         if (ps) Panels.restore(ps)
         else Panels.open("files")
+        // Layouts saved before the editor became part of Files.
+        if (Panels.isOpen("editor")) { Panels.close("editor"); Panels.open("files") }
         if (Panels.panels.length === 0) rightVisible = false
         rightColumns = Panels.columns
         const s = LayoutState.value("split")
@@ -109,9 +136,9 @@ ApplicationWindow {
         else if (startupOverlay.indexOf("panel:") === 0) {
             const p = startupOverlay.split(":")
             // panel:<name>[,<name>…], panel:split (files + editor), panel:hidden
-            const open = p[1] === "split" ? ["files", "editor"] : p[1] === "hidden" ? ["files"] : p[1].split(",")
+            const open = p[1] === "split" || p[1] === "hidden" ? ["files"] : p[1].split(",")
             Panels.restore("")
-            for (const name of open) Panels.open(name)
+            for (const name of open) Panels.open(name === "editor" ? "files" : name)
             rightVisible = p[1] !== "hidden"
             devTimer.start()
         }
@@ -215,7 +242,7 @@ ApplicationWindow {
                 Item {
                     id: rightSlot
                     visible: !win.medium && win.rightVisible
-                    SplitView.minimumWidth: Theme.sizeRightPanelMin * Math.max(1, Panels.columns)
+                    SplitView.minimumWidth: Theme.sizeRightPanelMin * Math.max(1, Panels.columns) + (win.editorShown ? Theme.sizeEditorMin : 0)
                     SplitView.preferredWidth: Theme.sizeRightPanelDefault
                 }
             }
@@ -278,11 +305,6 @@ ApplicationWindow {
         function onAddProjectRequested() { win.addProject() }
         function onToastRequested(text, kind) { toasts.show(text, kind) }
         function onPanelRequested(panel) {
-            // A file opened from Files: the editor to the left of the tree, the tree stays.
-            if (panel === "editor" && !Panels.isOpen("editor") && Panels.isOpen("files")) {
-                Panels.open("editor")
-                Panels.move("editor", "files", "left")
-            }
             win.showPanel(panel)
         }
     }
