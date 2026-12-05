@@ -58,7 +58,12 @@ Item {
         if (tabs.count === 0) newTab("")
         if (available) Sessions.browser.attached = true // the agent's browser tools work now
     }
-    Component.onDestruction: Sessions.browser.attached = false
+    Component.onDestruction: { Sessions.browser.attached = false; Panels.setBusy("browser", false) }
+    // The top bar marks the browser while the agent uses it (PanelCluster draws it).
+    Connections {
+        target: Sessions.browser
+        function onActiveChanged() { Panels.setBusy("browser", Sessions.browser.active) }
+    }
 
     // --- The agent (browser_* tools through Sessions.browser) -----------------------
     // It opens pages in a tab of its own, so the user's page stays where it was; reading
