@@ -159,6 +159,10 @@ ApplicationWindow {
             rightVisible = p[1] !== "hidden"
             devTimer.start()
         }
+        else if (startupOverlay === "toast:limit") { // dev: both plan-limit toasts
+            limitToast("claude", "fiveHour", 80, new Date(Date.now() + 2 * 3600000).toISOString())
+            limitToast("claude", "weekly", 95, new Date(Date.now() + 3 * 86400000).toISOString())
+        }
         else if (startupOverlay === "providers") settings.openPage("providers")
         else if (startupOverlay.indexOf("providers:") === 0) { settings.openPage("providers"); devTimer.start() }
         else if (startupOverlay === "statistics") settings.openPage("statistics")
@@ -324,6 +328,19 @@ ApplicationWindow {
         function onPanelRequested(panel) {
             win.showPanel(panel)
         }
+    }
+    // Plan limits: a toast when the active account passes 80 % and 95 % of a window.
+    Connections {
+        target: Accounts
+        function onLimitWarning(service, window, percent, resets) { win.limitToast(service, window, percent, resets) }
+    }
+    function limitToast(service, window, percent, resets) {
+        const name = service.charAt(0).toUpperCase() + service.slice(1)
+        const which = window === "weekly" ? qsTr("weekly limit") : qsTr("5-hour limit")
+        const when = resets.length === 0 ? ""
+            : " · " + qsTr("resets %1").arg(Qt.formatDateTime(new Date(resets), window === "weekly" ? "ddd HH:mm" : "HH:mm"))
+        toasts.show(qsTr("%1: %2% of the %3 used").arg(name).arg(percent).arg(which) + when,
+                    percent >= 95 ? "danger" : "warning", 8000)
     }
     function addProject() {
         folderDialog.active = true
