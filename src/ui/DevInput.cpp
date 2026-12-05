@@ -4,7 +4,9 @@
 #include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QLineF>
 #include <QMouseEvent>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QWheelEvent>
@@ -62,6 +64,22 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
     // has the focus so keys reach the focused item.
     QWindowSystemInterface::handleFocusWindowChanged(w, Qt::OtherFocusReason);
     QWindowSystemInterface::flushWindowSystemEvents();
+    // Responsiveness while the script runs: a 4 ms timer that arrives late means the UI
+    // thread was busy (layout, highlighting, …). The worst stall is printed at the end and
+    // at each `stalls` step (which starts a new measurement).
+    struct Stalls {
+        QElapsedTimer since;
+        qint64 worst = 0, total = 0;
+        int over50 = 0;
+    };
+    auto stalls = std::make_shared<Stalls>();
+    const auto report = [stalls](const char *label) {
+        fprintf(stderr, "%s: worst stall %lld ms, %d over 50 ms, %lld ms stalled in total\n", label,
+                stalls->worst, stalls->over50, stalls->total);
+        fflush(stderr);
+        *stalls = {};
+        stalls->since.start();
+    };
     auto steps = std::make_shared<QList<Step>>();
     const auto add = [&steps](std::function<void()> f, int waitMs = 30) {
         steps->append({std::move(f), waitMs});
@@ -93,11 +111,15 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
             const QPointF b = pointOf(rest.section(QLatin1Char(' '), 1, 1));
             add([=] { sendMouse(w, QEvent::MouseMove, a, Qt::NoButton, Qt::NoButton); });
             add([=] { sendMouse(w, QEvent::MouseButtonPress, a, Qt::LeftButton, Qt::LeftButton); });
-            for (int i = 1; i <= 10; ++i)
-                add([=] {
-                    sendMouse(w, QEvent::MouseMove, a + (b - a) * (i / 10.0), Qt::NoButton,
-                              Qt::LeftButton);
-                });
+            // Like a real mouse: a move every ~4 px at 60 Hz.
+            const int n = std::max(10, int(QLineF(a, b).length() / 4));
+            for (int i = 1; i <= n; ++i)
+                add(
+                    [=] {
+                        sendMouse(w, QEvent::MouseMove, a + (b - a) * (double(i) / n),
+                                  Qt::NoButton, Qt::LeftButton);
+                    },
+                    16);
             if (verb == QLatin1String("hold"))
                 continue;
             add([=] { sendMouse(w, QEvent::MouseButtonRelease, b, Qt::LeftButton, Qt::NoButton); },
@@ -117,20 +139,40 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
             const QKeySequence seq(rest);
             if (!seq.isEmpty())
                 add([=] { sendKey(w, seq[0].key(), seq[0].keyboardModifiers(), {}); }, 250);
+        } else if (verb == QLatin1String("probe")) {
+            // Prints the items under a point (topmost first) with their window geometry:
+            // finds thin targets such as the 1px SplitView handles.
+            add([=] {
+                std::function<void(QQuickItem *, int)> walk = [&](QQuickItem *item, int depth) {
+                    const QList<QQuickItem *> kids = item->childItems();
+                    for (auto it = kids.crbegin(); it != kids.crend(); ++it) {
+                        QQuickItem *c = *it;
+                        if (!c->isVisible() || c->width() <= 0 || c->height() <= 0)
+                            continue;
+                        const QRectF r = c->mapRectToScene(QRectF(0, 0, c->width(), c->height()));
+                        if (!r.contains(a))
+                            continue;
+                        fprintf(stderr, "probe %*s%s '%s' %g,%g %gx%g\n", depth * 2, "",
+                                c->metaObject()->className(), qPrintable(c->objectName()), r.x(),
+                                r.y(), r.width(), r.height());
+                        walk(c, depth + 1);
+                    }
+                };
+                fprintf(stderr, "probe at %g,%g\n", a.x(), a.y());
+                walk(w->contentItem(), 0);
+            });
+        } else if (verb == QLatin1String("release")) {
+            add([=] { sendMouse(w, QEvent::MouseButtonRelease, a, Qt::LeftButton, Qt::NoButton); },
+                250);
+        } else if (verb == QLatin1String("stalls")) {
+            const QByteArray label = rest.isEmpty() ? QByteArrayLiteral("stalls") : rest.toUtf8();
+            add([report, label] { report(label.constData()); });
         } else if (verb == QLatin1String("wait")) {
             add([] {}, rest.toInt());
         } else {
             qWarning("--input: unknown step '%s'", qPrintable(l));
         }
     }
-    // Responsiveness while the script runs: a 4 ms timer that arrives late means the UI
-    // thread was busy (layout, highlighting, …). The worst stall is printed at the end.
-    struct Stalls {
-        QElapsedTimer since;
-        qint64 worst = 0, total = 0;
-        int over50 = 0;
-    };
-    auto stalls = std::make_shared<Stalls>();
     auto *probe = new QTimer(w);
     probe->setTimerType(Qt::PreciseTimer);
     probe->setInterval(4);
@@ -145,11 +187,9 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
         }
     });
     probe->start();
-    done = [done, stalls, probe] {
+    done = [done, report, probe] {
         probe->stop();
-        fprintf(stderr, "input: worst stall %lld ms, %d over 50 ms, %lld ms stalled in total\n",
-                stalls->worst, stalls->over50, stalls->total);
-        fflush(stderr);
+        report("input");
         done();
     };
     auto next = std::make_shared<std::function<void(int)>>();
