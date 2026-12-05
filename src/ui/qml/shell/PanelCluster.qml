@@ -54,7 +54,8 @@ Row {
                 // Minimized: its content lives on (a terminal keeps running), a click brings
                 // it back where it was.
                 Rectangle {
-                    visible: !button.shown && !button.busy && Panels.minimized.indexOf(button.modelData.panel) >= 0
+                    visible: !button.shown && !button.busy && button.modelData.panel !== "session" // nothing to keep
+                             && Panels.minimized.indexOf(button.modelData.panel) >= 0
                     width: Theme.spaceXs
                     height: width
                     radius: width / 2
