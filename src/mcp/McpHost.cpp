@@ -1,5 +1,7 @@
 #include "mcp/McpHost.h"
 
+#include "mcp/McpOAuth.h"
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -349,15 +351,43 @@ void McpHost::ensure(const QString &rootIn)
         emit changed(root);
 }
 
+bool McpHost::usesOAuth(const McpServerConfig &c) const
+{
+    if (!m_oauth || c.transport == McpServerConfig::Transport::Stdio)
+        return false;
+    // A configured Authorization header is the user's own way in.
+    for (auto it = c.headers.begin(); it != c.headers.end(); ++it)
+        if (it.key().compare(QLatin1String("Authorization"), Qt::CaseInsensitive) == 0)
+            return false;
+    return true;
+}
+
 void McpHost::startServer(const QString &root, Server &s)
 {
     if (!s.client) {
         s.client = std::make_unique<McpClient>(s.config, root, m_nam);
         McpClient *client = s.client.get();
         Server *sp = &s;
+        if (usesOAuth(s.config))
+            client->setTokenProvider([oauth = QPointer<McpOAuth>(m_oauth), url = s.config.url] {
+                return oauth ? oauth->accessToken(url) : QString();
+            });
         connect(client, &McpClient::stateChanged, this, [this, root, sp, client] {
             if (client->state() == McpClient::State::Ready) {
                 sp->restarts = 0;
+                sp->refreshTried = false;
+                sp->authError.clear();
+            } else if (client->state() == McpClient::State::Failed && client->authRequired()) {
+                // Expired token: refresh once and connect again; otherwise wait for a sign-in.
+                if (usesOAuth(sp->config) && client->authStatus() == 401 && !sp->refreshTried &&
+                    m_oauth->canRefresh(sp->config.url)) {
+                    sp->refreshTried = true;
+                    QPointer<McpClient> c(client);
+                    m_oauth->refresh(sp->config.url, [c](bool ok, const QString &) {
+                        if (ok && c && c->state() == McpClient::State::Failed)
+                            c->start();
+                    });
+                }
             } else if (client->state() == McpClient::State::Failed && !sp->tools.empty() &&
                        sp->restarts < 3) {
                 // It worked before and crashed: start it again, waiting longer each time.
@@ -377,6 +407,19 @@ void McpHost::startServer(const QString &root, Server &s)
             emit changed(root);
         });
         connect(client, &McpClient::promptsChanged, this, [this, root] { emit changed(root); });
+    }
+    // A token about to expire is refreshed before connecting, not after a failed request.
+    if (usesOAuth(s.config) && m_oauth->canRefresh(s.config.url)) {
+        const auto t = m_oauth->tokens(s.config.url);
+        if (t && t->expired()) {
+            QPointer<McpClient> c(s.client.get());
+            m_oauth->refresh(s.config.url, [c](bool, const QString &) {
+                if (c && c->state() != McpClient::State::Ready &&
+                    c->state() != McpClient::State::Starting)
+                    c->start(); // without a fresh token it asks for a sign-in
+            });
+            return;
+        }
     }
     s.client->start();
 }
@@ -476,7 +519,9 @@ QVariantList McpHost::servers(const QString &root) const
                 state = QStringLiteral("ready");
                 break;
             case McpClient::State::Failed:
-                state = QStringLiteral("failed");
+                state = s->client->authRequired() && usesOAuth(s->config)
+                            ? QStringLiteral("auth")
+                            : QStringLiteral("failed");
                 error = s->client->error();
                 break;
             case McpClient::State::Stopped:
@@ -486,20 +531,29 @@ QVariantList McpHost::servers(const QString &root) const
         } else if (!s->config.error.isEmpty()) {
             state = QStringLiteral("failed");
         }
+        const bool oauth = usesOAuth(s->config);
+        if (oauth && m_oauth->signingIn(s->config.url))
+            state = QStringLiteral("authorizing");
+        if (state == QLatin1String("auth"))
+            error = s->authError; // only a failed sign-in is an error here
         QStringList tools;
         for (const auto &t : s->tools)
             tools << t->name().mid(t->name().lastIndexOf(QLatin1String("__")) + 2);
         const char *transport = s->config.transport == McpServerConfig::Transport::Stdio  ? "stdio"
                                 : s->config.transport == McpServerConfig::Transport::Http ? "http"
                                                                                           : "sse";
-        out.append(QVariantMap{{"name", s->config.name},
-                               {"scope", s->config.scope},
-                               {"transport", QString::fromLatin1(transport)},
-                               {"summary", s->config.summary()},
-                               {"state", state},
-                               {"error", error},
-                               {"tools", tools},
-                               {"toolCount", int(s->tools.size())}});
+        out.append(QVariantMap{
+            {"name", s->config.name},
+            {"scope", s->config.scope},
+            {"transport", QString::fromLatin1(transport)},
+            {"summary", s->config.summary()},
+            {"state", state},
+            {"error", error},
+            {"tools", tools},
+            {"toolCount", int(s->tools.size())},
+            {"oauth", oauth},
+            {"signedIn", oauth && m_oauth->signedIn(s->config.url)},
+            {"authUrl", oauth ? m_oauth->pendingUrl(s->config.url).toString() : QString()}});
     }
     return out;
 }
@@ -555,6 +609,48 @@ void McpHost::deny(const QString &root, const QString &name)
         s->tools.clear();
         emit changed(cleanRoot(root));
     }
+}
+
+void McpHost::signIn(const QString &root, const QString &name)
+{
+    Server *s = server(root, name);
+    if (!s || !usesOAuth(s->config) || s->denied || s->config.disabled)
+        return;
+    const QString r = cleanRoot(root);
+    s->authError.clear();
+    const QByteArray challenge = s->client ? s->client->authChallenge() : QByteArray();
+    QPointer<McpHost> self(this);
+    m_oauth->signIn(s->config.url, challenge, s->config.oauth,
+                    [self, r, name](bool ok, const QString &error) {
+                        if (!self)
+                            return;
+                        Server *sv = self->server(r, name);
+                        if (!sv)
+                            return;
+                        if (ok) {
+                            sv->refreshTried = false;
+                            self->restart(r, name);
+                        } else {
+                            sv->authError = error;
+                            emit self->changed(r);
+                        }
+                    });
+    emit changed(r); // "authorizing"
+}
+
+void McpHost::cancelSignIn(const QString &root, const QString &name)
+{
+    if (Server *s = server(root, name); s && m_oauth)
+        m_oauth->cancel(s->config.url);
+}
+
+void McpHost::signOut(const QString &root, const QString &name)
+{
+    Server *s = server(root, name);
+    if (!s || !usesOAuth(s->config))
+        return;
+    m_oauth->forget(s->config.url);
+    restart(root, name);
 }
 
 void McpHost::restart(const QString &root, const QString &name)

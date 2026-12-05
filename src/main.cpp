@@ -48,6 +48,7 @@
 #include "core/Skills.h"
 #include "mcp/McpDemoServer.h"
 #include "mcp/McpHost.h"
+#include "mcp/McpOAuth.h"
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
 #include "providers/ProviderRegistry.h"
@@ -343,7 +344,10 @@ int main(int argc, char *argv[])
         write(mcpUser,
               {{"skyrix-demo",
                 QJsonObject{{"command", self}, {"args", QJsonArray{"--mcp-demo-server"}}}},
-               {"docs", QJsonObject{{"type", "http"}, {"url", "http://127.0.0.1:9/mcp"}}}});
+               {"docs", QJsonObject{{"type", "http"}, {"url", "http://127.0.0.1:9/mcp"}}},
+               {"tracker", QJsonObject{{"type", "http"},
+                                       {"url", QStringLiteral("http://127.0.0.1:%1/mcp")
+                                                   .arg(skyrix::startDemoAuthServer(&app))}}}});
         const QString project = dataDir + QStringLiteral("/demo-mcp/project.json");
         write(project,
               {{"github",
@@ -353,6 +357,9 @@ int main(int argc, char *argv[])
     }
     mcpHost.setUserConfigPath(mcpUser);
     mcpHost.setImageDir(dataDir + QStringLiteral("/attachments")); // pictures tools return
+    // Remote servers that ask for a sign-in: tokens in the secret store, refreshed as needed.
+    skyrix::McpOAuth mcpOAuth(&nam, secrets.get());
+    mcpHost.setOAuth(&mcpOAuth);
     skyrix::McpController mcp(&mcpHost, [&sessions] { return sessions.currentProjectPath(); });
     QObject::connect(&sessions, &skyrix::SessionManager::currentChanged, &mcp,
                      &skyrix::McpController::refresh);

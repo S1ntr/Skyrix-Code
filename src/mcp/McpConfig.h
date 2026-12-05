@@ -11,6 +11,15 @@
 
 namespace skyrix {
 
+// What `.mcp.json` may say about signing in to a remote server (Claude Code's "oauth"
+// object): {"clientId": …, "callbackPort": 8080, "authServerMetadataUrl": …, "scopes": "a b"}.
+struct McpOAuthOptions {
+    QString clientId;              // a client registered in advance; empty = register itself
+    int callbackPort = 0;          // fixed redirect port; 0 = any free port
+    QString authServerMetadataUrl; // skips discovery
+    QString scopes;                // space separated; empty = what the server asks for
+};
+
 // One MCP server as `.mcp.json` describes it (the format Claude Code uses):
 //   {"mcpServers": {"name": {"command": "npx", "args": [...], "env": {...}},
 //                   "remote": {"type": "http", "url": "https://…", "headers": {...}}}}
@@ -27,6 +36,7 @@ struct McpServerConfig {
     QString cwd; // empty = the project folder
     QString url;
     QMap<QString, QString> headers;
+    McpOAuthOptions oauth;
     QString error;         // the entry cannot be used (shown with the server)
     bool disabled = false; // "disabled": true – kept in the file, not started
 

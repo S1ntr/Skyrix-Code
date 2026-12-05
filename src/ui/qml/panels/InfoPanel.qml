@@ -443,14 +443,15 @@ Item {
                         Item {
                             implicitWidth: Theme.sizeIconSm
                             implicitHeight: Theme.sizeIconSm
-                            SxSignalDot { anchors.centerIn: parent; visible: mcpRow.state === "starting"; size: Theme.spaceXs + Theme.spaceXxs }
+                            SxSignalDot { anchors.centerIn: parent; visible: mcpRow.state === "starting" || mcpRow.state === "authorizing"; size: Theme.spaceXs + Theme.spaceXxs }
                             SxIcon {
                                 anchors.centerIn: parent
-                                visible: mcpRow.state !== "starting"
-                                name: mcpRow.state === "failed" ? "x" : "plug"
+                                visible: mcpRow.state !== "starting" && mcpRow.state !== "authorizing"
+                                name: mcpRow.state === "failed" ? "x" : mcpRow.state === "auth" ? "key" : "plug"
                                 size: Theme.sizeIconSm
                                 color: mcpRow.state === "ready" ? Theme.textPrimary
-                                     : mcpRow.state === "failed" ? Theme.danger : Theme.textMuted
+                                     : mcpRow.state === "failed" ? Theme.danger
+                                     : mcpRow.state === "auth" ? Theme.warning : Theme.textMuted
                             }
                         }
                         SxLabel {
@@ -471,6 +472,8 @@ Item {
                                 : mcpRow.state === "starting" ? qsTr("Starting…")
                                 : mcpRow.state === "pending" ? qsTr("Needs approval")
                                 : mcpRow.state === "denied" ? qsTr("Blocked")
+                                : mcpRow.state === "auth" ? qsTr("Sign-in required")
+                                : mcpRow.state === "authorizing" ? qsTr("Waiting for the browser…")
                                 : mcpRow.state === "failed" ? qsTr("Failed") : qsTr("Stopped")
                             muted: true
                             font.pixelSize: Theme.fontSizeXs
@@ -481,8 +484,21 @@ Item {
                                 text: mcpRow.modelData.tools.join(", ")
                             }
                         }
+                        SxButton {
+                            visible: mcpRow.state === "auth"
+                            text: qsTr("Sign in")
+                            variant: "primary"
+                            implicitHeight: Theme.sizeControlSm
+                            onClicked: Mcp.signIn(mcpRow.modelData.name)
+                        }
+                        SxButton {
+                            visible: mcpRow.state === "authorizing"
+                            text: qsTr("Cancel")
+                            implicitHeight: Theme.sizeControlSm
+                            onClicked: Mcp.cancelSignIn(mcpRow.modelData.name)
+                        }
                         SxIconButton {
-                            visible: !mcpRow.asking
+                            visible: !mcpRow.asking && mcpRow.state !== "auth" && mcpRow.state !== "authorizing"
                             iconName: "rotate-ccw"
                             size: Theme.sizeControlSm
                             iconSize: Theme.sizeIconSm
@@ -492,12 +508,14 @@ Item {
                     }
                     // What runs: shown before approving, and with every failure.
                     SxLabel {
-                        visible: mcpRow.asking || mcpRow.state === "failed"
+                        readonly property bool problem: (mcpRow.state === "failed" || mcpRow.state === "auth")
+                                                        && mcpRow.modelData.error.length > 0
+                        visible: mcpRow.asking || mcpRow.state === "failed" || problem
                         Layout.fillWidth: true
                         Layout.leftMargin: Theme.sizeIconSm + Theme.spaceSm
-                        text: mcpRow.state === "failed" && mcpRow.modelData.error.length > 0 ? mcpRow.modelData.error : mcpRow.modelData.summary
-                        mono: mcpRow.state !== "failed"
-                        color: mcpRow.state === "failed" ? Theme.danger : Theme.textMuted
+                        text: problem ? mcpRow.modelData.error : mcpRow.modelData.summary
+                        mono: !problem
+                        color: problem ? Theme.danger : Theme.textMuted
                         font.pixelSize: Theme.fontSizeXs
                         wrapMode: Text.WrapAnywhere
                         elide: Text.ElideNone

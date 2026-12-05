@@ -14,6 +14,8 @@
 
 namespace skyrix {
 
+class McpOAuth;
+
 // "mcp__<server>__<tool>", reduced to what model APIs accept ([A-Za-z0-9_-], ≤ 64).
 QString mcpToolName(const QString &server, const QString &tool);
 // Transcript label for a stored call when the server is gone: "server · tool".
@@ -83,6 +85,8 @@ public:
     void setDemoProjectConfig(const QString &path) { m_demoProject = path; }
     // Where pictures the tools return are stored (the attachments folder).
     void setImageDir(const QString &dir) { m_imageDir = dir; }
+    // Sign-in for remote servers that ask for it (OAuth); none: they just fail with 401.
+    void setOAuth(McpOAuth *oauth) { m_oauth = oauth; }
     // Reads the configuration of `root` again and starts what may run and is not running.
     void ensure(const QString &root);
     // Tools of the running servers of `root`.
@@ -94,7 +98,8 @@ public:
     McpClient *client(const QString &root, const QString &name) const;
 
     // For the UI: [{name, scope, transport, summary, state: pending | starting | ready |
-    // failed | denied | disabled | stopped, error, tools: [name], toolCount}], and config
+    // failed | denied | disabled | stopped | auth (needs a sign-in) | authorizing (waiting
+    // for the browser), error, tools: [name], toolCount, signedIn, authUrl}], and config
     // file errors.
     QVariantList servers(const QString &root) const;
     QStringList configErrors(const QString &root) const;
@@ -102,6 +107,11 @@ public:
     void approve(const QString &root, const QString &name);
     void deny(const QString &root, const QString &name);
     void restart(const QString &root, const QString &name);
+    // Opens the browser to sign in to a remote server, then connects again.
+    void signIn(const QString &root, const QString &name);
+    void cancelSignIn(const QString &root, const QString &name);
+    // Forgets the server's tokens (it asks for a sign-in on the next connect).
+    void signOut(const QString &root, const QString &name);
     void stopAll();
 
 signals:
@@ -113,7 +123,9 @@ private:
         std::unique_ptr<McpClient> client;
         std::vector<std::unique_ptr<McpTool>> tools;
         bool denied = false;
-        int restarts = 0; // crashes in a row; restarts back off and stop after a few
+        int restarts = 0;          // crashes in a row; restarts back off and stop after a few
+        bool refreshTried = false; // one token refresh per failed connect, then a sign-in
+        QString authError;         // the last sign-in failed
     };
     struct Project {
         std::vector<std::unique_ptr<Server>> servers;
@@ -123,6 +135,7 @@ private:
     QString decision(const QString &root, const McpServerConfig &c) const; // "", "allow", "deny"
     void remember(const QString &root, const McpServerConfig &c, const QString &decision);
     void startServer(const QString &root, Server &s);
+    bool usesOAuth(const McpServerConfig &c) const;
     void rebuildTools(Server &s);
     Server *server(const QString &root, const QString &name) const;
 
@@ -130,6 +143,7 @@ private:
     QString m_userConfig;
     QString m_demoProject;
     QString m_imageDir;
+    McpOAuth *m_oauth = nullptr;
     GetSetting m_get;
     SetSetting m_set;
     QHash<QString, std::shared_ptr<Project>> m_projects;

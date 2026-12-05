@@ -62,6 +62,13 @@ public:
     QList<McpPromptDef> prompts() const { return m_prompts; }
     QString serverTitle() const { return m_serverTitle; }
     QString instructions() const { return m_instructions; }
+    // A remote server answered 401 (or 403 insufficient_scope): it wants a sign-in. Its
+    // WWW-Authenticate header says where; cleared on the next start.
+    bool authRequired() const { return m_authStatus != 0; }
+    int authStatus() const { return m_authStatus; }
+    QByteArray authChallenge() const { return m_authChallenge; }
+    // The OAuth access token to send to a remote server.
+    void setTokenProvider(std::function<QString()> token) { m_token = std::move(token); }
 
     void start();
     void stop();
@@ -93,6 +100,9 @@ private:
 
     McpServerConfig m_config;
     QString m_root;
+    std::function<QString()> m_token;
+    int m_authStatus = 0;
+    QByteArray m_authChallenge;
     QPointer<QNetworkAccessManager> m_nam;
     std::unique_ptr<McpTransport> m_transport;
     bool m_legacyTried = false;

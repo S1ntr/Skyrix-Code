@@ -76,6 +76,9 @@ QString McpServerConfig::fingerprint() const
     for (auto it = headers.begin(); it != headers.end(); ++it)
         h.insert(it.key(), it.value());
     o.insert("e", e);
+    // Where sign-in goes is part of what the user approves (only when set: older approvals stay).
+    if (!oauth.clientId.isEmpty() || !oauth.authServerMetadataUrl.isEmpty())
+        o.insert("o", QJsonObject{{"id", oauth.clientId}, {"as", oauth.authServerMetadataUrl}});
     o.insert("h", h);
     return QString::fromLatin1(
         QCryptographicHash::hash(QJsonDocument(o).toJson(QJsonDocument::Compact),
@@ -137,6 +140,14 @@ QList<McpServerConfig> parseMcpConfig(const QByteArray &json, const QString &sco
         } else {
             c.url = expand(o.value("url").toString(), env, missing).trimmed();
             c.headers = stringMap(o.value("headers"), env, missing);
+            const QJsonObject oauth = o.value("oauth").toObject();
+            c.oauth.clientId = expand(oauth.value("clientId").toString(), env, missing).trimmed();
+            c.oauth.callbackPort = oauth.value("callbackPort").toInt();
+            c.oauth.authServerMetadataUrl =
+                expand(oauth.value("authServerMetadataUrl").toString(), env, missing).trimmed();
+            c.oauth.scopes = oauth.value("scopes").toString().simplified();
+            if (c.error.isEmpty() && (c.oauth.callbackPort < 0 || c.oauth.callbackPort > 65535))
+                c.error = QObject::tr("oauth.callbackPort is not a port");
             const QString scheme = QUrl(c.url).scheme();
             if (c.error.isEmpty() && scheme != QLatin1String("http") &&
                 scheme != QLatin1String("https"))

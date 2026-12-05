@@ -32,6 +32,8 @@ Item {
              : s.state === "pending" ? qsTr("Needs approval")
              : s.state === "denied" ? qsTr("Blocked")
              : s.state === "disabled" ? qsTr("Off")
+             : s.state === "auth" ? qsTr("Sign-in required")
+             : s.state === "authorizing" ? qsTr("Waiting for the browser…")
              : s.state === "failed" ? qsTr("Failed") : qsTr("Stopped")
     }
 
@@ -340,6 +342,7 @@ Item {
         readonly property string key: server.scope + "/" + server.name
         readonly property bool asking: server.state === "pending" || server.state === "denied"
         readonly property bool on: server.state !== "disabled"
+        readonly property bool busy: server.state === "starting" || server.state === "authorizing"
         implicitHeight: rowCol.implicitHeight + 2 * Theme.spaceMd
         radius: Theme.radiusLg
         color: "transparent"
@@ -361,14 +364,15 @@ Item {
                 Item {
                     implicitWidth: Theme.sizeIconMd
                     implicitHeight: Theme.sizeIconMd
-                    SxSignalDot { anchors.centerIn: parent; visible: row.server.state === "starting"; size: Theme.spaceXs + Theme.spaceXxs }
+                    SxSignalDot { anchors.centerIn: parent; visible: row.busy; size: Theme.spaceXs + Theme.spaceXxs }
                     SxIcon {
                         anchors.centerIn: parent
-                        visible: row.server.state !== "starting"
-                        name: row.server.state === "failed" ? "x" : "plug"
+                        visible: !row.busy
+                        name: row.server.state === "failed" ? "x" : row.server.state === "auth" ? "key" : "plug"
                         size: Theme.sizeIconMd
                         color: row.server.state === "ready" ? Theme.textPrimary
-                             : row.server.state === "failed" ? Theme.danger : Theme.textMuted
+                             : row.server.state === "failed" ? Theme.danger
+                             : row.server.state === "auth" ? Theme.warning : Theme.textMuted
                     }
                 }
                 SxLabel {
@@ -382,15 +386,20 @@ Item {
                 SxLabel {
                     Layout.fillWidth: true
                     text: page.stateText(row.server)
-                    color: row.server.state === "failed" ? Theme.danger : row.server.state === "pending" ? Theme.warning : Theme.textMuted
+                    color: row.server.state === "failed" ? Theme.danger
+                         : row.server.state === "pending" || row.server.state === "auth" ? Theme.warning : Theme.textMuted
                     font.pixelSize: Theme.fontSizeSm
                     elide: Text.ElideRight
                 }
                 // Approval of a project's own server: what runs is on the line below.
                 SxButton { visible: row.asking; text: qsTr("Allow"); variant: "primary"; implicitHeight: Theme.sizeControlSm; onClicked: Mcp.approve(row.server.name) }
                 SxButton { visible: row.server.state === "pending"; text: qsTr("Block"); implicitHeight: Theme.sizeControlSm; onClicked: Mcp.deny(row.server.name) }
+                // Remote servers with OAuth: sign in in the browser, cancel the wait, sign out.
+                SxButton { visible: row.server.state === "auth"; text: qsTr("Sign in"); iconName: "key"; variant: "primary"; implicitHeight: Theme.sizeControlSm; onClicked: Mcp.signIn(row.server.name) }
+                SxButton { visible: row.server.state === "authorizing"; text: qsTr("Cancel"); implicitHeight: Theme.sizeControlSm; onClicked: Mcp.cancelSignIn(row.server.name) }
+                SxButton { visible: row.server.signedIn === true && row.server.state === "ready"; text: qsTr("Sign out"); variant: "ghost"; implicitHeight: Theme.sizeControlSm; onClicked: Mcp.signOut(row.server.name) }
                 SxIconButton {
-                    visible: !row.asking && row.on
+                    visible: !row.asking && row.on && row.server.state !== "authorizing"
                     iconName: "rotate-ccw"
                     size: Theme.sizeControlSm
                     iconSize: Theme.sizeIconSm
@@ -429,11 +438,14 @@ Item {
             SxLabel {
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.sizeIconMd + Theme.spaceSm
-                text: row.server.state === "failed" && row.server.error.length > 0 ? row.server.error
+                readonly property bool failedAuth: row.server.state === "auth" && row.server.error.length > 0
+                text: (row.server.state === "failed" || failedAuth) && row.server.error.length > 0 ? row.server.error
+                    : row.server.state === "auth" ? qsTr("The server asks you to sign in. Skyrix opens your browser and keeps the tokens in the system's secure storage.")
+                    : row.server.state === "authorizing" ? qsTr("Finish signing in in your browser.")
                     : row.server.state === "ready" && row.server.toolCount > 0 ? row.server.tools.join(" · ")
                     : row.server.summary
-                mono: !(row.server.state === "failed" || row.server.state === "ready")
-                color: row.server.state === "failed" ? Theme.danger : Theme.textMuted
+                mono: !(row.server.state === "failed" || row.server.state === "ready" || row.server.state === "auth" || row.server.state === "authorizing")
+                color: row.server.state === "failed" || failedAuth ? Theme.danger : Theme.textMuted
                 font.pixelSize: Theme.fontSizeXs
                 elide: Text.ElideRight
                 HoverHandler { id: detailHover }

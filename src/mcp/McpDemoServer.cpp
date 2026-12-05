@@ -1,5 +1,8 @@
 #include "mcp/McpDemoServer.h"
 
+#include <QTcpServer>
+#include <QTcpSocket>
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -133,6 +136,27 @@ int runDemoMcpServer()
         }
     }
     return 0;
+}
+
+quint16 startDemoAuthServer(QObject *parent)
+{
+    auto *server = new QTcpServer(parent);
+    if (!server->listen(QHostAddress::LocalHost, 0))
+        return 0;
+    QObject::connect(server, &QTcpServer::newConnection, server, [server] {
+        while (QTcpSocket *s = server->nextPendingConnection()) {
+            QObject::connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+            QObject::connect(s, &QTcpSocket::readyRead, s, [s] {
+                s->readAll();
+                s->write("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer "
+                         "resource_metadata=\"http://127.0.0.1/.well-known/"
+                         "oauth-protected-resource\"\r\nContent-Length: 0\r\n"
+                         "Connection: close\r\n\r\n");
+                s->disconnectFromHost();
+            });
+        }
+    });
+    return server->serverPort();
 }
 
 } // namespace skyrix

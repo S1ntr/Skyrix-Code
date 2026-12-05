@@ -184,8 +184,7 @@ void HttpTransport::open()
     }
     QNetworkRequest req(m_url);
     req.setRawHeader("Accept", "text/event-stream");
-    for (auto it = m_headers.begin(); it != m_headers.end(); ++it)
-        req.setRawHeader(it.key().toUtf8(), it.value().toUtf8());
+    addHeaders(req);
     req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     m_stream = m_nam->get(req);
     connect(m_stream, &QNetworkReply::readyRead, this,
@@ -198,6 +197,8 @@ void HttpTransport::open()
         if (m_closed)
             return;
         const int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401 || status == 403)
+            m_challenge = r->rawHeader("WWW-Authenticate");
         emit failed(r->error() != QNetworkReply::NoError
                         ? tr("Connection failed: %1").arg(r->errorString())
                         : tr("The server closed the event stream."),
@@ -205,13 +206,24 @@ void HttpTransport::open()
     });
 }
 
+void HttpTransport::addHeaders(QNetworkRequest &req) const
+{
+    bool auth = false;
+    for (auto it = m_headers.begin(); it != m_headers.end(); ++it) {
+        req.setRawHeader(it.key().toUtf8(), it.value().toUtf8());
+        auth = auth || it.key().compare(QLatin1String("Authorization"), Qt::CaseInsensitive) == 0;
+    }
+    if (!auth && m_bearer)
+        if (const QString token = m_bearer(); !token.isEmpty())
+            req.setRawHeader("Authorization", "Bearer " + token.toUtf8());
+}
+
 QNetworkReply *HttpTransport::post(const QUrl &url, const QJsonObject &message)
 {
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, QByteArrayLiteral("application/json"));
     req.setRawHeader("Accept", "application/json, text/event-stream");
-    for (auto it = m_headers.begin(); it != m_headers.end(); ++it)
-        req.setRawHeader(it.key().toUtf8(), it.value().toUtf8());
+    addHeaders(req);
     if (!m_session.isEmpty())
         req.setRawHeader("Mcp-Session-Id", m_session.toUtf8());
     if (!m_version.isEmpty())
@@ -293,6 +305,15 @@ void HttpTransport::send(const QJsonObject &msg)
             const QByteArray body = reply->readAll().left(300).trimmed();
             if (!body.isEmpty() && status > 0)
                 error += QStringLiteral(": ") + QString::fromUtf8(body);
+            // Not signed in (any more), or the token lacks a scope: the connection is done, the
+            // host signs in or refreshes and connects again.
+            if (status == 401 || status == 403) {
+                m_challenge = reply->rawHeader("WWW-Authenticate");
+                if (status == 401 || m_challenge.contains("insufficient_scope")) {
+                    emit failed(error, status);
+                    return;
+                }
+            }
             // The handshake failing, or the session gone: the connection is done.
             if (method == QLatin1String("initialize") || (status == 404 && !m_session.isEmpty())) {
                 emit failed(error, status);
@@ -319,8 +340,7 @@ void HttpTransport::close()
     if (!m_legacy && !m_session.isEmpty() && m_nam) {
         QNetworkRequest req(m_url);
         req.setRawHeader("Mcp-Session-Id", m_session.toUtf8());
-        for (auto it = m_headers.begin(); it != m_headers.end(); ++it)
-            req.setRawHeader(it.key().toUtf8(), it.value().toUtf8());
+        addHeaders(req);
         QNetworkReply *r = m_nam->deleteResource(req);
         connect(r, &QNetworkReply::finished, r, &QObject::deleteLater);
     }

@@ -31,6 +31,11 @@ public:
     Q_INVOKABLE void approve(const QString &name);
     Q_INVOKABLE void deny(const QString &name);
     Q_INVOKABLE void restart(const QString &name);
+    // Remote servers that need a sign-in (state "auth"): opens the browser; while it waits
+    // (state "authorizing") the sign-in can be cancelled. signOut forgets the tokens.
+    Q_INVOKABLE void signIn(const QString &name);
+    Q_INVOKABLE void cancelSignIn(const QString &name);
+    Q_INVOKABLE void signOut(const QString &name);
     // Opens the project's .mcp.json ("project") or the user's file ("user") in the
     // system editor, creating it with an empty server list first.
     Q_INVOKABLE void openConfig(const QString &scope);

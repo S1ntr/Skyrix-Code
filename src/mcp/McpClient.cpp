@@ -31,6 +31,8 @@ void McpClient::start()
         return;
     }
     m_legacyTried = m_config.transport == McpServerConfig::Transport::Sse;
+    m_authStatus = 0;
+    m_authChallenge.clear();
     setState(State::Starting);
     connectTransport(m_config.transport == McpServerConfig::Transport::Sse);
 }
@@ -46,6 +48,8 @@ void McpClient::connectTransport(bool legacySse)
     if (legacySse)
         c.transport = McpServerConfig::Transport::Sse;
     m_transport = makeTransport(c, m_root, m_nam);
+    if (auto *http = qobject_cast<HttpTransport *>(m_transport.get()); http && m_token)
+        http->setBearer(m_token);
     connect(m_transport.get(), &McpTransport::opened, this, &McpClient::handshake);
     connect(m_transport.get(), &McpTransport::message, this, &McpClient::onMessage);
     connect(m_transport.get(), &McpTransport::failed, this, &McpClient::onFailed);
@@ -101,6 +105,12 @@ void McpClient::onFailed(const QString &error, int httpStatus)
     QString text = error;
     if (m_transport && text.isEmpty())
         text = m_transport->diagnostics();
+    if ((httpStatus == 401 || httpStatus == 403) && m_transport) {
+        m_authStatus = httpStatus;
+        m_authChallenge = m_transport->authChallenge();
+        text = httpStatus == 401 ? tr("Sign-in required.")
+                                 : tr("The sign-in lacks a permission the server asks for.");
+    }
     if (m_state == State::Stopped)
         return;
     setState(State::Failed, text); // first: callbacks see a failed server

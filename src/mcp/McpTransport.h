@@ -12,9 +12,11 @@
 #include "platform/ProcessTree.h"
 #include "providers/SseParser.h"
 
+#include <functional>
 #include <memory>
 
 class QNetworkReply;
+class QNetworkRequest;
 
 namespace skyrix {
 
@@ -31,6 +33,8 @@ public:
     virtual void setProtocolVersion(const QString &version) { Q_UNUSED(version); }
     // Recent stderr of a local server (for errors), empty otherwise.
     virtual QString diagnostics() const { return {}; }
+    // WWW-Authenticate of the last 401/403 (remote servers that need a sign-in).
+    virtual QByteArray authChallenge() const { return {}; }
 
 signals:
     void opened();
@@ -77,9 +81,14 @@ public:
     void close() override;
     void setProtocolVersion(const QString &version) override { m_version = version; }
     QString sessionId() const { return m_session; }
+    QByteArray authChallenge() const override { return m_challenge; }
+    // The OAuth access token to send (asked for each request, so a refresh applies at once);
+    // a configured Authorization header wins.
+    void setBearer(std::function<QString()> token) { m_bearer = std::move(token); }
 
 private:
     QNetworkReply *post(const QUrl &url, const QJsonObject &message);
+    void addHeaders(QNetworkRequest &req) const;
     void readStream(QNetworkReply *reply, SseParser &parser, bool legacy);
     void dispatch(const QByteArray &json);
 
@@ -89,6 +98,8 @@ private:
     QPointer<QNetworkAccessManager> m_nam;
     QString m_session;
     QString m_version;
+    QByteArray m_challenge;
+    std::function<QString()> m_bearer;
     QUrl m_endpoint;                  // legacy: where to POST
     QPointer<QNetworkReply> m_stream; // legacy: the GET stream
     SseParser m_streamParser;
