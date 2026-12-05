@@ -1,12 +1,12 @@
 #include "app/SessionManager.h"
 
-#include "core/FuzzyMatcher.h"
 #include "core/Attachments.h"
+#include "core/FuzzyMatcher.h"
 #include "core/Mentions.h"
-#include "mcp/McpHost.h"
 #include "core/ProjectMemory.h"
 #include "core/Skills.h"
 #include "core/SlashCommands.h"
+#include "mcp/McpHost.h"
 
 #include <QDir>
 #include <QFile>
@@ -262,6 +262,10 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
         for (const auto &b : m.content) {
             QJsonObject o = b.toObject();
             // Claude Code (the Claude plan) takes pictures by path: it reads them itself.
+            // API sources get the data (a request is being built); estimates go without it.
+            if (!cliPictures && !targetProvider.isEmpty() &&
+                o.value("type").toString() == QLatin1String("image"))
+                o = inlineImage(o);
             if (cliPictures && o.value("type").toString() == QLatin1String("image")) {
                 const QString path =
                     o.value("skyrix_mention").toString().section(QLatin1Char('\t'), 0, 0);
@@ -423,8 +427,9 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 const QString name = b.value("name").toString();
                 const ITool *tool = tools ? tools->find(name) : nullptr;
                 const bool mcp = !tool && name.startsWith(QLatin1String("mcp__"));
-                t.title = tool ? tool->title(b.value("input").toObject())
-                               : mcp ? mcpCallTitle(name) : name;
+                t.title = tool  ? tool->title(b.value("input").toObject())
+                          : mcp ? mcpCallTitle(name)
+                                : name;
                 t.icon = tool ? tool->icon() : QString::fromLatin1(mcp ? "plug" : "terminal");
                 t.command = shellCommandOf(name, b.value("input").toObject());
                 t.meta = tr("interrupted");
@@ -2200,7 +2205,8 @@ void SessionManager::seedDemo()
         }
         const Attachment a = prepareImage(shot, QStringLiteral("light-theme.png"),
                                           QDir::temp().filePath(QStringLiteral("skyrix-demo")));
-        QJsonArray c = textContent(QStringLiteral("The sidebar looks off in the light theme, see?"));
+        QJsonArray c =
+            textContent(QStringLiteral("The sidebar looks off in the light theme, see?"));
         if (a.error.isEmpty())
             c.append(attachmentBlock(a));
         add(s, "user", c);

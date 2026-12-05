@@ -33,10 +33,15 @@ Attachment prepareImage(const QImage &image, const QString &name, const QString 
                         const AttachmentLimits &limits = {});
 
 // The message content block for a prepared attachment: an image block
-// ({type: image, source: {base64}}) or the file's text (<file name="…">…</file>).
-// Carries "skyrix_mention" for the transcript chip ("path\t\timage|attachment\t").
-// Empty when the stored copy is gone.
+// ({type: image, source: {base64}}, the data added by inlineImage) or the file's text (<file
+// name="…">…</file>). Carries "skyrix_mention" for the transcript chip
+// ("path\t\timage|attachment\t"). Empty when the stored copy is gone.
 QJsonObject attachmentBlock(const Attachment &a);
+
+// An image block stored by reference ("skyrix_file") with its base64 data filled in,
+// for a request; a text note when the file is gone. Other blocks come back as they are.
+// UI thread only (a small cache).
+QJsonObject inlineImage(const QJsonObject &block);
 
 // As QML and the message queue carry it: {path, name, kind, mediaType, width, height, bytes}.
 QVariantMap attachmentToVariant(const Attachment &a);

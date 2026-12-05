@@ -124,7 +124,10 @@ private slots:
         const QJsonObject b = attachmentBlock(img);
         QCOMPARE(b["type"].toString(), QStringLiteral("image"));
         QCOMPARE(b["source"].toObject()["media_type"].toString(), QStringLiteral("image/png"));
-        QVERIFY(!b["source"].toObject()["data"].toString().isEmpty());
+        // Stored by reference; the data goes in for a request.
+        QVERIFY(b["source"].toObject()["data"].toString().isEmpty());
+        QCOMPARE(b["skyrix_file"].toString(), img.path);
+        QVERIFY(!inlineImage(b)["source"].toObject()["data"].toString().isEmpty());
         QCOMPARE(b["skyrix_mention"].toString().split('\t').value(2), QStringLiteral("image"));
         QCOMPARE(b["skyrix_mention"].toString().split('\t').value(4), QStringLiteral("a.png"));
 
@@ -138,6 +141,10 @@ private slots:
         Attachment gone = img;
         gone.path = dir.filePath("missing.png");
         QVERIFY(attachmentBlock(gone).isEmpty());
+        QJsonObject stale = b;
+        stale.insert("skyrix_file", dir.filePath("deleted.png"));
+        QCOMPARE(inlineImage(stale)["type"].toString(),
+                 QStringLiteral("text")); // a note, not an error
         QCOMPARE(attachmentFromVariant(attachmentToVariant(img)).path, img.path);
     }
 

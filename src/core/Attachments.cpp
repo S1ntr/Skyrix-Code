@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QImageReader>
 #include <QPainter>
 #include <QStringDecoder>
@@ -161,21 +162,25 @@ Attachment prepareAttachment(const QString &sourcePath, const QString &storeDir,
 QJsonObject attachmentBlock(const Attachment &a)
 {
     QFile f(a.path);
-    if (a.path.isEmpty() || !f.open(QIODevice::ReadOnly))
+    if (a.path.isEmpty() || !f.exists())
         return {};
-    const QByteArray bytes = f.readAll();
     // "path<TAB>lines<TAB>kind<TAB>note<TAB>name", as the transcript reads mention chips.
     // Kinds: "image", "attachment" (a file's copy; "file" is an @mention of the project).
     const QString chip =
         a.path + QStringLiteral("\t\t") +
         (a.kind == QLatin1String("image") ? a.kind : QStringLiteral("attachment")) +
         QStringLiteral("\t\t") + a.name;
+    // A picture by reference: the data goes in when a request is built (inlineImages),
+    // so storing, reopening and estimating never carry megabytes of base64.
     if (a.kind == QLatin1String("image"))
-        return {{"type", "image"},
-                {"source", QJsonObject{{"type", "base64"},
-                                       {"media_type", a.mediaType},
-                                       {"data", QString::fromLatin1(bytes.toBase64())}}},
-                {"skyrix_mention", chip}};
+        return {
+            {"type", "image"},
+            {"source", QJsonObject{{"type", "base64"}, {"media_type", a.mediaType}, {"data", ""}}},
+            {"skyrix_file", a.path},
+            {"skyrix_mention", chip}};
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    const QByteArray bytes = f.readAll();
     QString name = a.name;
     name.replace(QLatin1Char('"'), QLatin1Char('\''));
     return {{"type", "text"},
@@ -201,6 +206,36 @@ Attachment attachmentFromVariant(const QVariantMap &m)
     a.height = m.value("height").toInt();
     a.bytes = m.value("bytes").toLongLong();
     return a;
+}
+
+QJsonObject inlineImage(const QJsonObject &block)
+{
+    const QString path = block.value("skyrix_file").toString();
+    QJsonObject source = block.value("source").toObject();
+    if (path.isEmpty() || !source.value("data").toString().isEmpty())
+        return block;
+    // The same pictures go out with every request of a session: kept encoded (bounded).
+    static QHash<QString, QString> cache;
+    static qsizetype cached = 0;
+    QString data = cache.value(path);
+    if (data.isEmpty()) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            return {{"type", "text"},
+                    {"text", QObject::tr("[A picture that is no longer available: %1]")
+                                 .arg(QFileInfo(path).fileName())}};
+        data = QString::fromLatin1(f.readAll().toBase64());
+        if (cached + data.size() > qsizetype(96) * 1024 * 1024) {
+            cache.clear();
+            cached = 0;
+        }
+        cache.insert(path, data);
+        cached += data.size();
+    }
+    QJsonObject out = block;
+    source.insert("data", data);
+    out.insert("source", source);
+    return out;
 }
 
 } // namespace skyrix
