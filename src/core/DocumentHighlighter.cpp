@@ -11,10 +11,20 @@ DocumentHighlighter::DocumentHighlighter(QTextDocument *document) : QSyntaxHighl
     m_settle.setSingleShot(true);
     m_settle.setInterval(150);
     connect(&m_settle, &QTimer::timeout, this, &DocumentHighlighter::retokenize);
-    connect(document, &QTextDocument::contentsChange, this, [this](int, int removed, int added) {
-        if (!m_applying && (removed || added))
-            m_settle.start();
-    });
+    connect(document, &QTextDocument::contentsChange, this,
+            [this, document](int position, int removed, int added) {
+                if (m_applying || !(removed || added))
+                    return;
+                // A whole new text (a file opened or reloaded) is coloured at once; typing
+                // settles first. Old tokens never colour a new text.
+                if (position == 0 && added >= document->characterCount() - 1) {
+                    m_settle.stop();
+                    m_tokens.clear();
+                    QTimer::singleShot(0, this, &DocumentHighlighter::retokenize);
+                } else {
+                    m_settle.start();
+                }
+            });
 }
 
 void DocumentHighlighter::setLanguage(const QString &language)

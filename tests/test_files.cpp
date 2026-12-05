@@ -222,9 +222,38 @@ private slots:
         QVERIFY(z.isValid());
         QCOMPARE(m.parent(z), src);
         QCOMPARE(m.data(z, FileTreeModel::StatusRole).toString(), QString("M"));
-        QCOMPARE(m.data(z, FileTreeModel::IconRole).toString(), QString("file"));
+        QCOMPARE(m.data(z, FileTreeModel::IconRole).toString(), QString("file-code"));
+        QCOMPARE(FileTreeModel::iconFor("logo.PNG"), QString("file-image"));
+        QCOMPARE(FileTreeModel::iconFor("README.md"), QString("file-text"));
+        QCOMPARE(FileTreeModel::iconFor("CMakeLists.txt"), QString("file-code"));
+        QCOMPARE(FileTreeModel::iconFor("archive.bin"), QString("file"));
+        QCOMPARE(m.data(src, FileTreeModel::IconRole).toString(), QString("folder"));
         QCOMPARE(m.pathOf(z), QString("src/z.cpp"));
         QCOMPARE(m.changedCount(), 1);
+
+        // Searching inside files: case-insensitive, line numbers, indentation dropped.
+        {
+            QTemporaryDir d;
+            QFile f(d.filePath("x.cpp"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("int a;\r\n    // Hello World\r\nhello again\n");
+            f.close();
+            QFile bin(d.filePath("b.bin"));
+            QVERIFY(bin.open(QIODevice::WriteOnly));
+            bin.write(QByteArray("hello\0world", 11));
+            bin.close();
+            const QVariantList hits =
+                FileTreeModel::findIn(d.path(), {"x.cpp", "b.bin", "missing.txt"}, "HELLO", 10);
+            QCOMPARE(hits.size(), 2);
+            const QVariantMap h = hits[0].toMap();
+            QCOMPARE(h["line"].toInt(), 2);
+            QCOMPARE(h["text"].toString(), QString("// Hello World"));
+            QCOMPARE(h["start"].toInt(), 3);
+            QCOMPARE(h["length"].toInt(), 5);
+            QCOMPARE(h["iconName"].toString(), QString("file-code"));
+            QCOMPARE(FileTreeModel::findIn(d.path(), {"x.cpp"}, "hello", 1).size(), 1);
+            QVERIFY(FileTreeModel::findIn(d.path(), {"x.cpp"}, "", 10).isEmpty());
+        }
 
         // The same scan again does not reset the view.
         QSignalSpy reset(&m, &QAbstractItemModel::modelReset);

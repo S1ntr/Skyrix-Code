@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QObject>
+#include <QUrl>
 #include <QVariantList>
 
 namespace skyrix {
@@ -25,6 +26,9 @@ class EditorController : public QObject {
     Q_PROPERTY(bool readOnly READ readOnly NOTIFY currentChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY currentChanged) // binary, too large, unreadable
     Q_PROPERTY(bool changedOnDisk READ changedOnDisk NOTIFY documentsChanged)
+    // The current file is a picture: shown, not edited (imageUrl changes when it does).
+    Q_PROPERTY(bool image READ image NOTIFY currentChanged)
+    Q_PROPERTY(QUrl imageUrl READ imageUrl NOTIFY documentsChanged)
 
 public:
     explicit EditorController(QObject *parent = nullptr);
@@ -44,9 +48,14 @@ public:
     bool readOnly() const;
     QString problem() const;
     bool changedOnDisk() const;
+    bool image() const;
+    QUrl imageUrl() const;
+    static bool isImage(const QString &fileName);
 
     // Opens (or focuses) a file by path relative to the project. Returns its tab.
     Q_INVOKABLE int open(const QString &relativePath);
+    // Opens it and puts the cursor on `line` (1-based): revealLine().
+    Q_INVOKABLE int openAt(const QString &relativePath, int line);
     // The editor's text for the current tab (marks it dirty when it differs).
     Q_INVOKABLE void edit(const QString &text);
     Q_INVOKABLE bool save();
@@ -64,6 +73,7 @@ signals:
     void currentChanged();
     void textReloaded(); // the editor must take `text` (open, switch, reload)
     void saveFailed(const QString &message);
+    void revealLine(int line);
 
 private:
     struct Doc {

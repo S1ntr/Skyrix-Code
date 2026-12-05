@@ -1826,6 +1826,14 @@ void SessionManager::seedDemo()
             "## Build\n\n```sh\ncmake --preset dev && cmake --build --preset dev\n```\n\n"
             "## Layout\n\n- `src/core` services\n- `src/ui/qml` interface\n- [ ] Terminal panel\n"
             "- [x] Files panel\n\n> Colour appears only as the signal.\n");
+        CheckpointStore::writeState(
+            root + QStringLiteral("/design/mark.svg"), true,
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"320\" height=\"200\">"
+            "<defs><linearGradient id=\"g\" x1=\"0\" x2=\"1\"><stop offset=\"0\" "
+            "stop-color=\"#3B8BFF\"/><stop offset=\"1\" stop-color=\"#2EC5F0\"/></linearGradient>"
+            "</defs><rect width=\"320\" height=\"200\" rx=\"18\" fill=\"#141414\"/>"
+            "<rect x=\"40\" y=\"98\" width=\"240\" height=\"4\" rx=\"2\" "
+            "fill=\"url(#g)\"/></svg>\n");
         CheckpointStore::writeState(root + QStringLiteral("/src/main.cpp"), true,
                                     "#include <QGuiApplication>\n\n// Skyrix Code entry point.\n"
                                     "int main(int argc, char *argv[])\n{\n"

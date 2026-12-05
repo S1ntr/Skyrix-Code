@@ -1,6 +1,7 @@
 #include "ui/DevInput.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMouseEvent>
@@ -19,6 +20,14 @@ struct Step {
     int waitMs;
 };
 
+QElapsedTimer &clock()
+{
+    static QElapsedTimer t;
+    if (!t.isValid())
+        t.start();
+    return t;
+}
+
 QPointF pointOf(const QString &text)
 {
     const QStringList xy = text.split(QLatin1Char(','));
@@ -29,6 +38,7 @@ void sendMouse(QQuickWindow *w, QEvent::Type type, QPointF pos, Qt::MouseButton 
                Qt::MouseButtons buttons)
 {
     QMouseEvent e(type, pos, w->mapToGlobal(pos), button, buttons, Qt::NoModifier);
+    e.setTimestamp(quint64(clock().elapsed())); // flickables and handlers read event times
     QCoreApplication::sendEvent(w, &e);
 }
 
@@ -36,6 +46,7 @@ void sendKey(QQuickWindow *w, int key, Qt::KeyboardModifiers mods, const QString
 {
     for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
         QKeyEvent e(type, key, mods, text);
+        e.setTimestamp(quint64(clock().elapsed()));
         QCoreApplication::sendEvent(w, &e);
     }
 }

@@ -19,8 +19,8 @@ QtObject {
     signal panelRequested(string tab)
     // A short message in the corner (kind: info | success | warning | danger).
     signal toastRequested(string text, string kind)
-    function openFile(path) {
-        if (Editor.open(path) >= 0) panelRequested("editor")
+    function openFile(path, line) {
+        if (Editor.openAt(path, line || 0) >= 0) panelRequested("editor")
     }
 
     readonly property string currentProjectId: Sessions.currentProjectId

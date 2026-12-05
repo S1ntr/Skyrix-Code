@@ -19,6 +19,8 @@ if ($Delay -gt 0) { $args += @("--shot-delay", "$Delay") }
 $err = Join-Path $bin "selftest.err"
 # Start-Process joins arguments with spaces: quote the ones that contain a space.
 $quoted = $args | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
-$p = Start-Process (Join-Path $bin "SkyrixCode.exe") -ArgumentList $quoted -RedirectStandardError $err -Wait -PassThru -NoNewWindow
+$p = Start-Process (Join-Path $bin "SkyrixCode.exe") -ArgumentList $quoted -RedirectStandardError $err -PassThru -NoNewWindow
+# A run that does not end by itself is a failure, never a stuck shell.
+if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force; "selftest: timed out" }
 Get-Content $err
 "exit=$($p.ExitCode)"

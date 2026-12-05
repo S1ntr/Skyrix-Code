@@ -161,6 +161,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxModelPicker.qml
     src/ui/qml/components/SxSegmented.qml
     src/ui/qml/components/SxPanelTab.qml
+    src/ui/qml/components/SxScrollBar.qml
     src/ui/qml/components/SxPanelTabs.qml
     src/ui/qml/settings/ProviderLogo.qml
     src/ui/qml/settings/ProviderRow.qml

@@ -275,7 +275,14 @@ ApplicationWindow {
         function onDevOpen(what) { if (what === "settings:providers") settings.openPage("providers") }
         function onAddProjectRequested() { win.addProject() }
         function onToastRequested(text, kind) { toasts.show(text, kind) }
-        function onPanelRequested(panel) { win.showPanel(panel) }
+        function onPanelRequested(panel) {
+            // A file opened from Files: the editor to the left of the tree, the tree stays.
+            if (panel === "editor" && !Panels.isOpen("editor") && Panels.isOpen("files")) {
+                Panels.open("editor")
+                Panels.move("editor", "files", "left")
+            }
+            win.showPanel(panel)
+        }
     }
     function addProject() {
         folderDialog.active = true

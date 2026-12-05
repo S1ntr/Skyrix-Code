@@ -21,6 +21,19 @@ Item {
         }
     }
     readonly property bool showPreview: Editor.markdown && preview
+    function goToLine(line) {
+        if (Editor.image || Editor.problem.length > 0) return
+        root.preview = false
+        const lines = area.text.split("
+")
+        let pos = 0
+        for (let i = 0; i < Math.min(line - 1, lines.length - 1); ++i) pos += lines[i].length + 1
+        area.cursorPosition = pos
+        area.forceActiveFocus()
+        const r = area.positionToRectangle(pos)
+        flick.contentY = Math.max(0, Math.min(r.y - flick.height / 3, flick.contentHeight - flick.height))
+        flick.contentX = 0
+    }
 
     // Open files as tabs, for the panel's header (the frame takes this item).
     readonly property Item header: SxPanelTabs {
@@ -32,7 +45,7 @@ Item {
         delegate: SxPanelTab {
             required property var modelData
             required property int index
-            iconName: "file"
+            iconName: modelData.iconName
             text: modelData.name
             current: index === Editor.current
             dirty: modelData.dirty
@@ -56,6 +69,8 @@ Item {
             flick.contentY = 0
         }
         function onCurrentChanged() { root.preview = Editor.markdown && root.preview }
+        // A search result: the line in view, the cursor on it.
+        function onRevealLine(line) { Qt.callLater(() => root.goToLine(line)) }
     }
 
     ColumnLayout {
@@ -94,6 +109,7 @@ Item {
                 onPicked: (id) => root.preview = id === "preview"
             }
             SxButton {
+                visible: !Editor.readOnly
                 variant: "ghost"
                 implicitHeight: Theme.sizeControlSm
                 text: qsTr("Save")
@@ -124,6 +140,33 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
+            // A picture: shown whole, never upscaled.
+            Image {
+                id: picture
+                anchors.fill: parent
+                anchors.margins: Theme.spaceLg
+                visible: Editor.image
+                source: Editor.image ? Editor.imageUrl : ""
+                // Small pictures keep their own size; larger ones fit.
+                fillMode: implicitWidth <= width && implicitHeight <= height ? Image.Pad : Image.PreserveAspectFit
+                horizontalAlignment: Image.AlignHCenter
+                verticalAlignment: Image.AlignVCenter
+                asynchronous: true
+                cache: false
+                smooth: true
+                mipmap: true
+            }
+            SxLabel {
+                visible: Editor.image && picture.status === Image.Ready
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Theme.spaceXs
+                text: picture.implicitWidth + " × " + picture.implicitHeight
+                mono: true
+                muted: true
+                font.pixelSize: Theme.fontSizeXs
+            }
+
             // Unreadable, binary or too large
             SxLabel {
                 visible: Editor.problem.length > 0
@@ -139,8 +182,9 @@ Item {
             Flickable {
                 id: flick
                 anchors.fill: parent
-                visible: Editor.problem.length === 0 && !root.showPreview
+                visible: Editor.problem.length === 0 && !root.showPreview && !Editor.image
                 clip: true
+                T.ScrollBar.vertical: SxScrollBar {}
                 boundsBehavior: Flickable.StopAtBounds
                 contentWidth: gutter.width + area.implicitWidth
                 contentHeight: Math.max(area.implicitHeight, height)

@@ -76,6 +76,15 @@ public:
     // as [{start, length, path, isDir}].
     Q_INVOKABLE QVariantList search(const QString &query, int limit = 12) const;
     Q_INVOKABLE QVariantList mentionsIn(const QString &text) const;
+    // Finds `text` (case-insensitive, literal) in the project's files on a worker thread;
+    // answers with contentFound(text, hits): [{path, line, text, start, length}], at most
+    // kMaxContentHits lines. A newer search makes older answers stale (not sent).
+    Q_INVOKABLE void findInFiles(const QString &text);
+    static constexpr int kMaxContentHits = 300;
+    static QVariantList findIn(const QString &root, const QStringList &files, const QString &text,
+                               int limit);
+    // Icon of a file by its name: file-image, file-code, file-text or file.
+    static QString iconFor(const QString &fileName);
     // The folder an item lives in ("" = root); a folder is its own.
     Q_INVOKABLE QString folderOf(const QString &path) const;
 
@@ -97,6 +106,7 @@ signals:
     void undoChanged();
     void failed(const QString &message);
     void done(const QStringList &paths);
+    void contentFound(const QString &text, const QVariantList &hits);
 
 private:
     struct Node {
@@ -119,6 +129,7 @@ private:
     QHash<QString, Node *> m_byPath;
     bool m_loading = false;
     int m_generation = 0;
+    int m_contentSearch = 0;
     DirWatcher m_watcher; // the whole tree
     QTimer m_debounce;
     QStringList m_clip; // relative paths of our own cut/copy

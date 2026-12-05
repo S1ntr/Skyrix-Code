@@ -7,6 +7,8 @@
 #include <QGuiApplication>
 #include <QMimeData>
 #include <QPointer>
+#include <QSet>
+#include <QThread>
 #include <QUrl>
 
 #include <algorithm>
@@ -30,6 +32,98 @@ FileTreeModel::FileTreeModel(IFileIndex *index, QObject *parent)
 }
 
 FileTreeModel::~FileTreeModel() = default;
+
+QString FileTreeModel::iconFor(const QString &fileName)
+{
+    static const QSet<QString> images{"png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp"};
+    static const QSet<QString> text{"md", "markdown", "txt", "rst", "log", "adoc"};
+    static const QSet<QString> code{
+        "c",     "cc",   "cpp",   "cxx",   "h",   "hh",     "hpp",  "m",   "mm",     "qml",  "js",
+        "jsx",   "ts",   "tsx",   "mjs",   "cjs", "py",     "rs",   "go",  "java",   "kt",   "kts",
+        "cs",    "rb",   "php",   "swift", "sh",  "bash",   "zsh",  "ps1", "psm1",   "cmd",  "bat",
+        "cmake", "json", "jsonc", "yaml",  "yml", "toml",   "ini",  "xml", "html",   "htm",  "css",
+        "scss",  "less", "sql",   "lua",   "vue", "svelte", "dart", "zig", "gradle", "proto"};
+    const QString ext = QFileInfo(fileName).suffix().toLower();
+    if (images.contains(ext))
+        return QStringLiteral("file-image");
+    if (code.contains(ext) || fileName == QLatin1String("CMakeLists.txt") ||
+        fileName == QLatin1String("Makefile") || fileName == QLatin1String("Dockerfile"))
+        return QStringLiteral("file-code");
+    if (text.contains(ext))
+        return QStringLiteral("file-text");
+    return QStringLiteral("file");
+}
+
+QVariantList FileTreeModel::findIn(const QString &root, const QStringList &files,
+                                   const QString &text, int limit)
+{
+    QVariantList out;
+    const QString needle = text;
+    if (needle.isEmpty())
+        return out;
+    for (const QString &rel : files) {
+        QFile f(QDir(root).filePath(rel));
+        if (f.size() > 2 * 1024 * 1024 || !f.open(QIODevice::ReadOnly))
+            continue;
+        const QByteArray bytes = f.readAll();
+        if (bytes.left(8192).contains('\0'))
+            continue; // binary
+        const QString content = QString::fromUtf8(bytes);
+        if (!content.contains(needle, Qt::CaseInsensitive))
+            continue;
+        const QStringList lines = content.split(QLatin1Char('\n'));
+        for (qsizetype i = 0; i < lines.size(); ++i) {
+            QString line = lines[i];
+            if (line.endsWith(QLatin1Char('\r')))
+                line.chop(1);
+            const qsizetype at = line.indexOf(needle, 0, Qt::CaseInsensitive);
+            if (at < 0)
+                continue;
+            // Long lines: a window around the match.
+            qsizetype from = 0;
+            if (line.size() > 200) {
+                from = std::max<qsizetype>(0, at - 60);
+                line = line.mid(from, 200);
+            }
+            // Indentation is dropped (never past the match).
+            qsizetype trim = 0;
+            while (trim < at - from && line.at(trim).isSpace())
+                ++trim;
+            out.append(QVariantMap{{"path", rel},
+                                   {"iconName", iconFor(rel.section(QLatin1Char('/'), -1))},
+                                   {"line", int(i + 1)},
+                                   {"text", line.mid(trim)},
+                                   {"start", int(at - from - trim)},
+                                   {"length", int(needle.size())}});
+            if (out.size() >= limit)
+                return out;
+        }
+    }
+    return out;
+}
+
+void FileTreeModel::findInFiles(const QString &text)
+{
+    const int search = ++m_contentSearch;
+    if (text.trimmed().isEmpty() || m_root.isEmpty()) {
+        emit contentFound(text, {});
+        return;
+    }
+    // The project's own files (git list: ignored files stay out), off the UI thread.
+    QPointer<FileTreeModel> self(this);
+    QThread *worker = QThread::create([self, search, root = m_root, files = m_scan.files, text] {
+        const QVariantList hits = findIn(root, files, text, kMaxContentHits);
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, search, text, hits] {
+                if (self && search == self->m_contentSearch)
+                    emit self->contentFound(text, hits);
+            },
+            Qt::QueuedConnection);
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start(QThread::LowPriority);
+}
 
 void FileTreeModel::setRoot(const QString &root)
 {
@@ -179,7 +273,7 @@ QVariant FileTreeModel::data(const QModelIndex &index, int role) const
     case PathRole:
         return n->path;
     case IconRole:
-        return n->dir ? QStringLiteral("folder") : QStringLiteral("file");
+        return n->dir ? QStringLiteral("folder") : iconFor(n->name);
     case StatusRole:
         return n->status;
     case IsDirRole:
@@ -432,11 +526,13 @@ QVariantList FileTreeModel::search(const QString &query, int limit) const
         if (out.size() >= limit)
             break;
         const qsizetype slash = h.node->path.lastIndexOf(QLatin1Char('/'));
-        out.append(QVariantMap{{"path", h.node->path},
-                               {"name", h.node->name},
-                               {"dir", slash < 0 ? QString() : h.node->path.left(slash)},
-                               {"isDir", h.node->dir},
-                               {"status", h.node->dir ? QString() : h.node->status}});
+        out.append(QVariantMap{
+            {"path", h.node->path},
+            {"name", h.node->name},
+            {"dir", slash < 0 ? QString() : h.node->path.left(slash)},
+            {"isDir", h.node->dir},
+            {"status", h.node->dir ? QString() : h.node->status},
+            {"iconName", h.node->dir ? QStringLiteral("folder") : iconFor(h.node->name)}});
     }
     return out;
 }

@@ -50,8 +50,7 @@ Rectangle {
         Frame {
             id: filesFrame
             panel: "files"; title: qsTr("Files"); icon: "folder"
-            refreshable: Files.root.length > 0
-            onRefreshRequested: filesPanel.refresh()
+            actionsItem: filesPanel.actions
             FilesPanel { id: filesPanel; anchors.fill: parent; active: filesFrame.visible }
         }
         Frame {
@@ -134,11 +133,12 @@ Rectangle {
         property string panel
         property string title
         property string icon
-        property bool refreshable: false
+        // The panel's own buttons, before the close button.
+        property Item actionsItem: null
+        onActionsItemChanged: if (actionsItem) actionsItem.parent = actionsSlot
         // The panel's own header content (its tabs); else the icon and title.
         property Item headerItem: null
         onHeaderItemChanged: if (headerItem) { headerItem.parent = headSlot; headerItem.anchors.fill = headSlot }
-        signal refreshRequested()
         default property alias content: body.data
         readonly property var cell: area.geometry.panels[panel]
 
@@ -192,13 +192,10 @@ Rectangle {
                         onCanceled: dropMark.target = ""
                     }
                 }
-                SxIconButton {
-                    visible: frame.refreshable
-                    iconName: "refresh"
-                    size: Theme.sizeControlSm + 2
-                    iconSize: Theme.sizeIconSm
-                    tooltip: qsTr("Refresh")
-                    onClicked: frame.refreshRequested()
+                Item {
+                    id: actionsSlot
+                    implicitWidth: childrenRect.width
+                    implicitHeight: childrenRect.height
                 }
                 SxIconButton {
                     iconName: "x"

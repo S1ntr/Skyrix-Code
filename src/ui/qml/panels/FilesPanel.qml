@@ -14,6 +14,60 @@ Item {
     Component.onCompleted: Files.root = projectPath
 
     function refresh() { Files.refresh() }
+    function collapseAll() { root.expanded = []; tree.collapseRecursively() }
+
+    // Buttons for the panel's header (the frame takes this item).
+    readonly property Item actions: Row {
+        visible: root.projectPath.length > 0
+        spacing: 2
+        SxIconButton {
+            iconName: "chevrons-in"
+            size: Theme.sizeControlSm + 2
+            iconSize: Theme.sizeIconSm
+            tooltip: qsTr("Collapse all")
+            onClicked: root.collapseAll()
+        }
+        SxIconButton {
+            iconName: "refresh"
+            size: Theme.sizeControlSm + 2
+            iconSize: Theme.sizeIconSm
+            tooltip: qsTr("Refresh")
+            onClicked: root.refresh()
+        }
+    }
+
+    // Filter: names as you type; "?" first searches inside the files.
+    readonly property bool contentMode: filterField.text.indexOf("?") === 0
+    readonly property string query: (contentMode ? filterField.text.substring(1) : filterField.text).trim()
+    readonly property bool filtering: query.length > 0
+    property var contentHits: []
+    property string contentFor: "" // the text contentHits answer
+    readonly property bool searching: contentMode && filtering && contentFor !== query
+    readonly property var results: {
+        if (!filtering) return []
+        if (!contentMode) { Files.fileCount; return Files.search(query, 200) }
+        const out = []
+        let last = ""
+        for (const h of contentHits) {
+            if (h.path !== last) { out.push({ header: true, path: h.path, iconName: h.iconName }); last = h.path }
+            out.push(h)
+        }
+        return out
+    }
+    onQueryChanged: if (contentMode) contentTimer.restart()
+    onContentModeChanged: if (contentMode) contentTimer.restart()
+    Timer { id: contentTimer; interval: 160; onTriggered: if (root.contentMode) Files.findInFiles(root.query) }
+    Connections {
+        target: Files
+        function onContentFound(text, hits) { root.contentHits = hits; root.contentFor = text.trim() }
+    }
+    function openResult(r) {
+        if (!r || r.header) return
+        if (r.line !== undefined) Workspace.openFile(r.path, r.line)
+        else if (r.isDir) { filterField.text = ""; root.reveal(r.path); root.select(r.path); const i = Files.indexOfPath(r.path); tree.expand(tree.rowAtIndex(i)) }
+        else { root.select(r.path); Workspace.openFile(r.path) }
+    }
+    function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
 
     // The items the keyboard and the menu act on. `selected` is the one last clicked
     // (also the anchor of a Shift range; "" = the project folder), `selection` all of them.
@@ -130,14 +184,149 @@ Item {
         event.accepted = true
     }
 
+    SxTextField {
+        id: filterField
+        visible: root.projectPath.length > 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Theme.spaceSm
+        anchors.rightMargin: Theme.spaceSm
+        y: Theme.spaceXxs
+        implicitHeight: Theme.sizeControlMd
+        iconName: "search"
+        placeholderText: qsTr("Filter, or ? to search")
+        font.pixelSize: Theme.fontSizeSm
+        Keys.onEscapePressed: { if (text.length > 0) text = ""; else root.forceActiveFocus() }
+        Keys.onDownPressed: if (resultList.count > 0) { resultList.currentIndex = resultList.firstItem(); resultList.forceActiveFocus() }
+        onAccepted: root.openResult(root.results[resultList.firstItem()])
+    }
+
+    // Matches: names (fuzzy), or lines inside files grouped by file.
+    ListView {
+        id: resultList
+        visible: root.filtering
+        anchors.fill: parent
+        anchors.topMargin: filterField.y + filterField.height + Theme.spaceXs
+        anchors.leftMargin: Theme.spaceXs
+        anchors.rightMargin: Theme.spaceXs
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: root.results
+        T.ScrollBar.vertical: SxScrollBar {}
+        currentIndex: -1
+        highlightFollowsCurrentItem: false
+        keyNavigationEnabled: false
+        function firstItem() {
+            for (let i = 0; i < root.results.length; ++i) if (!root.results[i].header) return i
+            return -1
+        }
+        function step(d) {
+            let i = currentIndex
+            do { i += d } while (i >= 0 && i < count && root.results[i].header)
+            if (i >= 0 && i < count) { currentIndex = i; positionViewAtIndex(i, ListView.Contain) }
+            else if (i < 0) { currentIndex = -1; filterField.forceActiveFocus() }
+        }
+        Keys.onDownPressed: step(1)
+        Keys.onUpPressed: step(-1)
+        Keys.onReturnPressed: root.openResult(root.results[currentIndex])
+        Keys.onEnterPressed: root.openResult(root.results[currentIndex])
+        Keys.onEscapePressed: { filterField.text = ""; filterField.forceActiveFocus() }
+        delegate: T.ItemDelegate {
+            id: hit
+            required property var modelData
+            required property int index
+            readonly property bool header: modelData.header === true
+            readonly property bool line: modelData.line !== undefined
+            width: resultList.width
+            implicitHeight: header ? Theme.sizeControlMd + (index > 0 ? Theme.spaceXs : 0) : Theme.sizeControlMd
+            enabled: !header
+            hoverEnabled: true
+            leftPadding: line ? Theme.spaceXl : Theme.spaceSm
+            rightPadding: Theme.spaceSm
+            onClicked: root.openResult(modelData)
+            contentItem: Item {
+                SxIcon {
+                    id: hitIcon
+                    visible: !hit.line
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: hit.header && hit.index > 0 ? Theme.spaceXs / 2 : 0
+                    name: hit.modelData.iconName || "file"
+                    size: 15
+                    color: Theme.textMuted
+                }
+                SxLabel {
+                    anchors.left: hit.line ? parent.left : hitIcon.right
+                    anchors.leftMargin: hit.line ? 0 : Theme.spaceSm
+                    anchors.right: lineNo.left
+                    anchors.rightMargin: Theme.spaceSm
+                    anchors.verticalCenter: hitIcon.verticalCenter
+                    textFormat: Text.StyledText
+                    elide: Text.ElideRight
+                    font.pixelSize: Theme.fontSizeSm
+                    font.family: hit.line ? Theme.fontMonoResolved : Theme.fontUiResolved
+                    color: Theme.textSecondary
+                    text: {
+                        const m = hit.modelData
+                        if (hit.header) {
+                            const slash = m.path.lastIndexOf("/")
+                            return "<font color='" + Theme.textPrimary + "'>" + root.esc(m.path.substring(slash + 1)) + "</font>"
+                                + (slash > 0 ? "&nbsp;&nbsp;<font color='" + Theme.textMuted + "'>" + root.esc(m.path.substring(0, slash)) + "</font>" : "")
+                        }
+                        if (hit.line)
+                            return root.esc(m.text.substring(0, m.start))
+                                + "<font color='" + Theme.textPrimary + "'><b>" + root.esc(m.text.substr(m.start, m.length)) + "</b></font>"
+                                + root.esc(m.text.substring(m.start + m.length))
+                        return "<font color='" + (m.status && m.status.length > 0 ? statusColor(m.status) : Theme.textPrimary) + "'>" + root.esc(m.name) + "</font>"
+                            + (m.dir.length > 0 ? "&nbsp;&nbsp;<font color='" + Theme.textMuted + "'>" + root.esc(m.dir) + "</font>" : "")
+                    }
+                    function statusColor(s) { return s === "M" ? Theme.warning : s === "A" || s === "U" ? Theme.success : Theme.danger }
+                }
+                SxLabel {
+                    id: lineNo
+                    visible: hit.line
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: visible ? implicitWidth : 0
+                    text: hit.line ? hit.modelData.line : ""
+                    mono: true
+                    muted: true
+                    font.pixelSize: Theme.fontSizeXs
+                }
+            }
+            background: Rectangle {
+                radius: Theme.radiusSm
+                color: hit.header ? "transparent" : hit.index === resultList.currentIndex && resultList.activeFocus ? Theme.bgActive
+                     : hit.hovered ? Theme.bgHover : "transparent"
+            }
+        }
+        SxLabel {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Theme.spaceXl
+            visible: resultList.count === 0
+            text: root.searching ? qsTr("Searching…") : qsTr("No matches")
+            muted: true
+        }
+    }
+
+    // A folder opens or closes on click, after the click is over (changing rows inside
+    // the delegate's own click handler pulls the delegate away under the pointer).
+    Timer {
+        id: folderToggle
+        property int row: -1
+        interval: 0
+        function toggle(r) { row = r; restart() }
+        onTriggered: if (row >= 0) tree.toggleExpanded(row)
+    }
+
     TreeView {
         id: tree
         anchors.fill: parent
-        anchors.topMargin: Theme.spaceXs
+        anchors.topMargin: filterField.visible ? filterField.y + filterField.height + Theme.spaceXs : Theme.spaceXs
         anchors.leftMargin: Theme.spaceXs
         anchors.rightMargin: Theme.spaceXs
-        visible: root.projectPath.length > 0 && Files.fileCount > 0
+        visible: root.projectPath.length > 0 && Files.fileCount > 0 && !root.filtering
         clip: true
+        T.ScrollBar.vertical: SxScrollBar {}
         boundsBehavior: Flickable.StopAtBounds
         model: Files
         selectionModel: ItemSelectionModel {}
@@ -155,7 +344,7 @@ Item {
             id: d
             required property var model
             implicitWidth: tree.width
-            implicitHeight: Theme.sizeControlSm
+            implicitHeight: Theme.sizeControlMd
             indentation: Theme.spaceMd + 2
             leftMargin: Theme.spaceXs
             hoverEnabled: true
@@ -181,13 +370,13 @@ Item {
                 SxIcon {
                     id: icon
                     anchors.verticalCenter: parent.verticalCenter
-                    name: d.model.isDir ? (d.expanded ? "folder-open" : "folder") : "file"
-                    size: 14
+                    name: d.model.isDir ? (d.expanded ? "folder-open" : "folder") : d.model.iconName
+                    size: 15
                     color: Theme.textMuted
                 }
                 SxLabel {
                     anchors.left: icon.right
-                    anchors.leftMargin: Theme.spaceXs + 2
+                    anchors.leftMargin: Theme.spaceSm
                     anchors.right: mark.left
                     anchors.rightMargin: Theme.spaceSm
                     anchors.verticalCenter: parent.verticalCenter
@@ -234,17 +423,18 @@ Item {
                 else if (mods & Qt.ShiftModifier) root.selectRange(d.model.path)
                 else {
                     root.select(d.model.path)
-                    if (!d.model.isDir) Workspace.openFile(d.model.path)
+                    if (d.model.isDir) folderToggle.toggle(d.row)
+                    else Workspace.openFile(d.model.path)
                 }
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                onTapped: {
+                onTapped: (point) => {
                     if (!root.isPicked(d.model.path)) root.select(d.model.path)
                     else root.selected = d.model.path
                     menu.path = d.model.path
                     menu.paths = root.selection
-                    menu.popup()
+                    menu.popup(d, point.position.x, point.position.y)
                 }
             }
 
@@ -284,7 +474,7 @@ Item {
             // Taps on a row reach this handler too: they are the row's.
             if (tree.visible && tree.cellAtPosition(tree.contentItem.mapFromItem(root, point.position), true).y >= 0) return
             root.select("")
-            if (button === Qt.RightButton) { menu.path = ""; menu.paths = []; menu.popup() }
+            if (button === Qt.RightButton) { menu.path = ""; menu.paths = []; menu.popup(root, point.position.x, point.position.y) }
         }
     }
 
@@ -396,7 +586,7 @@ Item {
 
     Column {
         anchors.centerIn: parent
-        visible: !tree.visible
+        visible: !tree.visible && !root.filtering
         width: Math.min(parent.width - 2 * Theme.spaceXl, 280)
         spacing: Theme.spaceSm
         SxIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "folder"; size: 20; color: Theme.textMuted }

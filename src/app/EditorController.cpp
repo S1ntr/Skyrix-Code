@@ -1,5 +1,7 @@
 #include "app/EditorController.h"
 
+#include "app/FileTreeModel.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -82,6 +84,8 @@ void EditorController::load(Doc &d)
     const QFileInfo fi(abs);
     if (!fi.exists()) {
         d.problem = tr("The file no longer exists.");
+    } else if (isImage(d.path)) {
+        // Shown by the view straight from the file; nothing to read here.
     } else if (fi.size() > kMaxBytes) {
         d.problem =
             tr("The file is too large to open here (%1 MB).").arg(fi.size() / (1024 * 1024));
@@ -141,6 +145,7 @@ QVariantList EditorController::documents() const
     for (const Doc &d : m_docs)
         out.append(QVariantMap{{"path", d.path},
                                {"name", QFileInfo(d.path).fileName()},
+                               {"iconName", FileTreeModel::iconFor(QFileInfo(d.path).fileName())},
                                {"dirty", d.text != d.saved},
                                {"markdown", languageFor(d.path) == QLatin1String("markdown")}});
     return out;
@@ -154,7 +159,36 @@ bool EditorController::markdown() const
     return cur() && languageFor(cur()->path) == QLatin1String("markdown");
 }
 QString EditorController::language() const { return cur() ? languageFor(cur()->path) : QString(); }
-bool EditorController::readOnly() const { return !cur() || !cur()->problem.isEmpty(); }
+bool EditorController::readOnly() const
+{
+    return !cur() || !cur()->problem.isEmpty() || isImage(cur()->path);
+}
+bool EditorController::isImage(const QString &fileName)
+{
+    static const QStringList kinds{"png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp"};
+    return kinds.contains(QFileInfo(fileName).suffix().toLower());
+}
+bool EditorController::image() const
+{
+    return cur() && cur()->problem.isEmpty() && isImage(cur()->path);
+}
+QUrl EditorController::imageUrl() const
+{
+    if (!image())
+        return {};
+    // A changed file gets a new URL, so the view does not keep the old picture.
+    QUrl url = QUrl::fromLocalFile(absolute(cur()->path));
+    url.setQuery(QStringLiteral("v=%1").arg(cur()->modified.toMSecsSinceEpoch()));
+    return url;
+}
+
+int EditorController::openAt(const QString &relativePath, int line)
+{
+    const int at = open(relativePath);
+    if (at >= 0 && line > 0)
+        emit revealLine(line);
+    return at;
+}
 QString EditorController::problem() const { return cur() ? cur()->problem : QString(); }
 bool EditorController::changedOnDisk() const { return cur() && cur()->changedOnDisk; }
 
