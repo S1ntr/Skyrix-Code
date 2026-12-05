@@ -277,25 +277,37 @@ Rectangle {
                 currentId: Workspace.effort
                 onPicked: (id) => Sessions.effort = id
             }
+            // Nothing to choose: only whether the model thinks (lit) or not (dim).
             Item {
-                visible: Workspace.efforts.length <= 1 && Workspace.thinking.kind !== "none"
+                id: thinkMark
+                readonly property bool on: Workspace.thinking.kind !== "none"
+                visible: Workspace.efforts.length <= 1
                 implicitWidth: fixedRow.implicitWidth + 2 * Theme.spaceSm
                 implicitHeight: Theme.sizeControlSm + 2
                 Row {
                     id: fixedRow
                     anchors.centerIn: parent
                     spacing: Theme.spaceXs + 1
-                    SxIcon { name: "gauge-high"; size: Theme.sizeIconSm; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                    SxIcon {
+                        name: thinkMark.on ? "gauge-high" : "gauge-off"
+                        size: Theme.sizeIconSm
+                        color: thinkMark.on ? Theme.textPrimary : Theme.textMuted
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     SxLabel {
                         visible: root.width >= 520
-                        text: qsTr("Thinking")
+                        text: thinkMark.on ? qsTr("Thinking") : qsTr("No thinking")
                         font.pixelSize: Theme.fontSizeSm
-                        color: Theme.textSecondary
+                        color: thinkMark.on ? Theme.textPrimary : Theme.textMuted
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
                 HoverHandler { id: fixedHover }
-                SxToolTip { visible: fixedHover.hovered; text: qsTr("This model always thinks before it answers") }
+                SxToolTip {
+                    visible: fixedHover.hovered
+                    text: thinkMark.on ? qsTr("This model always thinks before it answers")
+                                       : qsTr("This model answers without thinking")
+                }
             }
             SxChoiceChip {
                 compact: root.narrow
