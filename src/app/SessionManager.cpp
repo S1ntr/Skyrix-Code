@@ -1297,6 +1297,33 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
                 !skills.isEmpty())
                 req.system += QStringLiteral("\n\n") + skills;
     }
+    // An official CLI gets the side chat's message tool from Skyrix (MCP bridge).
+    if (cliTools) {
+        const QString relayName = side ? QStringLiteral("send_to_main")
+                                  : !sideIdOf(sessionId).isEmpty()
+                                      ? QStringLiteral("send_to_side_chat")
+                                      : QString();
+        if (const ITool *t = relayName.isEmpty() ? nullptr : m_tools->find(relayName)) {
+            req.hostTools = {t->spec()};
+            QPointer<SessionManager> self(this);
+            req.runHostTool = [self, sessionId](const QString &name, const QJsonObject &input,
+                                                std::function<void(const QString &, bool)> reply) {
+                if (!self || !isRelayTool(name)) {
+                    reply(QStringLiteral("Unknown tool."), true);
+                    return;
+                }
+                const ToolResult r =
+                    self->relay(sessionId, input.value("message").toString().trimmed());
+                reply(r.content, r.isError);
+            };
+            if (!side)
+                req.appendSystem = QStringLiteral(
+                    "The user has a side chat open next to this session (another agent that reads "
+                    "the project). Messages from it arrive as user messages starting with "
+                    "\"Message from the side chat:\"; answer it with the send_to_side_chat tool "
+                    "when it asks you something.");
+        }
+    }
     req.sessionKey = sessionId;
     req.workingDirectory = QDir::cleanPath(proj->path);
     req.permissionMode = mode;

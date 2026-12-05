@@ -467,6 +467,49 @@ private slots:
         QCOMPARE(bridge.pendingCount(), 0);
     }
 
+    void bridgeServesSkyrixTools()
+    {
+        PermissionBridge bridge;
+        bridge.setHostTools(
+            {{"send_to_main", "Sends a message.", QJsonObject{{"type", "object"}}}});
+        QVERIFY(bridge.listen());
+        QCOMPARE(PermissionBridge::hostToolName("send_to_main"),
+                 QString("mcp__skyrix__send_to_main"));
+        const QUrl url(QJsonDocument::fromJson(bridge.mcpConfig().toUtf8())
+                           .object()["mcpServers"]
+                           .toObject()["skyrix"]
+                           .toObject()["url"]
+                           .toString());
+        QTcpSocket sock;
+        sock.connectToHost(QHostAddress::LocalHost, quint16(url.port()));
+        QVERIFY(sock.waitForConnected(3000));
+        int status = 0;
+        QByteArray body;
+        send(sock, url.path(), {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}});
+        QVERIFY(readHttp(sock, status, body));
+        const QJsonArray tools = json(body)["result"].toObject()["tools"].toArray();
+        QCOMPARE(tools.size(), 2);
+        QCOMPARE(tools[1].toObject()["name"].toString(), QString("send_to_main"));
+
+        // A call runs in Skyrix; the answer is the tool's result.
+        QSignalSpy called(&bridge, &PermissionBridge::toolCalled);
+        send(sock, url.path(),
+             {{"jsonrpc", "2.0"},
+              {"id", 2},
+              {"method", "tools/call"},
+              {"params", QJsonObject{{"name", "send_to_main"},
+                                     {"arguments", QJsonObject{{"message", "hi"}}}}}});
+        QTRY_COMPARE(called.size(), 1);
+        QCOMPARE(called[0][1].toString(), QString("send_to_main"));
+        QCOMPARE(called[0][2].toJsonObject()["message"].toString(), QString("hi"));
+        bridge.answerTool(called[0][0].toString(), "Delivered.", false);
+        QVERIFY(readHttp(sock, status, body));
+        const QJsonObject result = json(body)["result"].toObject();
+        QCOMPARE(result["content"].toArray()[0].toObject()["text"].toString(),
+                 QString("Delivered."));
+        QVERIFY(!result["isError"].toBool());
+    }
+
     void bridgeConfigIsAPrivateFile()
     {
         QString path;

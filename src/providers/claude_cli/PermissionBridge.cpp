@@ -202,16 +202,24 @@ void PermissionBridge::handle(QTcpSocket *s, const QByteArray &method, const QBy
             {"properties", QJsonObject{{"tool_name", QJsonObject{{"type", "string"}}},
                                        {"input", QJsonObject{{"type", "object"}}},
                                        {"tool_use_id", QJsonObject{{"type", "string"}}}}}};
-        send(rpcResult(
-            id,
-            {{"tools", QJsonArray{QJsonObject{
-                           {"name", "approve"},
-                           {"description", "Asks the Skyrix user to allow or deny a tool call."},
-                           {"inputSchema", schema}}}}}));
+        QJsonArray tools{
+            QJsonObject{{"name", "approve"},
+                        {"description", "Asks the Skyrix user to allow or deny a tool call."},
+                        {"inputSchema", schema}}};
+        for (const ToolSpec &t : m_hostTools)
+            tools.append(QJsonObject{
+                {"name", t.name}, {"description", t.description}, {"inputSchema", t.inputSchema}});
+        send(rpcResult(id, {{"tools", tools}}));
     } else if (rpc == QLatin1String("tools/call")) {
         const QJsonObject params = msg.value("params").toObject();
         const QJsonObject args = params.value("arguments").toObject();
         const QString requestId = QString::number(++m_next);
+        const QString called = params.value("name").toString();
+        if (!called.isEmpty() && called != QLatin1String("approve")) {
+            m_toolCalls.insert(requestId, {s, id, args});
+            emit toolCalled(requestId, called, args);
+            return;
+        }
         QJsonObject input = args.value("input").toObject();
         if (input.isEmpty())
             input = args.value("tool_input").toObject();
@@ -251,8 +259,24 @@ void PermissionBridge::respond(const QString &requestId, bool allow, const QStri
     reply(p.socket, 200, QJsonDocument(rpcResult(p.rpcId, result)).toJson(QJsonDocument::Compact));
 }
 
+void PermissionBridge::answerTool(const QString &requestId, const QString &text, bool isError)
+{
+    const auto it = m_toolCalls.find(requestId);
+    if (it == m_toolCalls.end())
+        return;
+    const Pending p = std::move(*it);
+    m_toolCalls.erase(it);
+    const QJsonObject result{{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}},
+                             {"isError", isError}};
+    if (p.socket)
+        reply(p.socket, 200,
+              QJsonDocument(rpcResult(p.rpcId, result)).toJson(QJsonDocument::Compact));
+}
+
 void PermissionBridge::denyAll(const QString &message)
 {
+    for (const QString &id : m_toolCalls.keys())
+        answerTool(id, message, true);
     const QStringList ids = m_pending.keys();
     for (const QString &id : ids)
         respond(id, false, message);

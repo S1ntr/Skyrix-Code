@@ -6,6 +6,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 namespace skyrix {
 
 // How a model accepts thinking configuration.
@@ -67,6 +69,12 @@ struct ChatRequest {
     QString permissionMode;
     // For CLI model sources: added to the CLI's own system prompt (it ignores `system`).
     QString appendSystem;
+    // For CLI model sources: Skyrix tools the CLI may call (over Skyrix's MCP bridge, as
+    // mcp__skyrix__<name>, allowed without a prompt) and how they run; `reply(text, isError)`.
+    QList<ToolSpec> hostTools;
+    std::function<void(const QString &name, const QJsonObject &input,
+                       std::function<void(const QString &, bool)> reply)>
+        runHostTool;
 };
 
 } // namespace skyrix

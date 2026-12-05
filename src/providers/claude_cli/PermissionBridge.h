@@ -6,6 +6,8 @@
 #include <QPointer>
 #include <QTcpServer>
 
+#include "providers/ProviderTypes.h"
+
 class QTcpSocket;
 
 namespace skyrix::claudecli {
@@ -30,6 +32,14 @@ public:
     QString writeConfigFile();
     QString configFile() const { return m_configFile; }
     static QString toolName() { return QStringLiteral("mcp__skyrix__approve"); }
+    // Skyrix tools served next to `approve` (a call comes as toolCalled, answered with
+    // answerTool). Claude Code names them mcp__skyrix__<name>.
+    void setHostTools(const QList<ToolSpec> &tools) { m_hostTools = tools; }
+    static QString hostToolName(const QString &name)
+    {
+        return QStringLiteral("mcp__skyrix__") + name;
+    }
+    void answerTool(const QString &requestId, const QString &text, bool isError);
 
     void respond(const QString &requestId, bool allow, const QString &message = {});
     void denyAll(const QString &message);
@@ -40,6 +50,7 @@ signals:
     // not documented); toolUseId may be empty.
     void requested(const QString &requestId, const QString &toolName, const QJsonObject &input,
                    const QString &toolUseId);
+    void toolCalled(const QString &requestId, const QString &name, const QJsonObject &input);
 
 private:
     struct Pending {
@@ -60,6 +71,8 @@ private:
     QString m_configFile;
     QHash<QTcpSocket *, QByteArray> m_buffers;
     QHash<QString, Pending> m_pending;
+    QHash<QString, Pending> m_toolCalls; // host tool calls waiting for answerTool()
+    QList<ToolSpec> m_hostTools;
     int m_next = 0;
 };
 

@@ -407,10 +407,23 @@ void Stream::finishOnce(bool ok)
     emit finished(ok, content, m_decoder.stopReason());
 }
 
-void Stream::setBridge(PermissionBridge *bridge)
+void Stream::setBridge(PermissionBridge *bridge, HostToolRunner runHostTool)
 {
     m_bridge = bridge;
     bridge->setParent(this);
+    // A Skyrix tool Claude Code called: run it in Skyrix, answer the call.
+    connect(bridge, &PermissionBridge::toolCalled, this,
+            [this, runHostTool](const QString &id, const QString &name, const QJsonObject &input) {
+                QPointer<PermissionBridge> b = m_bridge;
+                if (m_done || !runHostTool) {
+                    b->answerTool(id, tr("Not available now."), true);
+                    return;
+                }
+                runHostTool(name, input, [b, id](const QString &text, bool isError) {
+                    if (b)
+                        b->answerTool(id, text, isError);
+                });
+            });
     connect(
         bridge, &PermissionBridge::requested, this,
         [this](const QString &id, const QString &tool, const QJsonObject &input, const QString &) {
@@ -589,9 +602,12 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     };
     // Ask and Auto-edit: what Claude Code would prompt for comes to the user (falls back
     // to refusing it).
+    // Also when Skyrix tools are offered (side chat messages), in every mode.
     PermissionBridge *bridge = nullptr;
-    if (m_bridgeEnabled && usesBridge(request.permissionMode) && !acc.executable.isEmpty()) {
+    const bool prompts = m_bridgeEnabled && usesBridge(request.permissionMode);
+    if ((prompts || !request.hostTools.isEmpty()) && !acc.executable.isEmpty()) {
         bridge = new PermissionBridge;
+        bridge->setHostTools(request.hostTools);
         if (bridge->listen() && !bridge->writeConfigFile().isEmpty()) {
             acc.env.insert(QStringLiteral("MCP_TOOL_TIMEOUT"), QStringLiteral("86400000"));
         } else {
@@ -613,7 +629,15 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
         run.effort = i >= 0 ? order[i] : QString();
     }
     QStringList args =
-        arguments(run, cliSession, resume, bridge ? bridge->configFile() : QString());
+        arguments(run, cliSession, resume, bridge && prompts ? bridge->configFile() : QString());
+    if (bridge && !prompts) // only the Skyrix tools: the server, no permission prompts
+        args << QStringLiteral("--mcp-config") << bridge->configFile();
+    if (bridge && !request.hostTools.isEmpty()) {
+        QStringList allowed;
+        for (const ToolSpec &t : request.hostTools)
+            allowed << PermissionBridge::hostToolName(t.name);
+        args << QStringLiteral("--allowedTools") << allowed.join(QLatin1Char(','));
+    }
     // Skyrix's skills as a plugin (official --plugin-dir; Claude Code reads the
     // project's own .claude/skills itself).
     if (m_pluginDir)
@@ -636,7 +660,7 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     if (appendFile)
         appendFile->setParent(s); // removed with the turn
     if (bridge)
-        s->setBridge(bridge);
+        s->setBridge(bridge, request.runHostTool);
     QTimer::singleShot(0, s, &Stream::start);
     return s;
 }

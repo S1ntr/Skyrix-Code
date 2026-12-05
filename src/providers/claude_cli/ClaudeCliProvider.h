@@ -104,7 +104,9 @@ public:
     void cancel() override;
     void answerPermission(const QString &requestId, bool allow, const QString &message) override;
     // Ask mode: prompts go to the user through this bridge (owned by the stream).
-    void setBridge(PermissionBridge *bridge);
+    using HostToolRunner = std::function<void(const QString &, const QJsonObject &,
+                                              std::function<void(const QString &, bool)>)>;
+    void setBridge(PermissionBridge *bridge, HostToolRunner runHostTool = {});
 
 private:
     void onStdout();
