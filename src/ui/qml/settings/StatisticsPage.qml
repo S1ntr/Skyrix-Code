@@ -26,10 +26,6 @@ Flickable {
         return Number(n).toLocaleString(Qt.locale(), "f", 0)
     }
     function pct(x) { return Math.round(x * 100) + "%" }
-    function providerRow(id) {
-        for (const p of Providers.providers) if (p.id === id) return p
-        return { name: id, logo: "", monogram: id.substring(0, 2).toUpperCase() }
-    }
 
     ColumnLayout {
         id: col
@@ -55,7 +51,7 @@ Flickable {
         // Tiles
         GridLayout {
             Layout.fillWidth: true
-            columns: 4
+            columns: page.width < 780 ? 2 : 4 // names need room: two per row in a smaller window
             columnSpacing: Theme.spaceSm
             rowSpacing: Theme.spaceSm
 
@@ -74,16 +70,19 @@ Flickable {
             }
             Tile {
                 label: qsTr("Most used model")
-                value: page.summary.topModel || "–"
-                mono: true
+                value: page.summary.topModelName || "–"
+                isName: true
                 detail: page.empty ? "" : qsTr("%1 of tokens").arg(page.pct(page.summary.topModelShare))
+                logo: page.summary.topModelLogo || ""
+                monogram: page.summary.topModelMonogram || ""
             }
             Tile {
                 label: qsTr("Most used provider")
-                value: page.summary.topProvider ? page.providerRow(page.summary.topProvider).name : "–"
+                value: page.summary.topProviderName || "–"
+                isName: true
                 detail: page.empty ? "" : qsTr("%1 of tokens").arg(page.pct(page.summary.topProviderShare))
-                logo: page.summary.topProvider ? page.providerRow(page.summary.topProvider).logo : ""
-                monogram: page.summary.topProvider ? page.providerRow(page.summary.topProvider).monogram : ""
+                logo: page.summary.topProviderLogo || ""
+                monogram: page.summary.topProviderMonogram || ""
             }
         }
 
@@ -156,10 +155,28 @@ Flickable {
                         spacing: Theme.spaceSm
                         ProviderLogo {
                             size: 20
-                            logo: page.providerRow(modelData.provider).logo
-                            monogram: page.providerRow(modelData.provider).monogram
+                            logo: modelData.logo
+                            monogram: modelData.monogram
                         }
-                        SxLabel { text: modelData.key; mono: true; font.pixelSize: Theme.fontSizeSm; Layout.fillWidth: true }
+                        // Name, then the source it ran on (the same model can come from several).
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceSm
+                            SxLabel {
+                                text: modelData.name
+                                font.pixelSize: Theme.fontSizeSm
+                                Layout.maximumWidth: implicitWidth
+                                Layout.fillWidth: true
+                                HoverHandler { id: nameHover }
+                                SxToolTip { visible: nameHover.hovered; text: modelData.key }
+                            }
+                            SxLabel {
+                                text: modelData.providerName
+                                muted: true
+                                font.pixelSize: Theme.fontSizeXs
+                                Layout.fillWidth: true
+                            }
+                        }
                         SxLabel { text: page.fmt(modelData.requests); secondary: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 } }
                         SxLabel { text: page.fmt(modelData.tokens); font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 } }
                         Item {
@@ -180,17 +197,19 @@ Flickable {
         property string label
         property string value
         property string detail
-        property bool mono: false
+        property bool isName: false // a name, not a number: smaller, so it fits half-width windows
         property string logo: ""
         property string monogram: ""
         Layout.fillWidth: true
+        Layout.fillHeight: true // tiles of a row line up
         Layout.preferredWidth: 1
-        implicitHeight: 100
+        implicitHeight: Math.max(100, tileCol.implicitHeight + 2 * Theme.spaceMd)
         radius: Theme.radiusLg
         color: Theme.bgSurface
         border.width: 1
         border.color: Theme.border
         Column {
+            id: tileCol
             anchors.fill: parent
             anchors.margins: Theme.spaceMd
             spacing: Theme.spaceXs
@@ -200,12 +219,16 @@ Flickable {
                 spacing: Theme.spaceSm
                 ProviderLogo { visible: tile.logo.length > 0 || tile.monogram.length > 0; size: 22; logo: tile.logo; monogram: tile.monogram; anchors.verticalCenter: parent.verticalCenter }
                 SxLabel {
-                    width: parent.width - (tile.logo.length > 0 || tile.monogram.length > 0 ? 30 : 0)
+                    id: valueLabel
+                    width: parent.width - (tile.logo.length > 0 || tile.monogram.length > 0 ? 22 + parent.spacing : 0)
+                    height: 30
+                    verticalAlignment: Text.AlignVCenter
                     text: tile.value
-                    mono: tile.mono
-                    font.pixelSize: tile.mono ? Theme.fontSizeLg : Theme.fontSize2xl
+                    font.pixelSize: tile.isName ? Theme.fontSizeLg : Theme.fontSize2xl
                     font.weight: Theme.fontWeightSemibold
                     font.features: { "tnum": 1 }
+                    HoverHandler { id: valueHover }
+                    SxToolTip { visible: valueHover.hovered && valueLabel.truncated; text: tile.value }
                 }
             }
             SxLabel { width: parent.width; text: tile.detail; secondary: true; font.pixelSize: Theme.fontSizeXs; wrapMode: Text.Wrap; elide: Text.ElideNone; maximumLineCount: 2; lineHeight: 1.15 }

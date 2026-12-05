@@ -209,6 +209,21 @@ int main(int argc, char *argv[])
     skyrix::ProvidersController providers(&nam, secrets.get(), database.connectionName(),
                                           &registry);
     skyrix::StatsController stats(database.connectionName());
+    // Usage shows names as the model sources report them (ids only as the last resort).
+    stats.setModelNames([&registry](const QString &provider, const QString &model) {
+        if (const skyrix::IProvider *p = registry.provider(provider))
+            for (const skyrix::ModelInfo &m : p->models())
+                if (m.id == model && !m.displayName.isEmpty())
+                    return m.displayName;
+        for (const skyrix::ModelInfo &m : registry.allModels())
+            if (m.id == model && !m.displayName.isEmpty())
+                return m.displayName;
+        return QString();
+    });
+    stats.setProviderNames([&registry](const QString &provider) {
+        const skyrix::IProvider *p = registry.provider(provider);
+        return p ? p->displayName() : QString();
+    });
     if (parser.isSet(demoUsageOpt))
         stats.seedDemo();
     if (!devRun)

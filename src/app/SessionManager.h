@@ -221,6 +221,7 @@ private:
         QPointer<ProviderStream> stream;
         QHash<int, int> rows; // provider block index → transcript row
         QString model;
+        QString servedModel; // the id the source reports it ran (an alias resolved)
         QString provider;
         QString status;
         Usage usage;

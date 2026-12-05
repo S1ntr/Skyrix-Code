@@ -6,6 +6,8 @@
 
 #include "core/UsageStore.h"
 
+#include <functional>
+
 namespace skyrix {
 
 // Settings → Statistics and the status bar "tokens today" item.
@@ -22,6 +24,17 @@ public:
     qint64 tokensToday() const;
 
     void record(const UsageRecord &r);
+
+    // Names for the ids in the usage records: a model's name as its source reports it
+    // (empty = derive one from the id), a model source's name (empty = its id).
+    void setModelNames(std::function<QString(const QString &provider, const QString &model)> f)
+    {
+        m_modelName = std::move(f);
+    }
+    void setProviderNames(std::function<QString(const QString &provider)> f)
+    {
+        m_providerName = std::move(f);
+    }
 
     // days <= 0 means all time.
     Q_INVOKABLE QVariantMap summary(int days) const;
@@ -40,6 +53,10 @@ signals:
 
 private:
     QDateTime since(int days) const;
+    // {name, logo, monogram, vendor} of a model (or of a source when `model` is empty).
+    QVariantMap identity(const QString &provider, const QString &model) const;
+    std::function<QString(const QString &, const QString &)> m_modelName;
+    std::function<QString(const QString &)> m_providerName;
     QString m_conn;
     UsageStore m_store;
     int m_revision = 0;

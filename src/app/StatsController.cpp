@@ -1,5 +1,7 @@
 #include "app/StatsController.h"
 
+#include "core/ModelNames.h"
+
 #include <QLocale>
 #include <QRandomGenerator>
 #include <QSqlDatabase>
@@ -20,10 +22,7 @@ QDateTime StatsController::since(int days) const
     return QDateTime(QDate::currentDate().addDays(-(days - 1)), QTime(0, 0));
 }
 
-qint64 StatsController::tokensToday() const
-{
-    return m_store.totals(since(1)).totalTokens();
-}
+qint64 StatsController::tokensToday() const { return m_store.totals(since(1)).totalTokens(); }
 
 void StatsController::record(const UsageRecord &r)
 {
@@ -33,11 +32,37 @@ void StatsController::record(const UsageRecord &r)
     }
 }
 
+QVariantMap StatsController::identity(const QString &provider, const QString &model) const
+{
+    QString name;
+    if (model.isEmpty()) {
+        name = m_providerName ? m_providerName(provider) : QString();
+        if (name.isEmpty())
+            name = provider;
+    } else {
+        name = m_modelName ? m_modelName(provider, model) : QString();
+        if (name.isEmpty())
+            name = modelNameFromId(model);
+    }
+    const ModelVendor v = modelVendor(provider, model);
+    return {
+        {"name", name},
+        {"logo", v.logo.isEmpty()
+                     ? QString()
+                     : QStringLiteral("qrc:/qt/qml/Skyrix/assets/providers/%1.svg").arg(v.logo)},
+        {"monogram", v.monogram.isEmpty() ? monogramOf(name).left(2) : v.monogram},
+        {"vendor", v.name}};
+}
+
 namespace {
-QVariantMap groupMap(const UsageGroup &g, qint64 grandTotal)
+QVariantMap groupMap(const UsageGroup &g, qint64 grandTotal, const QVariantMap &identity)
 {
     const qint64 t = g.totals.totalTokens();
     return {{"key", g.key},
+            {"name", identity.value("name")},
+            {"logo", identity.value("logo")},
+            {"monogram", identity.value("monogram")},
+            {"vendor", identity.value("vendor")},
             {"provider", g.provider},
             {"requests", g.totals.requests},
             {"input", g.totals.usage.inputTokens},
@@ -67,6 +92,10 @@ QVariantMap StatsController::summary(int days) const
         }
         ++streak;
     }
+    const QVariantMap topModel =
+        models.isEmpty() ? QVariantMap() : identity(models.first().provider, models.first().key);
+    const QVariantMap topProvider =
+        providers.isEmpty() ? QVariantMap() : identity(providers.first().key, {});
     return {{"requests", t.requests},
             {"tokens", t.totalTokens()},
             {"input", t.usage.inputTokens},
@@ -76,11 +105,21 @@ QVariantMap StatsController::summary(int days) const
             {"cost", t.costUsd},
             {"costComplete", t.costComplete},
             {"topModel", models.isEmpty() ? QString() : models.first().key},
-            {"topModelShare", models.isEmpty() || t.totalTokens() == 0
-                                  ? 0.0 : double(models.first().totals.totalTokens()) / double(t.totalTokens())},
+            {"topModelName", topModel.value("name")},
+            {"topModelLogo", topModel.value("logo")},
+            {"topModelMonogram", topModel.value("monogram")},
+            {"topModelShare",
+             models.isEmpty() || t.totalTokens() == 0
+                 ? 0.0
+                 : double(models.first().totals.totalTokens()) / double(t.totalTokens())},
             {"topProvider", providers.isEmpty() ? QString() : providers.first().key},
-            {"topProviderShare", providers.isEmpty() || t.totalTokens() == 0
-                                     ? 0.0 : double(providers.first().totals.totalTokens()) / double(t.totalTokens())},
+            {"topProviderName", topProvider.value("name")},
+            {"topProviderLogo", topProvider.value("logo")},
+            {"topProviderMonogram", topProvider.value("monogram")},
+            {"topProviderShare",
+             providers.isEmpty() || t.totalTokens() == 0
+                 ? 0.0
+                 : double(providers.first().totals.totalTokens()) / double(t.totalTokens())},
             {"activeDays", active},
             {"streak", streak}};
 }
@@ -89,8 +128,11 @@ QVariantList StatsController::models(int days) const
 {
     const qint64 total = m_store.totals(since(days)).totalTokens();
     QVariantList out;
-    for (const UsageGroup &g : m_store.byModel(since(days)))
-        out.append(groupMap(g, total));
+    for (const UsageGroup &g : m_store.byModel(since(days))) {
+        QVariantMap row = groupMap(g, total, identity(g.provider, g.key));
+        row.insert("providerName", identity(g.provider, {}).value("name"));
+        out.append(row);
+    }
     return out;
 }
 
@@ -99,7 +141,7 @@ QVariantList StatsController::providers(int days) const
     const qint64 total = m_store.totals(since(days)).totalTokens();
     QVariantList out;
     for (const UsageGroup &g : m_store.byProvider(since(days)))
-        out.append(groupMap(g, total));
+        out.append(groupMap(g, total, identity(g.key, {})));
     return out;
 }
 
@@ -116,7 +158,10 @@ QVariantList StatsController::heatmap() const
         if (d.tokens > 0)
             active.append(d.tokens);
     std::sort(active.begin(), active.end());
-    auto q = [&](double p) { return active.isEmpty() ? 0 : active.at(qMin(qsizetype(p * active.size()), active.size() - 1)); };
+    auto q = [&](double p) {
+        return active.isEmpty() ? 0
+                                : active.at(qMin(qsizetype(p * active.size()), active.size() - 1));
+    };
     const qint64 q1 = q(0.25), q2 = q(0.5), q3 = q(0.75);
 
     QVariantList out;
@@ -153,7 +198,9 @@ QVariantList StatsController::monthLabels() const
         const QDate d = first.addDays(w * 7);
         if (d.month() != lastMonth) {
             if (lastMonth != -1 || d.day() <= 7)
-                out.append(QVariantMap{{"column", w}, {"label", loc.standaloneMonthName(d.month(), QLocale::ShortFormat)}});
+                out.append(QVariantMap{
+                    {"column", w},
+                    {"label", loc.standaloneMonthName(d.month(), QLocale::ShortFormat)}});
             lastMonth = d.month();
         }
     }
@@ -163,7 +210,7 @@ QVariantList StatsController::monthLabels() const
 void StatsController::seedDemo()
 {
     auto *rng = QRandomGenerator::global();
-    const QList<QPair<QString, QString>> models = {{"anthropic", "claude-opus-5-5"},
+    const QList<QPair<QString, QString>> models = {{"claude-subscription", "claude-opus-5-5"},
                                                    {"anthropic", "claude-sonnet-5-5"},
                                                    {"anthropic", "claude-haiku-5-5"},
                                                    {"openrouter", "deepseek/deepseek-chat-v3"},
