@@ -19,6 +19,31 @@ Item {
 
     ListModel { id: tabs }
 
+    // Tabs and "+" for the panel's header (the frame takes this item).
+    readonly property Item header: SxPanelTabs {
+        emptyTitle: qsTr("Terminal")
+        emptyIcon: "terminal"
+        addTip: qsTr("New terminal")
+        onAddRequested: { root.newTab(); Qt.callLater(root.focusTerminal) }
+        model: tabs
+        delegate: SxPanelTab {
+            id: tabBtn
+            required property int index
+            required property int number
+            readonly property var view: views.itemAt(index)
+            iconName: "terminal"
+            current: index === root.current
+            // A program path as the title (conhost style) becomes the program's name.
+            text: {
+                const t = view ? view.title : ""
+                if (t.length === 0) return qsTr("Terminal %1").arg(number)
+                return /\.exe$/i.test(t) ? t.replace(/^.*[\\/]/, "").replace(/\.exe$/i, "") : t
+            }
+            onClicked: { root.current = index; root.focusTerminal() }
+            onCloseRequested: root.closeTab(index)
+        }
+    }
+
     function newTab() {
         serial += 1
         tabs.append({ number: serial, cwd: projectPath })
@@ -40,105 +65,6 @@ Item {
         spacing: 0
         visible: tabs.count > 0
 
-        // Tab strip
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.sizeControlMd + 2
-            Layout.maximumHeight: Theme.sizeControlMd + 2
-            Flickable {
-                anchors.left: parent.left
-                anchors.right: plusButton.left
-                height: parent.height
-                contentWidth: tabRow.implicitWidth
-                flickableDirection: Flickable.HorizontalFlick
-                boundsBehavior: Flickable.StopAtBounds
-                clip: true
-                Row {
-                    id: tabRow
-                    height: parent.height
-                    Repeater {
-                        model: tabs
-                        delegate: T.AbstractButton {
-                            id: tabBtn
-                            required property int index
-                            required property int number
-                            readonly property bool selected: index === root.current
-                            readonly property var view: views.itemAt(index)
-                            // A program path as the title (conhost style) becomes the program's name.
-                            readonly property string label: {
-                                const t = view ? view.title : ""
-                                if (t.length === 0) return qsTr("Terminal %1").arg(number)
-                                return /\.exe$/i.test(t) ? t.replace(/^.*[\\/]/, "").replace(/\.exe$/i, "") : t
-                            }
-                            height: tabRow.height
-                            implicitWidth: Math.min(180, tabContent.implicitWidth + Theme.spaceMd + Theme.spaceXs)
-                            hoverEnabled: true
-                            onClicked: { root.current = index; root.focusTerminal() }
-                            Accessible.name: label
-                            contentItem: Item {
-                                Row {
-                                    id: tabContent
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: Theme.spaceMd
-                                    spacing: Theme.spaceXs + 2
-                                    SxIcon {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        name: "terminal"
-                                        size: 12
-                                        color: tabBtn.selected ? Theme.textPrimary : Theme.textMuted
-                                    }
-                                    SxLabel {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: Math.min(implicitWidth, 110)
-                                        text: tabBtn.label
-                                        elide: Text.ElideRight
-                                        font.pixelSize: Theme.fontSizeSm
-                                        color: tabBtn.selected ? Theme.textPrimary : Theme.textSecondary
-                                    }
-                                    Item {
-                                        width: 16; height: 16
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        T.AbstractButton {
-                                            id: closeBtn
-                                            anchors.fill: parent
-                                            visible: tabBtn.hovered || hovered || tabBtn.selected
-                                            hoverEnabled: true
-                                            onClicked: root.closeTab(tabBtn.index)
-                                            contentItem: SxIcon { name: "x"; size: 12; color: closeBtn.hovered ? Theme.textPrimary : Theme.textMuted }
-                                            background: Rectangle { radius: Theme.radiusXs; color: closeBtn.hovered ? Theme.bgHover : "transparent" }
-                                            SxToolTip { visible: closeBtn.hovered; text: qsTr("Close") }
-                                        }
-                                    }
-                                }
-                            }
-                            background: Rectangle {
-                                color: tabBtn.selected ? Theme.bgApp : tabBtn.hovered ? Theme.bgHover : Theme.bgSidebar
-                                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.border }
-                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border; visible: !tabBtn.selected }
-                            }
-                        }
-                    }
-                }
-            }
-            // New terminal, at the end of the strip.
-            Rectangle {
-                id: plusButton
-                anchors.right: parent.right
-                height: parent.height
-                width: Theme.sizeControlMd + 2
-                color: Theme.bgSidebar
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
-                SxIconButton {
-                    anchors.centerIn: parent
-                    iconName: "plus"
-                    size: Theme.sizeControlSm + 2
-                    iconSize: Theme.sizeIconSm
-                    tooltip: qsTr("New terminal")
-                    onClicked: { root.newTab(); Qt.callLater(root.focusTerminal) }
-                }
-            }
-        }
-
         // The shells: all alive, one shown.
         Item {
             Layout.fillWidth: true
@@ -152,7 +78,8 @@ Item {
                     required property int index
                     required property string cwd
                     anchors.fill: parent
-                    anchors.margins: Theme.spaceSm
+                    anchors.margins: Theme.spaceMd
+                    anchors.topMargin: Theme.spaceXs
                     anchors.rightMargin: Theme.spaceXs
                     visible: index === root.current
                     active: visible && root.active

@@ -22,6 +22,25 @@ Item {
     }
     readonly property bool showPreview: Editor.markdown && preview
 
+    // Open files as tabs, for the panel's header (the frame takes this item).
+    readonly property Item header: SxPanelTabs {
+        emptyTitle: qsTr("Editor")
+        emptyIcon: "file"
+        addTip: qsTr("Open file")
+        onAddRequested: Workspace.panelRequested("files")
+        model: Editor.documents
+        delegate: SxPanelTab {
+            required property var modelData
+            required property int index
+            iconName: "file"
+            text: modelData.name
+            current: index === Editor.current
+            dirty: modelData.dirty
+            onClicked: Editor.current = index
+            onCloseRequested: root.closeTab(index)
+        }
+    }
+
     // Text arrives from C++ only on open/switch/reload; typing goes back via edit().
     property bool loading: false
     property string loadedPath: ""
@@ -44,79 +63,6 @@ Item {
         spacing: 0
         visible: Editor.documents.length > 0
 
-        // Tabs
-        Flickable {
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.sizeControlMd + 2
-            contentWidth: tabRow.implicitWidth
-            flickableDirection: Flickable.HorizontalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            Row {
-                id: tabRow
-                height: parent.height
-                Repeater {
-                    model: Editor.documents
-                    delegate: T.AbstractButton {
-                        id: tabBtn
-                        required property var modelData
-                        required property int index
-                        readonly property bool selected: index === Editor.current
-                        height: tabRow.height
-                        implicitWidth: tabContent.implicitWidth + Theme.spaceMd + Theme.spaceXs
-                        hoverEnabled: true
-                        onClicked: Editor.current = index
-                        Accessible.name: modelData.name
-                        contentItem: Item {
-                            Row {
-                                id: tabContent
-                                anchors.verticalCenter: parent.verticalCenter
-                                x: Theme.spaceMd
-                                spacing: Theme.spaceXs + 2
-                                SxLabel {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: tabBtn.modelData.name
-                                    font.pixelSize: Theme.fontSizeSm
-                                    color: tabBtn.selected ? Theme.textPrimary : Theme.textSecondary
-                                }
-                                // Dirty dot, a close button on hover.
-                                Item {
-                                    width: 16; height: 16
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    Rectangle {
-                                        anchors.centerIn: parent
-                                        visible: tabBtn.modelData.dirty && !(tabBtn.hovered || closeBtn.hovered)
-                                        width: 6; height: 6; radius: 3
-                                        color: Theme.textSecondary
-                                    }
-                                    T.AbstractButton {
-                                        id: closeBtn
-                                        anchors.fill: parent
-                                        visible: tabBtn.hovered || hovered || tabBtn.selected && !tabBtn.modelData.dirty
-                                        hoverEnabled: true
-                                        onClicked: root.closeTab(tabBtn.index)
-                                        contentItem: SxIcon { name: "x"; size: 12; color: closeBtn.hovered ? Theme.textPrimary : Theme.textMuted }
-                                        background: Rectangle { radius: Theme.radiusXs; color: closeBtn.hovered ? Theme.bgHover : "transparent" }
-                                        SxToolTip { visible: closeBtn.hovered; text: qsTr("Close") }
-                                    }
-                                }
-                            }
-                        }
-                        background: Rectangle {
-                            color: tabBtn.selected ? Theme.bgApp : tabBtn.hovered ? Theme.bgHover : Theme.bgSidebar
-                            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.border }
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                width: parent.width; height: 1
-                                color: Theme.border
-                                visible: !tabBtn.selected
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Path, view switch, save
         RowLayout {
             Layout.fillWidth: true
@@ -124,13 +70,21 @@ Item {
             Layout.leftMargin: Theme.spaceMd
             Layout.rightMargin: Theme.spaceSm
             spacing: Theme.spaceSm
+            // Where the file is (a file at the top of the project needs no path).
             SxLabel {
                 Layout.fillWidth: true
-                text: Editor.path
-                mono: true
-                muted: true
-                font.pixelSize: Theme.fontSizeXs
-                elide: Text.ElideMiddle
+                opacity: Editor.path.indexOf("/") >= 0 ? 1 : 0
+                textFormat: Text.StyledText
+                text: {
+                    const parts = Editor.path.split("/")
+                    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                    const dirs = parts.slice(0, -1).map(esc).join("<font color='" + Theme.borderStrong + "'>&nbsp;/&nbsp;</font>")
+                    return (dirs.length > 0 ? "<font color='" + Theme.textMuted + "'>" + dirs + "</font><font color='" + Theme.borderStrong + "'>&nbsp;/&nbsp;</font>" : "")
+                        + esc(parts[parts.length - 1])
+                }
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontSizeSm
+                elide: Text.ElideLeft
             }
             SxSegmented {
                 visible: Editor.markdown

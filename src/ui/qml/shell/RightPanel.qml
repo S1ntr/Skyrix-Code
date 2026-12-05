@@ -44,7 +44,8 @@ Rectangle {
         Frame {
             id: terminalFrame
             panel: "terminal"; title: qsTr("Terminal"); icon: "terminal"
-            TerminalPanel { anchors.fill: parent; active: terminalFrame.visible }
+            headerItem: terminalPanel.header
+            TerminalPanel { id: terminalPanel; anchors.fill: parent; active: terminalFrame.visible }
         }
         Frame {
             id: filesFrame
@@ -55,7 +56,8 @@ Rectangle {
         }
         Frame {
             panel: "editor"; title: qsTr("Editor"); icon: "file"
-            EditorPanel { anchors.fill: parent }
+            headerItem: editorPanel.header
+            EditorPanel { id: editorPanel; anchors.fill: parent }
         }
         Frame {
             panel: "session"; title: qsTr("Session"); icon: "activity"
@@ -133,6 +135,9 @@ Rectangle {
         property string title
         property string icon
         property bool refreshable: false
+        // The panel's own header content (its tabs); else the icon and title.
+        property Item headerItem: null
+        onHeaderItemChanged: if (headerItem) { headerItem.parent = headSlot; headerItem.anchors.fill = headSlot }
         signal refreshRequested()
         default property alias content: body.data
         readonly property var cell: area.geometry.panels[panel]
@@ -150,15 +155,22 @@ Rectangle {
             height: Theme.sizeControlMd + Theme.spaceSm
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: Theme.spaceMd
+                anchors.leftMargin: frame.headerItem ? Theme.spaceXs + 2 : Theme.spaceMd
                 anchors.rightMargin: Theme.spaceSm
                 spacing: Theme.spaceXs
                 // Icon and title: the drag handle (the buttons stay out of it).
                 Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    SxIcon { id: headIcon; anchors.verticalCenter: parent.verticalCenter; name: frame.icon; size: Theme.sizeIconSm; color: Theme.textMuted }
+                    Item {
+                        id: headSlot
+                        anchors.fill: parent
+                        // Tabs take the width they need; the rest of the row still drags.
+                        z: 1
+                    }
+                    SxIcon { id: headIcon; visible: !frame.headerItem; anchors.verticalCenter: parent.verticalCenter; name: frame.icon; size: Theme.sizeIconSm; color: Theme.textMuted }
                     SxLabel {
+                        visible: !frame.headerItem
                         anchors.left: headIcon.right
                         anchors.leftMargin: Theme.spaceXs + Theme.spaceXxs
                         anchors.right: parent.right
@@ -197,11 +209,10 @@ Rectangle {
                 }
             }
         }
-        Rectangle { y: header.height; width: parent.width; height: 1; color: Theme.border }
         Item {
             id: body
             anchors.fill: parent
-            anchors.topMargin: header.height + 1
+            anchors.topMargin: header.height
             clip: true
         }
     }
