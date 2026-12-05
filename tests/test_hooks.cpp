@@ -103,6 +103,50 @@ private slots:
         f.close();
         QVERIFY(hooksFingerprint(one) != hooksFingerprint(loadHooks(dir.path(), {})));
     }
+
+    void settingsForTheCliSkipItsOwnFiles()
+    {
+        QTemporaryDir dir;
+        auto write = [&](const QString &rel, const QByteArray &json) {
+            QDir().mkpath(QFileInfo(dir.filePath(rel)).path());
+            QFile f(dir.filePath(rel));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(json);
+        };
+        write(
+            ".skyrix/settings.json",
+            q("{'hooks':{'PreToolUse':[{'matcher':'Bash','hooks':[{'type':'command','command':'a',"
+              "'timeout':5}]}]}}"));
+        write(".claude/settings.json",
+              q("{'hooks':{'Stop':[{'hooks':[{'type':'command','command':'claude-own'}]}]}}"));
+        write("user/settings.json",
+              q("{'hooks':{'PreToolUse':[{'matcher':'Bash','hooks':[{'type':'command','command':'u'"
+                "}]}],"
+                "'Stop':[{'hooks':[{'type':'command','command':'done'}]}]}}"));
+        const auto all = loadHooks(dir.path(), dir.filePath("user/settings.json"));
+        QCOMPARE(all.size(), 4);
+        const QJsonObject s = hooksSettingsForCli(all, dir.path());
+        const QJsonObject events = s["hooks"].toObject();
+        // One Bash group with both commands, the user's Stop hook, not .claude's own.
+        const QJsonArray pre = events["PreToolUse"].toArray();
+        QCOMPARE(pre.size(), 1);
+        QCOMPARE(pre[0].toObject()["matcher"].toString(), QStringLiteral("Bash"));
+        const QJsonArray cmds = pre[0].toObject()["hooks"].toArray();
+        QCOMPARE(cmds.size(), 2);
+        QCOMPARE(cmds[0].toObject()["command"].toString(), QStringLiteral("a"));
+        QCOMPARE(cmds[0].toObject()["timeout"].toInt(), 5);
+        QCOMPARE(cmds[0].toObject()["type"].toString(), QStringLiteral("command"));
+        QCOMPARE(cmds[1].toObject()["command"].toString(), QStringLiteral("u"));
+        const QJsonArray stop = events["Stop"].toArray();
+        QCOMPARE(stop.size(), 1);
+        QVERIFY(!stop[0].toObject().contains("matcher"));
+        QCOMPARE(stop[0].toObject()["hooks"].toArray().size(), 1);
+        QCOMPARE(stop[0].toObject()["hooks"].toArray()[0].toObject()["command"].toString(),
+                 QStringLiteral("done"));
+        // The same format the native agent reads.
+        QCOMPARE(parseHooks(s, "user", "x").size(), 3);
+        QVERIFY(hooksSettingsForCli({}, dir.path()).isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestHooks)

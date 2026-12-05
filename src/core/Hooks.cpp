@@ -95,6 +95,41 @@ QList<HookCommand> loadHooks(const QString &projectRoot, const QString &userSett
     return out;
 }
 
+QJsonObject hooksSettingsForCli(const QList<HookCommand> &hooks, const QString &projectRoot)
+{
+    // Claude Code reads the project's .claude settings itself: those would run twice.
+    const QString claudeDir =
+        projectRoot.isEmpty() ? QString() : QDir::cleanPath(QDir(projectRoot).filePath(".claude"));
+    QJsonObject events;
+    for (const HookCommand &h : hooks) {
+        if (!claudeDir.isEmpty() &&
+            QDir::cleanPath(h.file).startsWith(claudeDir + QLatin1Char('/'), Qt::CaseInsensitive))
+            continue;
+        QJsonArray groups = events.value(h.event).toArray();
+        const QJsonObject command{
+            {"type", "command"}, {"command", h.command}, {"timeout", h.timeoutSec}};
+        bool added = false;
+        for (qsizetype i = 0; i < groups.size() && !added; ++i) {
+            QJsonObject g = groups[i].toObject();
+            if (g.value("matcher").toString() != h.matcher)
+                continue;
+            QJsonArray list = g.value("hooks").toArray();
+            list.append(command);
+            g.insert("hooks", list);
+            groups[i] = g;
+            added = true;
+        }
+        if (!added) {
+            QJsonObject g{{"hooks", QJsonArray{command}}};
+            if (!h.matcher.isEmpty())
+                g.insert("matcher", h.matcher);
+            groups.append(g);
+        }
+        events.insert(h.event, groups);
+    }
+    return events.isEmpty() ? QJsonObject() : QJsonObject{{"hooks", events}};
+}
+
 QString hooksFingerprint(const QList<HookCommand> &hooks)
 {
     QCryptographicHash h(QCryptographicHash::Sha256);

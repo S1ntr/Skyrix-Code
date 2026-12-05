@@ -33,6 +33,10 @@ QList<HookCommand> parseHooks(const QJsonObject &settings, const QString &scope,
                               const QString &file);
 // All hooks for a project, project files first.
 QList<HookCommand> loadHooks(const QString &projectRoot, const QString &userSettingsFile);
+// The hooks an official CLI does not read itself, in Claude Code's settings format again
+// ({"hooks": {event: [{matcher, hooks: [{type: command, command, timeout}]}]}}), for its
+// --settings: everything but the project's .claude files. Empty when there are none.
+QJsonObject hooksSettingsForCli(const QList<HookCommand> &hooks, const QString &projectRoot);
 // A fingerprint of the project's own hooks: approving them approves exactly these.
 QString hooksFingerprint(const QList<HookCommand> &hooks);
 bool hookMatches(const HookCommand &hook, const QString &event, const QString &toolName);

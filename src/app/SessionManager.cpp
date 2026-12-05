@@ -1371,9 +1371,14 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         adaptAgentRequest(sessionId, req);
     // An official CLI gets the user's rules and the side chat's message tool (MCP bridge).
     if (cliTools) {
-        if (!side && !session->isAgent()) // Skyrix's own subagents, through --agents
+        if (!side && !session->isAgent()) { // Skyrix's own subagents, through --agents
             req.agentsJson =
                 claudeAgentsJson(agentDefinitions(QDir::cleanPath(proj->path), agentsDir()));
+            // Skyrix's hooks (the project's once approved, the user's); .claude it reads itself.
+            const QString root = QDir::cleanPath(proj->path);
+            if (const QJsonObject s = hooksSettingsForCli(activeHooks(root), root); !s.isEmpty())
+                req.settingsJson = QJsonDocument(s).toJson(QJsonDocument::Compact);
+        }
         req.allowedTools = cliRules(m_permissions.rules(), QStringLiteral("allow"));
         req.disallowedTools = cliRules(m_permissions.rules(), QStringLiteral("deny"));
         const QString relayName = side ? QStringLiteral("send_to_main")

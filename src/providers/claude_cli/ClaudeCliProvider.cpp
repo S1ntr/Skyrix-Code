@@ -673,12 +673,28 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             args << QStringLiteral("--agents") << agentsFile->fileName();
         }
     }
+    // Skyrix's own hooks (.skyrix/settings.json once approved, the user's): official --settings.
+    QTemporaryFile *settingsFile = nullptr;
+    if (!request.settingsJson.isEmpty()) {
+        settingsFile =
+            new QTemporaryFile(QDir::tempPath() + QStringLiteral("/skyrix-settings-XXXXXX.json"));
+        if (settingsFile->open()) {
+            settingsFile->write(request.settingsJson);
+            settingsFile->flush();
+            args << QStringLiteral("--settings") << settingsFile->fileName();
+            // The variable Skyrix's hooks know the project folder by (Claude Code sets its own).
+            acc.env.insert(QStringLiteral("SKYRIX_PROJECT_DIR"),
+                           QDir::toNativeSeparators(request.workingDirectory));
+        }
+    }
     auto *s = new Stream(acc, args, promptFor(request, !resume), request.workingDirectory,
                          m_limitSink, onOutcome, parent);
     if (appendFile)
         appendFile->setParent(s); // removed with the turn
     if (agentsFile)
         agentsFile->setParent(s);
+    if (settingsFile)
+        settingsFile->setParent(s);
     if (bridge)
         s->setBridge(bridge, request.runHostTool);
     QTimer::singleShot(0, s, &Stream::start);

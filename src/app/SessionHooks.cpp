@@ -2,7 +2,8 @@
 // native agent's work: before and after a tool call, when a prompt is sent, when a session
 // starts, when the agent stops and when it waits for the user. A project's own hooks run
 // only after the user approved them (they are commands from the repository); the user's
-// own settings file is trusted. Official CLI sources run their own hooks.
+// own settings file is trusted. Official CLI sources run them themselves (the same hooks go to
+// the CLI as --settings, see startTurn; it reads the project's .claude files itself).
 
 #include "app/SessionManager.h"
 
@@ -138,7 +139,8 @@ QList<HookCommand> SessionManager::activeHooks(const QString &root) const
 bool SessionManager::runHooks(const QString &sessionId, const QString &event, const QString &tool,
                               QJsonObject payload, std::function<void(const HookOutcome &)> done)
 {
-    // Official CLI sources run their own hooks; subagents and side chats keep to the task.
+    // Official CLI sources run the hooks themselves (--settings); subagents and side chats keep
+    // to the task.
     const auto s = m_store.session(sessionId);
     if (!s || s->isSide())
         return false;

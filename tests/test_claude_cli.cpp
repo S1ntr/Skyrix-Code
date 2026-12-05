@@ -313,6 +313,7 @@ private slots:
         r.sessionKey = "s1";
         r.workingDirectory = m_dir.path();
         r.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "hi there"}}};
+        r.settingsJson = "{}"; // Skyrix's hooks go to the CLI as --settings <file>
         ProviderStream *s = p.stream(r, this);
         QSignalSpy finished(s, &ProviderStream::finished);
         QSignalSpy events(s, &ProviderStream::event);
@@ -322,6 +323,8 @@ private slots:
         QVERIFY(events.size() > 5);
 
         const QString args = readFile("args.txt");
+        QVERIFY(args.contains("--settings"));
+        QVERIFY(args.contains("skyrix-settings-"));
         QVERIFY(args.contains("--output-format stream-json"));
         QVERIFY(args.contains("--permission-mode acceptEdits"));
         QVERIFY(args.contains("--session-id"));
