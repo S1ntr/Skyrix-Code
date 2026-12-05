@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QMap>
 
+#include "providers/EffortRetry.h"
 #include "providers/openai/ChatCompletions.h"
 
 namespace skyrix::openai {
@@ -61,10 +62,17 @@ private:
     QString m_openKind;
 };
 
+// OpenAI's model list says nothing about reasoning: every model is offered an effort, and
+// one whose API refuses it is remembered without (EffortRetryStream).
 class ResponsesProvider : public CompatProvider {
 public:
     using CompatProvider::CompatProvider;
+    QList<ModelInfo> models() const override;
     ProviderStream *stream(const ChatRequest &request, QObject *parent) override;
+    void setEffortMemory(std::shared_ptr<EffortMemory> m) { m_effort = std::move(m); }
+
+private:
+    std::shared_ptr<EffortMemory> m_effort;
 };
 
 } // namespace skyrix::openai

@@ -67,6 +67,7 @@ add_library(skyrix_core STATIC
   src/providers/codex_cli/CodexInfo.cpp src/providers/codex_cli/CodexInfo.h
   src/providers/codex_cli/CodexProvider.cpp src/providers/codex_cli/CodexProvider.h
   src/providers/acp/AcpProvider.cpp src/providers/acp/AcpProvider.h
+  src/providers/EffortRetry.cpp src/providers/EffortRetry.h
   src/providers/claude_cli/PermissionBridge.cpp src/providers/claude_cli/PermissionBridge.h
   src/providers/ProviderConnector.cpp src/providers/ProviderConnector.h
   src/core/Database.cpp src/core/Database.h

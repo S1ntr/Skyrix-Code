@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QList>
 
+#include "providers/EffortRetry.h"
 #include "providers/IProvider.h"
 #include "providers/SseStream.h"
 
@@ -58,7 +59,9 @@ public:
 
     QString id() const override { return QStringLiteral("google"); }
     QString displayName() const override { return QStringLiteral("Google Gemini"); }
-    QList<ModelInfo> models() const override { return m_models; }
+    // Thinking models (as the model list says) are offered an effort; one whose API refuses
+    // the level is remembered without (EffortRetryStream).
+    QList<ModelInfo> models() const override;
     bool isConfigured() const override { return !m_apiKey.isEmpty(); }
     void setApiKey(const QString &key) override { m_apiKey = key; }
     void setModels(QList<ModelInfo> models) override { m_models = std::move(models); }
@@ -66,6 +69,7 @@ public:
     ProviderStream *stream(const ChatRequest &request, QObject *parent) override;
     void testConnection(std::function<void(bool, QString)> done) override;
     void setTransportOptions(TransportOptions o) { m_options = o; }
+    void setEffortMemory(std::shared_ptr<EffortMemory> m) { m_effort = std::move(m); }
 
 private:
     QString base() const;
@@ -74,6 +78,7 @@ private:
     QString m_apiKey;
     QList<ModelInfo> m_models;
     TransportOptions m_options;
+    std::shared_ptr<EffortMemory> m_effort;
 };
 
 } // namespace skyrix::gemini

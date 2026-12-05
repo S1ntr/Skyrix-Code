@@ -232,12 +232,31 @@ int main(int argc, char *argv[])
                                     .toUtf8())
             .array());
     skyrix::ProviderRegistry registry;
+    // Models whose API refused a reasoning setting (learned, kept between runs).
+    auto effortMemory = std::make_shared<skyrix::EffortMemory>();
+    {
+        skyrix::SessionStore store(database.connectionName());
+        effortMemory->load(store.setting(QStringLiteral("effort.rejected"))
+                               .split(QLatin1Char(' '), Qt::SkipEmptyParts));
+        const QString conn = database.connectionName();
+        effortMemory->save = [conn](const QStringList &keys) {
+            skyrix::SessionStore(conn).setSetting(QStringLiteral("effort.rejected"),
+                                                  keys.join(QLatin1Char(' ')));
+        };
+    }
     registry.add(std::make_unique<skyrix::anthropic::Provider>(&nam));
-    registry.add(std::make_unique<skyrix::gemini::Provider>(&nam));
+    {
+        auto gemini = std::make_unique<skyrix::gemini::Provider>(&nam);
+        gemini->setEffortMemory(effortMemory);
+        registry.add(std::move(gemini));
+    }
     // OpenAI itself speaks the Responses API; the rest of the OpenAI-compatible family Chat
     // Completions. Registered first: the registry keeps the first provider of an id.
-    if (const skyrix::ProviderSpec *openAi = skyrix::findProviderSpec(QStringLiteral("openai")))
-        registry.add(std::make_unique<skyrix::openai::ResponsesProvider>(&nam, *openAi));
+    if (const skyrix::ProviderSpec *openAi = skyrix::findProviderSpec(QStringLiteral("openai"))) {
+        auto openai = std::make_unique<skyrix::openai::ResponsesProvider>(&nam, *openAi);
+        openai->setEffortMemory(effortMemory);
+        registry.add(std::move(openai));
+    }
     for (const skyrix::ProviderSpec &spec : skyrix::providerSpecs()) {
         if (registry.provider(spec.id))
             continue;

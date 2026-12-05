@@ -367,20 +367,49 @@ QJsonArray ResponsesDecoder::assistantContent() const
 
 // --- Provider ----------------------------------------------------------------
 
+QList<ModelInfo> ResponsesProvider::models() const
+{
+    QList<ModelInfo> out = m_models;
+    for (ModelInfo &m : out) {
+        if (m.supportsEffort || (m_effort && m_effort->rejected(id() + QLatin1Char('/') + m.id)))
+            continue;
+        m.supportsEffort = true;
+        if (m.effortLevels.isEmpty())
+            m.effortLevels = {QStringLiteral("low"), QStringLiteral("medium"),
+                              QStringLiteral("high")};
+    }
+    return out;
+}
+
 ProviderStream *ResponsesProvider::stream(const ChatRequest &request, QObject *parent)
 {
     ModelInfo model;
-    for (const ModelInfo &m : m_models)
+    for (const ModelInfo &m : models())
         if (m.id == request.model)
             model = m;
-    const QJsonObject body = buildResponsesBody(request, model);
-    QNetworkRequest req =
-        authorizedRequest(m_spec, QStringLiteral("/v1/responses"), m_apiKey, {}, m_baseUrl);
-    auto *s = new SseStream(
-        m_nam, req, QJsonDocument(body).toJson(QJsonDocument::Compact),
-        [] { return std::make_unique<ResponsesDecoder>(); }, m_options, parent);
-    QTimer::singleShot(0, s, &SseStream::start); // let the caller connect signals first
-    return s;
+    auto make = [this, request, model](bool withEffort, QObject *owner) -> ProviderStream * {
+        ModelInfo m = model;
+        m.supportsEffort = m.supportsEffort && withEffort;
+        const QJsonObject body = buildResponsesBody(request, m);
+        QNetworkRequest req =
+            authorizedRequest(m_spec, QStringLiteral("/v1/responses"), m_apiKey, {}, m_baseUrl);
+        auto *s = new SseStream(
+            m_nam, req, QJsonDocument(body).toJson(QJsonDocument::Compact),
+            [] { return std::make_unique<ResponsesDecoder>(); }, m_options, owner);
+        QTimer::singleShot(0, s, &SseStream::start); // let the caller connect signals first
+        return s;
+    };
+    if (!model.supportsEffort || request.effort.isEmpty() || request.effort == QLatin1String("off"))
+        return make(false, parent);
+    const QString key = id() + QLatin1Char('/') + model.id;
+    std::shared_ptr<EffortMemory> memory = m_effort;
+    return new EffortRetryStream(
+        make, QStringLiteral("reasoning"),
+        [memory, key] {
+            if (memory)
+                memory->reject(key);
+        },
+        parent);
 }
 
 } // namespace skyrix::openai

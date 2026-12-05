@@ -169,8 +169,17 @@ QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
         body.insert("systemInstruction",
                     QJsonObject{{"parts", QJsonArray{QJsonObject{{"text", request.system}}}}});
     QJsonObject config;
+    QJsonObject thinking;
     if (model.thinking != ThinkingMode::None && request.showThinking)
-        config.insert("thinkingConfig", QJsonObject{{"includeThoughts", true}});
+        thinking.insert("includeThoughts", true);
+    // The effort as Gemini's thinking level (it has low, medium and high).
+    if (model.supportsEffort && !request.effort.isEmpty() && request.effort != QLatin1String("off"))
+        thinking.insert("thinkingLevel", request.effort == QLatin1String("low") ||
+                                                 request.effort == QLatin1String("medium")
+                                             ? request.effort
+                                             : QStringLiteral("high"));
+    if (!thinking.isEmpty())
+        config.insert("thinkingConfig", thinking);
     if (!config.isEmpty())
         body.insert("generationConfig", config);
     return body;
@@ -355,23 +364,51 @@ QString Provider::base() const
     return b;
 }
 
+QList<ModelInfo> Provider::models() const
+{
+    QList<ModelInfo> out = m_models;
+    for (ModelInfo &m : out) {
+        if (m.thinking == ThinkingMode::None || m.supportsEffort ||
+            (m_effort && m_effort->rejected(id() + QLatin1Char('/') + m.id)))
+            continue;
+        m.supportsEffort = true;
+        m.effortLevels = {QStringLiteral("low"), QStringLiteral("medium"), QStringLiteral("high")};
+    }
+    return out;
+}
+
 ProviderStream *Provider::stream(const ChatRequest &chat, QObject *parent)
 {
     ModelInfo info;
     info.id = chat.model;
-    for (const ModelInfo &m : m_models)
+    for (const ModelInfo &m : models())
         if (m.id == chat.model)
             info = m;
-    QUrlQuery q;
-    q.addQueryItem(QStringLiteral("alt"), QStringLiteral("sse"));
-    const QNetworkRequest req =
-        request(base(), QStringLiteral("/v1beta/models/%1:streamGenerateContent").arg(chat.model),
-                m_apiKey, q);
-    auto *s = new SseStream(
-        m_nam, req, QJsonDocument(buildBody(chat, info)).toJson(QJsonDocument::Compact),
-        [] { return std::make_unique<Decoder>(); }, m_options, parent);
-    QTimer::singleShot(0, s, &SseStream::start); // let the caller connect signals first
-    return s;
+    auto make = [this, chat, info](bool withEffort, QObject *owner) -> ProviderStream * {
+        ModelInfo m = info;
+        m.supportsEffort = m.supportsEffort && withEffort;
+        QUrlQuery q;
+        q.addQueryItem(QStringLiteral("alt"), QStringLiteral("sse"));
+        const QNetworkRequest req = request(
+            base(), QStringLiteral("/v1beta/models/%1:streamGenerateContent").arg(chat.model),
+            m_apiKey, q);
+        auto *s = new SseStream(
+            m_nam, req, QJsonDocument(buildBody(chat, m)).toJson(QJsonDocument::Compact),
+            [] { return std::make_unique<Decoder>(); }, m_options, owner);
+        QTimer::singleShot(0, s, &SseStream::start); // let the caller connect signals first
+        return s;
+    };
+    if (!info.supportsEffort || chat.effort.isEmpty() || chat.effort == QLatin1String("off"))
+        return make(false, parent);
+    const QString key = id() + QLatin1Char('/') + info.id;
+    std::shared_ptr<EffortMemory> memory = m_effort;
+    return new EffortRetryStream(
+        make, QStringLiteral("thinking"),
+        [memory, key] {
+            if (memory)
+                memory->reject(key);
+        },
+        parent);
 }
 
 void Provider::testConnection(std::function<void(bool, QString)> done)
