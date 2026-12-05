@@ -134,90 +134,170 @@ ColumnLayout {
         }
         Keys.onEscapePressed: page.creating = false
 
-        RowLayout {
+        // Fixed header: back, title with what this is, the action; a line below it.
+        ColumnLayout {
             Layout.fillWidth: true
-            spacing: Theme.spaceSm
-            SxIconButton { iconName: "chevron-left"; tooltip: qsTr("Back"); onClicked: page.creating = false }
-            SxLabel { Layout.fillWidth: true; text: qsTr("New provider"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
-            SxButton { text: qsTr("Create provider"); variant: "primary"; enabled: form.ready; onClicked: form.create() }
+            spacing: Theme.spaceMd
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.spaceSm
+                SxIconButton { iconName: "chevron-left"; tooltip: qsTr("Back"); onClicked: page.creating = false }
+                Column {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    SxLabel { text: qsTr("New provider"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
+                    SxLabel { text: qsTr("Connect any server that speaks the OpenAI API. Its models load from the server automatically."); secondary: true; font.pixelSize: Theme.fontSizeSm }
+                }
+                SxButton { text: qsTr("Create provider"); iconName: "check"; variant: "primary"; enabled: form.ready; onClicked: form.create() }
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
         }
 
         Flickable {
             id: formFlick
             Layout.fillWidth: true
             Layout.fillHeight: true
-            contentHeight: fields.implicitHeight
+            contentHeight: fields.implicitHeight + Theme.spaceXl
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             T.ScrollBar.vertical: SxScrollBar {}
             Column {
                 id: fields
-                width: Math.min(formFlick.width, 560)
-                spacing: Theme.spaceLg
+                width: Math.min(formFlick.width - Theme.spaceSm, 620)
+                spacing: Theme.spaceXl
 
-                Column {
+                // A titled card of fields.
+                component Section: Column {
+                    property string title
+                    default property alias content: cardBody.data
                     width: parent.width
-                    spacing: Theme.spaceXs
-                    SxLabel { text: qsTr("Name"); font.weight: Theme.fontWeightMedium }
-                    SxTextField {
-                        id: nameField
+                    spacing: Theme.spaceSm
+                    SxLabel { text: parent.title; muted: true; font.pixelSize: Theme.fontSizeSm; font.weight: Theme.fontWeightMedium }
+                    Rectangle {
                         width: parent.width
-                        placeholderText: qsTr("e.g. My server")
-                        onAccepted: urlField.forceActiveFocus()
+                        height: cardBody.implicitHeight + 2 * Theme.spaceLg
+                        radius: Theme.radiusLg
+                        color: Theme.bgSurface
+                        border.width: 1
+                        border.color: Theme.border
+                        Column {
+                            id: cardBody
+                            x: Theme.spaceLg
+                            y: Theme.spaceLg
+                            width: parent.width - 2 * Theme.spaceLg
+                            spacing: Theme.spaceLg
+                        }
                     }
                 }
-                Column {
+                component Field: Column {
+                    property string label
+                    property string hint
+                    property bool error: false
+                    default property alias control: slot.data
                     width: parent.width
-                    spacing: Theme.spaceXs
-                    SxLabel { text: qsTr("API"); font.weight: Theme.fontWeightMedium }
-                    SxSegmented { options: [{ id: "openai", label: qsTr("OpenAI-compatible") }]; currentId: "openai" }
+                    spacing: Theme.spaceXs + 2
+                    SxLabel { text: parent.label; font.weight: Theme.fontWeightMedium }
+                    Item { id: slot; width: parent.width; height: childrenRect.height }
                     SxLabel {
+                        visible: parent.hint.length > 0
                         width: parent.width
-                        text: qsTr("Chat Completions and a model list, as vLLM, LiteLLM, Together, Fireworks and most local servers offer.")
-                        secondary: true
+                        text: parent.hint
+                        color: parent.error ? Theme.danger : Theme.textMuted
                         font.pixelSize: Theme.fontSizeSm
                         wrapMode: Text.Wrap
                         elide: Text.ElideNone
                     }
                 }
-                Column {
-                    width: parent.width
-                    spacing: Theme.spaceXs
-                    SxLabel { text: qsTr("Base URL"); font.weight: Theme.fontWeightMedium }
-                    SxTextField {
-                        id: urlField
-                        width: parent.width
-                        placeholderText: "https://api.example.com/v1"
-                        onAccepted: keyField.forceActiveFocus()
+
+                Section {
+                    title: qsTr("Provider")
+                    Field {
+                        label: qsTr("Name")
+                        hint: qsTr("Shown in the model picker and in usage.")
+                        SxTextField {
+                            id: nameField
+                            width: parent.width
+                            placeholderText: qsTr("e.g. My server")
+                            onAccepted: urlField.forceActiveFocus()
+                        }
                     }
-                    SxLabel {
-                        width: parent.width
-                        text: form.url.length > 0 && !form.urlOk ? qsTr("Starts with http:// or https://")
-                              : qsTr("The address before /chat/completions and /models, usually ending in /v1.")
-                        color: form.url.length > 0 && !form.urlOk ? Theme.danger : Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeSm
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
+                    Field {
+                        label: qsTr("API")
+                        // The one interface there is today, shown as the chosen option.
+                        Rectangle {
+                            width: parent.width
+                            height: apiRow.implicitHeight + 2 * Theme.spaceMd
+                            radius: Theme.radiusMd
+                            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.07)
+                            border.width: 1
+                            border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55)
+                            RowLayout {
+                                id: apiRow
+                                x: Theme.spaceMd
+                                width: parent.width - 2 * Theme.spaceMd
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: Theme.spaceMd
+                                Rectangle {
+                                    width: 32; height: 32; radius: Theme.radiusMd
+                                    color: Theme.bgActive
+                                    SxIcon { anchors.centerIn: parent; name: "plug"; size: Theme.sizeIconMd; color: Theme.textPrimary }
+                                }
+                                Column {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    SxLabel { text: qsTr("OpenAI-compatible"); font.weight: Theme.fontWeightMedium }
+                                    SxLabel {
+                                        width: parent.width
+                                        text: qsTr("Chat Completions with a model list: vLLM, LiteLLM, Together, Fireworks and most local servers.")
+                                        secondary: true
+                                        font.pixelSize: Theme.fontSizeSm
+                                        wrapMode: Text.Wrap
+                                        elide: Text.ElideNone
+                                    }
+                                }
+                                SxIcon { name: "check"; size: Theme.sizeIconMd; color: Theme.accent }
+                            }
+                        }
                     }
                 }
-                Column {
-                    width: parent.width
-                    spacing: Theme.spaceXs
-                    SxLabel { text: qsTr("API key"); font.weight: Theme.fontWeightMedium }
-                    SxTextField {
-                        id: keyField
-                        width: parent.width
-                        echoMode: TextInput.Password
-                        placeholderText: qsTr("Optional")
-                        onAccepted: form.create()
+
+                Section {
+                    title: qsTr("Connection")
+                    Field {
+                        label: qsTr("Base URL")
+                        error: form.url.length > 0 && !form.urlOk
+                        hint: error ? qsTr("Starts with http:// or https://")
+                                    : form.urlOk ? qsTr("Requests go to %1/chat/completions").arg(form.url.replace(/\/+$/, ""))
+                                                 : qsTr("The address before /chat/completions, usually ending in /v1.")
+                        SxTextField {
+                            id: urlField
+                            width: parent.width
+                            iconName: "globe"
+                            placeholderText: "https://api.example.com/v1"
+                            onAccepted: keyField.forceActiveFocus()
+                        }
                     }
-                    SxLabel {
-                        width: parent.width
-                        text: qsTr("Leave empty for a server without a key. Keys are kept in the system's secure storage.")
-                        secondary: true
-                        font.pixelSize: Theme.fontSizeSm
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
+                    Field {
+                        label: qsTr("API key")
+                        hint: qsTr("Optional. Leave empty for a server without a key; keys stay in the system's secure storage.")
+                        RowLayout {
+                            width: parent.width
+                            spacing: Theme.spaceXs
+                            SxTextField {
+                                id: keyField
+                                Layout.fillWidth: true
+                                iconName: "key"
+                                echoMode: showKey.checked ? TextInput.Normal : TextInput.Password
+                                placeholderText: qsTr("Optional")
+                                onAccepted: form.create()
+                            }
+                            SxIconButton {
+                                id: showKey
+                                checkable: true
+                                iconName: checked ? "eye-off" : "eye"
+                                tooltip: checked ? qsTr("Hide key") : qsTr("Show key")
+                            }
+                        }
                     }
                 }
             }
