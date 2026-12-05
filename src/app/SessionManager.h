@@ -323,6 +323,9 @@ private:
             QJsonObject input;
         };
         QList<CliApproval> cliApprovals;
+        // Skyrix tools the CLI called that wait for the user (SessionHostTools): their answers.
+        QHash<QString, std::function<void(const QString &, bool)>> hostReplies;
+        int hostSeq = 0;
         // Summarising the conversation (/compact or automatic before a request).
         bool compacting = false;
         bool continueAfterCompact = false; // automatic: the request follows
@@ -383,6 +386,14 @@ private:
     QString sidePrompt(const QString &parentId) const;
     static QString conversationText(const QList<MessageRecord> &messages, qsizetype maxChars);
     static bool isRelayTool(const QString &name);
+    // Skyrix's tools for an official CLI source over the MCP bridge (SessionHostTools.cpp).
+    void offerHostTools(const QString &sessionId, ChatRequest &req, bool side, const QString &mode,
+                        const QString &root);
+    void runHostTool(const QString &sessionId, const QString &name, const QJsonObject &input,
+                     std::function<void(const QString &, bool)> reply);
+    void startHostTool(const QString &sessionId, const QString &name, const QJsonObject &input,
+                       std::function<void(const QString &, bool)> reply);
+    static bool isHostApproval(const QString &id);
     QString systemPrompt(const ProjectRecord &p, const QString &mode) const;
     std::optional<ProjectRecord> project(const QString &id) const;
 

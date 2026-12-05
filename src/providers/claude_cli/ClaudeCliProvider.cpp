@@ -662,17 +662,6 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             args << QStringLiteral("--append-system-prompt-file") << appendFile->fileName();
         }
     }
-    // Skyrix's subagents (.skyrix/agents, the user's): official --agents, from a file with -p.
-    QTemporaryFile *agentsFile = nullptr;
-    if (!request.agentsJson.isEmpty()) {
-        agentsFile =
-            new QTemporaryFile(QDir::tempPath() + QStringLiteral("/skyrix-agents-XXXXXX.json"));
-        if (agentsFile->open()) {
-            agentsFile->write(request.agentsJson);
-            agentsFile->flush();
-            args << QStringLiteral("--agents") << agentsFile->fileName();
-        }
-    }
     // Skyrix's own hooks (.skyrix/settings.json once approved, the user's): official --settings.
     QTemporaryFile *settingsFile = nullptr;
     if (!request.settingsJson.isEmpty()) {
@@ -705,8 +694,6 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
         mcpFile->setParent(s);
     if (appendFile)
         appendFile->setParent(s); // removed with the turn
-    if (agentsFile)
-        agentsFile->setParent(s);
     if (settingsFile)
         settingsFile->setParent(s);
     if (bridge)

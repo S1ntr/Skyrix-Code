@@ -1367,6 +1367,99 @@ private slots:
         QCOMPARE(h[1].toObject()["content"].toArray().size(), 1);
     }
 
+    void cliGetsSkyrixToolsNotItsOwnSubagents()
+    {
+        // The Claude plan: Skyrix's subagents and browser over the MCP bridge, the CLI's own
+        // Task tool off; Skyrix decides about each call, asking in the same approval card.
+        struct OpenStream : ProviderStream {
+            using ProviderStream::ProviderStream;
+            void cancel() override {}
+            void done()
+            {
+                emit finished(true, QJsonArray{QJsonObject{{"type", "text"}, {"text", "ok"}}},
+                              "end_turn");
+            }
+        };
+        struct HostProvider : IProvider {
+            ChatRequest last;
+            QPointer<OpenStream> current;
+            QString id() const override { return "cli-host"; }
+            QString displayName() const override { return "CLI"; }
+            QList<ModelInfo> models() const override
+            {
+                ModelInfo m;
+                m.id = "sub:host:a";
+                m.provider = "cli-host";
+                return {m};
+            }
+            bool isConfigured() const override { return true; }
+            void setApiKey(const QString &) override {}
+            void setModels(QList<ModelInfo>) override {}
+            void setBaseUrl(const QString &) override {}
+            bool runsOwnTools() const override { return true; }
+            void testConnection(std::function<void(bool, QString)> done) override
+            {
+                done(true, {});
+            }
+            ProviderStream *stream(const ChatRequest &r, QObject *parent) override
+            {
+                last = r;
+                current = new OpenStream(parent);
+                return current;
+            }
+        };
+        QTemporaryDir dir;
+        Database db(dir.filePath("h.db"), "sessions-host");
+        ProviderRegistry registry;
+        auto owned = std::make_unique<HostProvider>();
+        HostProvider *cli = owned.get();
+        registry.add(std::move(owned));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        sm.ensureModel();
+        sm.addProject(dir.filePath("proj"));
+        sm.browser()->setAttached(true); // the browser panel is there
+        QVERIFY(sm.send("go"));
+        QTRY_VERIFY(cli->current);
+        const ChatRequest &r = cli->last;
+        QStringList names;
+        for (const ToolSpec &t : r.hostTools)
+            names << t.name;
+        QVERIFY(names.contains("agent"));
+        QVERIFY(names.contains("agent_control"));
+        QVERIFY(names.contains("browser_click"));
+        QVERIFY(!names.contains("send_to_side_chat")); // no side chat open
+        QVERIFY(r.disallowedTools.contains("Task"));
+        QVERIFY(r.appendSystem.contains("mcp__skyrix__agent"));
+        QVERIFY(r.runHostTool);
+
+        // Allowed by the mode: runs at once.
+        QString text;
+        bool isError = true, answered = false;
+        auto reply = [&](const QString &t, bool e) {
+            text = t;
+            isError = e;
+            answered = true;
+        };
+        r.runHostTool("agent_control", QJsonObject{{"action", "list"}}, reply);
+        QTRY_VERIFY(answered);
+        QVERIFY(!isError);
+
+        // A click asks: the card shows it, the answer goes back over the bridge.
+        answered = false;
+        r.runHostTool("browser_click", QJsonObject{{"ref", "e3"}}, reply);
+        QVERIFY(!answered);
+        QTRY_VERIFY(!sm.permissionRequest().isEmpty());
+        QCOMPARE(sm.permissionRequest()["tool"].toString(), QString("browser_click"));
+        sm.deny();
+        QVERIFY(answered);
+        QVERIFY(isError);
+        QVERIFY(sm.permissionRequest().isEmpty());
+        cli->current->done();
+        QVERIFY(waitIdle(sm));
+    }
+
     void cliPromptsGoToTheApprovalCard()
     {
         // Claude Code (Ask mode, via the bridge) asks; the card shows it; the answer goes

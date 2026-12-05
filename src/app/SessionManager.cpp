@@ -1370,13 +1370,12 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     }
     if (session->isAgent())
         adaptAgentRequest(sessionId, req);
-    // An official CLI gets the user's rules and the side chat's message tool (MCP bridge).
+    // An official CLI gets the user's rules, Skyrix's hooks and MCP servers, and Skyrix's own
+    // tools over the MCP bridge (side chat messages, browser, subagents).
     if (cliTools) {
-        if (!side && !session->isAgent()) { // Skyrix's own subagents, through --agents
-            req.agentsJson =
-                claudeAgentsJson(agentDefinitions(QDir::cleanPath(proj->path), agentsDir()));
+        const QString root = QDir::cleanPath(proj->path);
+        if (!side && !session->isAgent()) {
             // Skyrix's hooks (the project's once approved, the user's); .claude it reads itself.
-            const QString root = QDir::cleanPath(proj->path);
             if (const QJsonObject s = hooksSettingsForCli(activeHooks(root), root); !s.isEmpty())
                 req.settingsJson = QJsonDocument(s).toJson(QJsonDocument::Compact);
             // The user's MCP servers (Skyrix's settings); the project's .mcp.json it reads itself.
@@ -1388,30 +1387,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         }
         req.allowedTools = cliRules(m_permissions.rules(), QStringLiteral("allow"));
         req.disallowedTools = cliRules(m_permissions.rules(), QStringLiteral("deny"));
-        const QString relayName = side ? QStringLiteral("send_to_main")
-                                  : !sideIdOf(sessionId).isEmpty()
-                                      ? QStringLiteral("send_to_side_chat")
-                                      : QString();
-        if (const ITool *t = relayName.isEmpty() ? nullptr : m_tools->find(relayName)) {
-            req.hostTools = {t->spec()};
-            QPointer<SessionManager> self(this);
-            req.runHostTool = [self, sessionId](const QString &name, const QJsonObject &input,
-                                                std::function<void(const QString &, bool)> reply) {
-                if (!self || !isRelayTool(name)) {
-                    reply(QStringLiteral("Unknown tool."), true);
-                    return;
-                }
-                const ToolResult r =
-                    self->relay(sessionId, input.value("message").toString().trimmed());
-                reply(r.content, r.isError);
-            };
-            if (!side)
-                req.appendSystem = QStringLiteral(
-                    "The user has a side chat open next to this session (another agent that reads "
-                    "the project). Messages from it arrive as user messages starting with "
-                    "\"Message from the side chat:\"; answer it with the send_to_side_chat tool "
-                    "when it asks you something.");
-        }
+        offerHostTools(sessionId, req, side, mode, root);
     }
     req.sessionKey = sessionId;
     req.workingDirectory = QDir::cleanPath(proj->path);
@@ -2014,7 +1990,8 @@ QVariantMap SessionManager::permissionRequest() const
     if (it != m_runs.constEnd() && !it->cliApprovals.isEmpty() &&
         it->cliApprovals.first().tool == QLatin1String("ExitPlanMode"))
         return {}; // the plan card shows it
-    if (it != m_runs.constEnd() && !it->cliApprovals.isEmpty()) {
+    if (it != m_runs.constEnd() && !it->cliApprovals.isEmpty() &&
+        !isHostApproval(it->cliApprovals.first().id)) {
         const Run::CliApproval &a = it->cliApprovals.first();
         const QString n = a.tool.toLower();
         const char *kind = n == QLatin1String("bash") ? "execute"
@@ -2038,10 +2015,15 @@ QVariantMap SessionManager::permissionRequest() const
                 {"kind", QString::fromLatin1(kind)},
                 {"outside", outside}};
     }
-    if (target.isEmpty() || it == m_runs.constEnd() || !it->awaitingApproval || it->callIndex < 0 ||
-        it->callIndex >= it->calls.size())
+    // A Skyrix tool the CLI called waits like a call of Skyrix's own agent.
+    const bool host = it != m_runs.constEnd() && !it->cliApprovals.isEmpty();
+    if (!host && (target.isEmpty() || it == m_runs.constEnd() || !it->awaitingApproval ||
+                  it->callIndex < 0 || it->callIndex >= it->calls.size()))
         return {};
-    const Run::Call &call = it->calls[it->callIndex];
+    const Run::Call call =
+        host ? Run::Call{it->cliApprovals.first().id, it->cliApprovals.first().tool,
+                         it->cliApprovals.first().input}
+             : it->calls[it->callIndex];
     const ITool *tool = toolFor(target, call.name);
     if (!tool)
         return {};
@@ -2144,9 +2126,15 @@ void SessionManager::approve(const QString &scope)
         return;
     if (!it->cliApprovals.isEmpty()) {
         const Run::CliApproval a = it->cliApprovals.first();
-        if (scope == QLatin1String("session"))
-            m_cliAllowed[target].insert(cliAllowKey(a.tool, a.input));
-        cliCheckpoint(target, *it, a.tool, a.input);
+        if (isHostApproval(a.id)) { // a Skyrix tool the CLI called: Skyrix's own rules
+            if (scope == QLatin1String("session"))
+                if (const ITool *tool = toolFor(target, a.tool))
+                    m_permissions.allowForSession(target, *tool, a.input);
+        } else {
+            if (scope == QLatin1String("session"))
+                m_cliAllowed[target].insert(cliAllowKey(a.tool, a.input));
+            cliCheckpoint(target, *it, a.tool, a.input);
+        }
         answerCli(target, true, {});
         return;
     }
@@ -2220,8 +2208,16 @@ void SessionManager::answerCli(const QString &sessionId, bool allow, const QStri
     const Run::CliApproval a = it->cliApprovals.takeFirst();
     it->awaitingApproval = !it->cliApprovals.isEmpty();
     it->status = it->awaitingApproval ? tr("Waiting for your approval") : tr("Working");
-    if (it->stream)
+    if (isHostApproval(a.id)) { // a Skyrix tool waiting over the MCP bridge
+        if (auto reply = it->hostReplies.take(a.id)) {
+            if (allow)
+                startHostTool(sessionId, a.tool, a.input, std::move(reply));
+            else
+                reply(message, true);
+        }
+    } else if (it->stream) {
         it->stream->answerPermission(a.id, allow, message);
+    }
     if (sessionId == m_currentSession) {
         emit permissionChanged();
         emit runningChanged();

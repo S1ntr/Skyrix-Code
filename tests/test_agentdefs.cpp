@@ -81,27 +81,6 @@ private slots:
         QVERIFY(nativeToolNames({}).isEmpty());
     }
 
-    void claudeCodeGetsOnlyWhatItDoesNotRead()
-    {
-        QTemporaryDir project, user;
-        write(
-            project.filePath(".skyrix/agents/reviewer.md"),
-            "---\nname: reviewer\ndescription: Reviews.\ntools: Read, Grep\nmodel: sonnet\n---\nR");
-        write(project.filePath(".claude/agents/tester.md"),
-              "---\nname: tester\ndescription: Tests.\n---\nT");
-        write(user.filePath("helper.md"),
-              "---\nname: helper\ndescription: Helps.\ntools: read_file\n---\nH");
-        const QJsonObject o =
-            QJsonDocument::fromJson(claudeAgentsJson(agentDefinitions(project.path(), user.path())))
-                .object();
-        QCOMPARE(o.keys(), QStringList({"helper", "reviewer"})); // not tester, no built-ins
-        QCOMPARE(o["reviewer"].toObject()["tools"].toArray().size(), 2);
-        QCOMPARE(o["reviewer"].toObject()["model"].toString(), QStringLiteral("sonnet"));
-        QCOMPARE(o["reviewer"].toObject()["prompt"].toString(), QStringLiteral("R"));
-        QVERIFY(!o["helper"].toObject().contains("tools")); // native names: all of its tools
-        QVERIFY(claudeAgentsJson(agentDefinitions({}, {})).isEmpty());
-    }
-
     void promptListsAgents()
     {
         const QString s = agentsPromptSection(agentDefinitions({}, {}));

@@ -160,28 +160,6 @@ QStringList nativeToolNames(const QStringList &tools)
     return out;
 }
 
-QByteArray claudeAgentsJson(const QList<AgentDef> &agents)
-{
-    static const QStringList aliases{"sonnet", "opus", "haiku", "fable", "inherit"};
-    QJsonObject out;
-    for (const AgentDef &d : agents) {
-        if (d.scope == QLatin1String("builtin") ||
-            QDir::fromNativeSeparators(d.path).contains(QLatin1String("/.claude/agents/")))
-            continue; // Claude Code has its own (and reads .claude/agents itself)
-        QJsonObject a{{"description", d.description}, {"prompt", d.prompt}};
-        // Its tool names only when they are Claude Code's (capitalised: Read, Bash, …).
-        bool claudeNames = !d.tools.isEmpty();
-        for (const QString &t : d.tools)
-            claudeNames = claudeNames && !t.isEmpty() && t.at(0).isUpper();
-        if (claudeNames)
-            a.insert("tools", QJsonArray::fromStringList(d.tools));
-        if (aliases.contains(d.model.toLower()))
-            a.insert("model", d.model.toLower());
-        out.insert(d.name, a);
-    }
-    return out.isEmpty() ? QByteArray() : QJsonDocument(out).toJson(QJsonDocument::Compact);
-}
-
 QString agentsPromptSection(const QList<AgentDef> &agents)
 {
     if (agents.isEmpty())
