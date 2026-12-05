@@ -85,11 +85,12 @@ Rectangle {
             spacing: Theme.spaceSm
             SxLabel { text: qsTr("Build in"); secondary: true; font.pixelSize: Theme.fontSizeSm }
             SxSegmented {
+                // Full auto only once the user allowed it (Settings → Advanced).
                 options: [
                     { id: "ask",  label: qsTr("Ask") },
                     { id: "auto", label: qsTr("Auto-edit") },
                     { id: "full", label: qsTr("Full auto") }
-                ]
+                ].filter(o => o.id !== "full" || Sessions.fullAutoAllowed)
                 currentId: root.buildMode
                 onPicked: (id) => root.buildMode = id
             }

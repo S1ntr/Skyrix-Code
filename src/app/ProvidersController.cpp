@@ -1,5 +1,8 @@
 #include "app/ProvidersController.h"
 
+#include "core/SessionStore.h"
+#include "providers/openai/ChatCompletions.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
@@ -249,7 +252,28 @@ void ProvidersController::removeProvider(const QString &id)
     forget(id);
     m_state.remove(id);
     applyToRegistry(id, QString());
+    if (isCustomProvider(id)) {
+        removeCustomProvider(id);
+        SessionStore(m_conn).setSetting(
+            QStringLiteral("providers.custom"),
+            QString::fromUtf8(QJsonDocument(customProviders()).toJson(QJsonDocument::Compact)));
+    }
     emit changed();
+}
+
+QString ProvidersController::addCustomProvider(const QString &name, bool needsKey)
+{
+    if (name.trimmed().isEmpty())
+        return {};
+    const QString id = skyrix::addCustomProvider(name, needsKey);
+    SessionStore(m_conn).setSetting(
+        QStringLiteral("providers.custom"),
+        QString::fromUtf8(QJsonDocument(customProviders()).toJson(QJsonDocument::Compact)));
+    if (m_registry && !m_registry->provider(id))
+        if (const ProviderSpec *spec = findProviderSpec(id))
+            m_registry->add(std::make_unique<openai::CompatProvider>(m_nam, *spec));
+    emit changed();
+    return id;
 }
 
 void ProvidersController::dismissError(const QString &id)

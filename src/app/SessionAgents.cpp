@@ -290,7 +290,7 @@ SessionManager::AgentJob *SessionManager::startAgent(const QString &parentId, co
     const QString mode = m_runs.contains(parentId) && !m_runs.value(parentId).mode.isEmpty()
                              ? m_runs.value(parentId).mode
                          : parent->permission.isEmpty() ? m_permission
-                                                        : parent->permission;
+                                                        : effectiveMode(parent->permission);
     s.permission = mode;
     s.createdAt = now;
     s.updatedAt = now;

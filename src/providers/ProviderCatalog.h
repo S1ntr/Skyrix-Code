@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QJsonArray>
+
 #include <QJsonObject>
 #include <QList>
 #include <QNetworkRequest>
@@ -26,7 +28,7 @@ struct ProviderSpec {
     ProviderKind kind = ProviderKind::Model;
     QString id;
     QString name;
-    QString logo;         // asset name in assets/providers, empty = monogram
+    QString logo; // asset name in assets/providers, empty = monogram
     QString baseUrl;
     QString modelsPath;   // lists models (also validates the key where it needs auth)
     QString chatPath;     // OpenAI-compatible chat completions endpoint, empty = own API
@@ -35,15 +37,24 @@ struct ProviderSpec {
     QString keyPlaceholder;
     AuthStyle auth = AuthStyle::Bearer;
     bool local = false;
-    QByteArray keyHeader;      // for AuthStyle::Header
+    QByteArray keyHeader; // for AuthStyle::Header
     QByteArray checkMethod = "GET";
-    QByteArray checkBody;      // JSON body for POST key checks
+    QByteArray checkBody;         // JSON body for POST key checks
     bool urlConfigurable = false; // user supplies the base URL (SearXNG, Ollama)
     bool needsKey() const { return auth != AuthStyle::None; }
 };
 
-QList<ProviderSpec> providerSpecs();
+QList<ProviderSpec> providerSpecs(); // built-in, then the user's own
 const ProviderSpec *findProviderSpec(const QString &id);
+
+// The user's own providers: any OpenAI-compatible server ([{id, name, needsKey}]). The base
+// URL (with its /v1 part, if any) and the key are set when connecting, like for Ollama.
+QJsonArray customProviders();
+void setCustomProviders(const QJsonArray &list);
+// Adds one and returns its spec id ("custom-…").
+QString addCustomProvider(const QString &name, bool needsKey);
+void removeCustomProvider(const QString &id);
+bool isCustomProvider(const QString &id);
 
 QNetworkRequest authorizedRequest(const ProviderSpec &spec, const QString &path, const QString &key,
                                   const QUrlQuery &query = {}, const QString &baseUrl = {});
@@ -51,7 +62,8 @@ QNetworkRequest authorizedRequest(const ProviderSpec &spec, const QString &path,
 // Parses one page of the provider's model list. Only values the API returns are
 // filled in; unknown limits stay 0 and are shown as unknown, never guessed.
 // `nextCursor` receives the pagination cursor, empty when this was the last page.
-QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, QString *nextCursor);
+QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page,
+                             QString *nextCursor);
 // Query for the next page given a cursor (provider specific).
 QUrlQuery nextPageQuery(const ProviderSpec &spec, const QString &cursor);
 

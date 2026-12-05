@@ -212,6 +212,11 @@ Rectangle {
                                     iconName: "plus"
                                     onTriggered: Workspace.newSession(projectBlock.modelData.id)
                                 }
+                                SxMenuItem {
+                                    text: qsTr("Name and color…")
+                                    iconName: "palette"
+                                    onTriggered: projectLook.edit(projectBlock.modelData.name)
+                                }
                                 SxMenuSeparator {}
                                 // Forgets the project and its sessions; files on disk stay untouched.
                                 SxMenuItem {
@@ -319,6 +324,106 @@ Rectangle {
             shortcut: "Ctrl+,"
             onClicked: root.settingsRequested()
         }
+    }
+
+    // A project's own name and tile colour: preset swatches or any hex colour.
+    SxDialog {
+        id: projectLook
+        property string project: ""
+        property string color: ""
+        function edit(name) {
+            project = name
+            color = Workspace.projectColor(name)
+            nameField.text = Workspace.projectLabel(name)
+            hexField.text = color
+            open()
+            nameField.forceActiveFocus()
+        }
+        function save() {
+            Workspace.setProjectLook(project, nameField.text.length > 0 ? nameField.text : project, color)
+            close()
+        }
+        title: qsTr("Name and color")
+        SxLabel { text: qsTr("Name"); secondary: true; font.pixelSize: Theme.fontSizeSm }
+        SxTextField {
+            id: nameField
+            width: parent.width
+            placeholderText: projectLook.project
+            onAccepted: projectLook.save()
+        }
+        Item { width: 1; height: Theme.spaceXs }
+        SxLabel { text: qsTr("Color"); secondary: true; font.pixelSize: Theme.fontSizeSm }
+        Flow {
+            width: parent.width
+            spacing: Theme.spaceSm
+            // "" = the default graphite tile.
+            Repeater {
+                model: [""].concat(Workspace.projectColors)
+                delegate: T.AbstractButton {
+                    id: swatch
+                    required property string modelData
+                    readonly property bool selected: projectLook.color.toLowerCase() === modelData.toLowerCase()
+                    width: 28; height: 28
+                    hoverEnabled: true
+                    Accessible.name: modelData.length > 0 ? modelData : qsTr("Default")
+                    onClicked: { projectLook.color = modelData; hexField.text = modelData }
+                    background: Rectangle {
+                        radius: 8
+                        color: swatch.modelData.length > 0 ? swatch.modelData : Theme.bgActive
+                        border.width: swatch.selected ? 2 : swatch.modelData.length > 0 ? 0 : 1
+                        border.color: swatch.selected ? Theme.focusRing : Theme.borderStrong
+                        scale: swatch.hovered ? 1.08 : 1
+                        Behavior on scale { NumberAnimation { duration: Theme.motionFast; easing.type: Easing.OutCubic } }
+                        SxLabel {
+                            anchors.centerIn: parent
+                            visible: swatch.modelData.length === 0
+                            text: Workspace.monogram(Workspace.projectLabel(projectLook.project))
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Theme.fontWeightSemibold
+                            secondary: true
+                        }
+                    }
+                }
+            }
+        }
+        RowLayout {
+            width: parent.width
+            spacing: Theme.spaceSm
+            // Preview of the colour being picked (not saved yet).
+            Rectangle {
+                width: 28; height: 28; radius: 8
+                color: projectLook.color.length > 0 ? projectLook.color : Theme.bgActive
+                border.width: projectLook.color.length > 0 ? 0 : 1
+                border.color: Theme.border
+                Behavior on color { ColorAnimation { duration: Theme.motionNormal } }
+                SxLabel {
+                    anchors.centerIn: parent
+                    text: Workspace.monogram(nameField.text.length > 0 ? nameField.text : projectLook.project)
+                    font.pixelSize: Theme.fontSizeXs
+                    font.weight: Theme.fontWeightSemibold
+                    color: {
+                        if (projectLook.color.length === 0) return Theme.textSecondary
+                        const c = Qt.color(projectLook.color)
+                        return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.6 ? "#111111" : "#FFFFFF"
+                    }
+                }
+            }
+            SxTextField {
+                id: hexField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Own color, e.g. #7C3AED")
+                onTextEdited: {
+                    const t = text.trim()
+                    if (/^#?[0-9a-fA-F]{6}$/.test(t)) projectLook.color = t.startsWith("#") ? t : "#" + t
+                    else if (t.length === 0) projectLook.color = ""
+                }
+                onAccepted: projectLook.save()
+            }
+        }
+        footerActions: [
+            SxButton { text: qsTr("Cancel"); variant: "ghost"; onClicked: projectLook.close() },
+            SxButton { text: qsTr("Save"); variant: "primary"; onClicked: projectLook.save() }
+        ]
     }
 
     // Deleting history cannot be undone, so it is always confirmed.

@@ -21,10 +21,12 @@
 #include <QJsonObject>
 #include <QLinearGradient>
 #include <QLocale>
+
 #include <QPainter>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUuid>
+#include <algorithm>
 
 #include "app/StatsController.h"
 #include "core/TextDiff.h"
@@ -101,7 +103,12 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
 {
     m_model = m_store.setting(QStringLiteral("run.model"));
     m_effort = m_store.setting(QStringLiteral("run.effort"), m_effort);
-    m_permission = m_store.setting(QStringLiteral("run.permission"), m_permission);
+    m_fullAutoAllowed =
+        m_store.setting(QStringLiteral("security.allowFullAuto")) == QLatin1String("1");
+    m_maxSteps = std::clamp(
+        m_store.setting(QStringLiteral("run.maxSteps"), QString::number(kMaxSteps)).toInt(), 10,
+        1000);
+    m_permission = effectiveMode(m_store.setting(QStringLiteral("run.permission"), m_permission));
     const QList<ProjectRecord> projects = m_store.projects();
     const QString last = m_store.setting(QStringLiteral("ui.project"));
     for (const ProjectRecord &p : projects)
@@ -682,7 +689,7 @@ void SessionManager::openSession(const QString &id)
     if (!s->effort.isEmpty())
         m_effort = s->effort;
     if (!s->permission.isEmpty())
-        m_permission = s->permission;
+        m_permission = effectiveMode(s->permission);
     emit runSettingsChanged();
     setCurrent(s->projectId, id);
 }
@@ -833,12 +840,42 @@ void SessionManager::setEffort(const QString &effort)
     emit runSettingsChanged();
 }
 
-void SessionManager::setPermission(const QString &permission)
+void SessionManager::setPermission(const QString &requested)
 {
+    const QString permission = effectiveMode(requested);
     if (permission == m_permission)
         return;
     m_permission = permission;
     persistRunSettings();
+    emit runSettingsChanged();
+}
+
+QString SessionManager::effectiveMode(const QString &mode) const
+{
+    return mode == QLatin1String("full") && !m_fullAutoAllowed ? QStringLiteral("auto") : mode;
+}
+
+void SessionManager::setFullAutoAllowed(bool on)
+{
+    if (on == m_fullAutoAllowed)
+        return;
+    m_fullAutoAllowed = on;
+    m_store.setSetting(QStringLiteral("security.allowFullAuto"),
+                       on ? QStringLiteral("1") : QStringLiteral("0"));
+    if (!on && m_permission == QLatin1String("full")) {
+        m_permission = QStringLiteral("auto");
+        persistRunSettings();
+    }
+    emit runSettingsChanged();
+}
+
+void SessionManager::setMaxSteps(int steps)
+{
+    steps = std::clamp(steps, 10, 1000);
+    if (steps == m_maxSteps)
+        return;
+    m_maxSteps = steps;
+    m_store.setSetting(QStringLiteral("run.maxSteps"), QString::number(steps));
     emit runSettingsChanged();
 }
 
@@ -1373,7 +1410,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     const bool side = session->isSide();
     const QString mode = side                            ? QStringLiteral("plan")
                          : session->permission.isEmpty() ? m_permission
-                                                         : session->permission;
+                                                         : effectiveMode(session->permission);
     ChatRequest req;
     req.model = model;
     if (side) { // a side chat: the main conversation, read-only, no plan-mode duties
@@ -2037,13 +2074,13 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
             emit runningChanged();
         return;
     }
-    if (++run.steps >= kMaxSteps) {
+    if (++run.steps >= m_maxSteps) {
         const int turnSeq = run.turnSeq;
         m_runs.erase(it);
         runEnded(sessionId);
         addChangesCard(sessionId, turnSeq);
         addNotice(sessionId,
-                  tr("Paused after %1 tool steps. Send a message to continue.").arg(kMaxSteps));
+                  tr("Paused after %1 tool steps. Send a message to continue.").arg(m_maxSteps));
         touch(sessionId);
         if (sessionId == m_currentSession)
             emit runningChanged();

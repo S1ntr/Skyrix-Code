@@ -183,7 +183,8 @@ bool SessionManager::compactSession(const QString &id, const QString &instructio
     if (since.isEmpty() || (since.size() == 1 && isCompactBoundary(since.first())))
         return false;
 
-    const QString mode = session->permission.isEmpty() ? m_permission : session->permission;
+    const QString mode =
+        session->permission.isEmpty() ? m_permission : effectiveMode(session->permission);
     ChatRequest base;
     base.model = model;
     base.system = systemPrompt(*proj, mode);

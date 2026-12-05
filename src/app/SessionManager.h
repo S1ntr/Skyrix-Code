@@ -91,6 +91,12 @@ class SessionManager : public QObject {
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY runSettingsChanged)
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY runSettingsChanged)
     Q_PROPERTY(QString permission READ permission WRITE setPermission NOTIFY runSettingsChanged)
+    // Settings → Advanced. Full auto (no approvals at all) is off until the user allows it;
+    // while off, "full" anywhere (old sessions, plan approval) runs as Auto-edit.
+    Q_PROPERTY(bool fullAutoAllowed READ fullAutoAllowed WRITE setFullAutoAllowed NOTIFY
+                   runSettingsChanged)
+    // Tool steps per user message before the agent pauses and asks to continue.
+    Q_PROPERTY(int maxSteps READ maxSteps WRITE setMaxSteps NOTIFY runSettingsChanged)
 
 public:
     SessionManager(QString dbConnection, ProviderRegistry *registry, StatsController *stats,
@@ -263,8 +269,14 @@ public:
     // MCP servers of the projects (SessionMcp.cpp): their tools join the native agent's.
     void setMcpHost(McpHost *host);
     QString currentProjectPath() const; // cleaned, empty without a project
-    // Agent tool calls per user message before the loop stops and asks to continue.
+    // Agent tool calls per user message before the loop stops and asks to continue (default).
     static constexpr int kMaxSteps = 100;
+    bool fullAutoAllowed() const { return m_fullAutoAllowed; }
+    void setFullAutoAllowed(bool on);
+    int maxSteps() const { return m_maxSteps; }
+    void setMaxSteps(int steps);
+    // The mode a run gets: "full" only while the user allows it, Auto-edit otherwise.
+    QString effectiveMode(const QString &mode) const;
 
 signals:
     void projectsChanged();
@@ -417,6 +429,8 @@ private:
     QString m_model;
     QString m_effort = QStringLiteral("high");
     QString m_permission = QStringLiteral("ask");
+    bool m_fullAutoAllowed = false;
+    int m_maxSteps = kMaxSteps;
     // Estimated context right after a compaction, until the next request reports usage.
     QHash<QString, qint64> m_compactedAt;
     QHash<QString, QVariantMap> m_contextDetail; // per session, from probeContext()

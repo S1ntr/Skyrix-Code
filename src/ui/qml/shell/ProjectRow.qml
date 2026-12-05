@@ -38,7 +38,7 @@ T.ItemDelegate {
             anchors.right: tail.left
             anchors.rightMargin: Theme.spaceXs
             anchors.verticalCenter: parent.verticalCenter
-            text: root.project.name
+            text: Workspace.projectLabel(root.project.name)
             font.weight: Theme.fontWeightMedium
             color: root.current || root.hovered ? Theme.textPrimary : Theme.textSecondary
         }

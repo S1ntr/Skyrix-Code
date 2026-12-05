@@ -37,6 +37,9 @@ public:
 
     Q_INVOKABLE void connectProvider(const QString &id, const QString &key, const QString &baseUrl);
     Q_INVOKABLE void removeProvider(const QString &id);
+    // The user's own OpenAI-compatible provider; connect it then with its URL (and key).
+    // Returns its id. Removing it (removeProvider) deletes the definition too.
+    Q_INVOKABLE QString addCustomProvider(const QString &name, bool needsKey);
     Q_INVOKABLE void refresh(const QString &id);
     // Clears a failed check without touching a key that is already saved.
     Q_INVOKABLE void dismissError(const QString &id);

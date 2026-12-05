@@ -2,10 +2,100 @@
 
 #include <QJsonArray>
 #include <QUrl>
+#include <QUuid>
+
+#include <map>
+#include <memory>
 
 namespace skyrix {
 
+namespace {
+
+QList<ProviderSpec> builtinSpecs();
+
+// The user's providers. Specs are never freed: findProviderSpec hands out pointers to them.
+struct Custom {
+    QJsonArray list;
+    std::map<QString, std::unique_ptr<ProviderSpec>> specs;
+};
+Custom &custom()
+{
+    static Custom c;
+    return c;
+}
+
+const ProviderSpec *customSpec(const QJsonObject &o)
+{
+    const QString id = o.value("id").toString();
+    auto &slot = custom().specs[id];
+    if (!slot)
+        slot = std::make_unique<ProviderSpec>();
+    ProviderSpec &p = *slot;
+    p.kind = ProviderKind::Model;
+    p.id = id;
+    p.name = o.value("name").toString();
+    p.modelsPath = QStringLiteral("/models");
+    p.chatPath = QStringLiteral("/chat/completions");
+    p.auth = o.value("needsKey").toBool() ? AuthStyle::Bearer : AuthStyle::None;
+    p.urlConfigurable = true;
+    return &p;
+}
+
+} // namespace
+
+QJsonArray customProviders() { return custom().list; }
+
+void setCustomProviders(const QJsonArray &list)
+{
+    custom().list = {};
+    for (const auto &v : list) {
+        const QJsonObject o = v.toObject();
+        if (o.value("id").toString().startsWith(QLatin1String("custom-")) &&
+            !o.value("name").toString().trimmed().isEmpty()) {
+            custom().list.append(o);
+            customSpec(o);
+        }
+    }
+}
+
+QString addCustomProvider(const QString &name, bool needsKey)
+{
+    const QString id =
+        QStringLiteral("custom-") + QUuid::createUuid().toString(QUuid::Id128).left(8);
+    const QJsonObject o{{"id", id}, {"name", name.trimmed()}, {"needsKey", needsKey}};
+    custom().list.append(o);
+    customSpec(o);
+    return id;
+}
+
+void removeCustomProvider(const QString &id)
+{
+    QJsonArray kept;
+    for (const auto &v : custom().list)
+        if (v.toObject().value("id").toString() != id)
+            kept.append(v);
+    custom().list = kept;
+}
+
+bool isCustomProvider(const QString &id)
+{
+    for (const auto &v : custom().list)
+        if (v.toObject().value("id").toString() == id)
+            return true;
+    return false;
+}
+
 QList<ProviderSpec> providerSpecs()
+{
+    QList<ProviderSpec> s = builtinSpecs();
+    for (const auto &v : custom().list)
+        s.append(*customSpec(v.toObject()));
+    return s;
+}
+
+namespace {
+
+QList<ProviderSpec> builtinSpecs()
 {
     auto model = [](QString id, QString name, QString logo, QString base, QString models,
                     QString check, QString keyUrl, QString placeholder, AuthStyle auth) {
@@ -49,13 +139,21 @@ QList<ProviderSpec> providerSpecs()
         o.urlConfigurable = true;
         s.append(o);
     }
+    {
+        // LM Studio's local server speaks the OpenAI API (Developer → Start server).
+        ProviderSpec l = model("lmstudio", "LM Studio", "", "http://127.0.0.1:1234", "/v1/models",
+                               "", "https://lmstudio.ai/download", "", AuthStyle::None);
+        l.local = true;
+        l.urlConfigurable = true;
+        s.append(l);
+    }
 
     // OpenAI-compatible chat endpoints (Anthropic and Gemini use their own APIs).
     const QList<QPair<QString, QString>> chatPaths = {
         {"openai", "/v1/chat/completions"},  {"openrouter", "/api/v1/chat/completions"},
         {"mistral", "/v1/chat/completions"}, {"xai", "/v1/chat/completions"},
         {"deepseek", "/chat/completions"},   {"groq", "/openai/v1/chat/completions"},
-        {"ollama", "/v1/chat/completions"},
+        {"ollama", "/v1/chat/completions"},  {"lmstudio", "/v1/chat/completions"},
     };
     for (ProviderSpec &p : s)
         for (const auto &c : chatPaths)
@@ -105,12 +203,16 @@ QList<ProviderSpec> providerSpecs()
     return s;
 }
 
+} // namespace
+
 const ProviderSpec *findProviderSpec(const QString &id)
 {
-    static const QList<ProviderSpec> specs = providerSpecs();
+    static const QList<ProviderSpec> specs = builtinSpecs();
     for (const ProviderSpec &s : specs)
         if (s.id == id)
             return &s;
+    if (isCustomProvider(id))
+        return custom().specs[id].get();
     return nullptr;
 }
 

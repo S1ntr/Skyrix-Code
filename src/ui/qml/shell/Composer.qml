@@ -541,7 +541,7 @@ Rectangle {
                 compact: root.narrow
                 title: qsTr("Permissions")
                 iconName: "shield"
-                options: Workspace.permissions
+                options: Workspace.permissions.filter(o => o.id !== "full" || Sessions.fullAutoAllowed)
                 currentId: Workspace.permission
                 onPicked: (id) => Sessions.permission = id
             }

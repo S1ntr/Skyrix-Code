@@ -211,6 +211,12 @@ int main(int argc, char *argv[])
     registerDefaultCommands(commands);
     QNetworkAccessManager nam;
     auto secrets = skyrix::createPlatformSecretStore();
+    // The user's own providers join the catalogue before the registry is built.
+    skyrix::setCustomProviders(
+        QJsonDocument::fromJson(skyrix::SessionStore(database.connectionName())
+                                    .setting(QStringLiteral("providers.custom"), "[]")
+                                    .toUtf8())
+            .array());
     skyrix::ProviderRegistry registry;
     registry.add(std::make_unique<skyrix::anthropic::Provider>(&nam));
     registry.add(std::make_unique<skyrix::gemini::Provider>(&nam));

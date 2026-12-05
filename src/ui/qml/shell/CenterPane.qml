@@ -34,7 +34,7 @@ Rectangle {
             SxMonogram { visible: root.project !== null; name: root.project ? root.project.name : ""; size: 18 }
             SxLabel {
                 visible: root.project !== null
-                text: root.project ? root.project.name : ""
+                text: root.project ? Workspace.projectLabel(root.project.name) : ""
                 secondary: true
             }
             SxLabel { visible: root.project !== null; text: "/"; muted: true }

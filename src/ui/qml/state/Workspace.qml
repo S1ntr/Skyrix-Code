@@ -53,6 +53,23 @@ QtObject {
         for (const p of projects) for (const s of p.sessions) if (s.id === id) return p
         return null
     }
+    // Per project (by folder name): the user's own name and tile colour ("" = defaults).
+    readonly property var projectColors: ["#3B82F6", "#6366F1", "#8B5CF6", "#EC4899", "#EF4444",
+                                          "#F97316", "#F59E0B", "#22C55E", "#14B8A6"]
+    property var projectLooks: {
+        try { return JSON.parse(LayoutState.globalValue("projectLooks", "{}")) } catch (e) { return {} }
+    }
+    function projectColor(name) { const l = projectLooks[name]; return l && l.color ? l.color : "" }
+    function projectLabel(name) { const l = projectLooks[name]; return l && l.label ? l.label : name }
+    function setProjectLook(name, label, color) {
+        const looks = Object.assign({}, projectLooks)
+        const l = { label: label.trim() === name ? "" : label.trim(), color: color }
+        if (!l.label && !l.color) delete looks[name]
+        else looks[name] = l
+        projectLooks = looks
+        LayoutState.setGlobalValue("projectLooks", JSON.stringify(looks))
+    }
+
     function monogram(name) {
         const words = name.split(/[\s\-_]+/).filter(w => w.length > 0)
         if (words.length === 0) return "?"

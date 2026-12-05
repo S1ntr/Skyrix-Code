@@ -84,7 +84,7 @@ void SessionManager::approvePlan(const QString &buildMode)
     if (it == m_runs.end())
         return;
     const QString mode = buildMode == QLatin1String("auto") || buildMode == QLatin1String("full")
-                             ? buildMode
+                             ? effectiveMode(buildMode)
                              : QStringLiteral("ask");
     const bool cli = !it->cliApprovals.isEmpty() &&
                      it->cliApprovals.first().tool == QLatin1String("ExitPlanMode");

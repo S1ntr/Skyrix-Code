@@ -90,6 +90,51 @@ ColumnLayout {
                 model: page.otherRows
                 delegate: ProviderRow { required property var modelData; p: modelData; objectName: "settings:provider:" + modelData.id }
             }
+            // The user's own OpenAI-compatible server (as many as they like): name it here,
+            // then connect it in its row with the base URL (and key).
+            Item { width: 1; height: Theme.spaceMd }
+            SxLabel {
+                text: qsTr("Custom provider")
+                muted: true
+                font.pixelSize: Theme.fontSizeSm
+                font.weight: Theme.fontWeightMedium
+                height: 24
+                leftPadding: Theme.spaceMd
+            }
+            RowLayout {
+                objectName: "settings:custom-provider"
+                width: parent.width - 2 * Theme.spaceMd
+                x: Theme.spaceMd
+                spacing: Theme.spaceMd
+                SxTextField {
+                    id: customName
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Name, e.g. My server (OpenAI-compatible API)")
+                    onAccepted: addCustom.clicked()
+                }
+                SxLabel { text: qsTr("API key"); secondary: true }
+                SxSwitch { id: customKey; checked: true }
+                SxButton {
+                    id: addCustom
+                    text: qsTr("Add")
+                    iconName: "plus"
+                    enabled: customName.text.trim().length > 0
+                    onClicked: {
+                        if (!enabled) return
+                        Providers.addCustomProvider(customName.text, customKey.checked)
+                        customName.text = ""
+                    }
+                }
+            }
+            SxLabel {
+                width: parent.width - 2 * Theme.spaceMd
+                x: Theme.spaceMd
+                text: qsTr("Then connect it with its base URL, e.g. https://api.example.com/v1 or http://localhost:8000/v1.")
+                secondary: true
+                font.pixelSize: Theme.fontSizeSm
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+            }
             SxLabel {
                 visible: page.rows.length === 0
                 width: parent.width

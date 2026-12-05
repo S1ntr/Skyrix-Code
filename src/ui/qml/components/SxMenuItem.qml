@@ -32,7 +32,8 @@ T.MenuItem {
                 anchors.centerIn: parent
                 name: root.iconName
                 visible: root.iconName.length > 0
-                color: root.destructive ? Theme.danger : Theme.textSecondary
+                color: root.destructive ? Theme.danger : root.lit ? Theme.textPrimary : Theme.textSecondary
+                Behavior on color { ColorAnimation { duration: Theme.motionFast } }
             }
         }
         SxLabel {
@@ -70,8 +71,14 @@ T.MenuItem {
         }
     }
 
+    // Hover: a tone that stands out on the menu's own surface (bgHover equals it in some
+    // themes), red-tinted for destructive items; it fades in and out.
+    readonly property bool lit: (root.highlighted || root.hovered) && root.enabled
     background: Rectangle {
         radius: Theme.radiusSm
-        color: root.highlighted || root.hovered ? Theme.bgHover : "transparent"
+        color: !root.lit ? Qt.rgba(Theme.bgActive.r, Theme.bgActive.g, Theme.bgActive.b, 0)
+             : root.destructive ? Qt.rgba(Theme.danger.r, Theme.danger.g, Theme.danger.b, 0.14)
+             : Theme.bgActive
+        Behavior on color { ColorAnimation { duration: Theme.motionFast; easing.type: Easing.OutCubic } }
     }
 }
