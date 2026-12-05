@@ -74,6 +74,9 @@ add_library(skyrix_core STATIC
   src/app/SessionManager.cpp src/app/SessionManager.h
   src/app/SessionCompact.cpp
   src/app/SessionTodos.cpp
+  src/app/SessionBrowser.cpp
+  src/core/BrowserBridge.cpp src/core/BrowserBridge.h
+  src/tools/BrowserTools.cpp src/tools/BrowserTools.h
   src/core/AgentTodos.cpp src/core/AgentTodos.h
   src/tools/TodoTool.cpp src/tools/TodoTool.h
   src/core/SessionStore.cpp src/core/SessionStore.h
@@ -194,6 +197,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/panels/BrowserPanel.qml
     src/ui/qml/panels/TerminalPanel.qml
     src/ui/qml/panels/WebView.qml
+    src/ui/qml/panels/BrowserAgent.js
     src/ui/qml/shell/SessionRow.qml
     src/ui/qml/shell/ProjectRow.qml
     src/ui/qml/shell/NewSessionView.qml

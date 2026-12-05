@@ -105,6 +105,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(this, &SessionManager::currentChanged, this, &SessionManager::questionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::todosChanged);
     installTodoTool();
+    installBrowserTools();
     connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
     connect(this, &SessionManager::runSettingsChanged, this, &SessionManager::contextChanged);
     m_clock.start();

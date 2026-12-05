@@ -121,6 +121,11 @@ Rectangle {
         setText(input.text.trim().length > 0 ? input.text.replace(/\s+$/, "") + "\n" + t : t)
         input.forceActiveFocus()
     }
+    Connections {
+        target: Workspace
+        // Only the composer on screen (the new-session view and a session each have one).
+        function onComposerInsertRequested(t) { if (root.visible) root.editText(t) }
+    }
 
     implicitHeight: col.implicitHeight + 2 * Theme.spaceMd
     radius: Theme.radiusXl

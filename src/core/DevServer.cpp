@@ -19,7 +19,7 @@ namespace {
 QByteArray readSmall(const QString &path)
 {
     QFile f(path);
-    if (f.size() > 512 * 1024 || !f.open(QIODevice::ReadOnly))
+    if (f.size() > qint64(512) * 1024 || !f.open(QIODevice::ReadOnly))
         return {};
     return f.readAll();
 }
@@ -204,7 +204,7 @@ void DevServerDetector::detect(const QString &projectRoot,
                     s->write("GET / HTTP/1.0\r\nHost: localhost\r\nAccept: text/html\r\n\r\n");
                 });
                 connect(s, &QTcpSocket::readyRead, s, [s, finish] {
-                    const QByteArray head = s->peek(16 * 1024);
+                    const QByteArray head = s->peek(qint64(16) * 1024);
                     const qsizetype end = head.indexOf("\r\n\r\n");
                     if (end < 0)
                         return;

@@ -27,8 +27,9 @@ Item {
         model: tabs
         delegate: SxPanelTab {
             required property int index
+            required property bool agent
             readonly property var pg: pages.count > index ? pages.itemAt(index) : null
-            iconName: "globe"
+            iconName: agent ? "bot" : "globe" // the agent works in its own tab
             current: index === root.current
             // A page without a <title> reports its address: show the host instead.
             text: {
@@ -46,14 +47,76 @@ Item {
 
     function newTab(url) {
         serial += 1
-        tabs.append({ number: serial, startUrl: url })
+        tabs.append({ number: serial, startUrl: url, agent: false })
         current = tabs.count - 1
     }
     function closeTab(i) {
         tabs.remove(i)
         if (current >= tabs.count) current = Math.max(0, tabs.count - 1)
     }
-    Component.onCompleted: if (tabs.count === 0) newTab("")
+    Component.onCompleted: {
+        if (tabs.count === 0) newTab("")
+        if (available) Sessions.browser.attached = true // the agent's browser tools work now
+    }
+    Component.onDestruction: Sessions.browser.attached = false
+
+    // --- The agent (browser_* tools through Sessions.browser) -----------------------
+    // It opens pages in a tab of its own, so the user's page stays where it was; reading
+    // and acting use that tab, or the user's page while the agent has none.
+    function agentTab() {
+        for (let i = 0; i < tabs.count; ++i)
+            if (tabs.get(i).agent) return i
+        return -1
+    }
+    function handleAgent(id, action, args) {
+        const reply = (ok, text) => Sessions.browser.reply(id, ok, text)
+        if (action === "open") {
+            let i = agentTab()
+            if (i < 0) {
+                serial += 1
+                tabs.append({ number: serial, startUrl: "", agent: true })
+                i = tabs.count - 1
+            }
+            current = i // the user watches it work
+            pages.itemAt(i).agentOpen(id, args.url)
+            return
+        }
+        const i = agentTab()
+        const pg = pages.itemAt(i >= 0 ? i : current)
+        if (!pg || !pg.view) { reply(false, "No page is open in the browser. Use browser_open first."); return }
+        if (action === "snapshot") pg.view.agentSnapshot(reply)
+        else if (action === "click") pg.view.agentClick(args.ref, reply)
+        else if (action === "type") pg.view.agentType(args.ref, args.text, args.submit === true, reply)
+        else if (action === "eval") pg.view.agentEval(args.script, reply)
+        else reply(false, "Unknown browser action: " + action)
+    }
+    Connections {
+        target: Sessions.browser
+        function onRequested(id, action, args) { root.handleAgent(id, action, args) }
+    }
+    // Dev: the same calls the tools make, on a small page (ids < 0 are not the bridge's).
+    Timer {
+        id: agentDemo
+        property int step: 0
+        property bool pickOnly: false
+        interval: 1200
+        repeat: true
+        onTriggered: {
+            const pg = root.agentTab() >= 0 ? pages.itemAt(root.agentTab()) : null
+            if (step > 0 && (!pg || !pg.view || pg.view.loading || pg.pendingOpens.length > 0)) return // like browser_open: wait for the page
+            const n = step
+            const log = (ok, text) => console.log("agent-demo step " + n + " ok=" + ok + "\n" + text)
+            switch (step++) {
+            case 0: root.handleAgent(-1, "open", { url: "data:text/html,<title>Signup</title><body style='font-family:sans-serif;padding:20px'><h2 id=h>Join the beta</h2><input placeholder='Email' id=e><button onclick=\"document.getElementById('h').textContent='Thanks, '+document.getElementById('e').value\">Sign up</button><script>console.error('demo error')</script></body>" }); break
+            case 1: if (pickOnly) { pg.view.startPicking(); stop() } else pg.view.agentSnapshot(log); break
+            case 2: pg.view.agentType(1, "ada@example.com", false, log); break
+            case 3: pg.view.agentClick(2, log); break
+            case 4: pg.view.agentEval("document.getElementById('h').textContent", log); break
+            case 5: pg.view.agentClick(9, log); break
+            default: stop()
+            }
+        }
+    }
 
     function urlFor(text) {
         const t = text.trim()
@@ -90,12 +153,22 @@ Item {
     Connections {
         target: root.view
         function onUrlChanged() { root.syncAddress() }
+        // A picked element goes into the message being written.
+        function onPicked(text) {
+            Workspace.composerInsertRequested(text)
+            Workspace.toastRequested(qsTr("Element added to your message"), "success")
+        }
     }
+    onPageChanged: if (view && view.picking) view.stopPicking()
 
     // Dev hooks: --open panel:browser (a local page), panel:browser:empty (the empty tab).
     Connections {
         target: Workspace
         function onDevOpen(what) {
+            // panel:browser:agent: the agent's actions on a local page, results in the log.
+            if (what === "browser:agent" && root.available) { agentDemo.start(); return }
+            // panel:browser:pick: a page in picking mode (then -Script moves and clicks).
+            if (what === "browser:pick" && root.available) { agentDemo.pickOnly = true; agentDemo.start(); return }
             if (what !== "browser" || !root.available || !root.page) return
             root.page.open("data:text/html,<body style='font-family:sans-serif;background:%23fafafa'><h1>Dev server</h1><p>Hello from localhost.</p></body>")
         }
@@ -150,6 +223,16 @@ Item {
                 Keys.onEscapePressed: { focus = false; root.syncAddress() }
             }
             SxIconButton {
+                objectName: "browserPick"
+                iconName: "pointer"
+                size: Theme.sizeControlSm + 2; iconSize: Theme.sizeIconSm
+                tooltip: root.view && root.view.picking ? qsTr("Stop picking (Esc)") : qsTr("Pick an element for the chat")
+                active: root.view !== null && root.view.picking
+                enabled: root.view !== null && !root.view.loading
+                opacity: enabled ? 1 : 0.4
+                onClicked: root.view.picking ? root.view.stopPicking() : root.view.startPicking()
+            }
+            SxIconButton {
                 id: moreBtn
                 iconName: "more"
                 size: Theme.sizeControlSm + 2; iconSize: Theme.sizeIconSm
@@ -157,14 +240,17 @@ Item {
                 onClicked: moreMenu.popup(moreBtn, 0, moreBtn.height + Theme.spaceXxs)
             }
         }
-        // Page load progress: the signal line on the hairline.
+        // Page load progress, and the agent at work in its tab: the signal on the hairline.
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
             Rectangle { anchors.fill: parent; color: Theme.border }
             SxSignalLine {
-                visible: root.view !== null && root.view.loading
-                width: parent.width * (root.view ? Math.max(0.08, root.view.loadProgress / 100) : 0)
+                readonly property bool agentAtWork: Sessions.browser.active && root.agentTab() === root.current && tabs.count > 0
+                visible: agentAtWork || (root.view !== null && root.view.loading)
+                running: agentAtWork
+                width: agentAtWork ? parent.width
+                                   : parent.width * (root.view ? Math.max(0.08, root.view.loadProgress / 100) : 0)
                 height: 2
             }
         }
@@ -181,6 +267,7 @@ Item {
                     id: tab
                     required property int index
                     required property string startUrl
+                    required property bool agent
                     property string url: startUrl
                     property bool lookedFor: false // a dev server search found nothing
                     readonly property var view: loader.item
@@ -191,6 +278,23 @@ Item {
                         lookedFor = false
                         if (view) view.url = u
                         else url = u
+                    }
+                    // browser_open: answered when the page has loaded (or failed).
+                    property var pendingOpens: []
+                    function agentOpen(id, u) {
+                        pendingOpens = pendingOpens.concat([id])
+                        if (view && view.url.toString() === u) view.reload()
+                        else open(u)
+                    }
+                    Connections {
+                        target: tab.view
+                        function onLoadFinished(ok, error) {
+                            const ids = tab.pendingOpens
+                            tab.pendingOpens = []
+                            const text = ok ? "Opened “" + (tab.view.title || tab.view.url) + "” (" + tab.view.url + "). Take a browser_snapshot to read it."
+                                            : "Could not open " + tab.view.url + ": " + error
+                            for (const id of ids) Sessions.browser.reply(id, ok, text)
+                        }
                     }
                     // Created on first use only: WebEngine is heavy and starts a process.
                     Loader {

@@ -64,6 +64,8 @@ public:
     virtual QString description() const = 0;
     virtual QJsonObject inputSchema() const = 0;
     virtual ToolKind kind() const = 0;
+    // Offered to the model only while it can work (e.g. the browser tools need the panel).
+    virtual bool available() const { return true; }
     // Transcript label for a call, e.g. "src/main.cpp" or "ctest --preset dev".
     virtual QString title(const QJsonObject &input) const = 0;
     // Icon name from assets/icons.

@@ -34,7 +34,8 @@ QList<ToolSpec> ToolRegistry::specs(bool readOnly) const
 {
     QList<ToolSpec> out;
     for (const auto &t : m_tools)
-        if (!readOnly || t->kind() == ToolKind::Read || t->kind() == ToolKind::Network)
+        if (t->available() &&
+            (!readOnly || t->kind() == ToolKind::Read || t->kind() == ToolKind::Network))
             out.append(t->spec());
     return out;
 }

@@ -19,6 +19,8 @@ QtObject {
     signal panelRequested(string tab)
     // A short message in the corner (kind: info | success | warning | danger).
     signal toastRequested(string text, string kind)
+    // Adds text to the composer that is on screen (an element picked in the browser).
+    signal composerInsertRequested(string text)
     function openFile(path, line) {
         if (Editor.openAt(path, line || 0) >= 0) panelRequested("editor")
     }

@@ -12,6 +12,7 @@
 #include "agent/AgentEvent.h"
 #include "app/TranscriptModel.h"
 #include "core/AgentTodos.h"
+#include "core/BrowserBridge.h"
 #include "core/CheckpointStore.h"
 #include "core/PermissionService.h"
 #include "core/SessionStore.h"
@@ -55,6 +56,9 @@ class SessionManager : public QObject {
     // The agent's to-do list in the current session (`todo` tool, Claude Code's TodoWrite):
     // [{id, text, status: pending | in_progress | completed, activeText}].
     Q_PROPERTY(QVariantList todos READ todos NOTIFY todosChanged)
+    // The side panel's browser as the agent's tools see it (browser_*): the panel attaches
+    // to it and answers its requests; `active` while the agent uses it.
+    Q_PROPERTY(skyrix::BrowserBridge *browser READ browser CONSTANT)
     // Context use of the current session: tokens of the latest model call (prompt +
     // output, -1 when unknown) and the model's context window from the provider API
     // (0 when the provider does not report it).
@@ -83,6 +87,7 @@ public:
     QVariantMap permissionRequest() const;
     QVariantMap question() const;
     QVariantList todos() const;
+    BrowserBridge *browser() const { return m_browser; }
     qint64 contextTokens() const;
     qint64 contextWindow() const;
     int changesRevision() const { return m_changesRevision; }
@@ -295,6 +300,9 @@ private:
     void applyCliTodos(const QString &sessionId, const QJsonObject &input);
     void forgetTodos(const QString &sessionId);
     void seedDemoTodos(const QString &sessionId);
+    // Browser tools (SessionBrowser.cpp).
+    BrowserBridge *m_browser = nullptr;
+    void installBrowserTools();
     // "Allow for this session" for Claude Code prompts: tool name, or Bash + command.
     QHash<QString, QSet<QString>> m_cliAllowed;
     static QString cliAllowKey(const QString &tool, const QJsonObject &input);

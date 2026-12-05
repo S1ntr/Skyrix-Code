@@ -1,0 +1,200 @@
+.pragma library
+
+// Scripts the agent's browser tools run in a page (WebView.qml). snapshot, click and type
+// run in an isolated world: they see the page's DOM but not its JavaScript, and the page
+// cannot see them. Element refs live in that world (window.__skyrixRefs), never in the DOM.
+
+// Numbers the interactive elements that are visible, reads the page text.
+var snapshot = "(function () {\n" +
+"  const refs = [];\n" +
+"  const lines = [];\n" +
+"  const sel = 'a[href],button,input:not([type=hidden]),select,textarea,summary,' +\n" +
+"              '[role=button],[role=link],[role=checkbox],[role=tab],[role=menuitem],' +\n" +
+"              '[contenteditable=\"\"],[contenteditable=true],[onclick],[tabindex]:not([tabindex=\"-1\"])';\n" +
+"  const visible = el => {\n" +
+"    const r = el.getBoundingClientRect();\n" +
+"    if (r.width < 1 || r.height < 1) return false;\n" +
+"    const s = getComputedStyle(el);\n" +
+"    return s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0';\n" +
+"  };\n" +
+"  const clip = (t, n) => { t = (t || '').replace(/\\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };\n" +
+"  const roleOf = el => {\n" +
+"    const r = el.getAttribute('role'); if (r) return r;\n" +
+"    const t = el.tagName.toLowerCase();\n" +
+"    if (t === 'a') return 'link';\n" +
+"    if (t === 'input') { const ty = (el.type || 'text').toLowerCase();\n" +
+"      return ty === 'checkbox' || ty === 'radio' ? ty : ty === 'submit' || ty === 'button' ? 'button' : 'textbox'; }\n" +
+"    if (t === 'textarea') return 'textbox';\n" +
+"    if (t === 'select') return 'combobox';\n" +
+"    return t === 'button' || t === 'summary' ? 'button' : t;\n" +
+"  };\n" +
+"  const nameOf = el => clip(el.getAttribute('aria-label') || el.labels?.[0]?.innerText ||\n" +
+"                     el.placeholder || el.title || el.alt || el.innerText || el.value || '', 80);\n" +
+"  for (const el of document.querySelectorAll(sel)) {\n" +
+"    if (!visible(el) || refs.length >= 300) continue;\n" +
+"    refs.push(el);\n" +
+"    let line = '[ref=' + refs.length + '] ' + roleOf(el) + ' \"' + nameOf(el) + '\"';\n" +
+"    if ('value' in el && el.tagName !== 'BUTTON' && roleOf(el) === 'textbox') line += ' value=\"' + clip(el.value, 60) + '\"';\n" +
+"    if (el.type === 'checkbox' || el.type === 'radio') line += el.checked ? ' checked' : '';\n" +
+"    if (el.disabled) line += ' disabled';\n" +
+"    if (el.tagName === 'A') line += ' -> ' + clip(el.getAttribute('href'), 80);\n" +
+"    lines.push(line);\n" +
+"  }\n" +
+"  window.__skyrixRefs = refs;\n" +
+"  return { title: document.title, url: location.href, elements: lines.join('\\n'),\n" +
+"           text: clip(document.body ? document.body.innerText : '', 6000) };\n" +
+"})()";
+
+// Looks up element `ref` of the latest snapshot, or returns why it cannot.
+function findRef(ref) {
+    return "  const refs = window.__skyrixRefs;\n" +
+        "  if (!refs) return { error: 'nosnapshot' };\n" +
+        "  const el = refs[" + (ref - 1) + "];\n" +
+        "  if (!el) return { error: 'unknown' };\n" +
+        "  if (!el.isConnected) return { error: 'stale' };\n"
+}
+
+// Why an action on element `ref` failed, for the model.
+function refError(error, ref) {
+    if (error === "nosnapshot") return "Take a browser_snapshot first: it numbers the elements."
+    if (error === "unknown") return "There is no element " + ref + " in the latest snapshot."
+    return "Element " + ref + " is not on the page any more: take a new browser_snapshot."
+}
+
+function click(ref) {
+    return "(function () {\n" + findRef(ref) +
+        "  el.scrollIntoView({ block: 'center', inline: 'center' });\n" +
+        "  if (el.focus) el.focus();\n" +
+        "  el.click();\n" +
+        "  return { ok: true };\n" +
+        "})()"
+}
+
+function type(ref, text, submit) {
+    return "(function () {\n" + findRef(ref) +
+        "  el.scrollIntoView({ block: 'center' });\n" +
+        "  el.focus();\n" +
+        "  const text = " + JSON.stringify(text) + ";\n" +
+        "  if (el.isContentEditable) { el.textContent = text; }\n" +
+        "  else {\n" +
+        "    // The prototype's setter: frameworks that track `value` (React) see the change.\n" +
+        "    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype\n" +
+        "                : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;\n" +
+        "    const set = Object.getOwnPropertyDescriptor(proto, 'value');\n" +
+        "    if (set && set.set) set.set.call(el, text); else el.value = text;\n" +
+        "  }\n" +
+        "  el.dispatchEvent(new Event('input', { bubbles: true }));\n" +
+        "  el.dispatchEvent(new Event('change', { bubbles: true }));\n" +
+        (submit ?
+        "  const opts = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true };\n" +
+        "  el.dispatchEvent(new KeyboardEvent('keydown', opts));\n" +
+        "  el.dispatchEvent(new KeyboardEvent('keyup', opts));\n" +
+        "  if (el.form) { if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit(); }\n" : "") +
+        "  return { ok: true };\n" +
+        "})()"
+}
+
+// Runs in the page's own world, so the agent can read the app's state. The value of the
+// last expression comes back as JSON.
+function evaluate(script) {
+    return "(function () {\n" +
+        "  try {\n" +
+        "    const v = (0, eval)(" + JSON.stringify(script) + ");\n" +
+        "    if (v && typeof v.then === 'function') return JSON.stringify('(a Promise: await is not supported; read the value it sets instead)');\n" +
+        "    const seen = new WeakSet();\n" +
+        "    const out = JSON.stringify(v === undefined ? null : v, (k, x) => {\n" +
+        "      if (x instanceof Node) return '<' + x.nodeName.toLowerCase() + '>';\n" +
+        "      if (typeof x === 'object' && x !== null) { if (seen.has(x)) return '[circular]'; seen.add(x); }\n" +
+        "      return typeof x === 'function' ? '[function]' : x;\n" +
+        "    });\n" +
+        "    return out.length > 20000 ? out.slice(0, 20000) + '…' : out;\n" +
+        "  } catch (e) { return 'Error: ' + e; }\n" +
+        "})()"
+}
+
+// --- Element picker (the user points at an element to send it to the chat) ----------
+// Starts picking: an outline follows the pointer; a click takes the element without the
+// page seeing the click; Esc cancels. The result waits in window.__skyrixPick.
+var pickStart = "(function () {\n" +
+"  if (window.__skyrixPickStop) window.__skyrixPickStop();\n" +
+"  window.__skyrixPick = null;\n" +
+"  const box = document.createElement('div');\n" +
+"  box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:1.5px solid #3B8BFF;' +\n" +
+"    'background:rgba(59,139,255,0.08);border-radius:3px;transition:all 60ms ease-out;display:none';\n" +
+"  const tag = document.createElement('div');\n" +
+"  tag.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;font:500 11px/1.6 system-ui,sans-serif;' +\n" +
+"    'color:#fff;background:#3B8BFF;padding:0 6px;border-radius:3px;display:none;white-space:nowrap';\n" +
+"  document.documentElement.append(box, tag);\n" +
+"  const css = s => window.CSS && CSS.escape ? CSS.escape(s) : s;\n" +
+"  const selectorOf = el => {\n" +
+"    const parts = [];\n" +
+"    for (let e = el; e && e.nodeType === 1 && parts.length < 5; e = e.parentElement) {\n" +
+"      if (e.id) { parts.unshift('#' + css(e.id)); break; }\n" +
+"      let p = e.tagName.toLowerCase();\n" +
+"      const cls = [...e.classList].filter(c => !/^(css|sc|jsx|svelte)-/.test(c)).slice(0, 2);\n" +
+"      if (cls.length) p += '.' + cls.map(css).join('.');\n" +
+"      const sib = e.parentElement ? [...e.parentElement.children].filter(x => x.tagName === e.tagName) : [];\n" +
+"      if (sib.length > 1) p += ':nth-of-type(' + (sib.indexOf(e) + 1) + ')';\n" +
+"      parts.unshift(p);\n" +
+"    }\n" +
+"    return parts.join(' > ');\n" +
+"  };\n" +
+"  let current = null;\n" +
+"  const move = ev => {\n" +
+"    const el = document.elementFromPoint(ev.clientX, ev.clientY);\n" +
+"    if (!el || el === current) return;\n" +
+"    current = el;\n" +
+"    const r = el.getBoundingClientRect();\n" +
+"    Object.assign(box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });\n" +
+"    tag.textContent = selectorOf(el).split(' > ').pop() + '  ' + Math.round(r.width) + '×' + Math.round(r.height);\n" +
+"    Object.assign(tag.style, { display: 'block', left: Math.max(0, r.left) + 'px', top: Math.max(0, r.top - 19) + 'px' });\n" +
+"  };\n" +
+"  const swallow = ev => { ev.preventDefault(); ev.stopPropagation(); };\n" +
+"  const click = ev => {\n" +
+"    swallow(ev);\n" +
+"    const el = current || document.elementFromPoint(ev.clientX, ev.clientY);\n" +
+"    if (!el) return;\n" +
+"    const text = (el.innerText || el.value || el.getAttribute('aria-label') || el.alt || '').replace(/\\s+/g, ' ').trim();\n" +
+"    const html = el.outerHTML.replace(/\\s+/g, ' ');\n" +
+"    window.__skyrixPick = { selector: selectorOf(el), text: text.slice(0, 160), html: html.slice(0, 400),\n" +
+"                            url: location.href };\n" +
+"    stop();\n" +
+"  };\n" +
+"  const key = ev => { if (ev.key === 'Escape') { swallow(ev); window.__skyrixPick = { cancelled: true }; stop(); } };\n" +
+"  const stop = () => {\n" +
+"    removeEventListener('mousemove', move, true);\n" +
+"    for (const t of ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup']) removeEventListener(t, t === 'click' ? click : swallow, true);\n" +
+"    removeEventListener('keydown', key, true);\n" +
+"    box.remove(); tag.remove();\n" +
+"    window.__skyrixPickStop = null;\n" +
+"  };\n" +
+"  addEventListener('mousemove', move, true);\n" +
+"  for (const t of ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup']) addEventListener(t, t === 'click' ? click : swallow, true);\n" +
+"  addEventListener('keydown', key, true);\n" +
+"  window.__skyrixPickStop = stop;\n" +
+"  return true;\n" +
+"})()";
+
+// Takes the picked element (once), or null while the user is still pointing.
+var pickPoll = "(function () { const p = window.__skyrixPick; window.__skyrixPick = null; return p; })()";
+var pickStop = "(function () { if (window.__skyrixPickStop) window.__skyrixPickStop(); return true; })()";
+
+// The picked element as a message part the user can edit before sending.
+function pickedText(p) {
+    const where = /^(data|about|blob):/.test(p.url) ? "on the page" : "in " + p.url
+    let out = "Element " + where + ": `" + p.selector + "`"
+    if (p.text.length > 0) out += " (“" + p.text + "”)"
+    out += "\n```html\n" + p.html + "\n```\n"
+    return out
+}
+
+// The snapshot as the model reads it.
+function describe(r, consoleLines) {
+    let out = "Page: " + (r.title || "(no title)") + "\nURL: " + r.url + "\n\n"
+    out += r.elements.length > 0 ? "Interactive elements:\n" + r.elements + "\n\n"
+                                 : "No interactive elements.\n\n"
+    out += "Text:\n" + (r.text.length > 0 ? r.text : "(empty)")
+    if (consoleLines.length > 0)
+        out += "\n\nConsole (latest):\n" + consoleLines.join("\n")
+    return out
+}

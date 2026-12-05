@@ -1,6 +1,7 @@
 import QtQuick
 import QtWebEngine
 import Skyrix
+import "BrowserAgent.js" as Agent
 
 // The browser's page. Loaded only when the browser is first used (and only when
 // Qt WebEngine is built in), so startup and headless runs stay light.
@@ -22,4 +23,73 @@ WebEngineView {
     onNewWindowRequested: (request) => view.url = request.requestedUrl
     // Camera, microphone, location, notifications: denied.
     onPermissionRequested: (permission) => permission.deny()
+
+    // The page's console, latest last, for the agent's snapshot.
+    property var consoleLines: []
+    onJavaScriptConsoleMessage: (level, message, line, source) => {
+        const kind = level === WebEngineView.ErrorMessageLevel ? "error"
+                   : level === WebEngineView.WarningMessageLevel ? "warning" : "log"
+        const where = source.length > 0 ? " (" + source.replace(/^.*\//, "") + ":" + line + ")" : ""
+        const next = consoleLines.concat([kind + ": " + message.slice(0, 500) + where])
+        consoleLines = next.slice(-50)
+    }
+    onUrlChanged: consoleLines = []
+
+    // A page finished loading, or failed (browser_open waits for it).
+    signal loadFinished(bool ok, string error)
+    onLoadingChanged: (info) => {
+        if (info.status === WebEngineView.LoadStartedStatus) picking = false // a new page drops the picker
+        else if (info.status === WebEngineView.LoadSucceededStatus) loadFinished(true, "")
+        else if (info.status === WebEngineView.LoadFailedStatus) loadFinished(false, info.errorString)
+    }
+
+    // --- Element picker: the user points at an element, it goes to the chat ----------
+    property bool picking: false
+    signal picked(string text)
+    function startPicking() {
+        runJavaScript(Agent.pickStart, WebEngineScript.ApplicationWorld, (ok) => { picking = ok === true })
+    }
+    function stopPicking() {
+        picking = false
+        runJavaScript(Agent.pickStop, WebEngineScript.ApplicationWorld)
+    }
+    Timer {
+        interval: 120
+        repeat: true
+        running: view.picking
+        onTriggered: view.runJavaScript(Agent.pickPoll, WebEngineScript.ApplicationWorld, (p) => {
+            if (!p) return
+            view.picking = false
+            if (!p.cancelled) view.picked(Agent.pickedText(p))
+        })
+    }
+
+    // --- The agent's actions (BrowserPanel calls them; `done(ok, text)`) -------------
+    function agentSnapshot(done) {
+        runJavaScript(Agent.snapshot, WebEngineScript.ApplicationWorld, (r) => {
+            if (!r) { done(false, "The page could not be read (it may still be loading)."); return }
+            // Errors first, then the latest of the rest: what the agent most needs.
+            const errors = consoleLines.filter(l => l.startsWith("error"))
+            const rest = consoleLines.filter(l => !l.startsWith("error"))
+            done(true, Agent.describe(r, errors.slice(-10).concat(rest.slice(-10))))
+        })
+    }
+    function agentClick(ref, done) {
+        runJavaScript(Agent.click(ref), WebEngineScript.ApplicationWorld, (r) => {
+            if (!r || r.error) done(false, Agent.refError(r ? r.error : "", ref))
+            else done(true, "Clicked element " + ref + ".")
+        })
+    }
+    function agentType(ref, text, submit, done) {
+        runJavaScript(Agent.type(ref, text, submit), WebEngineScript.ApplicationWorld, (r) => {
+            if (!r || r.error) done(false, Agent.refError(r ? r.error : "", ref))
+            else done(true, "Typed into element " + ref + (submit ? " and pressed Enter." : "."))
+        })
+    }
+    function agentEval(script, done) {
+        runJavaScript(Agent.evaluate(script), WebEngineScript.MainWorld, (r) => {
+            const s = r === undefined || r === null ? "null" : String(r)
+            done(!s.startsWith("Error: "), s)
+        })
+    }
 }
