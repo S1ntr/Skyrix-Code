@@ -25,7 +25,15 @@ public:
         CodeRole,     // tool: the target is code (mono)
         FailedRole,   // tool: the call failed
         JoinPrevRole, // tool/thinking: the row above is agent work too (one thread)
-        JoinNextRole  // tool/thinking: the row below is agent work too
+        JoinNextRole, // tool/thinking: the row below is agent work too
+        // A run of work rows followed by anything (a message): folded into one line.
+        GroupFirstRole,  // the first row of a folded run: it carries the summary line
+        GroupHiddenRole, // a row of a folded run that is closed: not shown
+        GroupOpenRole,   // the run is folded and the user opened it
+        SummaryRole,     // first row: "Read 3 files, ran 2 commands"
+        AddedRole,       // first row: lines added by the run's edits
+        RemovedRole,     // first row: lines removed
+        GroupFailedRole  // first row: calls of the run that failed
     };
     struct Item {
         QString kind; // user | assistant | thinking | tool | error | notice
@@ -50,6 +58,8 @@ public:
     void setText(int row, const QString &text);
     void flush();
     const Item &at(int row) const { return m_items.at(row); }
+    // Opens / closes the folded run that `row` belongs to.
+    Q_INVOKABLE void toggleGroup(int row);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -60,6 +70,14 @@ signals:
 
 private:
     bool isWork(int row) const; // a tool or thinking row
+    struct Run {
+        int first = -1;
+        int last = -1;
+        bool folded = false; // 2+ rows, a tool among them, and something after them
+    };
+    Run runOf(int row) const;
+    void touchRun(int row); // the run's rows report their group roles again
+    QSet<int> m_openRuns;   // first rows of runs the user opened
     QList<Item> m_items;
     QSet<int> m_dirty;
     QTimer m_flush;

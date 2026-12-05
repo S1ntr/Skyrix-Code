@@ -452,7 +452,8 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 TranscriptModel::Item t =
                     cliToolItem(b.value("name").toString(), b.value("input").toObject());
                 t.failed = b.value("is_error").toBool();
-                t.meta = t.failed ? tr("error") : QString();
+                if (t.failed) // otherwise the lines an edit changed (cliToolItem)
+                    t.meta = tr("error");
                 t.text = b.value("result").toString().left(4000);
                 items.append(t);
             } else if (type == QLatin1String("tool_use")) {
@@ -492,6 +493,7 @@ TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJs
     t.command = shellCommandOf(name, input);
     t.tool = name;
     t.title = cliToolTarget(name, input); // the action itself is the row's label
+    t.meta = cliEditMeta(name, input);    // "+3 −1" for an edit
     const QString n = name.toLower();
     if (n == QLatin1String("read"))
         t.icon = QStringLiteral("eye");
@@ -1458,7 +1460,8 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     case T::ToolResult:
         if (const int row = run.cliToolRows.value(e.toolId, -1); row >= 0) {
             t->setText(row, e.text.left(4000));
-            t->setMeta(row, e.isError ? tr("error") : QString(), e.isError);
+            if (e.isError) // otherwise the status stays (an edit's "+3 −1")
+                t->setMeta(row, tr("error"), true);
             t->setStreaming(row, false);
             run.status = tr("Working");
         }

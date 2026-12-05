@@ -22,6 +22,17 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
 
     function scrollToEnd() { contentY = Math.max(0, contentHeight - height) }
+    // Lines an edit added and removed, "+12" in green and "−3" in red; "" for other text.
+    function diffText(added, removed) {
+        let out = []
+        if (added > 0) out.push("<font color=\"" + Theme.success + "\">+" + added + "</font>")
+        if (removed > 0) out.push("<font color=\"" + Theme.danger + "\">−" + removed + "</font>")
+        return out.join(" ")
+    }
+    function diffOf(meta) {
+        const m = /^\+(\d+) [−-](\d+)$/.exec(meta || "")
+        return m ? diffText(Number(m[1]), Number(m[2])) : ""
+    }
     onContentHeightChanged: if (pinned) scrollToEnd()
     onHeightChanged: if (pinned) scrollToEnd()
     onMovementEnded: pinned = atYEnd
@@ -52,8 +63,16 @@ Flickable {
                 required property bool failed
                 required property bool joinPrev
                 required property bool joinNext
+                required property bool groupFirst
+                required property bool groupHidden
+                required property bool groupOpen
+                required property string summary
+                required property int added
+                required property int removed
+                required property int groupFailed
                 readonly property bool isLast: index === rep.count - 1
                 width: msgs.width
+                visible: !groupHidden // a row of a folded run of work
                 sourceComponent: kind === "user" ? userMsg
                                : kind === "assistant" ? agentMsg
                                : kind === "thinking" ? thinkingMsg
@@ -327,6 +346,61 @@ Flickable {
         }
     }
 
+    // The summary line of a folded run of work ("Read 3 files, ran 2 commands  +12 −3"):
+    // once a message follows the run it folds into this line; a click opens it again.
+    component RunHead: MouseArea {
+        id: rh
+        property var d: null
+        readonly property bool open: d ? d.groupOpen : false
+        height: Theme.sizeControlMd
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.model.toggleGroup(rh.d.index)
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusSm
+            color: rh.containsMouse ? Theme.bgHover : "transparent"
+        }
+        WorkRail {
+            height: parent.height
+            joinNext: rh.open
+            iconName: rh.open ? "chevron-down" : "chevron-right"
+            iconColor: rh.containsMouse ? Theme.textSecondary : Theme.textMuted
+        }
+        Row {
+            x: Theme.sizeControlSm + Theme.spaceXs
+            width: parent.width - x - Theme.spaceSm
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spaceSm
+            SxLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, parent.width - rhDiff.width - rhFailed.width - 2 * parent.spacing)
+                text: rh.d ? rh.d.summary : ""
+                color: rh.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                elide: Text.ElideRight
+            }
+            SxLabel {
+                id: rhDiff
+                anchors.verticalCenter: parent.verticalCenter
+                visible: text.length > 0
+                width: visible ? implicitWidth : 0
+                text: rh.d ? root.diffText(rh.d.added, rh.d.removed) : ""
+                textFormat: Text.StyledText
+                font.pixelSize: Theme.fontSizeSm
+                font.features: { "tnum": 1 }
+            }
+            SxLabel {
+                id: rhFailed
+                anchors.verticalCenter: parent.verticalCenter
+                visible: rh.d ? rh.d.groupFailed > 0 : false
+                width: visible ? implicitWidth : 0
+                text: !rh.d ? "" : rh.d.groupFailed === 1 ? qsTr("1 failed") : qsTr("%1 failed").arg(rh.d.groupFailed)
+                font.pixelSize: Theme.fontSizeSm
+                color: Theme.danger
+            }
+        }
+    }
+
     Component {
         id: thinkingMsg
         Item {
@@ -335,55 +409,67 @@ Flickable {
             readonly property bool live: d ? d.streaming : false
             readonly property bool hasText: d ? d.text.length > 0 : false
             property bool open: false
-            readonly property real fullHeight: thHead.height + (open && hasText ? thDetail.height + Theme.spaceXs : 0)
+            readonly property real bodyHeight: thHead.height + (open && hasText ? thDetail.height + Theme.spaceXs : 0)
+            readonly property bool hasHead: d ? d.groupFirst : false
+            readonly property bool collapsed: hasHead && !d.groupOpen
+            readonly property real headH: hasHead ? Theme.sizeControlMd : 0
+            readonly property real fullHeight: headH + (collapsed ? 0 : bodyHeight)
             // Joined to the next row of work: no gap, the thread runs on.
-            implicitHeight: fullHeight - (d && d.joinNext ? msgs.spacing : 0)
+            implicitHeight: fullHeight - (d && d.joinNext && !collapsed ? msgs.spacing : 0)
 
-            WorkRail {
-                height: th.fullHeight
-                joinPrev: th.d ? th.d.joinPrev : false
-                joinNext: th.d ? th.d.joinNext : false
-                iconName: "sparkle"
-                iconColor: thHead.containsMouse ? Theme.textSecondary : Theme.textMuted
-            }
-            MouseArea {
-                id: thHead
+            // Folded run: its summary on top, the rows below it while open.
+            RunHead { d: th.d; visible: th.hasHead; width: parent.width }
+            Item {
+                y: th.headH
                 width: parent.width
-                z: -1 // under the rail: the hover spans the whole row
-                height: Theme.sizeControlMd
-                enabled: th.hasText
-                hoverEnabled: true
-                cursorShape: th.hasText ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: th.open = !th.open
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Theme.radiusSm
-                    color: thHead.containsMouse ? Theme.bgHover : "transparent"
+                height: th.bodyHeight
+                visible: !th.collapsed
+                WorkRail {
+                    height: th.bodyHeight
+                    joinPrev: th.d ? th.d.joinPrev || th.hasHead : false
+                    joinNext: th.d ? th.d.joinNext : false
+                    iconName: "sparkle"
+                    iconColor: thHead.containsMouse ? Theme.textSecondary : Theme.textMuted
                 }
-                SxLabel {
+                MouseArea {
+                    id: thHead
+                    width: parent.width
+                    z: -1 // under the rail: the hover spans the whole row
+                    height: Theme.sizeControlMd
+                    enabled: th.hasText
+                    hoverEnabled: true
+                    cursorShape: th.hasText ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: th.open = !th.open
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.radiusSm
+                        color: thHead.containsMouse ? Theme.bgHover : "transparent"
+                    }
+                    SxLabel {
+                        x: Theme.sizeControlSm + Theme.spaceXs
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: th.live ? qsTr("Thinking…") : qsTr("Thought")
+                        color: thHead.containsMouse ? Theme.textSecondary : Theme.textMuted
+                    }
+                    SxIcon {
+                        visible: th.hasText && (thHead.containsMouse || th.open)
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.spaceSm
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: th.open ? "chevron-down" : "chevron-right"
+                        size: Theme.sizeIconSm
+                        color: Theme.textMuted
+                    }
+                }
+                WorkDetail {
+                    id: thDetail
+                    visible: th.open && th.hasText
                     x: Theme.sizeControlSm + Theme.spaceXs
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: th.live ? qsTr("Thinking…") : qsTr("Thought")
-                    color: thHead.containsMouse ? Theme.textSecondary : Theme.textMuted
+                    y: thHead.height + Theme.spaceXs
+                    width: parent.width - x
+                    code: false
+                    text: th.d ? th.d.text : ""
                 }
-                SxIcon {
-                    visible: th.hasText && (thHead.containsMouse || th.open)
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.spaceSm
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: th.open ? "chevron-down" : "chevron-right"
-                    size: Theme.sizeIconSm
-                    color: Theme.textMuted
-                }
-            }
-            WorkDetail {
-                id: thDetail
-                visible: th.open && th.hasText
-                x: Theme.sizeControlSm + Theme.spaceXs
-                y: thHead.height + Theme.spaceXs
-                width: parent.width - x
-                code: false
-                text: th.d ? th.d.text : ""
             }
         }
     }
@@ -402,88 +488,102 @@ Flickable {
             readonly property string status: d && d.meta !== "done" && d.meta !== "exit 0" ? d.meta : ""
             readonly property bool sentence: d ? d.label.length === 0 : false
             property bool open: false
-            readonly property real fullHeight: head.height + (open && hasOutput ? out.height + Theme.spaceXs : 0)
-            implicitHeight: fullHeight - (d && d.joinNext ? msgs.spacing : 0)
+            readonly property real bodyHeight: head.height + (open && hasOutput ? out.height + Theme.spaceXs : 0)
+            readonly property bool hasHead: d ? d.groupFirst : false
+            readonly property bool collapsed: hasHead && !d.groupOpen
+            readonly property real headH: hasHead ? Theme.sizeControlMd : 0
+            readonly property real fullHeight: headH + (collapsed ? 0 : bodyHeight)
+            implicitHeight: fullHeight - (d && d.joinNext && !collapsed ? msgs.spacing : 0)
 
-            WorkRail {
-                height: t.fullHeight
-                joinPrev: t.d ? t.d.joinPrev : false
-                joinNext: t.d ? t.d.joinNext : false
-                live: t.live
-                iconName: t.d && t.d.icon ? t.d.icon : "terminal"
-                iconColor: t.failed ? Theme.danger : head.containsMouse ? Theme.textSecondary : Theme.textMuted
-            }
-            MouseArea {
-                id: head
+            // Folded run: its summary on top, the rows below it while open.
+            RunHead { d: t.d; visible: t.hasHead; width: parent.width }
+            Item {
+                y: t.headH
                 width: parent.width
-                z: -1 // under the rail: the hover spans the whole row
-                height: Theme.sizeControlMd
-                enabled: t.hasOutput
-                hoverEnabled: true
-                cursorShape: t.hasOutput ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: t.open = !t.open
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Theme.radiusSm
-                    color: head.containsMouse && t.hasOutput ? Theme.bgHover : "transparent"
+                height: t.bodyHeight
+                visible: !t.collapsed
+                WorkRail {
+                    height: t.bodyHeight
+                    joinPrev: t.d ? t.d.joinPrev || t.hasHead : false
+                    joinNext: t.d ? t.d.joinNext : false
+                    live: t.live
+                    iconName: t.d && t.d.icon ? t.d.icon : "terminal"
+                    iconColor: t.failed ? Theme.danger : head.containsMouse ? Theme.textSecondary : Theme.textMuted
                 }
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: Theme.sizeControlSm + Theme.spaceXs
-                    anchors.rightMargin: Theme.spaceSm
-                    spacing: Theme.spaceSm
-                    SxLabel {
-                        // The action in words; a tool whose title is a sentence shows only that.
-                        text: t.d ? (t.sentence ? t.d.title : t.d.label) : ""
-                        color: t.live ? Theme.textPrimary : Theme.textSecondary
-                        elide: Text.ElideRight
-                        Layout.fillWidth: t.sentence
-                        Layout.maximumWidth: t.sentence ? -1 : head.width * 0.45
+                MouseArea {
+                    id: head
+                    width: parent.width
+                    z: -1 // under the rail: the hover spans the whole row
+                    height: Theme.sizeControlMd
+                    enabled: t.hasOutput
+                    hoverEnabled: true
+                    cursorShape: t.hasOutput ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: t.open = !t.open
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.radiusSm
+                        color: head.containsMouse && t.hasOutput ? Theme.bgHover : "transparent"
                     }
-                    SxLabel {
-                        visible: !t.sentence && text.length > 0
-                        text: t.d ? t.d.title : ""
-                        mono: t.d ? t.d.code : false
-                        font.pixelSize: t.d && t.d.code ? Theme.fontSizeSm : Theme.fontSizeMd
-                        color: Theme.textMuted
-                        elide: Text.ElideMiddle
-                        Layout.fillWidth: true
-                    }
-                    Item { visible: !t.sentence && (!t.d || t.d.title.length === 0); Layout.fillWidth: true }
-                    // A shell command: run it again in the terminal, by hand.
-                    SxIconButton {
-                        visible: t.d && t.d.command.length > 0 && !t.live
-                        opacity: head.containsMouse || hovered ? 1 : 0
-                        enabled: opacity > 0
-                        iconName: "play"
-                        size: Theme.sizeControlSm - 2
-                        iconSize: Theme.sizeIconSm - 1
-                        tooltip: qsTr("Run in terminal")
-                        onClicked: Workspace.runInTerminal(t.d.command)
-                    }
-                    SxLabel {
-                        visible: !t.live && t.status.length > 0
-                        text: t.status
-                        font.pixelSize: Theme.fontSizeSm
-                        font.features: { "tnum": 1 }
-                        color: t.failed ? Theme.danger : Theme.textMuted
-                    }
-                    SxIcon {
-                        visible: t.hasOutput
-                        opacity: head.containsMouse || t.open ? 1 : 0
-                        name: t.open ? "chevron-down" : "chevron-right"
-                        size: Theme.sizeIconSm
-                        color: Theme.textMuted
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.sizeControlSm + Theme.spaceXs
+                        anchors.rightMargin: Theme.spaceSm
+                        spacing: Theme.spaceSm
+                        SxLabel {
+                            // The action in words; a tool whose title is a sentence shows only that.
+                            text: t.d ? (t.sentence ? t.d.title : t.d.label) : ""
+                            color: t.live ? Theme.textPrimary : Theme.textSecondary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: t.sentence
+                            Layout.maximumWidth: t.sentence ? -1 : head.width * 0.45
+                        }
+                        SxLabel {
+                            visible: !t.sentence && text.length > 0
+                            text: t.d ? t.d.title : ""
+                            mono: t.d ? t.d.code : false
+                            font.pixelSize: t.d && t.d.code ? Theme.fontSizeSm : Theme.fontSizeMd
+                            color: Theme.textMuted
+                            elide: Text.ElideMiddle
+                            Layout.fillWidth: true
+                        }
+                        Item { visible: !t.sentence && (!t.d || t.d.title.length === 0); Layout.fillWidth: true }
+                        // A shell command: run it again in the terminal, by hand.
+                        SxIconButton {
+                            visible: t.d && t.d.command.length > 0 && !t.live
+                            opacity: head.containsMouse || hovered ? 1 : 0
+                            enabled: opacity > 0
+                            iconName: "play"
+                            size: Theme.sizeControlSm - 2
+                            iconSize: Theme.sizeIconSm - 1
+                            tooltip: qsTr("Run in terminal")
+                            onClicked: Workspace.runInTerminal(t.d.command)
+                        }
+                        SxLabel {
+                            visible: !t.live && t.status.length > 0
+                            readonly property string diff: root.diffOf(t.status)
+                            text: diff.length > 0 ? diff : t.status
+                            textFormat: diff.length > 0 ? Text.StyledText : Text.PlainText
+                            font.pixelSize: Theme.fontSizeSm
+                            font.features: { "tnum": 1 }
+                            color: t.failed ? Theme.danger : Theme.textMuted
+                        }
+                        SxIcon {
+                            visible: t.hasOutput
+                            opacity: head.containsMouse || t.open ? 1 : 0
+                            name: t.open ? "chevron-down" : "chevron-right"
+                            size: Theme.sizeIconSm
+                            color: Theme.textMuted
+                        }
                     }
                 }
-            }
-            WorkDetail {
-                id: out
-                visible: t.open && t.hasOutput
-                x: Theme.sizeControlSm + Theme.spaceXs
-                y: head.height + Theme.spaceXs
-                width: parent.width - x
-                text: t.d ? t.d.text : ""
+                WorkDetail {
+                    id: out
+                    visible: t.open && t.hasOutput
+                    x: Theme.sizeControlSm + Theme.spaceXs
+                    y: head.height + Theme.spaceXs
+                    width: parent.width - x
+                    text: t.d ? t.d.text : ""
+                }
             }
         }
     }

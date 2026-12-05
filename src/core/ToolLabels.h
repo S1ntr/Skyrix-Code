@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonObject>
+#include <QList>
 #include <QString>
 
 namespace skyrix {
@@ -19,5 +20,28 @@ ToolLabel toolLabel(const QString &name);
 
 // What an official CLI's tool call acted on, from its input ("" when nothing to show).
 QString cliToolTarget(const QString &name, const QJsonObject &input);
+
+// Lines an official CLI's edit adds and removes, from its input, as a status ("+3 −1");
+// "" for other tools.
+QString cliEditMeta(const QString &name, const QJsonObject &input);
+
+// "+12 −3" → 12, 3. False for any other status.
+bool parseDiffMeta(const QString &meta, int *added, int *removed);
+
+// A run of the agent's work (thinking, tool calls) folded into one line once a message
+// follows it: "Read 3 files, ran 2 commands, edited 1 file", and the lines changed.
+struct WorkStep {
+    QString tool;  // "" for a thought
+    QString title; // what the call acted on (counts distinct files)
+    QString meta;
+    bool failed = false;
+};
+struct WorkSummary {
+    QString text;
+    int added = 0;
+    int removed = 0;
+    int failed = 0;
+};
+WorkSummary summarizeWork(const QList<WorkStep> &steps);
 
 } // namespace skyrix

@@ -18,6 +18,7 @@ void TranscriptModel::reset(const QList<Item> &items)
     const int before = int(m_items.size());
     beginResetModel();
     m_items = items;
+    m_openRuns.clear();
     endResetModel();
     if (before != m_items.size())
         emit countChanged();
@@ -34,6 +35,8 @@ int TranscriptModel::append(const Item &item)
     if (row > 0 && isWork(row - 1)) { // the row above now joins (or ends) the thread
         const QModelIndex prev = index(row - 1);
         emit dataChanged(prev, prev, {JoinNextRole});
+        if (!isWork(row)) // a message after the run: it folds
+            touchRun(row - 1);
     }
     return row;
 }
@@ -56,6 +59,7 @@ void TranscriptModel::setStreaming(int row, bool streaming)
     m_items[row].streaming = streaming;
     const QModelIndex i = index(row);
     emit dataChanged(i, i, {StreamingRole, LabelRole});
+    touchRun(row);
 }
 
 void TranscriptModel::setMeta(int row, const QString &meta, bool failed)
@@ -67,6 +71,44 @@ void TranscriptModel::setMeta(int row, const QString &meta, bool failed)
     m_items[row].failed = failed;
     const QModelIndex i = index(row);
     emit dataChanged(i, i, {MetaRole, FailedRole});
+    touchRun(row);
+}
+
+TranscriptModel::Run TranscriptModel::runOf(int row) const
+{
+    Run r;
+    if (!isWork(row))
+        return r;
+    r.first = r.last = row;
+    while (isWork(r.first - 1))
+        --r.first;
+    while (isWork(r.last + 1))
+        ++r.last;
+    bool tool = false;
+    for (int i = r.first; i <= r.last && !tool; ++i)
+        tool = m_items.at(i).kind == QLatin1String("tool");
+    r.folded = tool && r.last > r.first && r.last + 1 < m_items.size();
+    return r;
+}
+
+void TranscriptModel::touchRun(int row)
+{
+    const Run r = runOf(row);
+    if (r.first < 0)
+        return;
+    emit dataChanged(index(r.first), index(r.last),
+                     {GroupFirstRole, GroupHiddenRole, GroupOpenRole, SummaryRole, AddedRole,
+                      RemovedRole, GroupFailedRole, JoinPrevRole, JoinNextRole});
+}
+
+void TranscriptModel::toggleGroup(int row)
+{
+    const Run r = runOf(row);
+    if (!r.folded)
+        return;
+    if (!m_openRuns.remove(r.first))
+        m_openRuns.insert(r.first);
+    touchRun(row);
 }
 
 bool TranscriptModel::isWork(int row) const
@@ -140,6 +182,44 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
         return isWork(index.row()) && isWork(index.row() - 1);
     case JoinNextRole:
         return isWork(index.row()) && isWork(index.row() + 1);
+    case GroupFirstRole:
+    case GroupHiddenRole:
+    case GroupOpenRole: {
+        const Run r = runOf(index.row());
+        if (!r.folded)
+            return false;
+        const bool open = m_openRuns.contains(r.first);
+        if (role == GroupOpenRole)
+            return open;
+        if (role == GroupFirstRole)
+            return index.row() == r.first;
+        return !open && index.row() != r.first;
+    }
+    case SummaryRole:
+    case AddedRole:
+    case RemovedRole:
+    case GroupFailedRole: {
+        const Run r = runOf(index.row());
+        if (!r.folded || index.row() != r.first)
+            return role == SummaryRole ? QVariant(QString()) : QVariant(0);
+        QList<WorkStep> steps;
+        for (int i = r.first; i <= r.last; ++i) {
+            const Item &w = m_items.at(i);
+            steps.append(
+                {w.kind == QLatin1String("tool") ? w.tool : QString(), w.title, w.meta, w.failed});
+        }
+        const WorkSummary sum = summarizeWork(steps);
+        switch (role) {
+        case SummaryRole:
+            return sum.text;
+        case AddedRole:
+            return sum.added;
+        case RemovedRole:
+            return sum.removed;
+        default:
+            return sum.failed;
+        }
+    }
     default:
         return {};
     }
@@ -147,10 +227,25 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
 
 QHash<int, QByteArray> TranscriptModel::roleNames() const
 {
-    return {{KindRole, "kind"},       {TextRole, "text"},         {StreamingRole, "streaming"},
-            {TitleRole, "title"},     {MetaRole, "meta"},         {IconRole, "icon"},
-            {CommandRole, "command"}, {LabelRole, "label"},       {CodeRole, "code"},
-            {FailedRole, "failed"},   {JoinPrevRole, "joinPrev"}, {JoinNextRole, "joinNext"}};
+    return {{KindRole, "kind"},
+            {TextRole, "text"},
+            {StreamingRole, "streaming"},
+            {TitleRole, "title"},
+            {MetaRole, "meta"},
+            {IconRole, "icon"},
+            {CommandRole, "command"},
+            {LabelRole, "label"},
+            {CodeRole, "code"},
+            {FailedRole, "failed"},
+            {JoinPrevRole, "joinPrev"},
+            {JoinNextRole, "joinNext"},
+            {GroupFirstRole, "groupFirst"},
+            {GroupHiddenRole, "groupHidden"},
+            {GroupOpenRole, "groupOpen"},
+            {SummaryRole, "summary"},
+            {AddedRole, "added"},
+            {RemovedRole, "removed"},
+            {GroupFailedRole, "groupFailed"}};
 }
 
 } // namespace skyrix

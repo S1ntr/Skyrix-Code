@@ -1,8 +1,12 @@
 #include "core/ToolLabels.h"
 
+#include "core/TextDiff.h"
+
 #include <QCoreApplication>
 #include <QHash>
 #include <QJsonArray>
+#include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 
 #include <initializer_list>
@@ -112,6 +116,140 @@ QString cliToolTarget(const QString &name, const QJsonObject &input)
             return target.left(120);
     }
     return {};
+}
+
+QString cliEditMeta(const QString &name, const QJsonObject &input)
+{
+    const QString n = name.toLower();
+    int added = 0, removed = 0;
+    auto count = [&](const QString &before, const QString &after) {
+        for (const DiffHunk &h : diffHunks(before, after, 0)) {
+            added += h.added;
+            removed += h.removed;
+        }
+    };
+    if (n == QLatin1String("edit")) {
+        count(input.value("old_string").toString(), input.value("new_string").toString());
+    } else if (n == QLatin1String("multiedit")) {
+        for (const auto &e : input.value("edits").toArray())
+            count(e.toObject().value("old_string").toString(),
+                  e.toObject().value("new_string").toString());
+    } else if (n == QLatin1String("write")) {
+        count(QString(), input.value("content").toString());
+    } else {
+        return {};
+    }
+    return QStringLiteral("+%1 −%2").arg(added).arg(removed);
+}
+
+bool parseDiffMeta(const QString &meta, int *added, int *removed)
+{
+    static const QRegularExpression re(QStringLiteral("^\\+(\\d+) [\\x{2212}-](\\d+)$"));
+    const auto m = re.match(meta.trimmed());
+    if (!m.hasMatch())
+        return false;
+    *added = m.captured(1).toInt();
+    *removed = m.captured(2).toInt();
+    return true;
+}
+
+WorkSummary summarizeWork(const QList<WorkStep> &steps)
+{
+    // Kinds in the order they are said; files are counted once however often touched.
+    enum Kind {
+        ReadK,
+        SearchK,
+        EditK,
+        WriteK,
+        RunK,
+        WebK,
+        FetchK,
+        BrowserK,
+        SkillK,
+        OtherK,
+        KindCount
+    };
+    QSet<QString> files[KindCount];
+    int calls[KindCount] = {};
+    int thoughts = 0;
+    WorkSummary out;
+    for (const WorkStep &s : steps) {
+        if (s.tool.isEmpty()) {
+            ++thoughts;
+            continue;
+        }
+        if (s.failed)
+            ++out.failed;
+        int a = 0, r = 0;
+        if (parseDiffMeta(s.meta, &a, &r)) {
+            out.added += a;
+            out.removed += r;
+        }
+        const QString n = s.tool.toLower();
+        Kind k = OtherK;
+        if (n == "read_file" || n == "read")
+            k = ReadK;
+        else if (n == "grep" || n == "glob" || n == "list_dir" || n == "ls")
+            k = SearchK;
+        else if (n == "edit_file" || n == "edit" || n == "multiedit" || n == "notebookedit")
+            k = EditK;
+        else if (n == "write_file" || n == "write")
+            k = WriteK;
+        else if (n == "shell" || n == "bash" || n == "powershell")
+            k = RunK;
+        else if (n == "web_search" || n == "websearch")
+            k = WebK;
+        else if (n == "web_fetch" || n == "webfetch")
+            k = FetchK;
+        else if (n.startsWith("browser_"))
+            k = BrowserK;
+        else if (n == "skill")
+            k = SkillK;
+        else if (n == "toolsearch" || n == "todo" || n == "todowrite" || n == "shell_output" ||
+                 n == "bashoutput")
+            continue; // plumbing: not worth a word
+        ++calls[k];
+        if (!s.title.isEmpty())
+            files[k].insert(s.title);
+    }
+    auto distinct = [&](Kind k) { return files[k].isEmpty() ? calls[k] : int(files[k].size()); };
+    auto counted = [](int n, const char *one, const char *many) {
+        return n == 1 ? tr(one) : tr(many).arg(n);
+    };
+    // Most telling first; the rest folds into "and more" (the run opens below).
+    QStringList parts;
+    if (calls[EditK])
+        parts << counted(distinct(EditK), "edited 1 file", "edited %1 files");
+    if (calls[WriteK])
+        parts << counted(distinct(WriteK), "wrote 1 file", "wrote %1 files");
+    if (calls[RunK])
+        parts << counted(calls[RunK], "ran 1 command", "ran %1 commands");
+    if (calls[ReadK])
+        parts << counted(distinct(ReadK), "read 1 file", "read %1 files");
+    if (calls[SearchK])
+        parts << counted(calls[SearchK], "searched the code", "searched the code %1 times");
+    if (calls[WebK])
+        parts << counted(calls[WebK], "searched the web", "searched the web %1 times");
+    if (calls[FetchK])
+        parts << counted(distinct(FetchK), "fetched 1 page", "fetched %1 pages");
+    if (calls[BrowserK])
+        parts << tr("used the browser");
+    if (calls[SkillK])
+        parts << counted(distinct(SkillK), "loaded 1 skill", "loaded %1 skills");
+    if (calls[OtherK])
+        parts << counted(calls[OtherK], "used 1 tool", "used %1 tools");
+    constexpr int kShown = 3;
+    const bool more = parts.size() > kShown;
+    if (more)
+        parts = parts.mid(0, kShown);
+    if (parts.isEmpty())
+        parts << (thoughts > 0 ? tr("thought") : tr("worked"));
+    QString text = parts.join(QLatin1String(", "));
+    if (more)
+        text += tr(" and more");
+    text[0] = text.at(0).toUpper();
+    out.text = text;
+    return out;
 }
 
 } // namespace skyrix

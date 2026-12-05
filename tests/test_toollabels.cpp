@@ -1,6 +1,10 @@
 #include <QtTest>
 
+#include "app/TranscriptModel.h"
 #include "core/ToolLabels.h"
+
+#include <QJsonArray>
+#include <QSignalSpy>
 
 using namespace skyrix;
 
@@ -53,6 +57,79 @@ private slots:
         QVERIFY(cliToolTarget("TodoWrite", {{"todos", QJsonArray{}}}).isEmpty());
         QCOMPARE(cliToolTarget("Task", {{"description", "Find the PTY code"}}),
                  QStringLiteral("Find the PTY code"));
+    }
+
+    void cliEditsCountLines()
+    {
+        QCOMPARE(cliEditMeta("Edit", {{"old_string", "a\nb\nc\n"}, {"new_string", "a\nB\nc\nd\n"}}),
+                 QStringLiteral("+2 −1"));
+        QCOMPARE(cliEditMeta("Write", {{"content", "x\ny\n"}}), QStringLiteral("+2 −0"));
+        QVERIFY(cliEditMeta("Bash", {{"command", "ls"}}).isEmpty());
+        int a = 0, r = 0;
+        QVERIFY(parseDiffMeta(QStringLiteral("+12 −3"), &a, &r));
+        QCOMPARE(a, 12);
+        QCOMPARE(r, 3);
+        QVERIFY(!parseDiffMeta(QStringLiteral("184 lines"), &a, &r));
+    }
+
+    void summaryCountsWork()
+    {
+        const WorkSummary s = summarizeWork({
+            {"", "", "", false},
+            {"read_file", "a.cpp", "10 lines", false},
+            {"Read", "a.cpp", "", false},
+            {"read_file", "b.cpp", "", false},
+            {"shell", "ctest", "exit 1", true},
+            {"Bash", "git status", "", false},
+            {"edit_file", "a.cpp", "+12 −3", false},
+            {"Edit", "a.cpp", "+1 −1", false},
+            {"ToolSearch", "WebSearch", "", false},
+        });
+        QCOMPARE(s.text, QStringLiteral("Edited 1 file, ran 2 commands, read 2 files"));
+        QCOMPARE(s.added, 13);
+        QCOMPARE(s.removed, 4);
+        QCOMPARE(s.failed, 1);
+        QCOMPARE(summarizeWork({{"WebSearch", "q", "", false}}).text,
+                 QStringLiteral("Searched the web"));
+    }
+
+    void runFoldsOnceAMessageFollows()
+    {
+        TranscriptModel m;
+        auto tool = [](const char *name, const char *meta) {
+            TranscriptModel::Item i{QStringLiteral("tool")};
+            i.tool = QString::fromLatin1(name);
+            i.title = QStringLiteral("x");
+            i.meta = QString::fromUtf8(meta);
+            return i;
+        };
+        auto role = [&m](int row, int r) { return m.data(m.index(row), r); };
+        m.append({QStringLiteral("user"), QStringLiteral("go")});
+        m.append(tool("read_file", ""));
+        m.append(tool("edit_file", "+3 \xe2\x88\x92"
+                                   "1"));
+        // Still working: nothing folds.
+        QVERIFY(!role(1, TranscriptModel::GroupFirstRole).toBool());
+        QVERIFY(!role(2, TranscriptModel::GroupHiddenRole).toBool());
+        QSignalSpy changed(&m, &QAbstractItemModel::dataChanged);
+        m.append({QStringLiteral("assistant"), QStringLiteral("Done.")});
+        QVERIFY(!changed.isEmpty());
+        QVERIFY(role(1, TranscriptModel::GroupFirstRole).toBool());
+        QVERIFY(!role(1, TranscriptModel::GroupHiddenRole).toBool());
+        QVERIFY(role(2, TranscriptModel::GroupHiddenRole).toBool());
+        QCOMPARE(role(1, TranscriptModel::SummaryRole).toString(),
+                 QStringLiteral("Edited 1 file, read 1 file"));
+        QCOMPARE(role(1, TranscriptModel::AddedRole).toInt(), 3);
+        QCOMPARE(role(1, TranscriptModel::RemovedRole).toInt(), 1);
+        m.toggleGroup(2);
+        QVERIFY(role(1, TranscriptModel::GroupOpenRole).toBool());
+        QVERIFY(!role(2, TranscriptModel::GroupHiddenRole).toBool());
+        m.toggleGroup(1);
+        QVERIFY(role(2, TranscriptModel::GroupHiddenRole).toBool());
+        // A single call stays as it is.
+        m.append(tool("shell", "exit 0"));
+        m.append({QStringLiteral("assistant"), QStringLiteral("Ok.")});
+        QVERIFY(!role(4, TranscriptModel::GroupFirstRole).toBool());
     }
 };
 
