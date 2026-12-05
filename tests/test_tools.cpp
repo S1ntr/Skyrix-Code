@@ -188,21 +188,35 @@ private slots:
         r = wait(output.start({{"id", "bg1"}}, ctx(), this));
         QVERIFY2(!r.content.contains("ready"), qPrintable(r.content)); // already read
 
+        // A dev server's "ready" arrives while it keeps running (native program output).
+#ifdef Q_OS_WIN
+        const QString chatty = "ping -n 30 127.0.0.1";
+#else
+        const QString chatty = "ping -c 30 -i 0.5 127.0.0.1";
+#endif
+        r = wait(shell.start({{"command", chatty}, {"background", true}}, ctx(), this));
+        const QString chattyId = r.meta.section(' ', 1);
+        QString seen;
+        QTRY_VERIFY_WITH_TIMEOUT((seen += bg.read(chattyId, "s1").value_or("")).contains("127.0.0.1"),
+                                 10000);
+        QVERIFY2(bg.read(chattyId, "s1")->contains("still running"), qPrintable(seen));
+        QVERIFY(bg.kill(chattyId, "s1"));
+
         // A long one: still running, waits when asked, stopped by shell_kill.
         r = wait(shell.start({{"command", cmd}, {"background", true}}, ctx(), this));
-        QCOMPARE(r.meta, QString("background bg2"));
-        r = wait(output.start({{"id", "bg2"}, {"wait_ms", 100}}, ctx(), this));
+        QCOMPARE(r.meta, QString("background bg3"));
+        r = wait(output.start({{"id", "bg3"}, {"wait_ms", 100}}, ctx(), this));
         QVERIFY2(r.content.contains("still running"), qPrintable(r.content));
         // Another session's process is not visible.
-        QVERIFY(wait(output.start({{"id", "bg2"}}, {ctx().projectRoot, "s2"}, this)).isError);
-        r = wait(killer.start({{"id", "bg2"}}, ctx(), this));
+        QVERIFY(wait(output.start({{"id", "bg3"}}, {ctx().projectRoot, "s2"}, this)).isError);
+        r = wait(killer.start({{"id", "bg3"}}, ctx(), this));
         QVERIFY(!r.isError);
-        QVERIFY(!bg.list("s1")[1].running);
+        QVERIFY(!bg.list("s1")[2].running);
         QVERIFY(wait(killer.start({{"id", "bg9"}}, ctx(), this)).isError);
 
         // A session's processes end with it.
         r = wait(shell.start({{"command", cmd}, {"background", true}}, ctx(), this));
-        QCOMPARE(bg.list("s1").size(), 3);
+        QCOMPARE(bg.list("s1").size(), 4);
         bg.killSession("s1");
         QVERIFY(bg.list("s1").isEmpty());
     }
