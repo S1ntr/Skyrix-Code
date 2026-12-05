@@ -361,6 +361,7 @@ QVariantList ProvidersController::providers() const
         out.append(QVariantMap{
             {"id", spec.id},
             {"kind", spec.kind == ProviderKind::Model ? "model" : "search"},
+            {"custom", isCustomProvider(spec.id)},
             {"name", spec.name},
             {"logo",
              spec.logo.isEmpty()

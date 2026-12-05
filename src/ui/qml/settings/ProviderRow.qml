@@ -104,9 +104,11 @@ Rectangle {
                 onClicked: Providers.refresh(root.p.id)
             }
             SxIconButton {
-                visible: root.p.connected && !root.p.builtIn && !root.checking
+                // The user's own providers can always be deleted, connected or not.
+                visible: (root.p.connected && !root.p.builtIn || root.p.custom) && !root.checking
                 iconName: "trash"
-                tooltip: root.p.needsKey ? qsTr("Remove key") : qsTr("Disconnect")
+                tooltip: root.p.custom ? qsTr("Delete provider")
+                       : root.p.needsKey ? qsTr("Remove key") : qsTr("Disconnect")
                 onClicked: root.confirmingRemove = true
             }
             SxButton {
@@ -215,7 +217,8 @@ Rectangle {
             SxIcon { name: "alert"; size: Theme.sizeIconSm; color: Theme.danger }
             SxLabel {
                 Layout.fillWidth: true
-                text: root.p.needsKey ? qsTr("Remove the %1 key from this computer? Sessions on its models stop working until you add a key again.").arg(root.p.name)
+                text: root.p.custom ? qsTr("Delete %1? Its address and key are removed; sessions on its models stop working.").arg(root.p.name)
+                    : root.p.needsKey ? qsTr("Remove the %1 key from this computer? Sessions on its models stop working until you add a key again.").arg(root.p.name)
                                       : qsTr("Disconnect %1?").arg(root.p.name)
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
@@ -223,7 +226,7 @@ Rectangle {
             }
             SxButton {
                 variant: "danger"
-                text: qsTr("Remove")
+                text: root.p.custom ? qsTr("Delete") : qsTr("Remove")
                 onClicked: { Providers.removeProvider(root.p.id); root.confirmingRemove = false; root.editing = false }
             }
             SxButton { variant: "ghost"; text: qsTr("Cancel"); onClicked: root.confirmingRemove = false }
