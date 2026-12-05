@@ -14,6 +14,7 @@
 #include "core/CheckpointStore.h"
 #include "core/PermissionService.h"
 #include "core/SessionStore.h"
+#include "tools/BackgroundProcesses.h"
 #include "tools/ToolRegistry.h"
 
 #include <memory>
@@ -290,7 +291,8 @@ private:
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;
     QHash<QString, QList<Queued>> m_queues; // session id → queued messages (saved)
-    std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault();
+    BackgroundProcesses m_background;       // the agent's background commands (before m_tools)
+    std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault(&m_background);
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;
     // "Allow for this session" for Claude Code prompts: tool name, or Bash + command.

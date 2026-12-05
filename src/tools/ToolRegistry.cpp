@@ -39,7 +39,7 @@ QList<ToolSpec> ToolRegistry::specs(bool readOnly) const
     return out;
 }
 
-std::unique_ptr<ToolRegistry> ToolRegistry::createDefault()
+std::unique_ptr<ToolRegistry> ToolRegistry::createDefault(IBackgroundProcesses *background)
 {
     auto r = std::make_unique<ToolRegistry>();
     r->add(std::make_unique<ReadFileTool>());
@@ -48,7 +48,11 @@ std::unique_ptr<ToolRegistry> ToolRegistry::createDefault()
     r->add(std::make_unique<GrepTool>());
     r->add(std::make_unique<EditFileTool>());
     r->add(std::make_unique<WriteFileTool>());
-    r->add(std::make_unique<ShellTool>());
+    r->add(std::make_unique<ShellTool>(background));
+    if (background) {
+        r->add(std::make_unique<ShellOutputTool>(background));
+        r->add(std::make_unique<ShellKillTool>(background));
+    }
     r->add(std::make_unique<WebSearchTool>());
     r->add(std::make_unique<WebFetchTool>());
     r->add(std::make_unique<AskUserTool>());

@@ -574,6 +574,7 @@ void SessionManager::openSession(const QString &id)
 void SessionManager::deleteSession(const QString &id)
 {
     interrupt(id);
+    m_background.killSession(id);
     m_runs.remove(id);
     if (m_queues.remove(id) > 0)
         saveQueues();

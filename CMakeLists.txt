@@ -97,6 +97,7 @@ add_library(skyrix_core STATIC
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h
   src/tools/ShellTool.cpp src/tools/ShellTool.h
+  src/tools/BackgroundProcesses.cpp src/tools/BackgroundProcesses.h
   src/tools/AskUserTool.cpp src/tools/AskUserTool.h
   src/tools/WebTools.cpp src/tools/WebTools.h
   src/tools/ToolRegistry.cpp src/tools/ToolRegistry.h
