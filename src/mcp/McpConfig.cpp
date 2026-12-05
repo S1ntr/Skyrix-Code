@@ -144,6 +144,7 @@ QList<McpServerConfig> parseMcpConfig(const QByteArray &json, const QString &sco
         }
         if (!it.value().isObject())
             c.error = QObject::tr("expected an object");
+        c.disabled = o.value("disabled").toBool();
         if (!missing.isEmpty() && c.error.isEmpty())
             c.error = QObject::tr("environment variable %1 is not set").arg(missing.first());
         out << c;
@@ -172,6 +173,75 @@ QList<McpServerConfig> loadMcpServers(const QString &projectRoot, const QString 
     if (!projectRoot.isEmpty())
         read(QDir(projectRoot).filePath(QStringLiteral(".mcp.json")), QStringLiteral("project"));
     return out;
+}
+
+namespace {
+
+QJsonObject readFileObject(const QString &path, QString *error)
+{
+    QFile f(path);
+    if (!f.exists())
+        return {};
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (error)
+            *error = QObject::tr("%1 cannot be read.").arg(QDir::toNativeSeparators(path));
+        return {};
+    }
+    QJsonParseError pe;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+        if (error)
+            *error = QObject::tr("%1 is not valid JSON; fix it first.")
+                         .arg(QDir::toNativeSeparators(path));
+        return {};
+    }
+    return doc.object();
+}
+
+QString writeFileObject(const QString &path, const QJsonObject &o)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        f.write(QJsonDocument(o).toJson(QJsonDocument::Indented)) < 0)
+        return QObject::tr("%1 cannot be written.").arg(QDir::toNativeSeparators(path));
+    return {};
+}
+
+} // namespace
+
+QJsonObject readMcpEntry(const QString &path, const QString &name)
+{
+    return readFileObject(path, nullptr).value("mcpServers").toObject().value(name).toObject();
+}
+
+QString writeMcpEntry(const QString &path, const QString &oldName, const QString &name,
+                      const QJsonObject &entry)
+{
+    QString error;
+    QJsonObject file = readFileObject(path, &error);
+    if (!error.isEmpty())
+        return error;
+    QJsonObject servers = file.value("mcpServers").toObject();
+    if (name != oldName && servers.contains(name))
+        return QObject::tr("A server named “%1” already exists.").arg(name);
+    if (!oldName.isEmpty() && oldName != name)
+        servers.remove(oldName);
+    servers.insert(name, entry);
+    file.insert("mcpServers", servers);
+    return writeFileObject(path, file);
+}
+
+QString removeMcpEntry(const QString &path, const QString &name)
+{
+    QString error;
+    QJsonObject file = readFileObject(path, &error);
+    if (!error.isEmpty())
+        return error;
+    QJsonObject servers = file.value("mcpServers").toObject();
+    servers.remove(name);
+    file.insert("mcpServers", servers);
+    return writeFileObject(path, file);
 }
 
 } // namespace skyrix

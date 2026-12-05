@@ -196,6 +196,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/StatisticsPage.qml
     src/ui/qml/settings/AccountsPage.qml
     src/ui/qml/settings/SkillsPage.qml
+    src/ui/qml/settings/McpPage.qml
     src/ui/qml/chat/MarkdownView.qml
     src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml

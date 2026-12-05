@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -26,7 +27,8 @@ struct McpServerConfig {
     QString cwd; // empty = the project folder
     QString url;
     QMap<QString, QString> headers;
-    QString error; // the entry cannot be used (shown with the server)
+    QString error;         // the entry cannot be used (shown with the server)
+    bool disabled = false; // "disabled": true – kept in the file, not started
 
     // Changes whenever anything that decides what runs changes: approvals are bound to it.
     QString fingerprint() const;
@@ -46,5 +48,12 @@ QList<McpServerConfig> parseMcpConfig(const QByteArray &json, const QString &sco
 // ("path: message") go to `errors`.
 QList<McpServerConfig> loadMcpServers(const QString &projectRoot, const QString &userConfigPath,
                                       QStringList *errors = nullptr, const EnvLookup &env = {});
+
+// Editing a config file (the raw entries, ${VAR} not expanded). Everything else in the
+// file is kept. The write functions return an error text, empty on success.
+QJsonObject readMcpEntry(const QString &path, const QString &name);
+QString writeMcpEntry(const QString &path, const QString &oldName, const QString &name,
+                      const QJsonObject &entry);
+QString removeMcpEntry(const QString &path, const QString &name);
 
 } // namespace skyrix

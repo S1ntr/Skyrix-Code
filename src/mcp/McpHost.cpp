@@ -253,7 +253,8 @@ void McpHost::ensure(const QString &rootIn)
         std::unique_ptr<Server> s;
         for (auto &old : p->servers)
             if (old && old->config.name == c.name && old->config.scope == c.scope &&
-                old->config.fingerprint() == c.fingerprint() && old->config.error == c.error)
+                old->config.fingerprint() == c.fingerprint() && old->config.error == c.error &&
+                old->config.disabled == c.disabled)
                 s = std::move(old);
         if (!s) {
             s = std::make_unique<Server>();
@@ -262,7 +263,7 @@ void McpHost::ensure(const QString &rootIn)
         }
         s->denied =
             c.scope == QLatin1String("project") && decision(root, c) == QLatin1String("deny");
-        if (!s->denied && trusted(root, c) &&
+        if (!s->denied && !c.disabled && trusted(root, c) &&
             (!s->client || s->client->state() == McpClient::State::Stopped))
             startServer(root, *s);
         next.push_back(std::move(s));
@@ -385,7 +386,9 @@ QVariantList McpHost::servers(const QString &root) const
     for (const auto &s : p->servers) {
         QString state = QStringLiteral("pending");
         QString error = s->config.error;
-        if (s->denied)
+        if (s->config.disabled)
+            state = QStringLiteral("disabled");
+        else if (s->denied)
             state = QStringLiteral("denied");
         else if (s->client) {
             switch (s->client->state()) {
@@ -424,6 +427,16 @@ QVariantList McpHost::servers(const QString &root) const
     return out;
 }
 
+QString McpHost::configPath(const QString &root, const QString &scope) const
+{
+    if (scope == QLatin1String("project")) {
+        if (!m_demoProject.isEmpty())
+            return m_demoProject; // demo runs never write into a real project
+        return root.isEmpty() ? QString() : QDir(cleanRoot(root)).filePath(".mcp.json");
+    }
+    return m_userConfig;
+}
+
 QStringList McpHost::configErrors(const QString &root) const
 {
     const auto p = m_projects.value(cleanRoot(root));
@@ -436,7 +449,8 @@ int McpHost::pendingApprovals(const QString &root) const
     const auto p = m_projects.value(cleanRoot(root));
     if (p)
         for (const auto &s : p->servers)
-            n += !s->client && !s->denied && s->config.error.isEmpty() ? 1 : 0;
+            n += !s->client && !s->denied && !s->config.disabled && s->config.error.isEmpty() ? 1
+                                                                                              : 0;
     return n;
 }
 
@@ -445,7 +459,8 @@ void McpHost::approve(const QString &root, const QString &name)
     if (Server *s = server(root, name)) {
         remember(cleanRoot(root), s->config, QStringLiteral("allow"));
         s->denied = false;
-        startServer(cleanRoot(root), *s);
+        if (!s->config.disabled)
+            startServer(cleanRoot(root), *s);
         emit changed(cleanRoot(root));
     }
 }
@@ -471,7 +486,7 @@ void McpHost::restart(const QString &root, const QString &name)
         if (s->client)
             s->client->stop();
         s->restarts = 0;
-        if (!s->denied && trusted(cleanRoot(root), s->config))
+        if (!s->denied && !s->config.disabled && trusted(cleanRoot(root), s->config))
             startServer(cleanRoot(root), *s);
         emit changed(cleanRoot(root));
     }

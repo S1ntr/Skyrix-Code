@@ -25,6 +25,7 @@ constexpr Page kPages[] = {
     {"subscriptions", QT_TRANSLATE_NOOP("Settings", "Subscriptions")},
     {"search", QT_TRANSLATE_NOOP("Settings", "Web search")},
     {"skills", QT_TRANSLATE_NOOP("Settings", "Skills")},
+    {"mcp", QT_TRANSLATE_NOOP("Settings", "MCP servers")},
     {"statusbar", QT_TRANSLATE_NOOP("Settings", "Status bar")},
     {"statistics", QT_TRANSLATE_NOOP("Settings", "Usage")},
 };
@@ -136,6 +137,11 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
                {tr("accounts"), tr("plan"), tr("sign in"), tr("login"), tr("limits")})
       << entry("search", "", tr("Web search"), {tr("search providers"), tr("API key"), tr("web")})
       << entry("skills", "", tr("Skills"), {tr("install"), tr("skills.sh"), tr("GitHub")})
+      << entry(
+             "mcp", "", tr("MCP servers"),
+             {tr("MCP"), tr("Model Context Protocol"), tr("tools"), tr("servers"), tr(".mcp.json")})
+      << entry("mcp", "add", tr("Add an MCP server"),
+               {tr("MCP"), tr("server"), tr("command"), tr("URL"), tr("npx")})
       << entry("statusbar", "", tr("Status bar"), {tr("items"), tr("bottom bar"), tr("footer")})
       << entry("statistics", "", tr("Usage"),
                {tr("statistics"), tr("tokens"), tr("requests"), tr("activity")});

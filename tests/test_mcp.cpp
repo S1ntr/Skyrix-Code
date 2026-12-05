@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "app/McpController.h"
 #include "mcp/McpClient.h"
 #include "mcp/McpConfig.h"
 #include "mcp/McpDemoServer.h"
@@ -368,6 +369,87 @@ private slots:
     }
 };
 
+class TestMcpSettings : public QObject {
+    Q_OBJECT
+
+private slots:
+    void editsTheFiles()
+    {
+        QTemporaryDir dir;
+        const QString root = QDir::cleanPath(dir.filePath("project"));
+        QDir().mkpath(root);
+        // Something else in the user's file stays.
+        QFile u(dir.filePath("user.json"));
+        QVERIFY(u.open(QIODevice::WriteOnly));
+        u.write(QByteArray("{'other': 1, 'mcpServers': {}}").replace('\'', '"'));
+        u.close();
+        QHash<QString, QString> settings;
+        McpHost host(
+            nullptr, dir.filePath("user.json"), [&](const QString &k) { return settings.value(k); },
+            [&](const QString &k, const QString &v) { settings.insert(k, v); });
+        McpController c(&host, [root] { return root; });
+
+        QVariantMap form{{"name", "demo"},
+                         {"type", "stdio"},
+                         {"command", QCoreApplication::applicationFilePath()},
+                         {"args", "--mcp-demo-server\n"},
+                         {"env", "TOKEN=${TOKEN:-none}"}};
+        QCOMPARE(c.save("user", "", form), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(host.specs(root).size(), 3, 15000);
+        const QVariantMap e = c.entry("user", "demo");
+        QCOMPARE(e["args"].toString(), QStringLiteral("--mcp-demo-server"));
+        QCOMPARE(e["env"].toString(), QStringLiteral("TOKEN=${TOKEN:-none}")); // as written
+        QVERIFY(QFile(dir.filePath("user.json")).open(QIODevice::ReadOnly));
+        {
+            QFile f(dir.filePath("user.json"));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(QJsonDocument::fromJson(f.readAll()).object()["other"].toInt(), 1);
+        }
+
+        // Off: kept in the file, stopped.
+        QCOMPARE(c.setDisabled("user", "demo", true), QString());
+        QCOMPARE(c.servers().first().toMap()["state"].toString(), QStringLiteral("disabled"));
+        QVERIFY(host.specs(root).isEmpty());
+        QVERIFY(c.entry("user", "demo")["disabled"].toBool());
+
+        // Mistakes are explained, nothing is written.
+        QVERIFY(!c.save("user", "", {{"name", "bad name"}, {"type", "stdio"}, {"command", "x"}})
+                     .isEmpty());
+        QVERIFY(
+            !c.save("user", "", {{"name", "web"}, {"type", "http"}, {"url", "ftp://x"}}).isEmpty());
+        QVERIFY(!c.save("user", "", {{"name", "demo"}, {"type", "stdio"}, {"command", "x"}})
+                     .isEmpty()); // taken
+        QVERIFY(
+            !c.save(
+                  "user", "",
+                  {{"name", "h"}, {"type", "http"}, {"url", "https://x"}, {"headers", "no colon"}})
+                 .isEmpty());
+
+        // A project server written here is the user's own: approved, no prompt.
+        QCOMPARE(c.save("project", "",
+                        {{"name", "web"},
+                         {"type", "http"},
+                         {"url", "https://example.invalid/mcp"},
+                         {"headers", "Authorization: Bearer x"}}),
+                 QString());
+        QCOMPARE(c.pendingCount(), 0);
+        QVERIFY(QFile::exists(root + "/.mcp.json"));
+        QCOMPARE(c.entry("project", "web")["headers"].toString(),
+                 QStringLiteral("Authorization: Bearer x"));
+
+        // Rename and remove.
+        QCOMPARE(
+            c.save("project", "web",
+                   {{"name", "web2"}, {"type", "http"}, {"url", "https://example.invalid/mcp"}}),
+            QString());
+        QVERIFY(c.entry("project", "web")["url"].toString().isEmpty());
+        QCOMPARE(c.remove("project", "web2"), QString());
+        QCOMPARE(c.remove("user", "demo"), QString());
+        QTRY_VERIFY(c.servers().isEmpty());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+};
+
 int main(int argc, char *argv[])
 {
     // The test starts itself as the stdio server.
@@ -375,7 +457,8 @@ int main(int argc, char *argv[])
         return runDemoMcpServer();
     QCoreApplication app(argc, argv);
     TestMcp t;
-    return QTest::qExec(&t, argc, argv);
+    TestMcpSettings settings;
+    return QTest::qExec(&t, argc, argv) | QTest::qExec(&settings, argc, argv);
 }
 
 #include "test_mcp.moc"

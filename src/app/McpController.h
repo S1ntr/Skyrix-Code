@@ -17,6 +17,8 @@ class McpController : public QObject {
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY changed)
     Q_PROPERTY(QStringList configErrors READ configErrors NOTIFY changed)
     Q_PROPERTY(QString userConfigPath READ userConfigPath CONSTANT)
+    // The open project's .mcp.json (empty without a project).
+    Q_PROPERTY(QString projectConfigPath READ projectConfigPath NOTIFY changed)
 
 public:
     McpController(McpHost *host, std::function<QString()> currentRoot, QObject *parent = nullptr);
@@ -32,6 +34,17 @@ public:
     // Opens the project's .mcp.json ("project") or the user's file ("user") in the
     // system editor, creating it with an empty server list first.
     Q_INVOKABLE void openConfig(const QString &scope);
+
+    // Settings → MCP. A server as the form edits it: {name, scope, type: stdio | http | sse,
+    // command, args (one per line), env ("KEY=value" lines), url, headers ("Name: value"
+    // lines), disabled}. Values are as written (${VAR} not expanded).
+    Q_INVOKABLE QVariantMap entry(const QString &scope, const QString &name) const;
+    // Saves the form (`oldName` empty = a new server); returns an error, empty on success.
+    // A project server the user writes here counts as approved.
+    Q_INVOKABLE QString save(const QString &scope, const QString &oldName, const QVariantMap &form);
+    Q_INVOKABLE QString remove(const QString &scope, const QString &name);
+    Q_INVOKABLE QString setDisabled(const QString &scope, const QString &name, bool disabled);
+    QString projectConfigPath() const;
 
     // The current project changed (SessionManager::currentChanged).
     void refresh() { emit changed(); }

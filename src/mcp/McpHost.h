@@ -59,6 +59,8 @@ public:
     ~McpHost() override;
 
     QString userConfigPath() const { return m_userConfig; }
+    // The file a scope's servers live in: "user" or "project" (the project's .mcp.json).
+    QString configPath(const QString &root, const QString &scope) const;
     void setUserConfigPath(const QString &path) { m_userConfig = path; }
     // Dev/demo only: a file whose servers count as every project's own (need approval).
     void setDemoProjectConfig(const QString &path) { m_demoProject = path; }
@@ -71,7 +73,8 @@ public:
     QString instructions(const QString &root) const;
 
     // For the UI: [{name, scope, transport, summary, state: pending | starting | ready |
-    // failed | denied | stopped, error, tools: [name], toolCount}], and config file errors.
+    // failed | denied | disabled | stopped, error, tools: [name], toolCount}], and config
+    // file errors.
     QVariantList servers(const QString &root) const;
     QStringList configErrors(const QString &root) const;
     int pendingApprovals(const QString &root) const;
