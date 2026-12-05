@@ -46,6 +46,7 @@ Flickable {
                 required property string title
                 required property string meta
                 required property string icon
+                required property string command
                 readonly property bool isLast: index === rep.count - 1
                 width: msgs.width
                 sourceComponent: kind === "user" ? userMsg
@@ -300,6 +301,15 @@ Flickable {
                         secondary: true
                         elide: Text.ElideMiddle
                         Layout.fillWidth: true
+                    }
+                    // A shell command: run it again in the terminal, by hand.
+                    SxIconButton {
+                        visible: t.d && t.d.command.length > 0 && !t.live && (head.containsMouse || hovered)
+                        iconName: "play"
+                        size: Theme.sizeControlSm - 2
+                        iconSize: Theme.sizeIconSm - 1
+                        tooltip: qsTr("Run in terminal")
+                        onClicked: Workspace.runInTerminal(t.d.command)
                     }
                     SxSignalDot { visible: t.live; running: t.live }
                     SxLabel {

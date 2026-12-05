@@ -400,6 +400,7 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 const ITool *tool = tools ? tools->find(name) : nullptr;
                 t.title = tool ? tool->title(b.value("input").toObject()) : name;
                 t.icon = tool ? tool->icon() : QStringLiteral("terminal");
+                t.command = shellCommandOf(name, b.value("input").toObject());
                 t.meta = tr("interrupted");
                 toolRows.insert(b.value("id").toString(), int(items.size()));
                 items.append(t);
@@ -412,9 +413,18 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
     return items;
 }
 
+QString SessionManager::shellCommandOf(const QString &tool, const QJsonObject &input)
+{
+    // The native shell tool and Claude Code's Bash; not background reads or kills.
+    if (tool != QLatin1String("shell") && tool != QLatin1String("Bash"))
+        return {};
+    return input.value(QStringLiteral("command")).toString().trimmed();
+}
+
 TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJsonObject &input)
 {
     TranscriptModel::Item t{QStringLiteral("tool")};
+    t.command = shellCommandOf(name, input);
     QString target;
     for (const char *key : {"file_path", "notebook_path", "command", "pattern", "url", "query",
                             "path", "description"}) {
@@ -1380,6 +1390,7 @@ void SessionManager::nextTool(const QString &sessionId)
     TranscriptModel::Item item{QStringLiteral("tool")};
     item.title = tool ? tool->title(call.input) : call.name;
     item.icon = tool ? tool->icon() : QStringLiteral("terminal");
+    item.command = shellCommandOf(call.name, call.input);
     item.streaming = true;
     call.row = transcriptFor(sessionId)->append(item);
     if (!tool) {
@@ -1966,7 +1977,8 @@ void SessionManager::seedDemo()
         CheckpointStore::writeState(
             root + QStringLiteral("/README.md"), true,
             "# Skyrix Code\n\nNative desktop workbench for coding agents.\n\n"
-            "## Build\n\n```sh\ncmake --preset dev && cmake --build --preset dev && ctest --preset dev "
+            "## Build\n\n```sh\ncmake --preset dev && cmake --build --preset dev && ctest --preset "
+            "dev "
             "--output-on-failure\n```\n\n"
             "1. Configure the build\n2. Build it\n3. Run the tests\n\n"
             "## Layout\n\n- `src/core` services\n- `src/ui/qml` interface\n- [ ] Terminal panel\n"
@@ -2107,6 +2119,10 @@ void SessionManager::seedDemo()
         QJsonArray{QJsonObject{{"type", "text"},
                                {"text", QStringLiteral("Let me look at the PTY code first.")}},
                    QJsonObject{{"type", "tool_use"},
+                               {"id", "d0"},
+                               {"name", "shell"},
+                               {"input", QJsonObject{{"command", "git status --short"}}}},
+                   QJsonObject{{"type", "tool_use"},
                                {"id", "d1"},
                                {"name", "glob"},
                                {"input", QJsonObject{{"pattern", "src/platform/**/*.cpp"}}}},
@@ -2123,6 +2139,10 @@ void SessionManager::seedDemo()
         QStringLiteral("tool_use"));
     add(tools, "user",
         QJsonArray{QJsonObject{{"type", "tool_result"},
+                               {"tool_use_id", "d0"},
+                               {"content", " M src/platform/Pty.cpp"},
+                               {"skyrix_meta", "exit 0"}},
+                   QJsonObject{{"type", "tool_result"},
                                {"tool_use_id", "d1"},
                                {"content", "src/platform/Pty.cpp\nsrc/platform/SecretStore.cpp"},
                                {"skyrix_meta", "2 file(s)"}},

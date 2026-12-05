@@ -21,6 +21,15 @@ QtObject {
     signal toastRequested(string text, string kind)
     // Adds text to the composer that is on screen (an element picked in the browser).
     signal composerInsertRequested(string text)
+    // Runs a command in the side panel's terminal (shown first), e.g. one the agent ran.
+    // Kept until the terminal panel takes it: the panel may only be created by showing it.
+    signal terminalRunRequested()
+    property string pendingTerminalCommand: ""
+    function runInTerminal(command) {
+        pendingTerminalCommand = command
+        panelRequested("terminal")
+        terminalRunRequested()
+    }
     function openFile(path, line) {
         if (Editor.openAt(path, line || 0) >= 0) panelRequested("editor")
     }

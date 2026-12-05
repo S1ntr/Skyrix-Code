@@ -169,6 +169,9 @@ private:
     bool m_cursorBlink = true;
     bool m_blinkOn = true;
     QTimer m_blink;
+    // Text sent before the shell was ready (sendText), and whether it printed anything yet.
+    QByteArray m_pendingInput;
+    bool m_sawOutput = false;
 
     std::unique_ptr<IPty> m_pty;
     VtScreen m_screen{80, 24, 5000};

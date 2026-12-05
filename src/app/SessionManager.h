@@ -184,6 +184,8 @@ public:
                                                           const QList<int> &changeTurns = {});
     // Row for a tool call a CLI model source ran itself (Claude Code's Read, Bash, …).
     static TranscriptModel::Item cliToolItem(const QString &name, const QJsonObject &input);
+    // The command of a shell call (native `shell`, Claude Code's Bash), empty for others.
+    static QString shellCommandOf(const QString &tool, const QJsonObject &input);
     ToolRegistry *tools() const { return m_tools.get(); }
     // Agent Skills: listed in the system prompt, loaded with the `skill` tool.
     void setSkills(SkillCatalog *skills);

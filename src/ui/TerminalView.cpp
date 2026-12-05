@@ -249,6 +249,7 @@ void TerminalView::restart()
         m_pty.reset();
     }
     m_started = false;
+    m_sawOutput = false;
     m_screen.reset();
     m_screen.resize(std::max(2, int(width() / m_cellW)), std::max(1, int(height() / m_cellH)));
     m_scroll = 0;
@@ -266,6 +267,16 @@ void TerminalView::kill()
 void TerminalView::onOutput(const QByteArray &data)
 {
     m_screen.feed(data);
+    if (!m_sawOutput) {
+        m_sawOutput = true;
+        if (!m_pendingInput.isEmpty()) {
+            // A moment later: the prompt usually follows the banner.
+            QTimer::singleShot(150, this, [this] {
+                if (m_pty && m_pty->running() && !m_pendingInput.isEmpty())
+                    m_pty->write(std::exchange(m_pendingInput, {}));
+            });
+        }
+    }
     if (m_scroll > 0) { // reading history: keep what is on screen where it is
         const int grown = m_screen.scrollbackSize() - m_lastScrollback;
         m_scroll = std::min(m_scroll + std::max(0, grown), m_screen.scrollbackSize());
@@ -339,8 +350,12 @@ void TerminalView::showMatch()
 
 void TerminalView::sendText(const QString &text)
 {
-    if (m_pty && m_pty->running())
+    // Before the shell has printed anything (not started, or still loading its profile),
+    // keep the text: it goes out with the first output, when the shell reads input.
+    if (m_pty && m_pty->running() && m_sawOutput && m_pendingInput.isEmpty())
         m_pty->write(text.toUtf8());
+    else
+        m_pendingInput += text.toUtf8();
 }
 
 void TerminalView::sendKey(const QByteArray &bytes)

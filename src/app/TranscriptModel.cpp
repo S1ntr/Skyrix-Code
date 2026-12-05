@@ -108,6 +108,8 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
         return it.meta;
     case IconRole:
         return it.icon;
+    case CommandRole:
+        return it.command;
     default:
         return {};
     }
@@ -115,8 +117,9 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
 
 QHash<int, QByteArray> TranscriptModel::roleNames() const
 {
-    return {{KindRole, "kind"},   {TextRole, "text"}, {StreamingRole, "streaming"},
-            {TitleRole, "title"}, {MetaRole, "meta"}, {IconRole, "icon"}};
+    return {{KindRole, "kind"},      {TextRole, "text"}, {StreamingRole, "streaming"},
+            {TitleRole, "title"},    {MetaRole, "meta"}, {IconRole, "icon"},
+            {CommandRole, "command"}};
 }
 
 } // namespace skyrix

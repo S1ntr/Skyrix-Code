@@ -49,12 +49,29 @@ Item {
         tabs.append({ number: serial, folder: projectPath })
         current = tabs.count - 1
     }
+    // "Run in terminal" (a command the agent ran): in a tab of its own, so nothing is typed
+    // into a program running in the user's shell. Sent once the shell is up.
+    function runPending() {
+        const cmd = Workspace.pendingTerminalCommand
+        if (cmd.length === 0) return
+        Workspace.pendingTerminalCommand = ""
+        newTab()
+        Qt.callLater(() => { const v = views.itemAt(current); if (v) { v.sendText(cmd + "\r"); v.forceActiveFocus() } })
+    }
+    Connections {
+        target: Workspace
+        function onTerminalRunRequested() { root.runPending() }
+    }
     function closeTab(i) {
         tabs.remove(i)
         if (current >= tabs.count) current = tabs.count - 1
     }
-    onActiveChanged: if (active && tabs.count === 0) newTab()
-    Component.onCompleted: if (active && tabs.count === 0) newTab()
+    // A command waiting to run gets the first tab; otherwise an empty shell.
+    onActiveChanged: if (active && tabs.count === 0) { if (Workspace.pendingTerminalCommand.length > 0) runPending(); else newTab() }
+    Component.onCompleted: {
+        if (Workspace.pendingTerminalCommand.length > 0) runPending()
+        else if (active && tabs.count === 0) newTab()
+    }
     function focusTerminal() {
         const v = views.itemAt(current)
         if (v) v.forceActiveFocus()

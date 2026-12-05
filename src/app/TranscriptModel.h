@@ -19,7 +19,8 @@ public:
         StreamingRole,
         TitleRole,
         MetaRole,
-        IconRole
+        IconRole,
+        CommandRole
     };
     struct Item {
         QString kind; // user | assistant | thinking | tool | error | notice
@@ -28,6 +29,7 @@ public:
         QString title;
         QString meta;
         QString icon;
+        QString command; // a shell command the call ran: "Run in terminal" offers it again
     };
 
     explicit TranscriptModel(QObject *parent = nullptr);
