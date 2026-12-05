@@ -19,8 +19,9 @@ Item {
     readonly property bool hasContext: Workspace.currentSessionId.length > 0 && root.tokens >= 0
     readonly property var mcpServers: Mcp.servers
     readonly property bool hasMcp: mcpServers.length > 0 || Mcp.configErrors.length > 0
-    property bool allFiles: false
-    readonly property int fileCap: 12
+    // "" = the overview; "changes" = the changed files, with a way back.
+    property string page: ""
+    onHasProjectChanged: if (!hasProject) page = ""
 
     function statusColor(s) {
         return s === "M" || s === "R" ? Theme.warning : s === "A" || s === "?" ? Theme.success : Theme.danger
@@ -66,6 +67,7 @@ Item {
     Flickable {
         id: flick
         anchors.fill: parent
+        visible: root.page === ""
         contentHeight: content.implicitHeight + 2 * Theme.spaceLg
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -134,77 +136,52 @@ Item {
                 Item { Layout.fillWidth: true; visible: (root.info.upstream || "").length === 0 }
             }
 
-            // --- Changes: the working tree against the last commit ------------------------
-            SectionHead {
+            // --- Changes: only the lines added and removed; a click lists the files -------
+            T.AbstractButton {
+                id: changesRow
                 visible: root.info.isRepo === true
-                text: root.files.length === 0 ? qsTr("Changes") : root.files.length === 1 ? qsTr("1 changed file") : qsTr("%1 changed files").arg(root.files.length)
-                trailing: root.diffText(root.info.added || 0, root.info.removed || 0)
-            }
-            SxLabel {
-                visible: root.info.isRepo === true && root.files.length === 0
-                text: qsTr("Nothing changed since the last commit.")
-                muted: true
-                font.pixelSize: Theme.fontSizeSm
-            }
-            Repeater {
-                model: root.allFiles ? root.files : root.files.slice(0, root.fileCap)
-                delegate: T.AbstractButton {
-                    id: fileRow
-                    required property var modelData
-                    readonly property bool gone: modelData.status === "D"
-                    Layout.fillWidth: true
-                    implicitHeight: Theme.sizeControlSm + 2
-                    hoverEnabled: true
-                    enabled: !gone
-                    onClicked: Workspace.openFile(root.info.path + "/" + modelData.path)
-                    background: Rectangle {
-                        radius: Theme.radiusSm
-                        color: fileRow.hovered ? Theme.bgHover : "transparent"
-                    }
-                    contentItem: RowLayout {
-                        spacing: Theme.spaceSm
-                        SxLabel {
-                            Layout.leftMargin: Theme.spaceXs
-                            Layout.preferredWidth: Theme.sizeIconSm
-                            horizontalAlignment: Text.AlignHCenter
-                            text: fileRow.modelData.status === "?" ? "U" : fileRow.modelData.status
-                            mono: true
-                            font.pixelSize: Theme.fontSizeXs
-                            font.weight: Theme.fontWeightMedium
-                            color: root.statusColor(fileRow.modelData.status)
-                        }
-                        SxLabel {
-                            text: root.fileName(fileRow.modelData.path)
-                            font.pixelSize: Theme.fontSizeSm
-                            font.strikeout: fileRow.gone
-                            color: fileRow.hovered ? Theme.textPrimary : Theme.textSecondary
-                            elide: Text.ElideRight
-                            Layout.maximumWidth: fileRow.width * 0.55
-                        }
-                        SxLabel {
-                            Layout.fillWidth: true
-                            text: root.dirName(fileRow.modelData.path)
-                            muted: true
-                            font.pixelSize: Theme.fontSizeXs
-                            elide: Text.ElideMiddle
-                        }
-                        SxLabel {
-                            Layout.rightMargin: Theme.spaceXs
-                            text: root.diffText(Math.max(0, fileRow.modelData.added), Math.max(0, fileRow.modelData.removed))
-                            textFormat: Text.StyledText
-                            font.pixelSize: Theme.fontSizeXs
-                            font.features: { "tnum": 1 }
-                        }
-                    }
-                    SxToolTip { visible: fileRow.hovered; text: fileRow.modelData.path }
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spaceLg
+                implicitHeight: Theme.sizeControlMd
+                hoverEnabled: true
+                enabled: root.files.length > 0
+                onClicked: root.page = "changes"
+                background: Rectangle {
+                    radius: Theme.radiusSm
+                    color: changesRow.hovered ? Theme.bgHover : "transparent"
                 }
-            }
-            SxButton {
-                visible: root.files.length > root.fileCap
-                variant: "ghost"
-                implicitHeight: Theme.sizeControlSm
-                text: root.allFiles ? qsTr("Show fewer") : qsTr("Show all %1").arg(root.files.length)
-                onClicked: root.allFiles = !root.allFiles
+                contentItem: RowLayout {
+                    spacing: Theme.spaceSm
+                    SxIcon {
+                        Layout.leftMargin: Theme.spaceXs
+                        name: "file-diff"
+                        size: Theme.sizeIconSm
+                        color: Theme.textMuted
+                    }
+                    SxLabel {
+                        visible: root.files.length > 0
+                        text: root.diffText(root.info.added || 0, root.info.removed || 0) || qsTr("no line changes")
+                        textFormat: Text.StyledText
+                        font.pixelSize: Theme.fontSizeSm
+                        font.weight: Theme.fontWeightMedium
+                        font.features: { "tnum": 1 }
+                    }
+                    SxLabel {
+                        Layout.fillWidth: true
+                        text: root.files.length === 0 ? qsTr("No changes since the last commit")
+                            : root.files.length === 1 ? qsTr("in 1 file") : qsTr("in %1 files").arg(root.files.length)
+                        muted: true
+                        font.pixelSize: Theme.fontSizeSm
+                        elide: Text.ElideRight
+                    }
+                    SxIcon {
+                        Layout.rightMargin: Theme.spaceXs
+                        visible: changesRow.enabled
+                        name: "chevron-right"
+                        size: Theme.sizeIconSm
+                        color: changesRow.hovered ? Theme.textSecondary : Theme.textMuted
+                    }
+                }
             }
 
             // --- Context window ------------------------------------------------------------
@@ -443,6 +420,108 @@ Item {
                 }
             }
         }
+    }
+
+    // The changed files: back to the overview at the top; a click opens a file.
+    Item {
+        anchors.fill: parent
+        visible: root.page === "changes"
+        RowLayout {
+            id: pageHead
+            x: Theme.spaceSm
+            y: Theme.spaceSm
+            width: parent.width - 2 * Theme.spaceSm
+            spacing: Theme.spaceXs
+            SxIconButton {
+                iconName: "chevron-left"
+                size: Theme.sizeControlSm
+                iconSize: Theme.sizeIconSm
+                tooltip: qsTr("Back to Info")
+                onClicked: root.page = ""
+            }
+            SxLabel {
+                Layout.fillWidth: true
+                text: root.files.length === 1 ? qsTr("1 changed file") : qsTr("%1 changed files").arg(root.files.length)
+                font.weight: Theme.fontWeightMedium
+                elide: Text.ElideRight
+            }
+            SxLabel {
+                Layout.rightMargin: Theme.spaceSm
+                text: root.diffText(root.info.added || 0, root.info.removed || 0)
+                textFormat: Text.StyledText
+                font.pixelSize: Theme.fontSizeSm
+                font.features: { "tnum": 1 }
+            }
+        }
+        Flickable {
+            id: filesFlick
+            anchors.fill: parent
+            anchors.topMargin: pageHead.y + pageHead.height + Theme.spaceSm
+            contentHeight: filesCol.implicitHeight + Theme.spaceLg
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            T.ScrollBar.vertical: SxScrollBar {}
+            ColumnLayout {
+                id: filesCol
+                x: Theme.spaceLg
+                width: filesFlick.width - 2 * Theme.spaceLg
+                spacing: 0
+            Repeater {
+                model: root.files
+                delegate: T.AbstractButton {
+                    id: fileRow
+                    required property var modelData
+                    readonly property bool gone: modelData.status === "D"
+                    Layout.fillWidth: true
+                    implicitHeight: Theme.sizeControlSm + 2
+                    hoverEnabled: true
+                    enabled: !gone
+                    onClicked: Workspace.openFile(root.info.path + "/" + modelData.path)
+                    background: Rectangle {
+                        radius: Theme.radiusSm
+                        color: fileRow.hovered ? Theme.bgHover : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        spacing: Theme.spaceSm
+                        SxLabel {
+                            Layout.leftMargin: Theme.spaceXs
+                            Layout.preferredWidth: Theme.sizeIconSm
+                            horizontalAlignment: Text.AlignHCenter
+                            text: fileRow.modelData.status === "?" ? "U" : fileRow.modelData.status
+                            mono: true
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Theme.fontWeightMedium
+                            color: root.statusColor(fileRow.modelData.status)
+                        }
+                        SxLabel {
+                            text: root.fileName(fileRow.modelData.path)
+                            font.pixelSize: Theme.fontSizeSm
+                            font.strikeout: fileRow.gone
+                            color: fileRow.hovered ? Theme.textPrimary : Theme.textSecondary
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: fileRow.width * 0.55
+                        }
+                        SxLabel {
+                            Layout.fillWidth: true
+                            text: root.dirName(fileRow.modelData.path)
+                            muted: true
+                            font.pixelSize: Theme.fontSizeXs
+                            elide: Text.ElideMiddle
+                        }
+                        SxLabel {
+                            Layout.rightMargin: Theme.spaceXs
+                            text: root.diffText(Math.max(0, fileRow.modelData.added), Math.max(0, fileRow.modelData.removed))
+                            textFormat: Text.StyledText
+                            font.pixelSize: Theme.fontSizeXs
+                            font.features: { "tnum": 1 }
+                        }
+                    }
+                    SxToolTip { visible: fileRow.hovered; text: fileRow.modelData.path }
+                }
+            }
+            }
+        }
+        Keys.onEscapePressed: root.page = ""
     }
 
     Column {
