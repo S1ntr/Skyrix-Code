@@ -363,6 +363,13 @@ ITool *McpHost::find(const QString &root, const QString &name) const
     return nullptr;
 }
 
+McpClient *McpHost::client(const QString &root, const QString &name) const
+{
+    const Server *s = server(root, name);
+    return s && s->client && s->client->state() == McpClient::State::Ready ? s->client.get()
+                                                                           : nullptr;
+}
+
 QString McpHost::instructions(const QString &root) const
 {
     QStringList out;

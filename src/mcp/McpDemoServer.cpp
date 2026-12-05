@@ -40,7 +40,8 @@ int runDemoMcpServer()
             continue; // notifications
         if (method == QLatin1String("initialize")) {
             reply(id, {{"protocolVersion", m.value("params").toObject().value("protocolVersion")},
-                       {"capabilities", QJsonObject{{"tools", QJsonObject()}}},
+                       {"capabilities",
+                        QJsonObject{{"tools", QJsonObject()}, {"resources", QJsonObject()}}},
                        {"serverInfo", QJsonObject{{"name", "skyrix-demo"}, {"version", "1.0"}}},
                        {"instructions", "Use echo to repeat text."}});
         } else if (method == QLatin1String("tools/list")) {
@@ -59,6 +60,16 @@ int runDemoMcpServer()
                                QJsonObject{{"name", "crash"},
                                            {"description", "Ends the server."},
                                            {"inputSchema", QJsonObject{{"type", "object"}}}}}}});
+        } else if (method == QLatin1String("resources/list")) {
+            reply(id, {{"resources", QJsonArray{QJsonObject{{"uri", "demo://readme"},
+                                                            {"name", "Readme"},
+                                                            {"description", "About the demo"}}}}});
+        } else if (method == QLatin1String("resources/read")) {
+            const QString uri = m.value("params").toObject().value("uri").toString();
+            reply(id, {{"contents",
+                        QJsonArray{QJsonObject{{"uri", uri},
+                                               {"mimeType", "text/plain"},
+                                               {"text", "Demo server, resource " + uri}}}}});
         } else if (method == QLatin1String("tools/call")) {
             const QJsonObject p = m.value("params").toObject();
             const QString tool = p.value("name").toString();

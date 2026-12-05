@@ -120,6 +120,7 @@ add_library(skyrix_core STATIC
   src/tools/BackgroundProcesses.cpp src/tools/BackgroundProcesses.h
   src/tools/AskUserTool.cpp src/tools/AskUserTool.h
   src/tools/WebTools.cpp src/tools/WebTools.h
+  src/tools/McpTools.cpp src/tools/McpTools.h
   src/tools/ToolRegistry.cpp src/tools/ToolRegistry.h
   src/core/Markdown.cpp src/core/Markdown.h
   src/core/SyntaxHighlighter.cpp src/core/SyntaxHighlighter.h

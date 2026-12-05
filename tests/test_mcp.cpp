@@ -12,6 +12,7 @@
 #include "mcp/McpConfig.h"
 #include "mcp/McpDemoServer.h"
 #include "mcp/McpHost.h"
+#include "tools/McpTools.h"
 
 using namespace skyrix;
 
@@ -450,6 +451,76 @@ private slots:
     }
 };
 
+class TestMcpAgentTools : public QObject {
+    Q_OBJECT
+
+    static ToolResult run(ITool &tool, const QJsonObject &input, const QString &root)
+    {
+        ToolResult result;
+        bool done = false;
+        QObject owner;
+        ToolJob *job = tool.start(input, {root, "s"}, &owner);
+        QObject::connect(job, &ToolJob::finished, &owner, [&](const ToolResult &r) {
+            result = r;
+            done = true;
+        });
+        for (int i = 0; i < 2000 && !done; ++i) // QTRY_* cannot return a value
+            QTest::qWait(10);
+        if (!done)
+            result = {QStringLiteral("timed out"), true, {}};
+        return result;
+    }
+
+private slots:
+    void agentAddsListsReadsAndRemoves()
+    {
+        QTemporaryDir dir;
+        const QString root = QDir::cleanPath(dir.filePath("project"));
+        QDir().mkpath(root);
+        QHash<QString, QString> settings;
+        McpHost host(
+            nullptr, dir.filePath("user.json"), [&](const QString &k) { return settings.value(k); },
+            [&](const QString &k, const QString &v) { settings.insert(k, v); });
+        McpServersTool list(&host);
+        McpAddServerTool add(&host);
+        McpRemoveServerTool remove(&host);
+        McpResourcesTool resources(&host);
+        McpReadResourceTool read(&host);
+        QCOMPARE(add.kind(), ToolKind::Execute); // the user approves every addition
+        QCOMPARE(remove.kind(), ToolKind::Execute);
+        QCOMPARE(resources.kind(), ToolKind::Read);
+
+        QVERIFY(run(list, {}, root).content.contains(".mcp.json"));
+
+        const QJsonObject input{{"name", "demo"},
+                                {"command", QCoreApplication::applicationFilePath()},
+                                {"args", QJsonArray{"--mcp-demo-server"}}};
+        QVERIFY(add.preview(input, {root, "s"}).contains("--mcp-demo-server"));
+        const ToolResult added = run(add, input, root);
+        QVERIFY2(!added.isError, qPrintable(added.content));
+        QVERIFY(added.content.contains("echo"));
+        QVERIFY(QFile::exists(root + "/.mcp.json")); // project scope by default
+        QCOMPARE(host.pendingApprovals(root), 0);    // approved through the tool call
+        QVERIFY(host.find(root, "mcp__demo__echo"));
+        QVERIFY(run(add, input, root).isError); // the name is taken
+
+        QVERIFY(run(list, {}, root).content.contains("demo (project, stdio): ready"));
+        QVERIFY(run(resources, {}, root).content.contains("demo://readme"));
+        QCOMPARE(run(read, {{"server", "demo"}, {"uri", "demo://readme"}}, root).content,
+                 QStringLiteral("Demo server, resource demo://readme"));
+        QVERIFY(run(read, {{"server", "nope"}, {"uri", "x"}}, root).isError);
+
+        QVERIFY(run(add, {{"name", "bad name"}, {"command", "x"}}, root).isError);
+        QVERIFY(
+            run(add, {{"name", "web"}, {"transport", "http"}, {"url", "ftp://x"}}, root).isError);
+
+        QVERIFY(!run(remove, {{"name", "demo"}}, root).isError);
+        QVERIFY(!host.find(root, "mcp__demo__echo"));
+        QVERIFY(run(remove, {{"name", "demo"}}, root).isError);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+};
+
 int main(int argc, char *argv[])
 {
     // The test starts itself as the stdio server.
@@ -458,7 +529,9 @@ int main(int argc, char *argv[])
     QCoreApplication app(argc, argv);
     TestMcp t;
     TestMcpSettings settings;
-    return QTest::qExec(&t, argc, argv) | QTest::qExec(&settings, argc, argv);
+    TestMcpAgentTools tools;
+    return QTest::qExec(&t, argc, argv) | QTest::qExec(&settings, argc, argv) |
+           QTest::qExec(&tools, argc, argv);
 }
 
 #include "test_mcp.moc"

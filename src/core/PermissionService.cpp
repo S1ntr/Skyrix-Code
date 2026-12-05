@@ -1,11 +1,17 @@
 #include "core/PermissionService.h"
 
+#include <QJsonDocument>
 #include <QUrl>
 
 namespace skyrix {
 
 QString PermissionService::ruleKey(const ITool &tool, const QJsonObject &input)
 {
+    // Adding an MCP server: "for this session" covers exactly that server, nothing else
+    // that happens to use the same command.
+    if (tool.name() == QLatin1String("mcp_add_server"))
+        return tool.name() + QLatin1Char(':') +
+               QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Compact));
     if (tool.kind() == ToolKind::Execute)
         return tool.name() + QLatin1Char(':') + input.value("command").toString().trimmed();
     if (tool.kind() == ToolKind::Network && input.contains("url"))

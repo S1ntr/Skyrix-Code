@@ -71,6 +71,8 @@ public:
     ITool *find(const QString &root, const QString &name) const;
     // Instructions the servers gave at initialize, for the system prompt.
     QString instructions(const QString &root) const;
+    // A running server's connection (resources, prompts), null when it is not ready.
+    McpClient *client(const QString &root, const QString &name) const;
 
     // For the UI: [{name, scope, transport, summary, state: pending | starting | ready |
     // failed | denied | disabled | stopped, error, tools: [name], toolCount}], and config

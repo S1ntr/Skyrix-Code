@@ -279,8 +279,8 @@ void McpClient::fetchTools(const QString &cursor, QList<McpToolDef> sofar)
                 return;
             }
             m_tools = sofar;
+            emit toolsChanged(); // first: whoever sees "ready" finds the tools there
             setState(State::Ready);
-            emit toolsChanged();
         },
         30000);
 }

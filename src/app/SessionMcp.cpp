@@ -4,6 +4,7 @@
 #include <QDir>
 
 #include "mcp/McpHost.h"
+#include "tools/McpTools.h"
 #include "tools/ToolRegistry.h"
 
 namespace skyrix {
@@ -13,6 +14,14 @@ void SessionManager::setMcpHost(McpHost *host)
     m_mcp = host;
     if (!host)
         return;
+    // The agent's own MCP tools (list, add, remove, resources).
+    if (!m_tools->find(QStringLiteral("mcp_servers"))) {
+        m_tools->add(std::make_unique<McpServersTool>(host));
+        m_tools->add(std::make_unique<McpAddServerTool>(host));
+        m_tools->add(std::make_unique<McpRemoveServerTool>(host));
+        m_tools->add(std::make_unique<McpResourcesTool>(host));
+        m_tools->add(std::make_unique<McpReadResourceTool>(host));
+    }
     // Servers start when their project is opened, so their tools are there for the
     // first message (starting a server can take seconds, e.g. `npx`).
     auto ensureCurrent = [this] {
