@@ -26,7 +26,8 @@ struct UsageTotals {
     bool costComplete = true; // false when some records had unknown cost
     qint64 totalTokens() const
     {
-        return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
+        return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens +
+               usage.cacheWriteTokens;
     }
 };
 
@@ -40,6 +41,9 @@ struct DailyUsage {
     QDate day;
     qint64 tokens = 0;
     qint64 requests = 0;
+    qint64 input = 0; // input + cache read + cache write
+    qint64 output = 0;
+    double costUsd = 0; // over the records with a known cost
 };
 
 // Every model response is recorded here (one row per API call). Backed by SQLite.
@@ -52,6 +56,14 @@ public:
     UsageTotals totals(const QDateTime &since) const;
     QList<UsageGroup> byModel(const QDateTime &since) const;
     QList<UsageGroup> byProvider(const QDateTime &since) const;
+    QList<UsageGroup> byProject(const QDateTime &since) const; // key = the project's folder
+    // Spend reported by API sources since `since` (official CLI sources run on a plan, their
+    // cost is no bill): {spent, complete = no API record without a price}.
+    std::pair<double, bool> apiSpend(const QDateTime &since) const;
+    // Every record since `since` as CSV (header row first; RFC 4180 quoting).
+    QByteArray csv(const QDateTime &since) const;
+    // Official CLI sources (a plan, not a bill): their provider ids.
+    static bool isPlanSource(const QString &provider);
     // One entry per calendar day from `from` to `to` inclusive (zeros included).
     QList<DailyUsage> daily(const QDate &from, const QDate &to) const;
 

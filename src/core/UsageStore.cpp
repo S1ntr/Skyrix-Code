@@ -90,12 +90,69 @@ QList<UsageGroup> UsageStore::byProvider(const QDateTime &since) const
     return grouped(QStringLiteral("provider"), since);
 }
 
+QList<UsageGroup> UsageStore::byProject(const QDateTime &since) const
+{
+    return grouped(QStringLiteral("COALESCE(project, '')"), since);
+}
+
+bool UsageStore::isPlanSource(const QString &provider)
+{
+    return provider.endsWith(QLatin1String("-subscription")) ||
+           provider.startsWith(QLatin1String("sub:"));
+}
+
+std::pair<double, bool> UsageStore::apiSpend(const QDateTime &since) const
+{
+    double spent = 0;
+    bool complete = true;
+    for (const UsageGroup &g : byProvider(since)) {
+        if (isPlanSource(g.key))
+            continue;
+        spent += g.totals.costUsd;
+        complete = complete && g.totals.costComplete;
+    }
+    return {spent, complete};
+}
+
+QByteArray UsageStore::csv(const QDateTime &since) const
+{
+    auto field = [](const QString &v) {
+        if (!v.contains(QLatin1Char(',')) && !v.contains(QLatin1Char('"')) &&
+            !v.contains(QLatin1Char('\n')) && !v.contains(QLatin1Char('\r')))
+            return v;
+        return QLatin1Char('"') + QString(v).replace(QLatin1String("\""), QLatin1String("\"\"")) +
+               QLatin1Char('"');
+    };
+    QByteArray out("time,provider,model,project,session,input_tokens,output_tokens,"
+                   "cache_read_tokens,cache_write_tokens,cost_usd\r\n");
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare("SELECT at, provider, model, project, session, input_tokens, output_tokens, "
+              "cache_read_tokens, cache_write_tokens, cost_usd FROM usage WHERE at >= ? "
+              "ORDER BY at");
+    q.addBindValue(since.toMSecsSinceEpoch());
+    if (!q.exec())
+        return out;
+    while (q.next()) {
+        QStringList row{
+            QDateTime::fromMSecsSinceEpoch(q.value(0).toLongLong()).toString(Qt::ISODate)};
+        for (int i = 1; i <= 4; ++i)
+            row << field(q.value(i).toString());
+        for (int i = 5; i <= 8; ++i)
+            row << QString::number(q.value(i).toLongLong());
+        row << (q.value(9).isNull() ? QString() : QString::number(q.value(9).toDouble(), 'f', 6));
+        out += row.join(QLatin1Char(',')).toUtf8() + "\r\n";
+    }
+    return out;
+}
+
 QList<DailyUsage> UsageStore::daily(const QDate &from, const QDate &to) const
 {
     QHash<QString, DailyUsage> found;
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare("SELECT day, COUNT(*), SUM(input_tokens+output_tokens+cache_read_tokens+cache_write_tokens) "
-              "FROM usage WHERE day >= ? AND day <= ? GROUP BY day");
+    q.prepare("SELECT day, COUNT(*), "
+              "SUM(input_tokens+output_tokens+cache_read_tokens+cache_write_tokens), "
+              "SUM(input_tokens+cache_read_tokens+cache_write_tokens), SUM(output_tokens), "
+              "COALESCE(SUM(cost_usd),0) FROM usage WHERE day >= ? AND day <= ? GROUP BY day");
     q.addBindValue(from.toString(Qt::ISODate));
     q.addBindValue(to.toString(Qt::ISODate));
     if (q.exec()) {
@@ -104,6 +161,9 @@ QList<DailyUsage> UsageStore::daily(const QDate &from, const QDate &to) const
             d.day = QDate::fromString(q.value(0).toString(), Qt::ISODate);
             d.requests = q.value(1).toLongLong();
             d.tokens = q.value(2).toLongLong();
+            d.input = q.value(3).toLongLong();
+            d.output = q.value(4).toLongLong();
+            d.costUsd = q.value(5).toDouble();
             found.insert(q.value(0).toString(), d);
         }
     }
