@@ -409,55 +409,10 @@ void Stream::cancel()
 
 // --- Provider ----------------------------------------------------------------------
 
-QStringList Provider::aliasesFromHelp(const QString &help)
-{
-    const qsizetype at = help.indexOf(QLatin1String("--model <"));
-    if (at < 0)
-        return {};
-    qsizetype end = help.indexOf(QRegularExpression(QStringLiteral("\\n\\s{2}-")), at + 10);
-    const QString block = help.mid(at, end < 0 ? 400 : end - at);
-    QStringList out;
-    static const QRegularExpression quoted(QStringLiteral("'([a-z][a-z0-9.\\-]*)'"));
-    auto it = quoted.globalMatch(block);
-    while (it.hasNext()) {
-        const QString a = it.next().captured(1);
-        if (!out.contains(a))
-            out << a;
-    }
-    return out;
-}
-
-QStringList Provider::effortLevelsFromHelp(const QString &help)
-{
-    const qsizetype at = help.indexOf(QLatin1String("--effort <"));
-    if (at < 0)
-        return {};
-    static const QRegularExpression list(QStringLiteral("\\(([a-z, ]+)\\)"));
-    const auto m = list.match(help.mid(at, 300));
-    if (!m.hasMatch())
-        return {};
-    QStringList out;
-    for (const QString &l : m.captured(1).split(QLatin1Char(','), Qt::SkipEmptyParts))
-        out << l.trimmed();
-    return out;
-}
-
-void Provider::readHelp() const
-{
-    const AccountRef acc = m_account ? m_account() : AccountRef();
-    if (acc.executable.isEmpty() || m_helpFor == acc.executable)
-        return;
-    QProcess p;
-    p.start(acc.executable, {QStringLiteral("--help")});
-    p.waitForFinished(15000);
-    const QString help = QString::fromUtf8(p.readAllStandardOutput());
-    m_aliases = aliasesFromHelp(help);
-    m_effortLevels = effortLevelsFromHelp(help);
-    m_helpFor = acc.executable;
-}
-
 QList<ModelInfo> Provider::models() const
 {
+    // As the CLI reported them for the account (asked in the background, never here:
+    // this runs on the UI thread). Empty until the first answer.
     QList<ModelInfo> out;
     if (!isConfigured())
         return out;
@@ -470,18 +425,7 @@ QList<ModelInfo> Provider::models() const
             for (ModelInfo &m : m_models)
                 m.provider = id();
         }
-        if (!m_models.isEmpty())
-            return m_models;
-    }
-    readHelp();
-    for (const QString &a : std::as_const(m_aliases)) {
-        ModelInfo m;
-        m.id = QStringLiteral("sub:claude:") + a;
-        m.provider = id();
-        m.displayName = a.left(1).toUpper() + a.mid(1);
-        m.supportsEffort = !m_effortLevels.isEmpty();
-        m.effortLevels = m_effortLevels;
-        out << m;
+        out = m_models;
     }
     return out;
 }

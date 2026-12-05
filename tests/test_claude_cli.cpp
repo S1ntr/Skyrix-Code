@@ -38,11 +38,6 @@ class TestClaudeCli : public QObject {
     // One turn as `claude -p --output-format stream-json --verbose
     // --include-partial-messages` prints it: two model calls around a Read call.
     static QByteArray turn() { return fixture(QFINDTESTDATA("fixtures/claude_stream_turn.jsonl")); }
-    static QString help()
-    {
-        return QString::fromUtf8(fixture(QFINDTESTDATA("fixtures/claude_help.txt")));
-    }
-
     // Prints the fixture turn, records its arguments and stdin; never touches a real CLI.
     QString fakeCli(const QByteArray &output)
     {
@@ -218,14 +213,6 @@ private slots:
         QVERIFY(e.failed());
         QCOMPARE(err.last().type, AgentEvent::Type::Error);
         QCOMPARE(err.last().errorType, QString("error_max_turns"));
-    }
-
-    void readsHelp()
-    {
-        QCOMPARE(Provider::aliasesFromHelp(help()), QStringList({"fable", "opus", "sonnet"}));
-        QCOMPARE(Provider::effortLevelsFromHelp(help()),
-                 QStringList({"low", "medium", "high", "xhigh", "max"}));
-        QVERIFY(Provider::aliasesFromHelp("no options").isEmpty());
     }
 
     void arguments()

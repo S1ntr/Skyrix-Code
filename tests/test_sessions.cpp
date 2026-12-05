@@ -977,10 +977,6 @@ private slots:
         QVERIFY(fx.open(QIODevice::WriteOnly));
         fx.write(fixture("claude_stream_turn.jsonl"));
         fx.close();
-        QFile help(dir.filePath("help.txt"));
-        QVERIFY(help.open(QIODevice::WriteOnly));
-        help.write(fixture("claude_help.txt"));
-        help.close();
 #ifdef Q_OS_WIN
         const QString cli = dir.filePath("fakeclaude.cmd");
         QFile f(cli);
@@ -1017,6 +1013,7 @@ private slots:
             a.executable = cli;
             a.signedIn = true;
             a.env = QProcessEnvironment::systemEnvironment();
+            a.models = R"([{"value":"opus","displayName":"Opus 5.5"}])"; // as the CLI reports them
             return a;
         });
         plan->setSessionMap([&](const QString &k) { return settings.setting("cli.session." + k); },
