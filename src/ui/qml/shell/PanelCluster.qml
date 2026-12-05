@@ -11,6 +11,14 @@ Row {
     property bool panelOpen: true
     signal panelClicked(string panel)
     signal toggled()
+    // Centre of a panel's icon in `item`'s coordinates (where a minimized panel folds to).
+    function iconCenter(panel, item) {
+        for (let i = 0; i < icons.count; ++i) {
+            const b = icons.itemAt(i)
+            if (b && b.modelData.panel === panel) return b.mapToItem(item, b.width / 2, b.height / 2)
+        }
+        return root.mapToItem(item, root.width / 2, root.height / 2)
+    }
 
     spacing: Theme.spaceSm
 
@@ -18,9 +26,9 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
         Repeater {
+            id: icons
             model: [
                 { panel: "files",    icon: "folder",   tip: qsTr("Files") },
-                { panel: "editor",   icon: "file",     tip: qsTr("Editor") },
                 { panel: "terminal", icon: "terminal", tip: qsTr("Terminal") },
                 { panel: "browser",  icon: "globe",    tip: qsTr("Browser") },
                 { panel: "session",  icon: "activity", tip: qsTr("Session") }
@@ -30,7 +38,9 @@ Row {
                 required property var modelData
                 readonly property bool shown: root.panelOpen && Panels.panels.indexOf(modelData.panel) >= 0
                 iconName: modelData.icon
-                tooltip: modelData.tip
+                tooltip: busy ? qsTr("%1 · agent at work").arg(modelData.tip)
+                       : !shown && Panels.minimized.indexOf(modelData.panel) >= 0 ? qsTr("%1 · minimized").arg(modelData.tip)
+                       : modelData.tip
                 active: shown
                 onClicked: root.panelClicked(modelData.panel)
                 Rectangle {
@@ -39,6 +49,28 @@ Row {
                     radius: Theme.radiusSm
                     color: Theme.bgActive
                     visible: button.shown
+                }
+                readonly property bool busy: Panels.busy.indexOf(modelData.panel) >= 0
+                // Minimized: its content lives on (a terminal keeps running), a click brings
+                // it back where it was.
+                Rectangle {
+                    visible: !button.shown && !button.busy && button.modelData.panel !== "session" // nothing to keep
+                             && Panels.minimized.indexOf(button.modelData.panel) >= 0
+                    width: Theme.spaceXs
+                    height: width
+                    radius: width / 2
+                    color: Theme.textMuted
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 1
+                }
+                // An agent is working in it (e.g. driving the browser): a click shows it live.
+                SxSignalDot {
+                    visible: button.busy
+                    size: Theme.spaceXs + Theme.spaceXxs
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.margins: Theme.spaceXxs
                 }
             }
         }

@@ -11,12 +11,22 @@ Rectangle {
     signal panelClicked(string panel) // an icon in the top bar
     signal hideRequested()
     color: Theme.bgApp
+    // Minimized panels that unfold from their icon when they open again.
+    property var unfold: []
+    Connections {
+        target: Panels
+        function onChanged() {
+            const add = Panels.minimized.filter((p) => root.unfold.indexOf(p) < 0)
+            if (add.length > 0) root.unfold = root.unfold.concat(add)
+        }
+    }
 
     // Divider from the chat: starts below the top bar (the bar's own line runs under the icons).
     Rectangle { y: Theme.sizeTitleBar; width: 1; height: parent.height - Theme.sizeTitleBar; color: Theme.border }
 
     // Top bar: the panel controls sit at the window's right edge (PanelCluster).
     PanelCluster {
+        id: cluster
         anchors.right: parent.right
         anchors.rightMargin: Theme.spaceSm
         y: (Theme.sizeTitleBar - height) / 2
@@ -37,27 +47,106 @@ Rectangle {
             return Panels.arrange(Math.floor(width), Math.floor(height))
         }
 
+        // Browser and terminal live in loaders: closing for good drops their state.
         Frame {
+            id: browserFrame
             panel: "browser"; title: qsTr("Browser"); icon: "globe"
-            headerItem: browserPanel.header
-            BrowserPanel { id: browserPanel; anchors.fill: parent }
+            headerItem: browserLoader.item ? browserLoader.item.header : null
+            Loader { id: browserLoader; anchors.fill: parent; active: browserFrame.alive; sourceComponent: BrowserPanel {} }
         }
         Frame {
             id: terminalFrame
             panel: "terminal"; title: qsTr("Terminal"); icon: "terminal"
-            headerItem: terminalPanel.header
-            TerminalPanel { id: terminalPanel; anchors.fill: parent; active: terminalFrame.visible }
+            headerItem: terminalLoader.item ? terminalLoader.item.header : null
+            Loader {
+                id: terminalLoader
+                anchors.fill: parent
+                active: terminalFrame.alive
+                sourceComponent: TerminalPanel { active: terminalFrame.visible }
+            }
         }
+        // Files, and an open file in the editor to the left of the tree: one panel. The
+        // tree keeps its width, the editor takes the rest; the line between them moves.
         Frame {
             id: filesFrame
             panel: "files"; title: qsTr("Files"); icon: "folder"
             actionsItem: filesPanel.actions
-            FilesPanel { id: filesPanel; anchors.fill: parent; active: filesFrame.visible }
-        }
-        Frame {
-            panel: "editor"; title: qsTr("Editor"); icon: "file"
-            headerItem: editorPanel.header
-            EditorPanel { id: editorPanel; anchors.fill: parent }
+            headerItem: filesHead
+            // Too narrow for both (e.g. the drawer): the editor takes the panel, "+" shows the
+            // tree in its place until a file is picked.
+            readonly property bool roomy: width >= Theme.sizeEditorMin + Theme.sizeFilesTreeMin + 1
+            property bool browsing: false
+            readonly property bool editing: Editor.documents.length > 0 && !(browsing && !roomy)
+            readonly property bool both: editing && roomy
+            property real treeWidth: Number(LayoutState.value("filesTree", Theme.sizeFilesTreeDefault))
+            readonly property real treeShown: !editing ? width : !roomy ? 0
+                : Math.round(Math.max(Theme.sizeFilesTreeMin, Math.min(treeWidth, width - Theme.sizeEditorMin - 1)))
+            divider: both ? width - treeShown - 1 : -1
+            Connections {
+                target: Workspace
+                function onPanelRequested(panel) { if (panel === "editor") filesFrame.browsing = false }
+            }
+            Connections {
+                target: editorPanel
+                function onTabPicked() { filesFrame.browsing = false }
+            }
+            onDividerMoved: (x) => {
+                treeWidth = Math.max(Theme.sizeFilesTreeMin, Math.min(width - x - 1, width - Theme.sizeEditorMin - 1))
+                LayoutState.setValue("filesTree", treeWidth)
+            }
+
+            EditorPanel {
+                id: editorPanel
+                visible: filesFrame.editing
+                width: filesFrame.both ? filesFrame.divider : parent.width
+                height: parent.height
+                onOpenFileRequested: {
+                    if (filesFrame.roomy) filesPanel.focusFilter()
+                    else { filesFrame.browsing = true; Qt.callLater(filesPanel.focusFilter) }
+                }
+            }
+            FilesPanel {
+                id: filesPanel
+                visible: filesFrame.treeShown > 0
+                x: filesFrame.both ? filesFrame.divider + 1 : 0
+                width: filesFrame.treeShown
+                height: parent.height
+                active: filesFrame.visible
+            }
+            // Header: the editor's tabs above the editor, "Files" above the tree.
+            Item {
+                id: filesHead
+                // The tree's left edge in this item (the header row starts `lead` into the frame).
+                readonly property real treeX: (filesFrame.both ? filesFrame.divider + 1 : filesFrame.editing ? filesFrame.width : 0) - filesFrame.lead
+                Item {
+                    id: tabsBox
+                    // Narrow: the tabs take the whole header (also while picking a file, to go back).
+                    visible: filesFrame.both || (!filesFrame.roomy && Editor.documents.length > 0)
+                    width: filesFrame.roomy ? Math.max(0, filesHead.treeX - Theme.spaceSm) : filesHead.width
+                    height: parent.height
+                    clip: true
+                    Component.onCompleted: {
+                        editorPanel.header.parent = tabsBox
+                        editorPanel.header.anchors.fill = tabsBox
+                    }
+                }
+                SxIcon {
+                    id: filesIcon
+                    visible: !tabsBox.visible || filesFrame.roomy
+                    x: filesHead.treeX + Theme.spaceMd
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "folder"; size: Theme.sizeIconSm; color: Theme.textMuted
+                }
+                SxLabel {
+                    visible: filesIcon.visible
+                    anchors.left: filesIcon.right
+                    anchors.leftMargin: Theme.spaceXs + Theme.spaceXxs
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Files")
+                    font.weight: Theme.fontWeightMedium
+                }
+            }
         }
         Frame {
             panel: "session"; title: qsTr("Session"); icon: "activity"
@@ -142,13 +231,71 @@ Rectangle {
         onHeaderItemChanged: if (headerItem) { headerItem.parent = headSlot; headerItem.anchors.fill = headSlot }
         default property alias content: body.data
         readonly property var cell: area.geometry.panels[panel]
+        // Where the header row starts (its content's left edge in the frame).
+        readonly property real lead: headerItem ? Theme.spaceXs + 2 : Theme.spaceMd
+        // A line splitting the panel top to bottom, header included, at this x (-1: none);
+        // dragging it reports the new x.
+        property real divider: -1
+        signal dividerMoved(real x)
+        // False after a hard close: content with state (loaders) is destroyed until reopened.
+        property bool alive: true
+        function closeForGood() {
+            alive = false
+            root.unfold = root.unfold.filter((p) => p !== panel)
+            if (panel === "files") // open files without unsaved changes go with it
+                for (let i = Editor.documents.length - 1; i >= 0; --i)
+                    if (!Editor.documents[i].dirty) Editor.close(i)
+            Panels.close(panel)
+        }
 
         visible: cell !== undefined
         x: cell ? cell.x : 0
         y: cell ? cell.y : 0
         width: cell ? cell.width : 400
         height: cell ? cell.height : 400
-        opacity: dragger.active ? 0.5 : 1
+        opacity: (dragger.active ? 0.5 : 1) * fade
+
+        // Minimize folds the panel into its icon in the top bar (its content lives on);
+        // opening unfolds it from there, back in its place.
+        property real fade: 1
+        transform: Scale { id: fold }
+        function aimAtIcon() {
+            const p = cluster.iconCenter(panel, frame)
+            fold.origin.x = p.x
+            fold.origin.y = p.y
+        }
+        function minimize() {
+            if (foldIn.running) return
+            aimAtIcon()
+            z = 5
+            foldIn.start()
+        }
+        ParallelAnimation {
+            id: foldIn
+            NumberAnimation { target: fold; properties: "xScale,yScale"; to: 0.05; duration: Theme.motionNormal; easing.type: Easing.InCubic }
+            NumberAnimation { target: frame; property: "fade"; to: 0; duration: Theme.motionNormal; easing.type: Easing.InCubic }
+            onFinished: {
+                Panels.minimize(frame.panel)
+                frame.z = 0
+                fold.xScale = 1
+                fold.yScale = 1
+                frame.fade = 1
+            }
+        }
+        ParallelAnimation {
+            id: foldOut
+            NumberAnimation { target: fold; properties: "xScale,yScale"; from: 0.05; to: 1; duration: Theme.motionNormal; easing.type: Easing.OutCubic }
+            NumberAnimation { target: frame; property: "fade"; from: 0; to: 1; duration: Theme.motionNormal; easing.type: Easing.OutCubic }
+        }
+        onVisibleChanged: if (visible) alive = true
+        Connections {
+            target: frame
+            function onVisibleChanged() { if (frame.visible && root.unfold.indexOf(frame.panel) >= 0) frame.unfoldNow() }
+        }
+        function unfoldNow() {
+            root.unfold = root.unfold.filter((p) => p !== panel)
+            Qt.callLater(() => { frame.aimAtIcon(); foldOut.start() })
+        }
 
         Item {
             id: header
@@ -156,7 +303,7 @@ Rectangle {
             height: Theme.sizeControlMd + Theme.spaceSm
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: frame.headerItem ? Theme.spaceXs + 2 : Theme.spaceMd
+                anchors.leftMargin: frame.lead
                 anchors.rightMargin: Theme.spaceSm
                 spacing: Theme.spaceXs
                 // Icon and title: the drag handle (the buttons stay out of it).
@@ -199,11 +346,18 @@ Rectangle {
                     implicitHeight: childrenRect.height
                 }
                 SxIconButton {
+                    iconName: "minus"
+                    size: Theme.sizeControlSm + 2
+                    iconSize: Theme.sizeIconSm
+                    tooltip: qsTr("Minimize %1 (keeps it as it is)").arg(frame.title.toLowerCase())
+                    onClicked: frame.minimize()
+                }
+                SxIconButton {
                     iconName: "x"
                     size: Theme.sizeControlSm + 2
                     iconSize: Theme.sizeIconSm
                     tooltip: qsTr("Close %1").arg(frame.title.toLowerCase())
-                    onClicked: Panels.close(frame.panel)
+                    onClicked: frame.closeForGood()
                 }
             }
         }
@@ -212,6 +366,23 @@ Rectangle {
             anchors.fill: parent
             anchors.topMargin: header.height
             clip: true
+        }
+        Rectangle {
+            visible: frame.divider >= 0
+            x: frame.divider
+            width: 1
+            height: parent.height
+            color: split.pressed ? Theme.focusRing : split.containsMouse ? Theme.borderStrong : Theme.border
+            MouseArea {
+                id: split
+                anchors.centerIn: parent
+                width: 7
+                height: parent.height
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: Qt.SplitHCursor
+                onPositionChanged: (mouse) => { if (pressed) frame.dividerMoved(mapToItem(frame, mouse.x, 0).x) }
+            }
         }
     }
 }

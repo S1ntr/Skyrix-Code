@@ -428,6 +428,20 @@ void AccountsController::reportUsage(const QString &accountId, double fiveHour, 
     auto a = m_store.account(accountId);
     if (!a)
         return;
+    // Warnings once per crossing: a window that has reset since counts from empty.
+    const QDateTime now = QDateTime::currentDateTime();
+    const auto used = [&now](double value, const QDateTime &resets) {
+        return resets.isValid() && resets <= now ? 0.0 : value;
+    };
+    QList<std::pair<QString, std::pair<int, QDateTime>>> warnings;
+    if (a->active) {
+        if (const int level =
+                crossedLevel(used(a->fiveHour, a->fiveHourResets), used(fiveHour, fiveHourResets)))
+            warnings.append({QStringLiteral("fiveHour"), {level, fiveHourResets}});
+        if (const int level =
+                crossedLevel(used(a->weekly, a->weeklyResets), used(weekly, weeklyResets)))
+            warnings.append({QStringLiteral("weekly"), {level, weeklyResets}});
+    }
     if (fiveHour >= 0) {
         a->fiveHour = fiveHour;
         a->fiveHourResets = fiveHourResets;
@@ -438,6 +452,19 @@ void AccountsController::reportUsage(const QString &accountId, double fiveHour, 
     }
     m_store.update(*a);
     emit changed();
+    for (const auto &[window, w] : std::as_const(warnings))
+        emit limitWarning(a->service, window, w.first,
+                          w.second.isValid() ? w.second.toString(Qt::ISODate) : QString());
+}
+
+int AccountsController::crossedLevel(double before, double after)
+{
+    for (const int level : {95, 80}) {
+        const double t = level / 100.0;
+        if (after >= t && before < t)
+            return level;
+    }
+    return 0;
 }
 
 } // namespace skyrix

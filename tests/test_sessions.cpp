@@ -224,6 +224,42 @@ private slots:
         QCOMPARE(sm2.transcript()->rowCount(), 6);
     }
 
+    void renameAndSearch()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        {
+            QFile f(QDir(env.projectDir).filePath("AGENTS.md"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("Always run the linter.");
+        }
+        QVERIFY(sm.send("fix the 100% width bug in the sidebar"));
+        QVERIFY(waitIdle(sm));
+        // Project memory goes into the system prompt.
+        QVERIFY(env.server.requests()[0].body.contains("Always run the linter."));
+        const QString id = sm.currentSessionId();
+        sm.renameSession(id, "  Sidebar   layout ");
+        QCOMPARE(sm.projects()[0].toMap()["sessions"].toList()[0].toMap()["title"].toString(),
+                 QString("Sidebar layout"));
+        sm.renameSession(id, "   "); // empty keeps the title
+        QCOMPARE(SessionStore(env.db.connectionName()).session(id)->title,
+                 QString("Sidebar layout"));
+
+        const auto sessionsOf = [&sm](const QString &q) {
+            const QVariantList ps = sm.searchSessions(q);
+            return ps.isEmpty() ? QVariantList{} : ps[0].toMap()["sessions"].toList();
+        };
+        QCOMPARE(sessionsOf("sdbr").size(), 1); // fuzzy title
+        QCOMPARE(sessionsOf("sdbr")[0].toMap()["match"].toString(), QString("title"));
+        QCOMPARE(sessionsOf("100% width")[0].toMap()["match"].toString(), QString("text"));
+        QVERIFY(sm.searchSessions("nothing like this").isEmpty());
+        QVERIFY(sm.searchSessions("10_%").isEmpty()); // LIKE wildcards are literal
+        QCOMPARE(sm.searchSessions("").size(), sm.projects().size());
+    }
+
     void historyStartsAtCompactBoundary()
     {
         auto msg = [](int seq, const char *role, const QJsonArray &content) {
@@ -353,6 +389,31 @@ private slots:
         auto *t = sm2.transcript();
         QCOMPARE(t->data(t->index(t->rowCount() - 1, 0), TranscriptModel::KindRole).toString(),
                  QString("compact"));
+        // After a restart Context shows the compacted estimate, not the last (long) usage.
+        QCOMPARE(sm2.contextTokens(), sm.contextTokens());
+        QVERIFY(sm2.contextTokens() != store.lastContextTokens(sm.currentSessionId()));
+    }
+
+    void customSlashCommand()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QDir(env.projectDir).mkpath(".skyrix/commands");
+        {
+            QFile f(QDir(env.projectDir).filePath(".skyrix/commands/fix.md"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("---\ndescription: Fix a bug\n---\nFix $ARGUMENTS carefully.");
+        }
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        bool listed = false;
+        for (const QVariant &c : sm.slashCommandList())
+            listed = listed || c.toMap()["name"].toString() == "fix";
+        QVERIFY(listed);
+        QVERIFY(sm.send("/fix the parser"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY(lastUserText(sentMessages(env.server, 0)).contains("Fix the parser carefully."));
     }
 
     void skillsInPromptAndSlashInvocation()
@@ -1206,6 +1267,13 @@ private slots:
         const QString editId = sm.queue()[1].toMap()["id"].toString();
         QCOMPARE(sm.takeQueued(editId), QStringLiteral("edit me"));
         QCOMPARE(sm.queue().size(), 1);
+        {
+            // The queue survives a restart (it waits there until sent).
+            SessionManager again(env.db.connectionName(), &env.registry, &env.stats);
+            again.openSession(sm.currentSessionId());
+            QCOMPARE(again.queue().size(), 1);
+            QCOMPARE(again.queue()[0].toMap()["text"].toString(), QStringLiteral("later"));
+        }
 
         // Ctrl+Enter: interrupts the running turn and sends immediately.
         QVERIFY(sm.sendNow("urgent"));

@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -60,6 +61,8 @@ public:
     bool addSession(const SessionRecord &s);
     bool updateSession(const SessionRecord &s); // title, run settings, updated_at
     bool removeSession(const QString &id);
+    // Sessions with a message containing `text` (case-insensitive for ASCII).
+    QStringList sessionsContaining(const QString &text) const;
 
     QList<MessageRecord> messages(const QString &sessionId) const; // seq order
     // Assigns id and the next seq of the session.

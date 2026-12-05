@@ -80,6 +80,7 @@ void registerDefaultCommands(skyrix::CommandRegistry &r)
         {"theme.light", "Use light theme", "Theme", ""},
         {"theme.highContrast", "Use high contrast theme", "Theme", ""},
         {"app.newSession", "New session", "Session", "Ctrl+N"},
+        {"session.compact", "Compact conversation", "Session", ""},
         {"app.settings", "Open settings", "Preferences", "Ctrl+,"},
         {"app.statusBar", "Customize status bar", "Preferences", ""},
         {"help.about", "About Skyrix Code", "Help", ""},

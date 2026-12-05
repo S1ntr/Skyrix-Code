@@ -106,6 +106,15 @@ public:
     Q_INVOKABLE void newSession(const QString &projectId);
     Q_INVOKABLE void openSession(const QString &id);
     Q_INVOKABLE void deleteSession(const QString &id);
+    // A title of the user's (empty = keep the current one).
+    Q_INVOKABLE void renameSession(const QString &id, const QString &title);
+    // Projects with the sessions whose title matches `query` (fuzzy) or whose messages
+    // contain it, best first; same shape as `projects`, each session with
+    // match = title | text. Empty query: `projects`.
+    Q_INVOKABLE QVariantList searchSessions(const QString &query) const;
+    // Custom slash commands of the current project and the user:
+    // [{name, description, argumentHint, scope}] (for the composer's "/" list).
+    Q_INVOKABLE QVariantList slashCommandList() const;
     // Starts a turn in the current session (creating it from the draft). False when
     // there is no project or the session is already running.
     Q_INVOKABLE bool send(const QString &text);
@@ -243,6 +252,8 @@ private:
     TranscriptModel *transcriptFor(const QString &sessionId);
     bool deliver(const QString &sessionId, const QString &text);
     void drainQueue(const QString &sessionId);
+    void saveQueues(); // app setting "queues": {session id: [text]}
+    QString commandsDir() const;
     void interrupt(const QString &sessionId);
     void startTurn(const QString &sessionId, bool allowCompact = true);
     // Starts the summary request; on success stores the boundary, then continues the
@@ -289,7 +300,7 @@ private:
     TranscriptModel m_draft;
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;
-    QHash<QString, QList<Queued>> m_queues; // session id → queued messages (in memory)
+    QHash<QString, QList<Queued>> m_queues; // session id → queued messages (saved)
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault();
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;

@@ -130,6 +130,22 @@ private slots:
         // A window that has reset starts empty again.
         c.reportUsage(first, 0.9, -1, QDateTime::currentDateTime().addSecs(-60), {});
         QCOMPARE(c.activeAccounts().value("claude").toMap().value("fiveHour").toDouble(), 0.0);
+        // Warnings at 80 and 95 %, once per crossing; a reset window starts over.
+        QSignalSpy warned(&c, &AccountsController::limitWarning);
+        const QDateTime later = QDateTime::currentDateTime().addSecs(3600);
+        c.reportUsage(first, 0.5, -1, later, {});
+        QCOMPARE(warned.count(), 0);
+        c.reportUsage(first, 0.85, -1, later, {});
+        c.reportUsage(first, 0.9, -1, later, {});
+        QCOMPARE(warned.count(), 1);
+        QCOMPARE(warned.last().at(1).toString(), QString("fiveHour"));
+        QCOMPARE(warned.last().at(2).toInt(), 80);
+        c.reportUsage(first, 0.97, 0.81, later, later.addDays(3));
+        QCOMPARE(warned.count(), 3);
+        QCOMPARE(warned.at(1).at(2).toInt(), 95);
+        QCOMPARE(warned.at(2).at(1).toString(), QString("weekly"));
+        QCOMPARE(AccountsController::crossedLevel(-1, 0.96), 95);
+        QCOMPARE(AccountsController::crossedLevel(0.96, 0.99), 0);
         QVERIFY(QDir(acc->configDir).exists());
         QVERIFY(acc->configDir.startsWith(QDir::cleanPath(m_dir.filePath("data/accounts/claude"))));
 

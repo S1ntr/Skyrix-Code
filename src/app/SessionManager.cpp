@@ -1,7 +1,10 @@
 #include "app/SessionManager.h"
 
+#include "core/FuzzyMatcher.h"
 #include "core/Mentions.h"
+#include "core/ProjectMemory.h"
 #include "core/Skills.h"
+#include "core/SlashCommands.h"
 
 #include <QDir>
 #include <QFile>
@@ -95,6 +98,14 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
             m_currentProject = p.id;
     if (m_currentProject.isEmpty() && !projects.isEmpty())
         m_currentProject = projects.first().id;
+    // Messages queued before a restart wait until sent.
+    const QJsonObject queues =
+        QJsonDocument::fromJson(m_store.setting(QStringLiteral("queues")).toUtf8()).object();
+    for (auto it = queues.constBegin(); it != queues.constEnd(); ++it)
+        if (m_store.session(it.key()))
+            for (const QJsonValue &t : it.value().toArray())
+                if (!t.toString().isEmpty())
+                    m_queues[it.key()].append({newId(), t.toString()});
     rebuildProjects();
 
     // Relative times in the sidebar ("5m", "2h") stay current.
@@ -525,6 +536,19 @@ void SessionManager::setCurrent(const QString &projectId, const QString &session
         return;
     m_currentProject = projectId;
     m_currentSession = sessionId;
+    // After a restart the last usage still describes the context before a compaction no
+    // request has followed yet: estimate from the summary, as right after compacting.
+    if (!sessionId.isEmpty() && !m_compactedAt.contains(sessionId)) {
+        const QList<MessageRecord> messages = m_store.messages(sessionId);
+        for (qsizetype i = messages.size() - 1; i >= 0; --i) {
+            if (messages[i].role == QLatin1String("assistant"))
+                break;
+            if (isCompactBoundary(messages[i])) {
+                m_compactedAt.insert(sessionId, estimateTokens(buildHistory(messages), {}));
+                break;
+            }
+        }
+    }
     m_store.setSetting(QStringLiteral("ui.project"), projectId);
     emit currentChanged();
     emit runningChanged();
@@ -558,7 +582,8 @@ void SessionManager::deleteSession(const QString &id)
 {
     interrupt(id);
     m_runs.remove(id);
-    m_queues.remove(id);
+    if (m_queues.remove(id) > 0)
+        saveQueues();
     m_permissions.forgetSession(id);
     m_checkpoints.forgetSession(id);
     m_todos.remove(id);
@@ -568,6 +593,50 @@ void SessionManager::deleteSession(const QString &id)
     if (m_currentSession == id)
         setCurrent(m_currentProject, {});
     rebuildProjects();
+}
+
+void SessionManager::renameSession(const QString &id, const QString &title)
+{
+    auto s = m_store.session(id);
+    const QString t = title.simplified();
+    if (!s || t.isEmpty() || t == s->title)
+        return;
+    s->title = t;
+    m_store.updateSession(*s);
+    rebuildProjects();
+}
+
+QVariantList SessionManager::searchSessions(const QString &query) const
+{
+    const QString q = query.trimmed();
+    if (q.isEmpty())
+        return m_projects;
+    const QStringList inText = m_store.sessionsContaining(q);
+    QVariantList out;
+    for (const QVariant &pv : m_projects) {
+        QVariantMap p = pv.toMap();
+        QList<std::pair<int, QVariantMap>> hits;
+        for (const QVariant &sv : p.value("sessions").toList()) {
+            QVariantMap s = sv.toMap();
+            const int score = fuzzyScore(q, s.value("title").toString());
+            const bool text = inText.contains(s.value("id").toString());
+            if (score < 0 && !text)
+                continue;
+            s.insert("match", score >= 0 ? "title" : "text");
+            hits.append({score >= 0 ? score + 1000 : 0, s}); // titles before message text
+        }
+        if (hits.isEmpty())
+            continue;
+        std::stable_sort(hits.begin(), hits.end(),
+                         [](const auto &a, const auto &b) { return a.first > b.first; });
+        QVariantList sessions;
+        for (const auto &h : std::as_const(hits))
+            sessions.append(h.second);
+        p.insert("sessions", sessions);
+        p.insert("expanded", true);
+        out.append(p);
+    }
+    return out;
 }
 
 QAbstractItemModel *SessionManager::transcript()
@@ -692,8 +761,9 @@ QString SessionManager::systemPrompt(const ProjectRecord &p, const QString &mode
                "or tests when you can. Paths are relative to the project root. If the user denies "
                "a tool call, do not retry it unchanged; adjust or ask. Be concise. Answer in "
                "GitHub-flavored Markdown; put code in fenced blocks with a language tag.")
-        .arg(p.name, QDir::toNativeSeparators(p.path), QSysInfo::prettyProductName(),
-             ShellTool::shellName(), QDate::currentDate().toString(Qt::ISODate), modeText);
+               .arg(p.name, QDir::toNativeSeparators(p.path), QSysInfo::prettyProductName(),
+                    ShellTool::shellName(), QDate::currentDate().toString(Qt::ISODate), modeText) +
+           projectMemoryPrompt(loadProjectMemory(p.path));
 }
 
 bool SessionManager::send(const QString &rawText)
@@ -705,6 +775,7 @@ bool SessionManager::send(const QString &rawText)
         return false; // nothing to compact yet
     if (running()) {
         m_queues[m_currentSession].append({newId(), text});
+        saveQueues();
         emit queueChanged();
         return true;
     }
@@ -731,11 +802,46 @@ bool SessionManager::send(const QString &rawText)
     return deliver(m_currentSession, text);
 }
 
-bool SessionManager::deliver(const QString &sessionId, const QString &text)
+QString SessionManager::commandsDir() const
+{
+    // Next to the user's skills (~/.skyrix-code/commands; dev runs use their own folder).
+    const QString skills = m_skills ? m_skills->userDir() : SkillCatalog::defaultUserDir();
+    return QFileInfo(skills).dir().filePath(QStringLiteral("commands"));
+}
+
+QVariantList SessionManager::slashCommandList() const
+{
+    QString root;
+    if (const auto p = project(m_currentProject))
+        root = p->path;
+    QVariantList out;
+    for (const SlashCommand &c : slashCommands(root, commandsDir()))
+        out.append(QVariantMap{{"name", c.name},
+                               {"description", c.description},
+                               {"argumentHint", c.argumentHint},
+                               {"scope", c.scope}});
+    return out;
+}
+
+bool SessionManager::deliver(const QString &sessionId, const QString &typed)
 {
     // "/compact [focus]" is a command, never a message to the model.
-    if (compactCommand(text))
-        return compactSession(sessionId, text.mid(8).trimmed());
+    if (compactCommand(typed))
+        return compactSession(sessionId, typed.mid(8).trimmed());
+    // "/name args": a custom command's prompt (.skyrix/commands, .claude/commands, user's).
+    QString text = typed;
+    bool command = false;
+    static const QRegularExpression slash(
+        QStringLiteral("^/([A-Za-z0-9][A-Za-z0-9_-]*)(?:\\s+|$)"));
+    if (const auto match = slash.match(typed); match.hasMatch()) {
+        const auto sess = m_store.session(sessionId);
+        const auto proj = sess ? project(sess->projectId) : std::nullopt;
+        if (const auto c =
+                findSlashCommand(match.captured(1), proj ? proj->path : QString(), commandsDir())) {
+            text = expandSlashCommand(*c, typed.mid(match.capturedLength()));
+            command = true;
+        }
+    }
     MessageRecord m;
     m.sessionId = sessionId;
     m.role = QStringLiteral("user");
@@ -744,13 +850,21 @@ bool SessionManager::deliver(const QString &sessionId, const QString &text)
 
     if (const auto sess = m_store.session(sessionId)) {
         if (const auto proj = project(sess->projectId)) {
-            for (const MentionAttachment &a : buildAttachments(proj->path, text)) {
+            // Mentions leave room in the session model's context window.
+            const QString model = sess->model.isEmpty() ? m_model : sess->model;
+            qint64 window = 0;
+            if (m_registry)
+                for (const ModelInfo &mi : m_registry->allModels())
+                    if (mi.id == model)
+                        window = mi.contextWindow;
+            for (const MentionAttachment &a :
+                 buildAttachments(proj->path, text, mentionLimitsFor(window))) {
                 m.content.append(QJsonObject{
                     {"type", "text"}, {"text", a.block()}, {"skyrix_mention", mentionChip(a)}});
             }
             // "/skill-name …": the user picked a skill for this request.
             static const QRegularExpression invoke(QStringLiteral("^/([a-z0-9][a-z0-9-]*)(\\s|$)"));
-            if (const auto match = invoke.match(text); match.hasMatch() && m_skills)
+            if (const auto match = invoke.match(text); !command && match.hasMatch() && m_skills)
                 if (const auto skill = m_skills->find(match.captured(1), proj->path);
                     skill && skill->usable())
                     m.content.append(QJsonObject{
@@ -825,6 +939,7 @@ bool SessionManager::sendNow(const QString &rawText)
         if (q.isEmpty())
             return false;
         text = q.takeFirst().text;
+        saveQueues();
         emit queueChanged();
     }
     if (running()) {
@@ -849,6 +964,7 @@ QString SessionManager::takeQueued(const QString &id)
     for (qsizetype i = 0; i < q.size(); ++i) {
         if (q[i].id == id) {
             const QString text = q.takeAt(i).text;
+            saveQueues();
             emit queueChanged();
             return text;
         }
@@ -864,9 +980,24 @@ void SessionManager::drainQueue(const QString &sessionId)
     if (q.isEmpty())
         return;
     const QString text = q.takeFirst().text;
+    saveQueues();
     if (sessionId == m_currentSession)
         emit queueChanged();
     deliver(sessionId, text);
+}
+
+void SessionManager::saveQueues()
+{
+    QJsonObject all;
+    for (auto it = m_queues.constBegin(); it != m_queues.constEnd(); ++it) {
+        QJsonArray texts;
+        for (const Queued &q : it.value())
+            texts.append(q.text);
+        if (!texts.isEmpty())
+            all.insert(it.key(), texts);
+    }
+    m_store.setSetting(QStringLiteral("queues"),
+                       QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact)));
 }
 
 void SessionManager::retry()

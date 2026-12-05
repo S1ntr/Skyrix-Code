@@ -78,9 +78,17 @@ public:
     void setInfoEnabled(bool on) { m_infoEnabled = on; }
     void setLoginInNewConsole(bool on) { m_newConsole = on; }
 
+    // The limit level (80 or 95 %) a window's use crossed going from `before` to `after`
+    // (0..1, < 0 unknown), else 0.
+    static int crossedLevel(double before, double after);
+
 signals:
     void changed();
     void activeChanged(const QString &service);
+    // The active account of `service` has used `percent` (80 or 95) of a plan window
+    // (window = "fiveHour" | "weekly"); `resets` = ISO time it empties again (may be empty).
+    void limitWarning(const QString &service, const QString &window, int percent,
+                      const QString &resets);
 
 private:
     std::optional<AgentService> spec(const QString &service) const;

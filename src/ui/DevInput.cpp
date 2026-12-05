@@ -116,8 +116,8 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
             for (int i = 1; i <= n; ++i)
                 add(
                     [=] {
-                        sendMouse(w, QEvent::MouseMove, a + (b - a) * (double(i) / n),
-                                  Qt::NoButton, Qt::LeftButton);
+                        sendMouse(w, QEvent::MouseMove, a + (b - a) * (double(i) / n), Qt::NoButton,
+                                  Qt::LeftButton);
                     },
                     16);
             if (verb == QLatin1String("hold"))

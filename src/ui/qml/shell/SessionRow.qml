@@ -12,6 +12,22 @@ T.ItemDelegate {
     property bool running: false
     property bool active: false
     property bool last: false
+    // Renaming in place (double-click or the menu): Enter keeps, Esc cancels.
+    property bool editing: false
+    signal renamed(string title)
+    function startRename() { editing = true; Qt.callLater(() => { edit.text = root.title; edit.selectAll(); edit.forceActiveFocus() }) }
+    function finishRename(keep) {
+        if (!editing) return
+        editing = false
+        if (keep && edit.text.trim().length > 0 && edit.text.trim() !== root.title) root.renamed(edit.text.trim())
+    }
+    // A second click soon after the first renames (the first one opened the session).
+    property double lastClick: 0
+    onClicked: {
+        const now = Date.now()
+        if (now - lastClick < Qt.styleHints.mouseDoubleClickInterval && !editing) startRename()
+        lastClick = now
+    }
     // x of the project's monogram centre, where the thread line runs.
     property real threadX: 26
 
@@ -48,7 +64,27 @@ T.ItemDelegate {
     }
 
     contentItem: Item {
+        TextInput {
+            id: edit
+            visible: root.editing
+            anchors.left: parent.left
+            anchors.right: timeLabel.left
+            anchors.rightMargin: Theme.spaceSm
+            anchors.verticalCenter: parent.verticalCenter
+            color: Theme.textPrimary
+            selectionColor: Theme.accentMuted
+            selectedTextColor: Theme.textPrimary
+            font.family: Theme.fontUiResolved
+            font.pixelSize: Theme.fontSizeMd
+            clip: true
+            selectByMouse: true
+            Keys.onReturnPressed: root.finishRename(true)
+            Keys.onEnterPressed: root.finishRename(true)
+            Keys.onEscapePressed: root.finishRename(false)
+            onActiveFocusChanged: if (!activeFocus) root.finishRename(true)
+        }
         SxLabel {
+            visible: !root.editing
             anchors.left: parent.left
             anchors.right: timeLabel.left
             anchors.rightMargin: Theme.spaceSm
@@ -74,11 +110,13 @@ T.ItemDelegate {
             height: parent.height
             radius: Theme.radiusSm
             color: root.active ? Theme.bgActive : root.hovered ? Theme.bgHover : "transparent"
+            border.width: root.editing ? 1 : 0
+            border.color: Theme.focusRing
         }
     }
 
     SxToolTip {
-        visible: root.hovered
+        visible: root.hovered && !root.editing
         text: root.running ? qsTr("Skyrix is working on this session (%1)").arg(root.agent) : root.agent
         delay: 900
     }

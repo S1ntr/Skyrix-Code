@@ -14,6 +14,7 @@ Item {
     Component.onCompleted: Files.root = projectPath
 
     function refresh() { Files.refresh() }
+    function focusFilter() { filterField.forceActiveFocus(); filterField.selectAll() }
     function collapseAll() { root.expanded = []; tree.collapseRecursively() }
 
     // Buttons for the panel's header (the frame takes this item).

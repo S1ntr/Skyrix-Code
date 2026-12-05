@@ -51,8 +51,41 @@ ApplicationWindow {
     }
     // Opens a panel (below or beside the others) or, when it is open, leaves it there.
     function showPanel(panel) {
-        Panels.open(panel)
+        // The editor is the left part of Files.
+        Panels.open(panel === "editor" ? "files" : panel)
         setRight(true)
+    }
+    // An open file widens the side panel for the editor (left of the tree) and gives the
+    // width back when the last one closes.
+    property bool editorShown: false
+    property real editorExtra: 0
+    function fitEditor() {
+        const on = Editor.documents.length > 0 && Panels.isOpen("files")
+        if (on === editorShown) return
+        editorShown = on
+        if (medium || !rightVisible) { editorExtra = 0; return }
+        const w = rightSlot.width
+        if (on) {
+            // As much as the chat can give while its composer keeps full chips; at least room
+            // for the editor and a narrow tree when the window has it.
+            const comfort = rightSpace + Theme.sizeCenterMin - Theme.sizeCenterComfort
+            const files = Panels.arrange(w - 1, rightSlot.height).panels.files
+            const needed = w + Math.max(0, Theme.sizeEditorMin + 1 + Theme.sizeFilesTreeMin - (files ? files.width : w))
+            const target = Math.max(w, Math.min(w + Theme.sizeEditorDefault, Math.max(comfort, Math.min(needed, rightSpace))))
+            editorExtra = target - w
+            if (editorExtra <= 0) return
+            Panels.widen("files", editorExtra, w - 1) // all of it to the column with Files
+            rightSlot.SplitView.preferredWidth = target
+        } else if (editorExtra > 0) {
+            const target = Math.max(Theme.sizeRightPanelMin, w - editorExtra)
+            Panels.widen("files", target - w, w - 1)
+            rightSlot.SplitView.preferredWidth = target
+            editorExtra = 0
+        }
+    }
+    Connections {
+        target: Editor
+        function onDocumentsChanged() { Qt.callLater(win.fitEditor) }
     }
     // The side panel widens for a new column (leaving the chat comfortable room) and
     // gives the width back with it.
@@ -74,6 +107,7 @@ ApplicationWindow {
             if (Panels.panels.length === 0) win.setRight(false) // the last one closed
             else win.lastPanel = Panels.panels[Panels.panels.length - 1]
             Qt.callLater(win.fitColumns)
+            Qt.callLater(win.fitEditor)
         }
     }
     function setTheme(mode) {
@@ -96,6 +130,8 @@ ApplicationWindow {
         const ps = LayoutState.value("panels")
         if (ps) Panels.restore(ps)
         else Panels.open("files")
+        // Layouts saved before the editor became part of Files.
+        if (Panels.isOpen("editor")) { Panels.close("editor"); Panels.open("files") }
         if (Panels.panels.length === 0) rightVisible = false
         rightColumns = Panels.columns
         const s = LayoutState.value("split")
@@ -108,12 +144,24 @@ ApplicationWindow {
         else if (startupOverlay === "statusbar:drag") { settings.openPage("statusbar"); devTimer.start() }
         else if (startupOverlay.indexOf("panel:") === 0) {
             const p = startupOverlay.split(":")
-            // panel:<name>[,<name>…], panel:split (files + editor), panel:hidden
-            const open = p[1] === "split" ? ["files", "editor"] : p[1] === "hidden" ? ["files"] : p[1].split(",")
+            // panel:<name>[,<name>…], panel:split (files + editor), panel:hidden;
+            // ~name: opened, then minimized; name!: an agent is working in it.
+            const open = p[1] === "split" || p[1] === "hidden" ? ["files"] : p[1].split(",")
             Panels.restore("")
-            for (const name of open) Panels.open(name)
+            for (let name of open) {
+                const kept = name.startsWith("~"), busy = name.endsWith("!")
+                name = name.replace(/^~|!$/g, "")
+                if (name === "editor") name = "files"
+                Panels.open(name)
+                if (kept) Panels.minimize(name)
+                if (busy) Panels.setBusy(name, true)
+            }
             rightVisible = p[1] !== "hidden"
             devTimer.start()
+        }
+        else if (startupOverlay === "toast:limit") { // dev: both plan-limit toasts
+            limitToast("claude", "fiveHour", 80, new Date(Date.now() + 2 * 3600000).toISOString())
+            limitToast("claude", "weekly", 95, new Date(Date.now() + 3 * 86400000).toISOString())
         }
         else if (startupOverlay === "providers") settings.openPage("providers")
         else if (startupOverlay.indexOf("providers:") === 0) { settings.openPage("providers"); devTimer.start() }
@@ -158,6 +206,7 @@ ApplicationWindow {
             case "theme.dark": win.setTheme("dark"); break
             case "theme.light": win.setTheme("light"); break
             case "theme.highContrast": win.setTheme("highContrast"); break
+            case "session.compact": if (!Sessions.compact()) toasts.show(qsTr("Nothing to compact in this session"), "info"); break
             case "app.newSession": if (Workspace.currentProject) Workspace.newSession(Workspace.currentProjectId); break
             case "app.settings": settings.openPage("appearance"); break
             case "app.statusBar": settings.openPage("statusbar"); break
@@ -215,7 +264,7 @@ ApplicationWindow {
                 Item {
                     id: rightSlot
                     visible: !win.medium && win.rightVisible
-                    SplitView.minimumWidth: Theme.sizeRightPanelMin * Math.max(1, Panels.columns)
+                    SplitView.minimumWidth: Theme.sizeRightPanelMin * Math.max(1, Panels.columns) + (win.editorShown ? Theme.sizeEditorMin : 0)
                     SplitView.preferredWidth: Theme.sizeRightPanelDefault
                 }
             }
@@ -278,13 +327,21 @@ ApplicationWindow {
         function onAddProjectRequested() { win.addProject() }
         function onToastRequested(text, kind) { toasts.show(text, kind) }
         function onPanelRequested(panel) {
-            // A file opened from Files: the editor to the left of the tree, the tree stays.
-            if (panel === "editor" && !Panels.isOpen("editor") && Panels.isOpen("files")) {
-                Panels.open("editor")
-                Panels.move("editor", "files", "left")
-            }
             win.showPanel(panel)
         }
+    }
+    // Plan limits: a toast when the active account passes 80 % and 95 % of a window.
+    Connections {
+        target: Accounts
+        function onLimitWarning(service, window, percent, resets) { win.limitToast(service, window, percent, resets) }
+    }
+    function limitToast(service, window, percent, resets) {
+        const name = service.charAt(0).toUpperCase() + service.slice(1)
+        const which = window === "weekly" ? qsTr("weekly limit") : qsTr("5-hour limit")
+        const when = resets.length === 0 ? ""
+            : " · " + qsTr("resets %1").arg(Qt.formatDateTime(new Date(resets), window === "weekly" ? "ddd HH:mm" : "HH:mm"))
+        toasts.show(qsTr("%1: %2% of the %3 used").arg(name).arg(percent).arg(which) + when,
+                    percent >= 95 ? "danger" : "warning", 8000)
     }
     function addProject() {
         folderDialog.active = true

@@ -148,6 +148,16 @@ QString MentionAttachment::block() const
                                                                       : QStringLiteral("\n"));
 }
 
+MentionLimits mentionLimitsFor(qint64 contextWindow)
+{
+    MentionLimits l;
+    if (contextWindow <= 0)
+        return l;
+    l.total = std::clamp(contextWindow, qint64(8) * 1024, l.total); // ~a quarter at 4 B/token
+    l.perFile = std::min(l.perFile, l.total);
+    return l;
+}
+
 QList<MentionAttachment> buildAttachments(const QString &root, const QString &text,
                                           const MentionLimits &limits)
 {
