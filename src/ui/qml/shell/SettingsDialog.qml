@@ -137,6 +137,7 @@ T.Dialog {
         { id: "subscriptions", label: qsTr("Subscriptions"), icon: "key" },
         { id: "search",        label: qsTr("Web search"),    icon: "globe" },
         { id: "skills",        label: qsTr("Skills"),        icon: "sparkle" },
+        { id: "plugins",       label: qsTr("Plugins"),       icon: "layers" },
         { id: "mcp",           label: qsTr("MCP servers"),   icon: "plug" },
         { id: "permissions",   label: qsTr("Permissions"),   icon: "shield" },
         { id: "statusbar",     label: qsTr("Status bar"),    icon: "panel-bottom" },
@@ -249,6 +250,7 @@ T.Dialog {
                                : root.page === "providers" ? providersPage
                                : root.page === "search" ? searchPage
                                : root.page === "skills" ? skillsPage
+                               : root.page === "plugins" ? pluginsPage
                                : root.page === "mcp" ? mcpPage
                                : root.page === "permissions" ? permissionsPage
                                : root.page === "advanced" ? advancedPage
@@ -790,6 +792,7 @@ T.Dialog {
     Component { id: providersPage; ProvidersPage { kind: "model" } }
     Component { id: searchPage; ProvidersPage { kind: "search" } }
     Component { id: skillsPage; SkillsPage {} }
+    Component { id: pluginsPage; PluginsPage {} }
     Component { id: mcpPage; McpPage {} }
     Component { id: permissionsPage; PermissionsPage {} }
     Component { id: advancedPage; AdvancedPage {} }

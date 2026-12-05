@@ -1,5 +1,7 @@
 #include "core/SlashCommands.h"
 
+#include "core/Plugins.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -84,6 +86,27 @@ QList<SlashCommand> slashCommands(const QString &projectRoot, const QString &use
         scan(root.filePath(QStringLiteral(".claude/commands")), QStringLiteral("project"), out);
     }
     scan(userDir, QStringLiteral("user"), out);
+    // Commands of enabled plugins, named "<plugin>:<command>" like in Claude Code.
+    for (const Plugin &p : enabledPlugins())
+        for (const PluginCommand &pc : p.commands) {
+            SlashCommand c;
+            if (!pc.path.isEmpty()) {
+                const auto read = readCommand(pc.path, QStringLiteral("plugin"));
+                if (!read)
+                    continue;
+                c = *read;
+            } else {
+                c.body = pc.content;
+                c.scope = QStringLiteral("plugin");
+            }
+            c.name = pc.name;
+            if (!pc.description.isEmpty())
+                c.description = pc.description;
+            if (!pc.argumentHint.isEmpty())
+                c.argumentHint = pc.argumentHint;
+            c.body = expandPluginVars(c.body, p, projectRoot);
+            out.append(c);
+        }
     std::sort(out.begin(), out.end(),
               [](const SlashCommand &a, const SlashCommand &b) { return a.name < b.name; });
     return out;

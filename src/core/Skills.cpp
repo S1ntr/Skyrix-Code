@@ -1,5 +1,7 @@
 #include "core/Skills.h"
 
+#include "core/Plugins.h"
+
 #include "core/Tr.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -139,12 +141,15 @@ QString SkillCatalog::defaultUserDir()
     return QDir::homePath() + QStringLiteral("/.skyrix-code/skills");
 }
 
-void SkillCatalog::scan(const QString &root, const QString &scope, QList<SkillInfo> &out) const
+void SkillCatalog::scan(const QString &root, const QString &scope, QList<SkillInfo> &out,
+                        const QString &only) const
 {
     if (root.isEmpty())
         return;
     const QDir dir(root);
     for (const QFileInfo &fi : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        if (!only.isEmpty() && fi.fileName() != only)
+            continue;
         const QString md = fi.absoluteFilePath() + QStringLiteral("/SKILL.md");
         QFile f(md);
         if (!f.open(QIODevice::ReadOnly))
@@ -174,6 +179,15 @@ QList<SkillInfo> SkillCatalog::skills(const QString &projectRoot) const
         scan(projectRoot + QStringLiteral("/.claude/skills"), QStringLiteral("project"), out);
     }
     scan(m_userDir, QStringLiteral("user"), out);
+    // Skills of enabled plugins (a skill root may also be one skill itself).
+    for (const Plugin &p : enabledPlugins())
+        for (const QString &root : p.skillRoots) {
+            if (QFileInfo::exists(root + QStringLiteral("/SKILL.md")))
+                scan(QFileInfo(root).absolutePath(), QStringLiteral("plugin"), out,
+                     QFileInfo(root).fileName());
+            else
+                scan(root, QStringLiteral("plugin"), out);
+        }
     scan(m_builtinDir, QStringLiteral("builtin"), out);
     QSet<QString> seen;
     for (SkillInfo &s : out) {
@@ -209,7 +223,10 @@ bool SkillCatalog::writePlugin(const QString &projectRoot, const QString &plugin
         projectRoot.isEmpty() ? QString()
                               : QDir::cleanPath(projectRoot + QStringLiteral("/.claude/skills"));
     for (const SkillInfo &s : skills(projectRoot)) {
-        if (!s.usable() || (!claudeOwn.isEmpty() && QFileInfo(s.dir).absolutePath() == claudeOwn))
+        // The project's .claude skills and plugins' skills reach Claude Code on their own
+        // (it reads the project; plugins go to it with --plugin-dir).
+        if (!s.usable() || s.scope == QLatin1String("plugin") ||
+            (!claudeOwn.isEmpty() && QFileInfo(s.dir).absolutePath() == claudeOwn))
             continue;
         const QString target =
             root.filePath(QStringLiteral("skills/") + QFileInfo(s.dir).fileName());

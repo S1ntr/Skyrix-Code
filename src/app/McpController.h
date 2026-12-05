@@ -53,6 +53,8 @@ public:
 
     // The current project changed (SessionManager::currentChanged).
     void refresh() { emit changed(); }
+    // The configuration changed outside the files (a plugin came or went): read it again.
+    void reload();
 
 signals:
     void changed();

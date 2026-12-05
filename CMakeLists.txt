@@ -102,6 +102,7 @@ add_library(skyrix_core STATIC
   src/core/FileOps.cpp src/core/FileOps.h
   src/app/FileTreeModel.cpp src/app/FileTreeModel.h
   src/app/SkillsController.cpp src/app/SkillsController.h
+  src/app/PluginsController.cpp src/app/PluginsController.h
   src/app/EditorController.cpp src/app/EditorController.h
   src/core/DocumentHighlighter.cpp src/core/DocumentHighlighter.h
   src/platform/Pty.cpp src/platform/Pty.h
@@ -111,6 +112,7 @@ add_library(skyrix_core STATIC
   src/core/ProjectMemory.cpp src/core/ProjectMemory.h
   src/core/AppHome.cpp src/core/AppHome.h
   src/core/Archive.cpp src/core/Archive.h
+  src/core/Plugins.cpp src/core/Plugins.h
   src/core/SlashCommands.cpp src/core/SlashCommands.h
   src/core/ModelNames.cpp src/core/ModelNames.h
   src/core/ToolLabels.cpp src/core/ToolLabels.h
@@ -229,6 +231,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/StatisticsPage.qml
     src/ui/qml/settings/AccountsPage.qml
     src/ui/qml/settings/SkillsPage.qml
+    src/ui/qml/settings/PluginsPage.qml
     src/ui/qml/settings/McpPage.qml
     src/ui/qml/settings/PermissionsPage.qml
     src/ui/qml/settings/AdvancedPage.qml

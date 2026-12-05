@@ -1,5 +1,7 @@
 #include "core/Hooks.h"
 
+#include "core/Plugins.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -92,6 +94,18 @@ QList<HookCommand> loadHooks(const QString &projectRoot, const QString &userSett
     }
     if (!userSettingsFile.isEmpty())
         out += parseHooks(readJson(userSettingsFile), QStringLiteral("user"), userSettingsFile);
+    // Hooks of enabled plugins (installed by the user: no approval, like the user's own).
+    for (const Plugin &p : enabledPlugins()) {
+        const QString file = QDir(p.dir).filePath(QStringLiteral("hooks/hooks.json"));
+        for (HookCommand h :
+             parseHooks(QJsonObject{{"hooks", p.hooks}}, QStringLiteral("plugin"), file)) {
+            h.command = expandPluginVars(h.command, p, projectRoot);
+            h.env.insert(QStringLiteral("CLAUDE_PLUGIN_ROOT"), QDir::toNativeSeparators(p.dir));
+            h.env.insert(QStringLiteral("CLAUDE_PLUGIN_DATA"),
+                         QDir::toNativeSeparators(p.dataDir()));
+            out += h;
+        }
+    }
     return out;
 }
 
@@ -102,6 +116,8 @@ QJsonObject hooksSettingsForCli(const QList<HookCommand> &hooks, const QString &
         projectRoot.isEmpty() ? QString() : QDir::cleanPath(QDir(projectRoot).filePath(".claude"));
     QJsonObject events;
     for (const HookCommand &h : hooks) {
+        if (h.scope == QLatin1String("plugin"))
+            continue; // plugins go to the CLI whole (--plugin-dir)
         if (!claudeDir.isEmpty() &&
             QDir::cleanPath(h.file).startsWith(claudeDir + QLatin1Char('/'), Qt::CaseInsensitive))
             continue;

@@ -28,7 +28,7 @@ struct AgentDef {
     QString model;     // "" = the main agent's model
     QString prompt;
     QString path;  // "" for a built-in agent
-    QString scope; // project | user | builtin
+    QString scope; // project | user | plugin | builtin
 };
 
 QList<AgentDef> agentDefinitions(const QString &projectRoot, const QString &userDir);

@@ -1,5 +1,7 @@
 #include "core/AgentDefs.h"
 
+#include "core/Plugins.h"
+
 #include "core/Tr.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -113,6 +115,22 @@ QList<AgentDef> agentDefinitions(const QString &projectRoot, const QString &user
                        QStringLiteral("project"));
     }
     all += fromDir(userDir, QStringLiteral("user"));
+    // Agents of enabled plugins, named "<plugin>:<agent>" like in Claude Code.
+    for (const Plugin &p : enabledPlugins())
+        for (const QString &file : p.agentFiles) {
+            QFile f(file);
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            auto d =
+                parseAgentFile(QString::fromUtf8(f.readAll()), QFileInfo(file).completeBaseName());
+            if (!d)
+                continue;
+            d->name = p.name + QLatin1Char(':') + d->name;
+            d->path = file;
+            d->scope = QStringLiteral("plugin");
+            d->prompt = expandPluginVars(d->prompt, p, projectRoot);
+            all += *d;
+        }
     all += builtIns();
     QList<AgentDef> out;
     QSet<QString> seen;

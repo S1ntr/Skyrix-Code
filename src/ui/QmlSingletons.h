@@ -13,6 +13,7 @@
 #include "app/LanguageController.h"
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
+#include "app/PluginsController.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
 #include "app/SettingsSearchController.h"
@@ -184,6 +185,19 @@ struct FilesSingleton {
 public:
     static inline skyrix::FileTreeModel *instance = nullptr;
     static skyrix::FileTreeModel *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct PluginsSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::PluginsController)
+    QML_NAMED_ELEMENT(Plugins)
+    QML_SINGLETON
+public:
+    static inline skyrix::PluginsController *instance = nullptr;
+    static skyrix::PluginsController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

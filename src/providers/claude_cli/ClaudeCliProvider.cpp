@@ -1,5 +1,7 @@
 #include "providers/claude_cli/ClaudeCliProvider.h"
 
+#include "core/Plugins.h"
+
 #include "providers/claude_cli/CliInfo.h"
 
 #include <QCryptographicHash>
@@ -650,6 +652,9 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     if (m_pluginDir)
         if (const QString dir = m_pluginDir(request.workingDirectory); !dir.isEmpty())
             args << QStringLiteral("--plugin-dir") << dir;
+    // The user's enabled plugins, as they are (Claude Code reads the same format).
+    for (const Plugin &p : enabledPlugins())
+        args << QStringLiteral("--plugin-dir") << QDir::toNativeSeparators(p.dir);
     // Extra instructions (a side chat's main conversation): from a file, the command line
     // has a length limit.
     QTemporaryFile *appendFile = nullptr;
@@ -731,6 +736,9 @@ bool Provider::probeContext(const QString &sessionKey, const QString &model,
     if (m_pluginDir)
         if (const QString dir = m_pluginDir(workingDir); !dir.isEmpty())
             args << QStringLiteral("--plugin-dir") << dir;
+    // The user's enabled plugins, as they are (Claude Code reads the same format).
+    for (const Plugin &p : enabledPlugins())
+        args << QStringLiteral("--plugin-dir") << QDir::toNativeSeparators(p.dir);
     auto *probe = new ContextProbe(acc, workingDir, args);
     QObject::connect(probe, &ContextProbe::finished, context,
                      [probe, done = std::move(done)](const QVariantMap &detail) {

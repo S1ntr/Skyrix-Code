@@ -64,6 +64,8 @@ private:
         // The variable Claude Code's hooks use for the project folder, and Skyrix's own.
         env.insert(QStringLiteral("CLAUDE_PROJECT_DIR"), QDir::toNativeSeparators(m_root));
         env.insert(QStringLiteral("SKYRIX_PROJECT_DIR"), QDir::toNativeSeparators(m_root));
+        for (auto it = h.env.begin(); it != h.env.end(); ++it)
+            env.insert(it.key(), it.value());
         m_proc->setProcessEnvironment(env);
         const QString event = h.event;
         connect(m_proc, &QProcess::finished, this,

@@ -1,5 +1,7 @@
 #include "mcp/McpConfig.h"
 
+#include "core/Plugins.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -180,6 +182,38 @@ QList<McpServerConfig> loadMcpServers(const QString &projectRoot, const QString 
             out << c;
         }
     };
+    // Servers of enabled plugins first: the user's and the project's own replace them by name.
+    for (const Plugin &p : enabledPlugins()) {
+        if (p.mcpServers.isEmpty())
+            continue;
+        const EnvLookup pluginEnv = [&p, &projectRoot,
+                                     &env](const QString &name) -> std::optional<QString> {
+            if (name == QLatin1String("CLAUDE_PLUGIN_ROOT"))
+                return QDir::toNativeSeparators(p.dir);
+            if (name == QLatin1String("CLAUDE_PLUGIN_DATA")) {
+                QDir().mkpath(p.dataDir());
+                return QDir::toNativeSeparators(p.dataDir());
+            }
+            if (name == QLatin1String("CLAUDE_PROJECT_DIR") && !projectRoot.isEmpty())
+                return QDir::toNativeSeparators(projectRoot);
+            if (env)
+                return env(name);
+            if (qEnvironmentVariableIsSet(name.toLocal8Bit().constData()))
+                return qEnvironmentVariable(name.toLocal8Bit().constData());
+            return std::nullopt;
+        };
+        QString error;
+        QList<McpServerConfig> list =
+            parseMcpConfig(QJsonDocument(QJsonObject{{"mcpServers", p.mcpServers}}).toJson(),
+                           QStringLiteral("plugin"), pluginEnv, &error);
+        for (McpServerConfig &c : list) {
+            c.env.insert(QStringLiteral("CLAUDE_PLUGIN_ROOT"), QDir::toNativeSeparators(p.dir));
+            c.env.insert(QStringLiteral("CLAUDE_PLUGIN_DATA"),
+                         QDir::toNativeSeparators(p.dataDir()));
+            out.removeIf([&c](const McpServerConfig &o) { return o.name == c.name; });
+            out << c;
+        }
+    }
     read(userConfigPath, QStringLiteral("user"));
     if (!projectRoot.isEmpty())
         read(QDir(projectRoot).filePath(QStringLiteral(".mcp.json")), QStringLiteral("project"));

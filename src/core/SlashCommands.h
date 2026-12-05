@@ -17,7 +17,7 @@ struct SlashCommand {
     QString argumentHint;
     QString body; // the template, front matter removed
     QString path;
-    QString scope; // project | user
+    QString scope; // project | user | plugin
 };
 
 QList<SlashCommand> slashCommands(const QString &projectRoot, const QString &userDir);

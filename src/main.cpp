@@ -33,6 +33,7 @@
 #include "app/LanguageController.h"
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
+#include "app/PluginsController.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
 #include "app/SettingsSearchController.h"
@@ -313,6 +314,10 @@ int main(int argc, char *argv[])
     // (Not "skills": in a dev build that is the built-ins' folder next to the executable.)
     const QString userSkills = devRun ? dataDir + QStringLiteral("/dev-user/skills")
                                       : skyrix::SkillCatalog::defaultUserDir();
+    // Plugins next to the skills (~/.skyrix-code/plugins); their parts join the user's own.
+    skyrix::setPluginsDir(QFileInfo(userSkills).absolutePath() + QStringLiteral("/plugins"));
+    if (parser.isSet(demoUsageOpt))
+        skyrix::PluginsController::seedDemo(skyrix::pluginsDir());
     skyrix::SkillCatalog skillCatalog(userSkills, QCoreApplication::applicationDirPath() +
                                                       QStringLiteral("/skills"));
     skyrix::SkillInstaller skillInstaller(&nam, userSkills);
@@ -377,6 +382,14 @@ int main(int argc, char *argv[])
             return skillCatalog.writePlugin(workingDir, dir) ? dir : QString();
         });
     skyrix::qml::SkillsSingleton::instance = &skills;
+    skyrix::PluginInstaller pluginInstaller;
+    skyrix::PluginsController plugins(&pluginInstaller);
+    skyrix::qml::PluginsSingleton::instance = &plugins;
+    // A plugin brings skills, commands, agents, hooks and MCP servers: all of them reload.
+    QObject::connect(&plugins, &skyrix::PluginsController::pluginsChanged, &skills,
+                     &skyrix::SkillsController::refresh);
+    QObject::connect(&plugins, &skyrix::PluginsController::pluginsChanged, &mcp,
+                     &skyrix::McpController::reload);
     // Signing in, out or switching accounts changes which plan models exist.
     QObject::connect(&accounts, &skyrix::AccountsController::changed, &providers,
                      &skyrix::ProvidersController::changed);

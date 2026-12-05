@@ -17,7 +17,8 @@ Item {
     readonly property bool hasProject: Mcp.projectConfigPath.length > 0
     readonly property var groups: [
         { scope: "project", title: qsTr("This project"), hint: qsTr(".mcp.json in the project, shared with everyone who clones it") },
-        { scope: "user", title: qsTr("Your servers"), hint: qsTr("In every project, only on this computer") }
+        { scope: "user", title: qsTr("Your servers"), hint: qsTr("In every project, only on this computer") },
+        { scope: "plugin", title: qsTr("From plugins"), hint: qsTr("Come and go with their plugin (Settings → Plugins)") }
     ]
 
     function edit(scope, name) {
@@ -83,7 +84,7 @@ Item {
                     id: group
                     required property var modelData
                     readonly property var items: page.servers.filter(s => s.scope === modelData.scope)
-                    visible: modelData.scope === "user" || page.hasProject
+                    visible: modelData.scope === "user" || (modelData.scope === "plugin" ? items.length > 0 : page.hasProject)
                     Layout.fillWidth: true
                     spacing: Theme.spaceSm
 
@@ -93,6 +94,7 @@ Item {
                         SxLabel { text: group.modelData.title; font.weight: Theme.fontWeightMedium }
                         SxLabel { Layout.fillWidth: true; text: group.modelData.hint; muted: true; font.pixelSize: Theme.fontSizeXs; elide: Text.ElideRight }
                         SxButton {
+                            visible: group.modelData.scope !== "plugin"
                             text: qsTr("Open file")
                             iconName: "file-code"
                             variant: "ghost"
@@ -407,6 +409,7 @@ Item {
                     onClicked: Mcp.restart(row.server.name)
                 }
                 SxIconButton {
+                    visible: row.server.scope !== "plugin"
                     iconName: "pencil"
                     size: Theme.sizeControlSm
                     iconSize: Theme.sizeIconSm
@@ -414,7 +417,7 @@ Item {
                     onClicked: page.edit(row.server.scope, row.server.name)
                 }
                 SxIconButton {
-                    visible: page.confirmRemove !== row.key
+                    visible: page.confirmRemove !== row.key && row.server.scope !== "plugin"
                     iconName: "trash"
                     size: Theme.sizeControlSm
                     iconSize: Theme.sizeIconSm
@@ -429,6 +432,7 @@ Item {
                     onClicked: { page.confirmRemove = ""; const e = Mcp.remove(row.server.scope, row.server.name); if (e.length) Workspace.toastRequested(e, "danger") }
                 }
                 SxSwitch {
+                    visible: row.server.scope !== "plugin"
                     checked: row.on
                     onToggled: { const e = Mcp.setDisabled(row.server.scope, row.server.name, !checked); if (e.length) Workspace.toastRequested(e, "danger") }
                     SxToolTip { visible: parent.hovered; text: parent.checked ? qsTr("Runs for the agent") : qsTr("Off") }

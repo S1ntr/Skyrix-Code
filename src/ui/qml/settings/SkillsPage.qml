@@ -23,6 +23,7 @@ Item {
     readonly property var groups: [
         { scope: "project", title: qsTr("Project") },
         { scope: "user", title: qsTr("Installed") },
+        { scope: "plugin", title: qsTr("From plugins") },
         { scope: "builtin", title: qsTr("Built-in") }
     ]
 

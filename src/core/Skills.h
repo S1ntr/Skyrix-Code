@@ -74,7 +74,8 @@ public:
     static QString defaultUserDir();
 
 private:
-    void scan(const QString &root, const QString &scope, QList<SkillInfo> &out) const;
+    void scan(const QString &root, const QString &scope, QList<SkillInfo> &out,
+              const QString &only = {}) const;
 
     QString m_userDir;
     QString m_builtinDir;

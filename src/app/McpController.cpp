@@ -29,6 +29,12 @@ QString McpController::userConfigPath() const { return m_host->userConfigPath();
 void McpController::approve(const QString &name) { m_host->approve(m_root(), name); }
 void McpController::deny(const QString &name) { m_host->deny(m_root(), name); }
 void McpController::restart(const QString &name) { m_host->restart(m_root(), name); }
+void McpController::reload()
+{
+    if (const QString root = m_root(); !root.isEmpty())
+        m_host->ensure(root);
+    emit changed();
+}
 void McpController::signIn(const QString &name) { m_host->signIn(m_root(), name); }
 void McpController::cancelSignIn(const QString &name) { m_host->cancelSignIn(m_root(), name); }
 void McpController::signOut(const QString &name) { m_host->signOut(m_root(), name); }

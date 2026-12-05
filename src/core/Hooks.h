@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QString>
 
 namespace skyrix {
@@ -24,8 +25,9 @@ struct HookCommand {
     QString matcher; // tool names, a regular expression ("" or "*" = all); tool events only
     QString command;
     int timeoutSec = 60;
-    QString scope; // project | user
-    QString file;  // the settings file it came from
+    QString scope;              // project | user | plugin
+    QString file;               // the settings file it came from
+    QMap<QString, QString> env; // extra environment (a plugin's CLAUDE_PLUGIN_ROOT, …)
 };
 
 QStringList hookEvents();
