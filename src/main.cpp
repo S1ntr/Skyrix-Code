@@ -301,6 +301,7 @@ int main(int argc, char *argv[])
         mcpHost.setDemoProjectConfig(project);
     }
     mcpHost.setUserConfigPath(mcpUser);
+    mcpHost.setImageDir(dataDir + QStringLiteral("/attachments")); // pictures tools return
     skyrix::McpController mcp(&mcpHost, [&sessions] { return sessions.currentProjectPath(); });
     QObject::connect(&sessions, &skyrix::SessionManager::currentChanged, &mcp,
                      &skyrix::McpController::refresh);

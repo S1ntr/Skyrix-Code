@@ -130,6 +130,16 @@ QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
                         {"functionResponse",
                          QJsonObject{{"name", callNames.value(o.value("tool_use_id").toString())},
                                      {"response", QJsonObject{{key, text}}}}}});
+                    // Pictures the tool returned: after the responses, in the same turn.
+                    for (const auto &cb : c.toArray()) {
+                        const QJsonObject img = cb.toObject();
+                        if (img.value("type").toString() != QLatin1String("image"))
+                            continue;
+                        const QJsonObject src = img.value("source").toObject();
+                        parts.append(QJsonObject{
+                            {"inlineData", QJsonObject{{"mimeType", src.value("media_type")},
+                                                       {"data", src.value("data")}}}});
+                    }
                     continue;
                 } else {
                     continue;

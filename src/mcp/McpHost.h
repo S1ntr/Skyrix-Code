@@ -18,9 +18,22 @@ namespace skyrix {
 QString mcpToolName(const QString &server, const QString &tool);
 // Transcript label for a stored call when the server is gone: "server · tool".
 QString mcpCallTitle(const QString &toolName);
-// What the model gets from a tools/call result: the text parts; images, audio and
-// links as short notes; structuredContent when there is nothing else.
-ToolResult mcpToolResult(const QJsonObject &result);
+// A picture in a tools/call result, as the server sent it (decoded from base64).
+struct McpImage {
+    QString mediaType;
+    QByteArray data;
+};
+// What the model gets from a tools/call result: the text parts; audio and links as short
+// notes; structuredContent when there is nothing else. Pictures (image content, image
+// resources) go to `images` when it is given (at most kMaxMcpImages, each with a short
+// note in the text); without it, or past that, they are notes too.
+constexpr int kMaxMcpImages = 6;
+ToolResult mcpToolResult(const QJsonObject &result, QList<McpImage> *images = nullptr);
+// Stores the pictures like attachments (scaled, under `storeDir`) and returns their image
+// blocks by reference, for ToolResult::images; one that cannot be read is left out and
+// counted in `failed`. Slow (decoding, scaling): off the UI thread.
+QJsonArray storeMcpImages(const QList<McpImage> &images, const QString &storeDir,
+                          int *failed = nullptr);
 
 // One server's tool, offered to the native agent.
 class McpTool : public ITool {
@@ -37,10 +50,14 @@ public:
     ToolJob *start(const QJsonObject &input, const ToolContext &ctx, QObject *parent) override;
     QString serverName() const;
 
+    // Where pictures the tool returns are stored; none: they reach the model as notes.
+    void setImageDir(const QString &dir) { m_imageDir = dir; }
+
 private:
     QPointer<McpClient> m_client;
     McpToolDef m_def;
     QString m_name;
+    QString m_imageDir;
 };
 
 // The MCP servers of each open project (the user's servers plus the project's
@@ -64,6 +81,8 @@ public:
     void setUserConfigPath(const QString &path) { m_userConfig = path; }
     // Dev/demo only: a file whose servers count as every project's own (need approval).
     void setDemoProjectConfig(const QString &path) { m_demoProject = path; }
+    // Where pictures the tools return are stored (the attachments folder).
+    void setImageDir(const QString &dir) { m_imageDir = dir; }
     // Reads the configuration of `root` again and starts what may run and is not running.
     void ensure(const QString &root);
     // Tools of the running servers of `root`.
@@ -110,6 +129,7 @@ private:
     QPointer<QNetworkAccessManager> m_nam;
     QString m_userConfig;
     QString m_demoProject;
+    QString m_imageDir;
     GetSetting m_get;
     SetSetting m_set;
     QHash<QString, std::shared_ptr<Project>> m_projects;

@@ -69,8 +69,17 @@ QJsonObject buildResponsesBody(const ChatRequest &request, const ModelInfo &mode
             flushText();
             continue;
         }
-        // User turn: tool results first (they answer the previous assistant turn).
+        // User turn: tool results first (they answer the previous assistant turn). Pictures a
+        // tool returned go in the user message after them.
         QJsonArray parts;
+        QJsonArray toolPictures;
+        auto picture = [](const QJsonObject &o) {
+            const QJsonObject src = o.value("source").toObject();
+            return QJsonObject{{"type", "input_image"},
+                               {"image_url", QStringLiteral("data:%1;base64,%2")
+                                                 .arg(src.value("media_type").toString(),
+                                                      src.value("data").toString())}};
+        };
         for (const auto &b : blocks) {
             const QJsonObject o = b.toObject();
             const QString type = o.value("type").toString();
@@ -78,15 +87,23 @@ QJsonObject buildResponsesBody(const ChatRequest &request, const ModelInfo &mode
                 input.append(QJsonObject{{"type", "function_call_output"},
                                          {"call_id", o.value("tool_use_id")},
                                          {"output", textOf(o.value("content"))}});
+                for (const auto &c : o.value("content").toArray())
+                    if (c.toObject().value("type").toString() == QLatin1String("image"))
+                        toolPictures.append(picture(c.toObject()));
             } else if (type == QLatin1String("text") && !o.value("text").toString().isEmpty()) {
                 parts.append(QJsonObject{{"type", "input_text"}, {"text", o.value("text")}});
             } else if (type == QLatin1String("image")) {
-                const QJsonObject src = o.value("source").toObject();
-                parts.append(QJsonObject{{"type", "input_image"},
-                                         {"image_url", QStringLiteral("data:%1;base64,%2")
-                                                           .arg(src.value("media_type").toString(),
-                                                                src.value("data").toString())}});
+                parts.append(picture(o));
             }
+        }
+        if (!toolPictures.isEmpty()) {
+            QJsonArray all{QJsonObject{{"type", "input_text"},
+                                       {"text", "Pictures the tools above returned:"}}};
+            for (const auto &p : toolPictures)
+                all.append(p);
+            for (const auto &p : parts)
+                all.append(p);
+            parts = all;
         }
         if (!parts.isEmpty())
             input.append(QJsonObject{{"role", "user"}, {"content", parts}});

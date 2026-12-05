@@ -89,21 +89,35 @@ QJsonObject buildBody(const ChatRequest &request, const CompatOptions &options)
                                             {"tool_call_id", o.value("tool_use_id")},
                                             {"content", textOf(o.value("content"))}});
         }
-        // Pictures: content parts (text first, then each image as a data URL).
+        // Pictures: content parts (text first, then each image as a data URL). A tool
+        // message holds text only: pictures a tool returned follow in this user message.
         QJsonArray pictures;
-        for (const auto &b : blocks) {
-            const QJsonObject o = b.toObject();
-            if (o.value("type").toString() != QLatin1String("image"))
-                continue;
+        bool fromTools = false;
+        auto addPicture = [&pictures](const QJsonObject &o) {
             const QJsonObject src = o.value("source").toObject();
             pictures.append(QJsonObject{
                 {"type", "image_url"},
                 {"image_url", QJsonObject{{"url", QStringLiteral("data:%1;base64,%2")
                                                       .arg(src.value("media_type").toString(),
                                                            src.value("data").toString())}}}});
+        };
+        for (const auto &b : blocks) {
+            const QJsonObject o = b.toObject();
+            const QString type = o.value("type").toString();
+            if (type == QLatin1String("image"))
+                addPicture(o);
+            else if (type == QLatin1String("tool_result"))
+                for (const auto &c : o.value("content").toArray())
+                    if (c.toObject().value("type").toString() == QLatin1String("image")) {
+                        addPicture(c.toObject());
+                        fromTools = true;
+                    }
         }
         if (!pictures.isEmpty()) {
             QJsonArray parts;
+            if (fromTools)
+                parts.append(
+                    QJsonObject{{"type", "text"}, {"text", "Pictures the tools above returned:"}});
             if (!text.isEmpty())
                 parts.append(QJsonObject{{"type", "text"}, {"text", text}});
             for (const auto &p : pictures)

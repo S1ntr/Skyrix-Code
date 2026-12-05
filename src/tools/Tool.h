@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
@@ -26,6 +27,9 @@ struct ToolResult {
     QString content; // returned to the model
     bool isError = false;
     QString meta; // short status for the transcript row ("+3 −1", "exit 0", "120 lines")
+    // Pictures that go to the model with the result: image blocks by reference
+    // ({type: image, source: {base64, data ""}, skyrix_file}), see attachmentBlock().
+    QJsonArray images;
 };
 
 // One running tool invocation. Emits finished() exactly once.

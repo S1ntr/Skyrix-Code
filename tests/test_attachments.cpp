@@ -12,6 +12,7 @@
 #include "providers/ProviderCatalog.h"
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
+#include "providers/openai/Responses.h"
 
 using namespace skyrix;
 
@@ -278,6 +279,93 @@ private slots:
                  QStringLiteral("[Attached image: C:/data/attachments/abc.png]"));
         // A picture counts as what the API charges, not its 400 kB of base64.
         QVERIFY(SessionManager::estimateTokens(api, {}) < kImageTokenEstimate + 500);
+    }
+
+    void toolResultPictures()
+    {
+        // A tool (an MCP server's screenshot) returned a picture: stored by reference.
+        QTemporaryDir dir;
+        const Attachment a = prepareImage(picture(40, 30), "shot.png", dir.path());
+        QVERIFY(a.error.isEmpty());
+        const QJsonObject ref = toolImageBlock(a);
+        QVERIFY(ref["source"].toObject()["data"].toString().isEmpty());
+        MessageRecord call;
+        call.role = "assistant";
+        call.content = QJsonArray{QJsonObject{{"type", "tool_use"},
+                                              {"id", "t1"},
+                                              {"name", "mcp__web__shot"},
+                                              {"input", QJsonObject()}}};
+        MessageRecord result;
+        result.role = "user";
+        result.content = QJsonArray{QJsonObject{
+            {"type", "tool_result"},
+            {"tool_use_id", "t1"},
+            {"skyrix_meta", "done"},
+            {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "taken"}}, ref}}}};
+
+        // API sources: the data is filled in, no Skyrix keys inside the result either.
+        const QJsonArray api = SessionManager::buildHistory({call, result}, "anthropic");
+        const QJsonObject tr = api[1].toObject()["content"].toArray()[0].toObject();
+        QVERIFY(!tr.contains("skyrix_meta"));
+        const QJsonObject img = tr["content"].toArray()[1].toObject();
+        QCOMPARE(img["type"].toString(), QStringLiteral("image"));
+        QVERIFY(!img.contains("skyrix_file"));
+        QVERIFY(!img["source"].toObject()["data"].toString().isEmpty());
+        QCOMPARE(toolResultText(tr["content"]), QStringLiteral("taken"));
+        QVERIFY(SessionManager::estimateTokens(api, {}) < kImageTokenEstimate + 500);
+        // Claude Code reads it by path.
+        const QJsonArray cli = SessionManager::buildHistory({call, result}, "claude-subscription");
+        QCOMPARE(cli[1]
+                     .toObject()["content"]
+                     .toArray()[0]
+                     .toObject()["content"]
+                     .toArray()[1]
+                     .toObject()["text"]
+                     .toString(),
+                 QStringLiteral("[Image from the tool: %1]").arg(a.path));
+        // A model without sight gets a note there.
+        int replaced = 0;
+        const QJsonArray blind = withoutPictures(api, &replaced);
+        QCOMPARE(replaced, 1);
+        QVERIFY(blind[1]
+                    .toObject()["content"]
+                    .toArray()[0]
+                    .toObject()["content"]
+                    .toArray()[1]
+                    .toObject()["text"]
+                    .toString()
+                    .contains("cannot see"));
+
+        ChatRequest req;
+        req.model = "m";
+        req.messages = api;
+        const QString url =
+            QStringLiteral("data:image/png;base64,") + img["source"].toObject()["data"].toString();
+        // Chat Completions: the tool message holds the text, the picture follows.
+        const QJsonArray cc =
+            openai::buildBody(req, openai::compatOptionsFor("openai"))["messages"].toArray();
+        QCOMPARE(cc[1].toObject()["role"].toString(), QStringLiteral("tool"));
+        QCOMPARE(cc[1].toObject()["content"].toString(), QStringLiteral("taken"));
+        QCOMPARE(cc[2].toObject()["role"].toString(), QStringLiteral("user"));
+        const QJsonArray ccParts = cc[2].toObject()["content"].toArray();
+        QCOMPARE(ccParts.size(), 2);
+        QCOMPARE(ccParts[1].toObject()["image_url"].toObject()["url"].toString(), url);
+        // Responses: the same, an input_image after the function_call_output.
+        const QJsonArray in = openai::buildResponsesBody(req, ModelInfo{})["input"].toArray();
+        QCOMPARE(in[1].toObject()["type"].toString(), QStringLiteral("function_call_output"));
+        QCOMPARE(in[1].toObject()["output"].toString(), QStringLiteral("taken"));
+        const QJsonArray rParts = in[2].toObject()["content"].toArray();
+        QCOMPARE(rParts[1].toObject()["type"].toString(), QStringLiteral("input_image"));
+        QCOMPARE(rParts[1].toObject()["image_url"].toString(), url);
+        // Gemini: the function response, then the picture, in one turn.
+        const QJsonArray gp = gemini::buildBody(req, ModelInfo{})["contents"]
+                                  .toArray()[1]
+                                  .toObject()["parts"]
+                                  .toArray();
+        QCOMPARE(gp.size(), 2);
+        QVERIFY(gp[0].toObject().contains("functionResponse"));
+        QCOMPARE(gp[1].toObject()["inlineData"].toObject()["mimeType"].toString(),
+                 QStringLiteral("image/png"));
     }
 };
 

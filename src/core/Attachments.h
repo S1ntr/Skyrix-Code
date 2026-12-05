@@ -6,6 +6,8 @@
 #include <QString>
 #include <QVariantMap>
 
+#include <functional>
+
 namespace skyrix {
 
 // A file or picture the user attached to a message. It is copied into the app's
@@ -45,8 +47,20 @@ QJsonObject attachmentBlock(const Attachment &a);
 QJsonObject inlineImage(const QJsonObject &block);
 
 // The history for a model that cannot see pictures: each picture becomes a short text
-// note. `replaced` counts them.
+// note (pictures in tool results too). `replaced` counts them.
 QJsonArray withoutPictures(const QJsonArray &messages, int *replaced = nullptr);
+
+// A picture a tool returned (stored by prepareImage), as the tool result carries it: an image
+// block by reference, like attachmentBlock() but without the transcript chip.
+QJsonObject toolImageBlock(const Attachment &a);
+
+// `block` with `fn` applied to its pictures: the block itself when it is an image, the image
+// blocks inside a tool_result's content otherwise. Other blocks come back as they are.
+QJsonObject mapPictures(const QJsonObject &block,
+                        const std::function<QJsonObject(const QJsonObject &)> &fn);
+
+// The text of a tool_result's content: a string, or the text blocks of an array.
+QString toolResultText(const QJsonValue &content);
 
 // As QML and the message queue carry it: {path, name, kind, mediaType, width, height, bytes}.
 QVariantMap attachmentToVariant(const Attachment &a);

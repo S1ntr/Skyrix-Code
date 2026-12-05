@@ -64,13 +64,12 @@ qint64 SessionManager::estimateTokens(const QJsonArray &messages, const QString 
     qint64 pictureBytes = 0;
     qint64 pictures = 0;
     for (const auto &m : messages)
-        for (const auto &b : m.toObject().value("content").toArray()) {
-            const QJsonObject o = b.toObject();
-            if (o.value("type").toString() == QLatin1String("image")) {
-                pictureBytes += o.value("source").toObject().value("data").toString().size();
+        for (const auto &b : m.toObject().value("content").toArray())
+            mapPictures(b.toObject(), [&](const QJsonObject &img) { // tool results' too
+                pictureBytes += img.value("source").toObject().value("data").toString().size();
                 ++pictures;
-            }
-        }
+                return img;
+            });
     return (QJsonDocument(messages).toJson(QJsonDocument::Compact).size() - pictureBytes +
             system.toUtf8().size()) /
                4 +

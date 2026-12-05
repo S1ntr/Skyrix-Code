@@ -1,3 +1,5 @@
+#include <QBuffer>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
@@ -82,6 +84,19 @@ private:
             body = rpc(m, {{"tools", QJsonArray{QJsonObject{
                                          {"name", "search"},
                                          {"inputSchema", QJsonObject{{"type", "object"}}}}}}});
+        } else if (method == QLatin1String("tools/call") &&
+                   m.value("params").toObject().value("name").toString() == QLatin1String("shot")) {
+            QImage img(8, 8, QImage::Format_RGB32);
+            img.fill(Qt::blue);
+            QByteArray png;
+            QBuffer pb(&png);
+            pb.open(QIODevice::WriteOnly);
+            img.save(&pb, "PNG");
+            body =
+                rpc(m, {{"content",
+                         QJsonArray{QJsonObject{{"type", "image"},
+                                                {"mimeType", "image/png"},
+                                                {"data", QString::fromLatin1(png.toBase64())}}}}});
         } else if (method == QLatin1String("tools/call")) {
             body =
                 rpc(m, {{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "found"}}}}});
@@ -305,6 +320,50 @@ private slots:
         QVERIFY(mcpToolResult({{"isError", true}}).isError);
         QVERIFY(mcpToolResult({{"structuredContent", QJsonObject{{"n", 1}}}})
                     .content.contains("\"n\""));
+
+        // With somewhere to put them, pictures go to the model: image content and image
+        // resources; audio, SVG and broken data do not.
+        QImage img(20, 10, QImage::Format_RGB32);
+        img.fill(Qt::red);
+        QByteArray png;
+        QBuffer buf(&png);
+        buf.open(QIODevice::WriteOnly);
+        img.save(&buf, "PNG");
+        const QString b64 = QString::fromLatin1(png.toBase64());
+        const QJsonObject withPictures{
+            {"content",
+             QJsonArray{
+                 QJsonObject{{"type", "text"}, {"text", "shot"}},
+                 QJsonObject{{"type", "image"}, {"data", b64}, {"mimeType", "image/png"}},
+                 QJsonObject{{"type", "resource"},
+                             {"resource", QJsonObject{{"uri", "file:///b.png"},
+                                                      {"mimeType", "image/png"},
+                                                      {"blob", b64}}}},
+                 QJsonObject{{"type", "image"}, {"data", "AAAA"}, {"mimeType", "image/svg+xml"}},
+                 QJsonObject{{"type", "audio"}, {"data", "AAAA"}, {"mimeType", "audio/wav"}},
+                 QJsonObject{{"type", "image"}, {"data", "AAAA"}, {"mimeType", "image/jpeg"}}}}};
+        QList<McpImage> images;
+        const ToolResult p = mcpToolResult(withPictures, &images);
+        QCOMPARE(images.size(), 3);
+        QCOMPARE(images[0].data, png);
+        QVERIFY(p.content.contains("[Picture 1 (image/png), attached]"));
+        QVERIFY(p.content.contains("[Picture 2 (file:///b.png), attached]"));
+        QVERIFY(p.content.contains("image/svg+xml")); // a note
+        QTemporaryDir dir;
+        int failed = -1;
+        const QJsonArray blocks = storeMcpImages(images, dir.path(), &failed);
+        QCOMPARE(failed, 1); // "AAAA" is no JPEG
+        QCOMPARE(blocks.size(), 2);
+        QCOMPARE(blocks[0].toObject()["type"].toString(), QStringLiteral("image"));
+        QVERIFY(QFileInfo::exists(blocks[0].toObject()["skyrix_file"].toString()));
+        QVERIFY(!blocks[0].toObject().contains("skyrix_mention")); // no chip in the transcript
+        // At most kMaxMcpImages; the rest are notes.
+        QJsonArray many;
+        for (int i = 0; i < kMaxMcpImages + 2; ++i)
+            many.append(QJsonObject{{"type", "image"}, {"data", b64}, {"mimeType", "image/png"}});
+        images.clear();
+        mcpToolResult({{"content", many}}, &images);
+        QCOMPARE(images.size(), kMaxMcpImages);
     }
 
     void stdioClientCallsTools()
@@ -392,6 +451,18 @@ private slots:
                 "tools/call", {{"name", "search"}},
                 [&](const QJsonObject &r, const QString &) { got = mcpToolResult(r).content; });
             QTRY_COMPARE(got, QStringLiteral("found"));
+            // A tool's picture is stored (off the UI thread) and goes with the result.
+            QTemporaryDir pics;
+            McpTool shot(&client, McpToolDef{"shot", {}, {}, {}, {}}, "mcp__web__shot");
+            shot.setImageDir(pics.path());
+            ToolJob *job = shot.start({}, {}, this);
+            QSignalSpy finished(job, &ToolJob::finished);
+            QTRY_COMPARE(finished.size(), 1);
+            const auto shotResult = finished[0][0].value<ToolResult>();
+            QCOMPARE(shotResult.images.size(), 1);
+            QVERIFY(QFileInfo::exists(shotResult.images[0].toObject()["skyrix_file"].toString()));
+            QVERIFY(shotResult.content.contains("attached"));
+            job->deleteLater();
             // After initialize: the session id and protocol version on every request.
             const auto last = server.headers.last();
             QCOMPARE(last.value("mcp-session-id"), QByteArray("s-42"));

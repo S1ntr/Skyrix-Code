@@ -291,16 +291,20 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
             QJsonObject o = b.toObject();
             // Claude Code (the Claude plan) takes pictures by path: it reads them itself.
             // API sources get the data (a request is being built); estimates go without it.
-            if (!cliPictures && !targetProvider.isEmpty() &&
-                o.value("type").toString() == QLatin1String("image"))
-                o = inlineImage(o);
-            if (cliPictures && o.value("type").toString() == QLatin1String("image")) {
-                const QString path =
-                    o.value("skyrix_mention").toString().section(QLatin1Char('\t'), 0, 0);
-                o = QJsonObject{{"type", "text"},
-                                {"text", QStringLiteral("[Attached image: %1]").arg(path)}};
-            }
-            o = stripInternal(o);
+            // The same goes for pictures inside tool results (an MCP tool's screenshot).
+            if (!cliPictures && !targetProvider.isEmpty())
+                o = mapPictures(o, inlineImage);
+            if (cliPictures)
+                o = mapPictures(o, [](const QJsonObject &img) {
+                    const QString mention = img.value("skyrix_mention").toString();
+                    const QString text = mention.isEmpty()
+                                             ? QStringLiteral("[Image from the tool: %1]")
+                                                   .arg(img.value("skyrix_file").toString())
+                                             : QStringLiteral("[Attached image: %1]")
+                                                   .arg(mention.section(QLatin1Char('\t'), 0, 0));
+                    return QJsonObject{{"type", "text"}, {"text", text}};
+                });
+            o = mapPictures(stripInternal(o), stripInternal);
             if (foreign) {
                 const QString t = o.value("type").toString();
                 if (t == QLatin1String("text") && !o.value("text").toString().isEmpty())
@@ -426,7 +430,7 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                         meta = tr("error");
                     items[row].meta = meta;
                     items[row].failed = failed && meta != tr("interrupted");
-                    items[row].text = o.value("content").toString().left(4000);
+                    items[row].text = toolResultText(o.value("content")).left(4000);
                 }
             }
             const QString chips = mentionChips(m.content);
@@ -1958,9 +1962,14 @@ void SessionManager::recordToolResult(const QString &sessionId, const ToolResult
     Run &run = *it;
     run.job.clear();
     const Run::Call &call = run.calls[run.callIndex];
-    QJsonObject block{{"type", "tool_result"},
-                      {"tool_use_id", call.id},
-                      {"content", result.content.isEmpty() ? tr("(no output)") : result.content}};
+    const QString text = result.content.isEmpty() ? tr("(no output)") : result.content;
+    QJsonObject block{{"type", "tool_result"}, {"tool_use_id", call.id}, {"content", text}};
+    if (!result.images.isEmpty()) { // pictures go with the text, stored by reference
+        QJsonArray content{QJsonObject{{"type", "text"}, {"text", text}}};
+        for (const auto &img : result.images)
+            content.append(img);
+        block.insert("content", content);
+    }
     if (result.isError)
         block.insert("is_error", true);
     if (!result.meta.isEmpty())

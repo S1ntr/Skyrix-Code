@@ -279,6 +279,16 @@ QJsonArray withoutPictures(const QJsonArray &messages, int *replaced)
         QJsonArray content;
         for (const auto &bv : m.value("content").toArray()) {
             const QJsonObject b = bv.toObject();
+            if (b.value("type").toString() == QLatin1String("tool_result")) {
+                content.append(mapPictures(b, [&n](const QJsonObject &) {
+                    ++n;
+                    return QJsonObject{
+                        {"type", "text"},
+                        {"text",
+                         QObject::tr("[The tool returned a picture; this model cannot see it.]")}};
+                }));
+                continue;
+            }
             if (b.value("type").toString() != QLatin1String("image")) {
                 content.append(b);
                 continue;
@@ -297,6 +307,44 @@ QJsonArray withoutPictures(const QJsonArray &messages, int *replaced)
     if (replaced)
         *replaced = n;
     return out;
+}
+
+QJsonObject toolImageBlock(const Attachment &a)
+{
+    return {{"type", "image"},
+            {"source", QJsonObject{{"type", "base64"}, {"media_type", a.mediaType}, {"data", ""}}},
+            {"skyrix_file", a.path}};
+}
+
+QJsonObject mapPictures(const QJsonObject &block,
+                        const std::function<QJsonObject(const QJsonObject &)> &fn)
+{
+    const QString type = block.value("type").toString();
+    if (type == QLatin1String("image"))
+        return fn(block);
+    if (type != QLatin1String("tool_result") || !block.value("content").isArray())
+        return block;
+    QJsonArray content;
+    for (const auto &v : block.value("content").toArray()) {
+        const QJsonObject o = v.toObject();
+        content.append(o.value("type").toString() == QLatin1String("image") ? fn(o) : o);
+    }
+    QJsonObject out = block;
+    out.insert("content", content);
+    return out;
+}
+
+QString toolResultText(const QJsonValue &content)
+{
+    if (!content.isArray())
+        return content.toString();
+    QStringList parts;
+    for (const auto &v : content.toArray()) {
+        const QJsonObject o = v.toObject();
+        if (o.value("type").toString() == QLatin1String("text"))
+            parts << o.value("text").toString();
+    }
+    return parts.join(QStringLiteral("\n\n"));
 }
 
 } // namespace skyrix

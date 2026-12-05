@@ -1,12 +1,17 @@
 #include "mcp/McpHost.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QThreadPool>
 #include <QTimer>
+
+#include "core/Attachments.h"
 
 namespace skyrix {
 
@@ -25,23 +30,45 @@ QString cleanRoot(const QString &root) { return root.isEmpty() ? root : QDir::cl
 constexpr int kCallTimeoutMs = 10 * 60 * 1000;
 constexpr qsizetype kMaxResult = 100000;
 
-// A tools/call in flight; cancelling tells the server.
+// A tools/call in flight; cancelling tells the server. Pictures in the result are
+// stored (off the UI thread) before it finishes.
 class McpCallJob : public ToolJob {
 public:
-    McpCallJob(McpClient *client, const QString &tool, const QJsonObject &args, QObject *parent)
+    McpCallJob(McpClient *client, const QString &tool, const QJsonObject &args,
+               const QString &imageDir, QObject *parent)
         : ToolJob(parent), m_client(client)
     {
         QPointer<McpCallJob> self(this);
         m_id = client->request(
             QStringLiteral("tools/call"), {{"name", tool}, {"arguments", args}},
-            [self](const QJsonObject &result, const QString &error) {
+            [self, imageDir](const QJsonObject &result, const QString &error) {
                 if (!self)
                     return;
                 self->m_done = true;
-                if (!error.isEmpty())
+                if (!error.isEmpty()) {
                     emit self->finished({error, true, QObject::tr("error")});
-                else
-                    emit self->finished(mcpToolResult(result));
+                    return;
+                }
+                QList<McpImage> images;
+                ToolResult r = mcpToolResult(result, imageDir.isEmpty() ? nullptr : &images);
+                if (images.isEmpty()) {
+                    emit self->finished(r);
+                    return;
+                }
+                QThreadPool::globalInstance()->start([self, r, images, imageDir]() mutable {
+                    int failed = 0;
+                    r.images = storeMcpImages(images, imageDir, &failed);
+                    if (failed > 0)
+                        r.content += QStringLiteral("\n\n") +
+                                     QObject::tr("[%n picture(s) could not be read]", "", failed);
+                    QMetaObject::invokeMethod(
+                        QCoreApplication::instance(),
+                        [self, r] {
+                            if (self && !self->m_cancelled)
+                                emit self->finished(r);
+                        },
+                        Qt::QueuedConnection);
+                });
             },
             kCallTimeoutMs);
     }
@@ -50,12 +77,14 @@ public:
         if (!m_done && m_client)
             m_client->cancel(m_id);
         m_done = true;
+        m_cancelled = true; // pictures still being stored are dropped
     }
 
 private:
     QPointer<McpClient> m_client;
     qint64 m_id = 0;
     bool m_done = false;
+    bool m_cancelled = false;
 };
 
 } // namespace
@@ -82,14 +111,35 @@ QString mcpCallTitle(const QString &toolName)
     return rest.left(sep) + QStringLiteral(" · ") + rest.mid(sep + 2);
 }
 
-ToolResult mcpToolResult(const QJsonObject &result)
+ToolResult mcpToolResult(const QJsonObject &result, QList<McpImage> *images)
 {
+    // A raster picture the model can take: kept for `images` (up to the limit).
+    auto takePicture = [images](const QString &mediaType, const QString &base64) {
+        static const QStringList kinds{"image/png", "image/jpeg", "image/gif", "image/webp"};
+        if (!images || images->size() >= kMaxMcpImages || !kinds.contains(mediaType.toLower()) ||
+            base64.isEmpty())
+            return false;
+        images->append({mediaType.toLower(), QByteArray::fromBase64(base64.toLatin1())});
+        return true;
+    };
     QStringList parts;
     for (const auto &v : result.value("content").toArray()) {
         const QJsonObject c = v.toObject();
         const QString type = c.value("type").toString();
         if (type == QLatin1String("text")) {
             parts << c.value("text").toString();
+        } else if (type == QLatin1String("image") &&
+                   takePicture(c.value("mimeType").toString(), c.value("data").toString())) {
+            parts << QObject::tr("[Picture %1 (%2), attached]")
+                         .arg(images->size())
+                         .arg(c.value("mimeType").toString());
+        } else if (type == QLatin1String("resource") &&
+                   c.value("resource").toObject().contains("blob") &&
+                   takePicture(c.value("resource").toObject().value("mimeType").toString(),
+                               c.value("resource").toObject().value("blob").toString())) {
+            parts << QObject::tr("[Picture %1 (%2), attached]")
+                         .arg(images->size())
+                         .arg(c.value("resource").toObject().value("uri").toString());
         } else if (type == QLatin1String("image") || type == QLatin1String("audio")) {
             const qint64 bytes = c.value("data").toString().size() * 3 / 4;
             parts << QObject::tr("[%1 %2, %3 KB – not shown to the model]")
@@ -123,6 +173,24 @@ ToolResult mcpToolResult(const QJsonObject &result)
                               : QObject::tr("(no output)");
     r.meta = r.isError ? QObject::tr("error") : QObject::tr("done");
     return r;
+}
+
+QJsonArray storeMcpImages(const QList<McpImage> &images, const QString &storeDir, int *failed)
+{
+    QJsonArray out;
+    int bad = 0;
+    for (const McpImage &img : images) {
+        const QImage decoded = QImage::fromData(img.data);
+        const QString ext = img.mediaType.section(QLatin1Char('/'), 1);
+        const Attachment a = prepareImage(decoded, QStringLiteral("tool-image.") + ext, storeDir);
+        if (a.error.isEmpty())
+            out.append(toolImageBlock(a));
+        else
+            ++bad;
+    }
+    if (failed)
+        *failed = bad;
+    return out;
 }
 
 // --- McpTool -------------------------------------------------------------------------
@@ -177,7 +245,7 @@ ToolJob *McpTool::start(const QJsonObject &input, const ToolContext &ctx, QObjec
             {QObject::tr("The MCP server \"%1\" is not running.").arg(serverName()), true,
              QObject::tr("error")},
             parent);
-    return new McpCallJob(m_client, m_def.name, input, parent);
+    return new McpCallJob(m_client, m_def.name, input, m_imageDir, parent);
 }
 
 // --- McpHost -------------------------------------------------------------------------
@@ -325,6 +393,7 @@ void McpHost::rebuildTools(Server &s)
             continue;
         names.insert(name);
         s.tools.push_back(std::make_unique<McpTool>(s.client.get(), d, name));
+        s.tools.back()->setImageDir(m_imageDir);
     }
 }
 
