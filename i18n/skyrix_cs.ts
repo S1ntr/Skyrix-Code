@@ -1128,6 +1128,22 @@
             <numerusform>%n změněných souborů</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Sign-in required</source>
+        <translation>Vyžaduje přihlášení</translation>
+    </message>
+    <message>
+        <source>Waiting for the browser…</source>
+        <translation>Čeká se na prohlížeč…</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Přihlásit</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
 </context>
 <context>
     <name>LeftSidebar</name>
@@ -1465,6 +1481,38 @@
             <numerusform>%n nástrojů</numerusform>
         </translation>
     </message>
+    <message>
+        <source>From plugins</source>
+        <translation>Z pluginů</translation>
+    </message>
+    <message>
+        <source>Come and go with their plugin (Settings → Plugins)</source>
+        <translation>Přicházejí a odcházejí se svým pluginem (Nastavení → Pluginy)</translation>
+    </message>
+    <message>
+        <source>Sign-in required</source>
+        <translation>Vyžaduje přihlášení</translation>
+    </message>
+    <message>
+        <source>Waiting for the browser…</source>
+        <translation>Čeká se na prohlížeč…</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Přihlásit</translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <translation>Odhlásit</translation>
+    </message>
+    <message>
+        <source>The server asks you to sign in. Skyrix opens your browser and keeps the tokens in the system&apos;s secure storage.</source>
+        <translation>Server chce, abyste se přihlásili. Skyrix otevře prohlížeč a tokeny uloží do zabezpečeného úložiště systému.</translation>
+    </message>
+    <message>
+        <source>Finish signing in in your browser.</source>
+        <translation>Dokončete přihlášení v prohlížeči.</translation>
+    </message>
 </context>
 <context>
     <name>NewSessionView</name>
@@ -1691,6 +1739,149 @@
     <message>
         <source>Send</source>
         <translation>Odeslat</translation>
+    </message>
+</context>
+<context>
+    <name>PluginsPage</name>
+    <message numerus="yes">
+        <source>%n skill(s)</source>
+        <translation>
+            <numerusform>%n skill</numerusform>
+            <numerusform>%n skilly</numerusform>
+            <numerusform>%n skillů</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n command(s)</source>
+        <translation>
+            <numerusform>%n příkaz</numerusform>
+            <numerusform>%n příkazy</numerusform>
+            <numerusform>%n příkazů</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n agent(s)</source>
+        <translation>
+            <numerusform>%n agent</numerusform>
+            <numerusform>%n agenti</numerusform>
+            <numerusform>%n agentů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>hooks</source>
+        <translation>hooky</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n MCP server(s)</source>
+        <translation>
+            <numerusform>%n MCP server</numerusform>
+            <numerusform>%n MCP servery</numerusform>
+            <numerusform>%n MCP serverů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Nothing the agent can use</source>
+        <translation>Nic, co by agent mohl použít</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Pluginy</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>Otevřít složku</translation>
+    </message>
+    <message>
+        <source>Paste a git URL or owner/repo of a plugin or marketplace</source>
+        <translation>Vložte git URL nebo owner/repo pluginu či marketplace</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Náhled</translation>
+    </message>
+    <message>
+        <source>Cloning the repository…</source>
+        <translation>Klonuje se repozitář…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zavřít</translation>
+    </message>
+    <message>
+        <source>A marketplace: pick a plugin</source>
+        <translation>Marketplace: vyberte plugin</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>From a %1 source, which Skyrix cannot install yet</source>
+        <translation>Ze zdroje %1, který Skyrix zatím neumí nainstalovat</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>od %1</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualizovat</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Nainstalovat</translation>
+    </message>
+    <message>
+        <source>Its hooks and MCP servers run programs on your computer without asking. Install plugins you trust.</source>
+        <translation>Jeho hooky a MCP servery spouštějí programy na vašem počítači bez ptaní. Instalujte pluginy, kterým důvěřujete.</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Nainstalované</translation>
+    </message>
+    <message>
+        <source>No plugins yet</source>
+        <translation>Zatím žádné pluginy</translation>
+    </message>
+    <message>
+        <source>A plugin bundles skills, slash commands, agents, hooks and MCP servers. Skyrix reads Claude Code&apos;s plugin format: paste the git URL of a plugin or a marketplace above.</source>
+        <translation>Plugin spojuje skilly, slash příkazy, agenty, hooky a MCP servery. Skyrix čte formát pluginů Claude Code: nahoru vložte git URL pluginu nebo marketplace.</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>Aktualizuje se…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n problem(s)</source>
+        <translation>
+            <numerusform>%n problém</numerusform>
+            <numerusform>%n problémy</numerusform>
+            <numerusform>%n problémů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Update from %1</source>
+        <translation>Aktualizovat z %1</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>Zobrazit ve složce</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Its skills, commands, agents, hooks and servers are on</source>
+        <translation>Jeho skilly, příkazy, agenti, hooky a servery jsou zapnuté</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Vypnuto</translation>
+    </message>
+    <message>
+        <source>“%1” is installed</source>
+        <translation>„%1“ je nainstalovaný</translation>
     </message>
 </context>
 <context>
@@ -2880,6 +3071,10 @@
             <numerusform>%n serverů</numerusform>
         </translation>
     </message>
+    <message>
+        <source>oauth.callbackPort is not a port</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -3021,6 +3216,10 @@
     <message>
         <source>Usage</source>
         <translation>Využití</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Pluginy</translation>
     </message>
 </context>
 <context>
@@ -3224,6 +3423,10 @@
         <source>Advanced</source>
         <translation>Pokročilé</translation>
     </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Pluginy</translation>
+    </message>
 </context>
 <context>
     <name>SideChatPanel</name>
@@ -3285,10 +3488,6 @@
     <message>
         <source>Open folder</source>
         <translation>Otevřít složku</translation>
-    </message>
-    <message>
-        <source>Paste a skills.sh or GitHub link</source>
-        <translation>Vložte odkaz na skills.sh nebo GitHub</translation>
     </message>
     <message>
         <source>Preview</source>
@@ -3353,6 +3552,18 @@
     <message>
         <source>Off</source>
         <translation>Vypnuto</translation>
+    </message>
+    <message>
+        <source>From plugins</source>
+        <translation>Z pluginů</translation>
+    </message>
+    <message>
+        <source>Paste a link from skills.sh, GitHub or a site with skills</source>
+        <translation>Vložte odkaz ze skills.sh, GitHubu nebo webu se skilly</translation>
+    </message>
+    <message>
+        <source>This site has several skills</source>
+        <translation>Tento web má několik skillů</translation>
     </message>
 </context>
 <context>
@@ -4291,6 +4502,42 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
             <numerusform>použil %n nástrojů</numerusform>
         </translation>
     </message>
+    <message>
+        <source>%1: the path must start with ./ (%2)</source>
+        <translation>%1: cesta musí začínat ./ (%2)</translation>
+    </message>
+    <message>
+        <source>%1: the path leaves the plugin (%2)</source>
+        <translation>%1: cesta vede mimo plugin (%2)</translation>
+    </message>
+    <message>
+        <source>%1: not found (%2)</source>
+        <translation>%1: nenalezeno (%2)</translation>
+    </message>
+    <message>
+        <source>plugin.json is not valid JSON: %1</source>
+        <translation>plugin.json není platný JSON: %1</translation>
+    </message>
+    <message>
+        <source>The plugin has no name.</source>
+        <translation>Plugin nemá název.</translation>
+    </message>
+    <message>
+        <source>hooks: %1 has no &quot;hooks&quot; object</source>
+        <translation>hooks: %1 nemá objekt „hooks“</translation>
+    </message>
+    <message>
+        <source>mcpServers: bundles are not supported (%1)</source>
+        <translation>mcpServers: balíčky nejsou podporované (%1)</translation>
+    </message>
+    <message>
+        <source>Asked the language server</source>
+        <translation>Zeptal se language serveru</translation>
+    </message>
+    <message>
+        <source>Asking the language server</source>
+        <translation>Ptá se language serveru</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::BackgroundProcesses</name>
@@ -4455,6 +4702,52 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
 </context>
 <context>
+    <name>skyrix::LspClient</name>
+    <message>
+        <source>The language server stopped (exit code %1).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 could not be started.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is not installed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Install it with: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The language server did not start in time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The language server was stopped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The language server is not running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The language server did not answer %1 in time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>error</source>
+        <translation type="unfinished">chyba</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::LspHost</name>
+    <message>
+        <source>No language server is set up for .%1 files. Add one in %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>skyrix::McpClient</name>
     <message>
         <source>The server was stopped.</source>
@@ -4475,6 +4768,14 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>Listing its tools failed: %1</source>
         <translation>Načtení seznamu nástrojů selhalo: %1</translation>
+    </message>
+    <message>
+        <source>Sign-in required.</source>
+        <translation>Vyžaduje přihlášení.</translation>
+    </message>
+    <message>
+        <source>The sign-in lacks a permission the server asks for.</source>
+        <translation>Přihlášení nemá oprávnění, které server vyžaduje.</translation>
     </message>
 </context>
 <context>
@@ -4506,6 +4807,148 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>The server is no longer in its file.</source>
         <translation>Server už ve svém souboru není.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::McpOAuth</name>
+    <message>
+        <source>Sign in again: there is no refresh token.</source>
+        <translation>Přihlaste se znovu: chybí obnovovací token.</translation>
+    </message>
+    <message>
+        <source>Refreshing the sign-in failed: %1</source>
+        <translation>Obnovení přihlášení selhalo: %1</translation>
+    </message>
+    <message>
+        <source>Sign-in was cancelled.</source>
+        <translation>Přihlášení bylo zrušeno.</translation>
+    </message>
+    <message>
+        <source>Sign-in was started again.</source>
+        <translation>Přihlášení bylo spuštěno znovu.</translation>
+    </message>
+    <message>
+        <source>No network access.</source>
+        <translation>Bez přístupu k síti.</translation>
+    </message>
+    <message>
+        <source>The server&apos;s sign-in does not support PKCE (S256), which Skyrix requires.</source>
+        <translation>Přihlášení serveru nepodporuje PKCE (S256), které Skyrix vyžaduje.</translation>
+    </message>
+    <message>
+        <source>The server does not let apps register themselves. Add a client ID (&quot;oauth&quot;: {&quot;clientId&quot;: …}) to its configuration.</source>
+        <translation>Server nedovoluje aplikacím, aby se samy zaregistrovaly. Přidejte do jeho konfigurace ID klienta ("oauth": {"clientId": …}).</translation>
+    </message>
+    <message>
+        <source>Registering Skyrix with the server failed: %1</source>
+        <translation>Registrace Skyrixu u serveru selhala: %1</translation>
+    </message>
+    <message>
+        <source>Sign-in timed out: the browser did not come back.</source>
+        <translation>Přihlášení vypršelo: prohlížeč se nevrátil.</translation>
+    </message>
+    <message>
+        <source>The browser could not be opened.</source>
+        <translation>Prohlížeč se nepodařilo otevřít.</translation>
+    </message>
+    <message>
+        <source>Port %1 for the sign-in could not be opened: %2</source>
+        <translation>Port %1 pro přihlášení se nepodařilo otevřít: %2</translation>
+    </message>
+    <message>
+        <source>Sign-in failed</source>
+        <translation>Přihlášení selhalo</translation>
+    </message>
+    <message>
+        <source>The answer does not belong to this sign-in.</source>
+        <translation>Odpověď nepatří k tomuto přihlášení.</translation>
+    </message>
+    <message>
+        <source>The server refused the sign-in: %1</source>
+        <translation>Server přihlášení odmítl: %1</translation>
+    </message>
+    <message>
+        <source>The answer has no code.</source>
+        <translation>Odpověď neobsahuje kód.</translation>
+    </message>
+    <message>
+        <source>Signed in</source>
+        <translation>Přihlášeno</translation>
+    </message>
+    <message>
+        <source>You can close this tab and go back to Skyrix Code.</source>
+        <translation>Tuto kartu můžete zavřít a vrátit se do Skyrix Code.</translation>
+    </message>
+    <message>
+        <source>Getting the token failed: %1</source>
+        <translation>Získání tokenu selhalo: %1</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::PluginInstaller</name>
+    <message>
+        <source>No plugins folder.</source>
+        <translation>Chybí složka pluginů.</translation>
+    </message>
+    <message>
+        <source>Git is not installed; plugins are installed with git.</source>
+        <translation>Git není nainstalovaný; pluginy se instalují přes git.</translation>
+    </message>
+    <message>
+        <source>git clone stopped (timeout or error %1).</source>
+        <translation>git clone skončil (vypršel čas nebo chyba %1).</translation>
+    </message>
+    <message>
+        <source>%1 could not be cloned: %2</source>
+        <translation>%1 se nepodařilo naklonovat: %2</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2.</source>
+        <translation>%1 nemá složku %2.</translation>
+    </message>
+    <message>
+        <source>The marketplace lists no plugins.</source>
+        <translation>Marketplace neobsahuje žádné pluginy.</translation>
+    </message>
+    <message>
+        <source>No plugin here: no .claude-plugin/plugin.json and no skills, commands, agents, hooks or MCP servers.</source>
+        <translation>Žádný plugin: chybí .claude-plugin/plugin.json i skilly, příkazy, agenti, hooky a MCP servery.</translation>
+    </message>
+    <message>
+        <source>Paste a git URL or owner/repo.</source>
+        <translation>Vložte git URL nebo owner/repo.</translation>
+    </message>
+    <message>
+        <source>Pick a plugin from the list.</source>
+        <translation>Vyberte plugin ze seznamu.</translation>
+    </message>
+    <message>
+        <source>“%1” comes from a %2 source, which Skyrix cannot install yet.</source>
+        <translation>„%1“ pochází ze zdroje %2, který Skyrix zatím neumí nainstalovat.</translation>
+    </message>
+    <message>
+        <source>Nothing to install.</source>
+        <translation>Není co instalovat.</translation>
+    </message>
+    <message>
+        <source>The plugin could not be moved into place.</source>
+        <translation>Plugin se nepodařilo přesunout na místo.</translation>
+    </message>
+    <message>
+        <source>The installed “%1” is in use and could not be replaced.</source>
+        <translation>Nainstalovaný „%1“ se používá a nešel nahradit.</translation>
+    </message>
+    <message>
+        <source>“%1” was not installed from git; there is nothing to update from.</source>
+        <translation>„%1“ nebyl nainstalovaný z gitu; není z čeho aktualizovat.</translation>
+    </message>
+    <message>
+        <source>No such plugin.</source>
+        <translation>Takový plugin neexistuje.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be removed (a file is in use).</source>
+        <translation>„%1“ se nepodařilo odebrat (soubor se používá).</translation>
     </message>
 </context>
 <context>
@@ -5525,6 +5968,42 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>accessibility</source>
         <translation>přístupnost</translation>
     </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Pluginy</translation>
+    </message>
+    <message>
+        <source>plugin</source>
+        <translation>plugin</translation>
+    </message>
+    <message>
+        <source>marketplace</source>
+        <translation>marketplace</translation>
+    </message>
+    <message>
+        <source>commands</source>
+        <translation>příkazy</translation>
+    </message>
+    <message>
+        <source>agents</source>
+        <translation>agenti</translation>
+    </message>
+    <message>
+        <source>hooks</source>
+        <translation>hooky</translation>
+    </message>
+    <message>
+        <source>Install a plugin from git</source>
+        <translation>Nainstalovat plugin z gitu</translation>
+    </message>
+    <message>
+        <source>git URL</source>
+        <translation>git URL</translation>
+    </message>
+    <message>
+        <source>Claude Code</source>
+        <translation>Claude Code</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SkillCatalog</name>
@@ -5621,16 +6100,32 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>The skill could not be moved into place.</source>
         <translation>Skill se nepodařilo přesunout na místo.</translation>
     </message>
+    <message>
+        <source>%1 does not publish skills (no /.well-known/agent-skills/index.json).</source>
+        <translation>%1 nezveřejňuje skilly (chybí /.well-known/agent-skills/index.json).</translation>
+    </message>
+    <message>
+        <source>%1 has no skill named “%2”.</source>
+        <translation>%1 nemá skill „%2“.</translation>
+    </message>
+    <message>
+        <source>The skill could not be downloaded (HTTP %1).</source>
+        <translation>Skill se nepodařilo stáhnout (HTTP %1).</translation>
+    </message>
+    <message>
+        <source>The downloaded skill does not match the checksum the site publishes; it was not installed.</source>
+        <translation>Stažený skill neodpovídá kontrolnímu součtu, který web zveřejňuje; nenainstaloval se.</translation>
+    </message>
+    <message>
+        <source>The skill has no SKILL.md at its top level.</source>
+        <translation>Skill nemá SKILL.md v nejvyšší složce.</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SkillSource</name>
     <message>
         <source>Paste a link to a skill.</source>
         <translation>Vložte odkaz na skill.</translation>
-    </message>
-    <message>
-        <source>This skill is not hosted on GitHub; Skyrix can install skills from GitHub.</source>
-        <translation>Tento skill není na GitHubu; Skyrix umí instalovat skilly jen z GitHubu.</translation>
     </message>
     <message>
         <source>Open a skill on skills.sh and paste the link of its page.</source>
@@ -5645,8 +6140,8 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <translation>Vložte odkaz na repozitář nebo na složku skillu.</translation>
     </message>
     <message>
-        <source>Use a link from skills.sh or GitHub.</source>
-        <translation>Použijte odkaz ze skills.sh nebo z GitHubu.</translation>
+        <source>Use a link from skills.sh, GitHub or a site that publishes skills.</source>
+        <translation>Použijte odkaz ze skills.sh, GitHubu nebo webu, který skilly zveřejňuje.</translation>
     </message>
 </context>
 <context>
