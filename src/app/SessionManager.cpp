@@ -105,9 +105,6 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     m_effort = m_store.setting(QStringLiteral("run.effort"), m_effort);
     m_fullAutoAllowed =
         m_store.setting(QStringLiteral("security.allowFullAuto")) == QLatin1String("1");
-    m_maxSteps = std::clamp(
-        m_store.setting(QStringLiteral("run.maxSteps"), QString::number(kMaxSteps)).toInt(), 10,
-        1000);
     m_permission = effectiveMode(m_store.setting(QStringLiteral("run.permission"), m_permission));
     const QList<ProjectRecord> projects = m_store.projects();
     const QString last = m_store.setting(QStringLiteral("ui.project"));
@@ -866,16 +863,6 @@ void SessionManager::setFullAutoAllowed(bool on)
         m_permission = QStringLiteral("auto");
         persistRunSettings();
     }
-    emit runSettingsChanged();
-}
-
-void SessionManager::setMaxSteps(int steps)
-{
-    steps = std::clamp(steps, 10, 1000);
-    if (steps == m_maxSteps)
-        return;
-    m_maxSteps = steps;
-    m_store.setSetting(QStringLiteral("run.maxSteps"), QString::number(steps));
     emit runSettingsChanged();
 }
 
@@ -2074,13 +2061,13 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
             emit runningChanged();
         return;
     }
-    if (++run.steps >= m_maxSteps) {
+    if (++run.steps >= kMaxSteps) {
         const int turnSeq = run.turnSeq;
         m_runs.erase(it);
         runEnded(sessionId);
         addChangesCard(sessionId, turnSeq);
         addNotice(sessionId,
-                  tr("Paused after %1 tool steps. Send a message to continue.").arg(m_maxSteps));
+                  tr("Paused after %1 tool steps. Send a message to continue.").arg(kMaxSteps));
         touch(sessionId);
         if (sessionId == m_currentSession)
             emit runningChanged();

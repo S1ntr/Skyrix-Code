@@ -104,30 +104,5 @@ Flickable {
                 elide: Text.ElideNone
             }
         }
-
-        // --- Step limit -------------------------------------------------------
-        RowLayout {
-            objectName: "settings:max-steps"
-            width: parent.width
-            spacing: Theme.spaceMd
-            Column {
-                Layout.fillWidth: true
-                spacing: 2
-                SxLabel { text: qsTr("Steps per message"); font.weight: Theme.fontWeightMedium }
-                SxLabel {
-                    width: parent.width
-                    text: qsTr("Tool calls the agent makes for one message before it pauses and waits for you.")
-                    secondary: true
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                }
-            }
-            SxSegmented {
-                options: [{ id: "50", label: "50" }, { id: "100", label: "100" },
-                          { id: "200", label: "200" }, { id: "500", label: "500" }]
-                currentId: String(Sessions.maxSteps)
-                onPicked: id => Sessions.maxSteps = Number(id)
-            }
-        }
     }
 }
