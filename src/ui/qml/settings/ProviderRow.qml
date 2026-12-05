@@ -51,6 +51,8 @@ Rectangle {
                 spacing: 2
                 SxLabel { text: root.p.name; font.weight: Theme.fontWeightMedium; Layout.fillWidth: true }
                 Row {
+                    // Nothing to say for a provider not set up: the group title says it.
+                    visible: statusText.text.length > 0
                     spacing: Theme.spaceXs + 2
                     Rectangle {
                         width: 6; height: 6; radius: 3
@@ -60,6 +62,7 @@ Rectangle {
                     }
                     SxSignalDot { visible: root.checking; running: root.checking; size: 6; anchors.verticalCenter: parent.verticalCenter }
                     SxLabel {
+                        id: statusText
                         font.pixelSize: Theme.fontSizeSm
                         color: root.p.status === "invalid" ? Theme.danger
                              : root.p.status === "error" ? Theme.warning
@@ -68,14 +71,14 @@ Rectangle {
                             if (root.checking) return root.p.needsKey ? qsTr("Checking the key with %1…").arg(root.p.name)
                                                                      : qsTr("Connecting to %1…").arg(root.p.name)
                             if (root.p.status === "invalid") return qsTr("Invalid API key")
-                            if (root.p.status === "error" && !root.p.connected) return qsTr("Not connected")
+                            if (root.p.status === "error" && !root.p.connected) return qsTr("Could not connect")
                             if (root.p.builtIn) return qsTr("Built in, no key needed")
                             if (root.p.connected) {
                                 let t = qsTr("Connected")
                                 if (root.p.kind === "model") t += ", " + (root.p.modelCount === 1 ? qsTr("1 model") : qsTr("%1 models").arg(root.p.modelCount))
                                 return t
                             }
-                            return root.p.needsKey ? qsTr("Not connected") : qsTr("Not set up")
+                            return ""
                         }
                     }
                     SxLabel {

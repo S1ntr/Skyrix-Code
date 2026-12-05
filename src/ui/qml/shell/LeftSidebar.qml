@@ -196,7 +196,8 @@ Rectangle {
                             }
                             TapHandler {
                                 acceptedButtons: Qt.RightButton
-                                onTapped: projectMenu.popup()
+                                // At the point clicked (also without a real pointer: touch, pen).
+                                onTapped: (point) => projectMenu.popup(parent, point.position.x, point.position.y)
                             }
                             SxMenu {
                                 id: projectMenu
@@ -246,7 +247,7 @@ Rectangle {
                                 onRenamed: (title) => Sessions.renameSession(modelData.id, title)
                                 TapHandler {
                                     acceptedButtons: Qt.RightButton
-                                    onTapped: sessionMenu.popup()
+                                    onTapped: (point) => sessionMenu.popup(parent, point.position.x, point.position.y)
                                 }
                                 SxMenu {
                                     id: sessionMenu
