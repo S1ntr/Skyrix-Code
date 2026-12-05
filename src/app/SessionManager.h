@@ -96,6 +96,12 @@ public:
     Q_INVOKABLE void newSession(const QString &projectId);
     Q_INVOKABLE void openSession(const QString &id);
     Q_INVOKABLE void deleteSession(const QString &id);
+    // A title of the user's (empty = keep the current one).
+    Q_INVOKABLE void renameSession(const QString &id, const QString &title);
+    // Projects with the sessions whose title matches `query` (fuzzy) or whose messages
+    // contain it, best first; same shape as `projects`, each session with
+    // match = title | text. Empty query: `projects`.
+    Q_INVOKABLE QVariantList searchSessions(const QString &query) const;
     // Starts a turn in the current session (creating it from the draft). False when
     // there is no project or the session is already running.
     Q_INVOKABLE bool send(const QString &text);

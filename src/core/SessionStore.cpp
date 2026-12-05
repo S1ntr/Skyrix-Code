@@ -153,6 +153,25 @@ bool SessionStore::updateSession(const SessionRecord &s)
     return q.exec();
 }
 
+QStringList SessionStore::sessionsContaining(const QString &text) const
+{
+    QStringList out;
+    if (text.isEmpty())
+        return out;
+    QString pattern = text;
+    pattern.replace(QLatin1Char('!'), QLatin1String("!!"))
+        .replace(QLatin1Char('%'), QLatin1String("!%"))
+        .replace(QLatin1Char('_'), QLatin1String("!_"));
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("SELECT DISTINCT session_id FROM messages"
+                             " WHERE content_json LIKE ? ESCAPE '!'"));
+    q.addBindValue(QLatin1Char('%') + pattern + QLatin1Char('%'));
+    if (q.exec())
+        while (q.next())
+            out.append(q.value(0).toString());
+    return out;
+}
+
 bool SessionStore::removeSession(const QString &id)
 {
     QSqlDatabase db = QSqlDatabase::database(m_conn);

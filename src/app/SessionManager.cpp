@@ -1,5 +1,6 @@
 #include "app/SessionManager.h"
 
+#include "core/FuzzyMatcher.h"
 #include "core/Mentions.h"
 #include "core/Skills.h"
 
@@ -573,6 +574,50 @@ void SessionManager::deleteSession(const QString &id)
     if (m_currentSession == id)
         setCurrent(m_currentProject, {});
     rebuildProjects();
+}
+
+void SessionManager::renameSession(const QString &id, const QString &title)
+{
+    auto s = m_store.session(id);
+    const QString t = title.simplified();
+    if (!s || t.isEmpty() || t == s->title)
+        return;
+    s->title = t;
+    m_store.updateSession(*s);
+    rebuildProjects();
+}
+
+QVariantList SessionManager::searchSessions(const QString &query) const
+{
+    const QString q = query.trimmed();
+    if (q.isEmpty())
+        return m_projects;
+    const QStringList inText = m_store.sessionsContaining(q);
+    QVariantList out;
+    for (const QVariant &pv : m_projects) {
+        QVariantMap p = pv.toMap();
+        QList<std::pair<int, QVariantMap>> hits;
+        for (const QVariant &sv : p.value("sessions").toList()) {
+            QVariantMap s = sv.toMap();
+            const int score = fuzzyScore(q, s.value("title").toString());
+            const bool text = inText.contains(s.value("id").toString());
+            if (score < 0 && !text)
+                continue;
+            s.insert("match", score >= 0 ? "title" : "text");
+            hits.append({score >= 0 ? score + 1000 : 0, s}); // titles before message text
+        }
+        if (hits.isEmpty())
+            continue;
+        std::stable_sort(hits.begin(), hits.end(),
+                         [](const auto &a, const auto &b) { return a.first > b.first; });
+        QVariantList sessions;
+        for (const auto &h : std::as_const(hits))
+            sessions.append(h.second);
+        p.insert("sessions", sessions);
+        p.insert("expanded", true);
+        out.append(p);
+    }
+    return out;
 }
 
 QAbstractItemModel *SessionManager::transcript()

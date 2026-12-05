@@ -11,6 +11,14 @@ Rectangle {
     signal settingsRequested()
     signal addProjectRequested()
 
+    // Search (Ctrl+P): titles fuzzy, message text as is; a short pause while typing.
+    property string query: ""
+    Timer { id: searchTimer; interval: 120; onTriggered: root.query = searchField.text.trim() }
+    readonly property var shownProjects: {
+        Workspace.projects // follows renames, new sessions, running state
+        return query.length > 0 ? Sessions.searchSessions(query) : Workspace.projects
+    }
+
     Rectangle {
         anchors.right: parent.right
         width: 1
@@ -99,10 +107,14 @@ Rectangle {
                 }
             }
             SxTextField {
+                id: searchField
                 Layout.fillWidth: true
                 iconName: "search"
                 placeholderText: qsTr("Search sessions")
                 shortcut: "Ctrl+P"
+                Keys.onEscapePressed: { text = ""; focus = false }
+                onTextChanged: searchTimer.restart()
+                Shortcut { sequence: "Ctrl+P"; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
             }
         }
 
@@ -150,8 +162,17 @@ Rectangle {
                     onClicked: root.addProjectRequested()
                 }
 
+                // While searching: matching sessions (title or message text), projects expanded.
+                SidebarRow {
+                    visible: root.query.length > 0 && root.shownProjects.length === 0
+                    width: tree.width
+                    iconName: "search"
+                    text: qsTr("No sessions match")
+                    enabled: false
+                }
+
                 Repeater {
-                    model: Workspace.projects
+                    model: root.shownProjects
                     delegate: Column {
                         id: projectBlock
                         required property var modelData
@@ -197,7 +218,7 @@ Rectangle {
 
                         // Draft row while composing a new session in this project.
                         SessionRow {
-                            visible: projectBlock.modelData.expanded
+                            visible: projectBlock.modelData.expanded && root.query.length === 0
                                      && Workspace.currentProjectId === projectBlock.modelData.id
                                      && Workspace.currentSessionId === ""
                             width: parent.width
@@ -211,6 +232,7 @@ Rectangle {
                         Repeater {
                             model: projectBlock.modelData.expanded ? projectBlock.modelData.sessions : []
                             delegate: SessionRow {
+                                id: sessionRow
                                 required property var modelData
                                 required property int index
                                 width: projectBlock.width
@@ -221,12 +243,19 @@ Rectangle {
                                 active: Workspace.currentSessionId === modelData.id
                                 last: index === projectBlock.modelData.sessions.length - 1
                                 onClicked: Workspace.openSession(modelData.id)
+                                onRenamed: (title) => Sessions.renameSession(modelData.id, title)
                                 TapHandler {
                                     acceptedButtons: Qt.RightButton
                                     onTapped: sessionMenu.popup()
                                 }
                                 SxMenu {
                                     id: sessionMenu
+                                    SxMenuItem {
+                                        text: qsTr("Rename")
+                                        iconName: "pencil"
+                                        onTriggered: sessionRow.startRename()
+                                    }
+                                    SxMenuSeparator {}
                                     SxMenuItem {
                                         text: qsTr("Delete session")
                                         iconName: "trash"

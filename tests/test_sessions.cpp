@@ -224,6 +224,35 @@ private slots:
         QCOMPARE(sm2.transcript()->rowCount(), 6);
     }
 
+    void renameAndSearch()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        QVERIFY(sm.send("fix the 100% width bug in the sidebar"));
+        QVERIFY(waitIdle(sm));
+        const QString id = sm.currentSessionId();
+        sm.renameSession(id, "  Sidebar   layout ");
+        QCOMPARE(sm.projects()[0].toMap()["sessions"].toList()[0].toMap()["title"].toString(),
+                 QString("Sidebar layout"));
+        sm.renameSession(id, "   "); // empty keeps the title
+        QCOMPARE(SessionStore(env.db.connectionName()).session(id)->title,
+                 QString("Sidebar layout"));
+
+        const auto sessionsOf = [&sm](const QString &q) {
+            const QVariantList ps = sm.searchSessions(q);
+            return ps.isEmpty() ? QVariantList{} : ps[0].toMap()["sessions"].toList();
+        };
+        QCOMPARE(sessionsOf("sdbr").size(), 1); // fuzzy title
+        QCOMPARE(sessionsOf("sdbr")[0].toMap()["match"].toString(), QString("title"));
+        QCOMPARE(sessionsOf("100% width")[0].toMap()["match"].toString(), QString("text"));
+        QVERIFY(sm.searchSessions("nothing like this").isEmpty());
+        QVERIFY(sm.searchSessions("10_%").isEmpty()); // LIKE wildcards are literal
+        QCOMPARE(sm.searchSessions("").size(), sm.projects().size());
+    }
+
     void historyStartsAtCompactBoundary()
     {
         auto msg = [](int seq, const char *role, const QJsonArray &content) {
