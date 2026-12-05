@@ -54,12 +54,16 @@ QtObject {
 
     // --- Run settings chosen in the composer -------------------------------
     readonly property string model: Sessions.model
-    // The chosen level, or the nearest lower one the model takes (what a turn runs with).
+    // The chosen level, or the nearest lower one the model takes (what a turn runs with);
+    // "off" where the model can switch thinking off, "on" for an on/off model.
     readonly property string effort: {
+        const offered = (id) => efforts.some(e => e.id === id)
+        if (Sessions.effort === "off" && offered("off")) return "off"
+        if (thinking.kind === "toggle") return "on"
         const all = allEfforts.map(e => e.id)
         for (let i = all.indexOf(Sessions.effort); i >= 0; --i)
-            if (efforts.some(e => e.id === all[i])) return all[i]
-        return Sessions.effort
+            if (offered(all[i])) return all[i]
+        return offered("high") ? "high" : efforts.length > 0 ? efforts[0].id : Sessions.effort
     }
     readonly property string permission: Sessions.permission
 
@@ -74,21 +78,34 @@ QtObject {
         return out
     }
 
-    // Levels the current model takes (all of them when its source does not say).
-    readonly property var efforts: modelInfo && modelInfo.efforts.length > 0
-        ? allEfforts.filter(e => modelInfo.efforts.indexOf(e.id) >= 0) : allEfforts
+    // How the current model thinks (from its source): {kind: levels | toggle | fixed | none,
+    // off: can be switched off}. A model the sources say nothing about offers all levels.
+    readonly property var thinking: modelInfo && modelInfo.thinking ? modelInfo.thinking
+        : ({ kind: modelInfo && modelInfo.noEffort === true ? "none" : "levels", off: false })
+    // The choices of the Thinking chip: the model's levels, or On; then Off where possible.
+    readonly property var efforts: {
+        let list = []
+        if (thinking.kind === "levels")
+            list = modelInfo && modelInfo.efforts.length > 0
+                ? allEfforts.filter(e => modelInfo.efforts.indexOf(e.id) >= 0) : allEfforts
+        else if (thinking.kind === "toggle")
+            list = [{ id: "on", label: qsTr("On"), hint: qsTr("Thinks before it answers"), icon: "gauge-high" }]
+        if (thinking.off)
+            list = list.concat([{ id: "off", label: qsTr("Off"), hint: qsTr("Answers without thinking"), icon: "gauge-off" }])
+        return list
+    }
     readonly property var allEfforts: [
-        { id: "low",    label: qsTr("Low"),        hint: qsTr("Quick answers, small edits") },
-        { id: "medium", label: qsTr("Medium"),     hint: qsTr("Everyday changes") },
-        { id: "high",   label: qsTr("High"),       hint: qsTr("Multi-file work, recommended") },
-        { id: "xhigh",  label: qsTr("Extra high"), hint: qsTr("Hard bugs, refactors") },
-        { id: "max",    label: qsTr("Max"),        hint: qsTr("Slowest, most thorough") }
+        { id: "low",    label: qsTr("Low"),        hint: qsTr("Quick answers, small edits"),   icon: "gauge-low" },
+        { id: "medium", label: qsTr("Medium"),     hint: qsTr("Everyday changes"),             icon: "gauge-medium" },
+        { id: "high",   label: qsTr("High"),       hint: qsTr("Multi-file work, recommended"), icon: "gauge-high" },
+        { id: "xhigh",  label: qsTr("Extra high"), hint: qsTr("Hard bugs, refactors"),         icon: "gauge-xhigh" },
+        { id: "max",    label: qsTr("Max"),        hint: qsTr("Slowest, most thorough"),       icon: "gauge-max" }
     ]
     readonly property var permissions: [
-        { id: "ask",  label: qsTr("Ask before edits"), hint: qsTr("Approve every file change and command") },
-        { id: "auto", label: qsTr("Auto-edit"),        hint: qsTr("Edit files freely, ask before commands") },
-        { id: "plan", label: qsTr("Plan only"),        hint: qsTr("Read and propose, change nothing") },
-        { id: "full", label: qsTr("Full auto"),        hint: qsTr("No prompts. Use in a worktree") }
+        { id: "ask",  label: qsTr("Ask before edits"), hint: qsTr("Approve every file change and command"), icon: "shield" },
+        { id: "auto", label: qsTr("Auto-edit"),        hint: qsTr("Edit files freely, ask before commands"), icon: "pencil" },
+        { id: "plan", label: qsTr("Plan only"),        hint: qsTr("Read and propose, change nothing"),       icon: "plan" },
+        { id: "full", label: qsTr("Full auto"),        hint: qsTr("No prompts. Use in a worktree"),          icon: "zap" }
     ]
 
     // Messages sent from the composer (newest last), for Up in an empty composer.

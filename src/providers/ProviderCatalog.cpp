@@ -11,19 +11,29 @@ QList<ProviderSpec> providerSpecs()
                     QString check, QString keyUrl, QString placeholder, AuthStyle auth) {
         ProviderSpec p;
         p.kind = ProviderKind::Model;
-        p.id = id; p.name = name; p.logo = logo; p.baseUrl = base; p.modelsPath = models;
-        p.keyCheckPath = check; p.keyUrl = keyUrl; p.keyPlaceholder = placeholder; p.auth = auth;
+        p.id = id;
+        p.name = name;
+        p.logo = logo;
+        p.baseUrl = base;
+        p.modelsPath = models;
+        p.keyCheckPath = check;
+        p.keyUrl = keyUrl;
+        p.keyPlaceholder = placeholder;
+        p.auth = auth;
         return p;
     };
     QList<ProviderSpec> s;
-    s.append(model("anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "/v1/models", "",
-                   "https://console.anthropic.com/settings/keys", "sk-ant-…", AuthStyle::AnthropicKey));
+    s.append(model("anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "/v1/models",
+                   "", "https://console.anthropic.com/settings/keys", "sk-ant-…",
+                   AuthStyle::AnthropicKey));
     s.append(model("openai", "OpenAI", "", "https://api.openai.com", "/v1/models", "",
                    "https://platform.openai.com/api-keys", "sk-…", AuthStyle::Bearer));
-    s.append(model("google", "Google Gemini", "googlegemini", "https://generativelanguage.googleapis.com",
-                   "/v1beta/models", "", "https://aistudio.google.com/apikey", "AIza…", AuthStyle::GoogleKey));
-    s.append(model("openrouter", "OpenRouter", "openrouter", "https://openrouter.ai", "/api/v1/models",
-                   "/api/v1/key", "https://openrouter.ai/settings/keys", "sk-or-…", AuthStyle::Bearer));
+    s.append(model("google", "Google Gemini", "googlegemini",
+                   "https://generativelanguage.googleapis.com", "/v1beta/models", "",
+                   "https://aistudio.google.com/apikey", "AIza…", AuthStyle::GoogleKey));
+    s.append(model("openrouter", "OpenRouter", "openrouter", "https://openrouter.ai",
+                   "/api/v1/models", "/api/v1/key", "https://openrouter.ai/settings/keys",
+                   "sk-or-…", AuthStyle::Bearer));
     s.append(model("mistral", "Mistral AI", "mistralai", "https://api.mistral.ai", "/v1/models", "",
                    "https://console.mistral.ai/api-keys", "", AuthStyle::Bearer));
     s.append(model("xai", "xAI", "", "https://api.x.ai", "/v1/models", "", "https://console.x.ai",
@@ -33,8 +43,8 @@ QList<ProviderSpec> providerSpecs()
     s.append(model("groq", "Groq", "", "https://api.groq.com", "/openai/v1/models", "",
                    "https://console.groq.com/keys", "gsk_…", AuthStyle::Bearer));
     {
-        ProviderSpec o = model("ollama", "Ollama", "ollama", "http://127.0.0.1:11434", "/api/tags", "",
-                               "https://ollama.com/download", "", AuthStyle::None);
+        ProviderSpec o = model("ollama", "Ollama", "ollama", "http://127.0.0.1:11434", "/api/tags",
+                               "", "https://ollama.com/download", "", AuthStyle::None);
         o.local = true;
         o.urlConfigurable = true;
         s.append(o);
@@ -42,9 +52,9 @@ QList<ProviderSpec> providerSpecs()
 
     // OpenAI-compatible chat endpoints (Anthropic and Gemini use their own APIs).
     const QList<QPair<QString, QString>> chatPaths = {
-        {"openai", "/v1/chat/completions"},   {"openrouter", "/api/v1/chat/completions"},
-        {"mistral", "/v1/chat/completions"},  {"xai", "/v1/chat/completions"},
-        {"deepseek", "/chat/completions"},    {"groq", "/openai/v1/chat/completions"},
+        {"openai", "/v1/chat/completions"},  {"openrouter", "/api/v1/chat/completions"},
+        {"mistral", "/v1/chat/completions"}, {"xai", "/v1/chat/completions"},
+        {"deepseek", "/chat/completions"},   {"groq", "/openai/v1/chat/completions"},
         {"ollama", "/v1/chat/completions"},
     };
     for (ProviderSpec &p : s)
@@ -57,8 +67,14 @@ QList<ProviderSpec> providerSpecs()
                      QByteArray body, AuthStyle auth, QByteArray header, QString keyUrl) {
         ProviderSpec p;
         p.kind = ProviderKind::Search;
-        p.id = id; p.name = name; p.baseUrl = base; p.keyCheckPath = check;
-        p.checkMethod = method; p.checkBody = body; p.auth = auth; p.keyHeader = header;
+        p.id = id;
+        p.name = name;
+        p.baseUrl = base;
+        p.keyCheckPath = check;
+        p.checkMethod = method;
+        p.checkBody = body;
+        p.auth = auth;
+        p.keyHeader = header;
         p.keyUrl = keyUrl;
         return p;
     };
@@ -82,8 +98,8 @@ QList<ProviderSpec> providerSpecs()
         s.append(x);
     }
     {
-        ProviderSpec d = search("duckduckgo", "DuckDuckGo", "https://html.duckduckgo.com", "", "GET", {},
-                                AuthStyle::None, {}, "");
+        ProviderSpec d = search("duckduckgo", "DuckDuckGo", "https://html.duckduckgo.com", "",
+                                "GET", {}, AuthStyle::None, {}, "");
         s.append(d);
     }
     return s;
@@ -141,9 +157,9 @@ bool supported(const QJsonObject &o, const QString &key)
 // speech and image models that a coding agent cannot use.
 bool looksNonChat(const QString &id)
 {
-    static const char *markers[] = {"embedding", "whisper", "tts", "dall-e", "moderation",
-                                    "transcribe", "image", "audio", "realtime", "babbage", "davinci",
-                                    "omni-moderation", "sora"};
+    static const char *markers[] = {
+        "embedding", "whisper",  "tts",     "dall-e",  "moderation",      "transcribe", "image",
+        "audio",     "realtime", "babbage", "davinci", "omni-moderation", "sora"};
     const QString l = id.toLower();
     for (const char *m : markers)
         if (l.contains(QLatin1String(m)))
@@ -165,7 +181,8 @@ ModelInfo parseModel(const QJsonObject &m)
     const QJsonObject thinking = caps.value("thinking").toObject();
     const QJsonObject types = thinking.value("types").toObject();
     if (supported(types, "adaptive"))
-        info.thinking = ThinkingMode::AdaptiveOnly;
+        info.thinking =
+            supported(types, "disabled") ? ThinkingMode::AdaptiveOrOff : ThinkingMode::AdaptiveOnly;
     else if (supported(types, "enabled"))
         info.thinking = ThinkingMode::Budget;
     const QJsonObject effort = caps.value("effort").toObject();
@@ -208,7 +225,8 @@ QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, 
             info.displayName = m.value("displayName").toString(info.id);
             info.contextWindow = m.value("inputTokenLimit").toInteger();
             info.maxOutputTokens = m.value("outputTokenLimit").toInteger();
-            info.thinking = m.value("thinking").toBool() ? ThinkingMode::AdaptiveOrOff : ThinkingMode::None;
+            info.thinking =
+                m.value("thinking").toBool() ? ThinkingMode::AdaptiveOrOff : ThinkingMode::None;
             out.append(info);
         }
         if (nextCursor)
@@ -245,7 +263,8 @@ QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, 
             info.pricing.input = pricing.value("prompt").toString().toDouble() * 1e6;
             info.pricing.output = pricing.value("completion").toString().toDouble() * 1e6;
             info.pricing.cacheRead = pricing.value("input_cache_read").toString().toDouble() * 1e6;
-            info.pricing.cacheWrite = pricing.value("input_cache_write").toString().toDouble() * 1e6;
+            info.pricing.cacheWrite =
+                pricing.value("input_cache_write").toString().toDouble() * 1e6;
             info.pricingKnown = true;
             // Reasoning effort only where OpenRouter says the model accepts it.
             if (m.value("supported_parameters").toArray().contains(QJsonValue("reasoning"))) {
@@ -269,13 +288,21 @@ QJsonObject modelToJson(const ModelInfo &m)
     QJsonArray efforts;
     for (const QString &e : m.effortLevels)
         efforts.append(e);
-    return {{"id", m.id}, {"provider", m.provider}, {"displayName", m.displayName},
-            {"contextWindow", m.contextWindow}, {"maxOutputTokens", m.maxOutputTokens},
-            {"thinking", int(m.thinking)}, {"supportsEffort", m.supportsEffort},
-            {"effortLevels", efforts}, {"supportsVision", m.supportsVision},
-            {"supportsCaching", m.supportsCaching}, {"pricingKnown", m.pricingKnown},
-            {"priceIn", m.pricing.input}, {"priceOut", m.pricing.output},
-            {"priceCacheRead", m.pricing.cacheRead}, {"priceCacheWrite", m.pricing.cacheWrite}};
+    return {{"id", m.id},
+            {"provider", m.provider},
+            {"displayName", m.displayName},
+            {"contextWindow", m.contextWindow},
+            {"maxOutputTokens", m.maxOutputTokens},
+            {"thinking", int(m.thinking)},
+            {"supportsEffort", m.supportsEffort},
+            {"effortLevels", efforts},
+            {"supportsVision", m.supportsVision},
+            {"supportsCaching", m.supportsCaching},
+            {"pricingKnown", m.pricingKnown},
+            {"priceIn", m.pricing.input},
+            {"priceOut", m.pricing.output},
+            {"priceCacheRead", m.pricing.cacheRead},
+            {"priceCacheWrite", m.pricing.cacheWrite}};
 }
 
 ModelInfo modelFromJson(const QJsonObject &o)

@@ -2,9 +2,10 @@
 #include <QJsonDocument>
 #include <QtTest>
 
+#include "app/ProvidersController.h"
+#include "providers/ProviderCatalog.h"
 #include "providers/SseParser.h"
 #include "providers/anthropic/AnthropicDecoder.h"
-#include "providers/ProviderCatalog.h"
 #include "providers/anthropic/AnthropicRequest.h"
 
 using namespace skyrix;
@@ -65,7 +66,8 @@ private slots:
         QCOMPARE(thinking.value("type").toString(), QStringLiteral("thinking"));
         QCOMPARE(thinking.value("thinking").toString(), QString()); // display omitted
         QCOMPARE(thinking.value("signature").toString(), QStringLiteral("EqQBCkYIBxgCKkA"));
-        QCOMPARE(content[1].toObject().value("text").toString(), QStringLiteral("Let me read the file — ok."));
+        QCOMPARE(content[1].toObject().value("text").toString(),
+                 QStringLiteral("Let me read the file — ok."));
         QCOMPARE(content[2].toObject().value("input").toObject().value("path").toString(),
                  QStringLiteral("src/main.cpp"));
         QCOMPARE(content[3].toObject().value("type").toString(), QStringLiteral("future_block"));
@@ -77,9 +79,14 @@ private slots:
         anthropic::Decoder d;
         SseParser p;
         const QByteArray partial =
-            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"usage\":{}}}\n\n"
-            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"
-            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"hmm\"}}\n\n";
+            "event: message_start\ndata: "
+            "{\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"usage\":{}}}\n\n"
+            "event: content_block_start\ndata: "
+            "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":"
+            "\"thinking\",\"thinking\":\"\"}}\n\n"
+            "event: content_block_delta\ndata: "
+            "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\","
+            "\"thinking\":\"hmm\"}}\n\n";
         for (const auto &e : p.feed(partial))
             d.consume(e);
         QVERIFY(!d.finished());
@@ -100,15 +107,21 @@ private slots:
         const auto before = [&] {
             SseParser q;
             QList<AgentEvent> out;
-            for (const auto &e : q.feed("event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n"))
+            for (const auto &e : q.feed("event: error\ndata: "
+                                        "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_"
+                                        "error\",\"message\":\"Overloaded\"}}\n\n"))
                 out += early.consume(e);
             return out;
         }();
         QCOMPARE(before.size(), 1);
         QVERIFY(before[0].retryable);
 
-        run("event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n");
-        const auto after = run("event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n");
+        run("event: content_block_start\ndata: "
+            "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\","
+            "\"text\":\"\"}}\n\n");
+        const auto after = run("event: error\ndata: "
+                               "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\","
+                               "\"message\":\"Overloaded\"}}\n\n");
         QCOMPARE(after.size(), 1);
         QCOMPARE(after[0].type, Type::Error);
         QCOMPARE(after[0].errorType, QStringLiteral("overloaded_error"));
@@ -151,20 +164,51 @@ private slots:
         QCOMPARE(thinking.value("type").toString(), QStringLiteral("adaptive"));
         QVERIFY(!thinking.contains("budget_tokens"));
         QCOMPARE(thinking.value("display").toString(), QStringLiteral("summarized"));
-        QCOMPARE(body.value("output_config").toObject().value("effort").toString(), QStringLiteral("xhigh"));
-        QCOMPARE(body.value("cache_control").toObject().value("type").toString(), QStringLiteral("ephemeral"));
-        QVERIFY(body.value("tools").toArray()[0].toObject().value("eager_input_streaming").toBool());
+        QCOMPARE(body.value("output_config").toObject().value("effort").toString(),
+                 QStringLiteral("xhigh"));
+        QCOMPARE(body.value("cache_control").toObject().value("type").toString(),
+                 QStringLiteral("ephemeral"));
+        QVERIFY(
+            body.value("tools").toArray()[0].toObject().value("eager_input_streaming").toBool());
 
         // Unknown effort falls back to an explicit valid level, never omitted.
         r.effort = "turbo";
         const QJsonObject b2 = anthropic::buildBody(r, opus);
-        QCOMPARE(b2.value("output_config").toObject().value("effort").toString(), QStringLiteral("high"));
+        QCOMPARE(b2.value("output_config").toObject().value("effort").toString(),
+                 QStringLiteral("high"));
 
         // Model without effort / adaptive support: neither field is sent.
         const QJsonObject b3 = anthropic::buildBody(r, models[1]);
         QVERIFY(!b3.contains("output_config"));
         QVERIFY(!b3.contains("thinking"));
         QCOMPARE(b3.value("max_tokens").toInteger(), 64000);
+
+        // "off": disabled only where the model allows it; an adaptive-only model keeps it.
+        r.effort = "off";
+        QCOMPARE(
+            anthropic::buildBody(r, opus).value("thinking").toObject().value("type").toString(),
+            QStringLiteral("adaptive"));
+        ModelInfo optional = opus;
+        optional.thinking = ThinkingMode::AdaptiveOrOff;
+        const QJsonObject b4 = anthropic::buildBody(r, optional);
+        QCOMPARE(b4.value("thinking").toObject().value("type").toString(),
+                 QStringLiteral("disabled"));
+        QVERIFY(!b4.contains("output_config"));
+
+        // What the composer offers for each kind of model.
+        QCOMPARE(ProvidersController::thinkingOf(opus, "anthropic").value("kind").toString(),
+                 QString("levels"));
+        QVERIFY(!ProvidersController::thinkingOf(opus, "anthropic").value("off").toBool());
+        QVERIFY(ProvidersController::thinkingOf(optional, "anthropic").value("off").toBool());
+        ModelInfo toggle = optional;
+        toggle.supportsEffort = false;
+        toggle.effortLevels.clear();
+        QCOMPARE(ProvidersController::thinkingOf(toggle, "anthropic").value("kind").toString(),
+                 QString("toggle"));
+        QCOMPARE(ProvidersController::thinkingOf(toggle, "google").value("kind").toString(),
+                 QString("fixed")); // only the Anthropic request can switch it off
+        QCOMPARE(ProvidersController::thinkingOf(models[1], "anthropic").value("kind").toString(),
+                 QString("none"));
     }
 
     void headersNeverContainKey()

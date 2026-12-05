@@ -9,9 +9,9 @@ QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
     QJsonObject body;
     body.insert("model", request.model);
     body.insert("stream", true);
-    body.insert("max_tokens", qMin(request.maxTokens, model.maxOutputTokens > 0
-                                                          ? model.maxOutputTokens
-                                                          : request.maxTokens));
+    body.insert("max_tokens",
+                qMin(request.maxTokens,
+                     model.maxOutputTokens > 0 ? model.maxOutputTokens : request.maxTokens));
     body.insert("messages", request.messages);
 
     if (!request.system.isEmpty())
@@ -21,21 +21,27 @@ QJsonObject buildBody(const ChatRequest &request, const ModelInfo &model)
     if (model.supportsCaching)
         body.insert("cache_control", QJsonObject{{"type", "ephemeral"}});
 
-    switch (model.thinking) {
-    case ThinkingMode::AdaptiveOnly:
-    case ThinkingMode::AdaptiveOrOff: {
-        QJsonObject thinking{{"type", "adaptive"}};
-        if (request.showThinking)
-            thinking.insert("display", "summarized");
-        body.insert("thinking", thinking);
-        break;
-    }
-    case ThinkingMode::Budget:
-    case ThinkingMode::None:
-        break;
-    }
+    // "off": thinking switched off in the composer, where the model allows it.
+    const bool off =
+        request.effort == QLatin1String("off") && model.thinking == ThinkingMode::AdaptiveOrOff;
+    if (off)
+        body.insert("thinking", QJsonObject{{"type", "disabled"}});
+    else
+        switch (model.thinking) {
+        case ThinkingMode::AdaptiveOnly:
+        case ThinkingMode::AdaptiveOrOff: {
+            QJsonObject thinking{{"type", "adaptive"}};
+            if (request.showThinking)
+                thinking.insert("display", "summarized");
+            body.insert("thinking", thinking);
+            break;
+        }
+        case ThinkingMode::Budget:
+        case ThinkingMode::None:
+            break;
+        }
 
-    if (model.supportsEffort) {
+    if (model.supportsEffort && !off) {
         QString effort = request.effort;
         if (!model.effortLevels.contains(effort))
             effort = model.effortLevels.contains("high") ? QStringLiteral("high")

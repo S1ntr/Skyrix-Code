@@ -266,14 +266,36 @@ Rectangle {
                 currentId: Workspace.model
                 onPicked: (id) => Sessions.model = id
             }
+            // Thinking as the model has it: its levels (the gauge fills up to the level), On/Off,
+            // or only a mark when it always thinks; nothing when it does not.
             SxChoiceChip {
-                visible: !Workspace.modelInfo || Workspace.modelInfo.noEffort !== true
+                visible: Workspace.efforts.length > 1
                 compact: root.width < 520
                 title: qsTr("Thinking")
                 iconName: "gauge"
                 options: Workspace.efforts
                 currentId: Workspace.effort
                 onPicked: (id) => Sessions.effort = id
+            }
+            Item {
+                visible: Workspace.efforts.length <= 1 && Workspace.thinking.kind !== "none"
+                implicitWidth: fixedRow.implicitWidth + 2 * Theme.spaceSm
+                implicitHeight: Theme.sizeControlSm + 2
+                Row {
+                    id: fixedRow
+                    anchors.centerIn: parent
+                    spacing: Theme.spaceXs + 1
+                    SxIcon { name: "gauge-high"; size: Theme.sizeIconSm; color: Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                    SxLabel {
+                        visible: root.width >= 520
+                        text: qsTr("Thinking")
+                        font.pixelSize: Theme.fontSizeSm
+                        color: Theme.textSecondary
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+                HoverHandler { id: fixedHover }
+                SxToolTip { visible: fixedHover.hovered; text: qsTr("This model always thinks before it answers") }
             }
             SxChoiceChip {
                 compact: root.narrow
