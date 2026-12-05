@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import Skyrix
@@ -324,7 +325,7 @@ Flickable {
                 fileMode: FileDialog.SaveFile
                 defaultSuffix: "csv"
                 nameFilters: [qsTr("CSV files (*.csv)")]
-                currentFile: "file:///skyrix-usage-" + Qt.formatDate(new Date(), "yyyy-MM-dd") + ".csv"
+                currentFile: StandardPaths.writableLocation(StandardPaths.DocumentsLocation) + "/skyrix-usage-" + Qt.formatDate(new Date(), "yyyy-MM-dd") + ".csv"
                 onAccepted: {
                     if (Stats.exportCsv(page.days, selectedFile))
                         Workspace.toastRequested(qsTr("Usage exported"), "success")

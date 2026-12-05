@@ -21,8 +21,8 @@ StatsController::StatsController(QString dbConnection, QObject *parent)
 }
 
 namespace {
-const QString kBudgetKey = QStringLiteral("usage.budget");
-const QString kWarnedKey = QStringLiteral("usage.budget.warned"); // "yyyy-MM:<level>"
+constexpr QLatin1StringView kBudgetKey("usage.budget");
+constexpr QLatin1StringView kWarnedKey("usage.budget.warned"); // "yyyy-MM:<level>"
 QDateTime monthStart()
 {
     const QDate today = QDate::currentDate();
