@@ -1,9 +1,11 @@
 #include "app/LanguageController.h"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QLibraryInfo>
 #include <QProcess>
 #include <QTranslator>
+#include <QWindow>
 
 #include "core/SessionStore.h"
 
@@ -85,8 +87,13 @@ QString LanguageController::install(const QString &id)
 void LanguageController::restart()
 {
     const QStringList args = QCoreApplication::arguments().mid(1); // without the program
-    if (QProcess::startDetached(QCoreApplication::applicationFilePath(), args))
-        QCoreApplication::quit();
+    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), args))
+        return;
+    // Closing the windows (not quit()) lets them save their state as on any close; the app
+    // ends with its last window.
+    for (QWindow *w : QGuiApplication::topLevelWindows())
+        w->close();
+    QCoreApplication::quit(); // in case no window was open
 }
 
 } // namespace skyrix

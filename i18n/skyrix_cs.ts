@@ -2902,6 +2902,14 @@
         <source>Restart now</source>
         <translation>Restartovat</translation>
     </message>
+    <message numerus="yes">
+        <source>An agent is working in %n session(s). Restarting stops it.</source>
+        <translation><numerusform>Agent pracuje v %n relaci. Restart ho zastaví.</numerusform><numerusform>Agent pracuje v %n relacích. Restart ho zastaví.</numerusform><numerusform>Agent pracuje v %n relacích. Restart ho zastaví.</numerusform></translation>
+    </message>
+    <message>
+        <source>Restart anyway</source>
+        <translation>Přesto restartovat</translation>
+    </message>
 </context>
 <context>
     <name>SideChatPanel</name>

@@ -107,6 +107,13 @@
     </message>
 </context>
 <context>
+    <name>SettingsDialog</name>
+    <message numerus="yes">
+        <source>An agent is working in %n session(s). Restarting stops it.</source>
+        <translation><numerusform>An agent is working in %n session. Restarting stops it.</numerusform><numerusform>Agents are working in %n sessions. Restarting stops them.</numerusform></translation>
+    </message>
+</context>
+<context>
     <name>SkillsPage</name>
     <message numerus="yes">
         <source>%n file(s)</source>

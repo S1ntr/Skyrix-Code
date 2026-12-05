@@ -102,6 +102,8 @@ public:
     QString currentSessionId() const { return m_currentSession; }
     QAbstractItemModel *transcript();
     bool running() const;
+    // Sessions whose agent is working now (all of them, not just the current one).
+    Q_INVOKABLE int activeRunCount() const { return int(m_runs.size()); }
     QString status() const;
     bool canRetry() const;
     QVariantList queue() const;

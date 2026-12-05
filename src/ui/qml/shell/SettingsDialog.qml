@@ -432,17 +432,29 @@ T.Dialog {
                     }
                 }
                 RowLayout {
+                    id: restartRow
+                    // A restart stops agents at work: say so first.
+                    property int working: 0
                     visible: Language.restartNeeded
                     width: parent.width
                     spacing: Theme.spaceMd
                     SxLabel {
                         Layout.fillWidth: true
-                        text: qsTr("Restart Skyrix Code to switch the language.")
-                        secondary: true
+                        text: restartRow.working > 0
+                              ? qsTr("An agent is working in %n session(s). Restarting stops it.", "", restartRow.working)
+                              : qsTr("Restart Skyrix Code to switch the language.")
+                        color: restartRow.working > 0 ? Theme.warning : Theme.textSecondary
                         wrapMode: Text.Wrap
                         elide: Text.ElideNone
                     }
-                    SxButton { text: qsTr("Restart now"); onClicked: Language.restart() }
+                    SxButton {
+                        text: restartRow.working > 0 ? qsTr("Restart anyway") : qsTr("Restart now")
+                        onClicked: {
+                            const n = Sessions.activeRunCount()
+                            if (n > 0 && restartRow.working === 0) restartRow.working = n
+                            else Language.restart()
+                        }
+                    }
                 }
             }
 
