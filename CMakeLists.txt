@@ -235,10 +235,13 @@ target_include_directories(skyrix_code PRIVATE src/ui)
 target_link_libraries(skyrix_code PRIVATE skyrix_core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 # TextViewport reaches into Qt Quick's text edit (no public API for its viewport refresh).
 target_link_libraries(skyrix_code PRIVATE Qt6::QuickPrivate)
-# Built-in Agent Skills (our own, MIT): a real folder next to the executable, so skill
-# files and scripts have paths the agent can use.
-add_custom_command(TARGET skyrix_code POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/skills $<TARGET_FILE_DIR:skyrix_code>/skills)
+# Built-in Agent Skills (ours and bundled ones, see skills/THIRD_PARTY.md): a real folder next
+# to the executable, so skill files and scripts have paths the agent can use. Copied on every
+# build (only what changed), not just when the executable relinks.
+add_custom_target(skyrix_skills ALL
+  COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/skills $<TARGET_FILE_DIR:skyrix_code>/skills
+  COMMENT "Built-in skills")
+add_dependencies(skyrix_code skyrix_skills)
 if(TARGET Qt6::WebEngineQuick)
   target_link_libraries(skyrix_code PRIVATE Qt6::WebEngineQuick)
   target_compile_definitions(skyrix_code PRIVATE SKYRIX_HAS_WEBENGINE)
