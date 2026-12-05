@@ -680,7 +680,7 @@ Flickable {
                     SxIcon { anchors.verticalCenter: parent.verticalCenter; name: "message"; size: Theme.sizeIconSm; color: Theme.textMuted }
                     SxLabel {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: rl.d && rl.d.icon === "side" ? qsTr("From the side chat") : qsTr("From the main agent")
+                        text: !rl.d ? "" : rl.d.icon === "side" ? qsTr("From the side chat") : rl.d.icon === "agent" ? qsTr("From a subagent") : qsTr("From the main agent")
                         muted: true
                         font.pixelSize: Theme.fontSizeXs
                         font.weight: Theme.fontWeightMedium

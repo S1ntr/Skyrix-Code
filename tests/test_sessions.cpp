@@ -751,6 +751,43 @@ private slots:
         QVERIFY(!store.childSession(sm.currentSessionId())); // not a side chat
     }
 
+    void backgroundSubagentReportsAsMessage()
+    {
+        Env env;
+        env.server.enqueue(toolTurn("toolu_b", "agent",
+                                    {{"description", "Look around"},
+                                     {"prompt", "Summarise the project."},
+                                     {"background", true}}));
+        // The main agent goes on, the subagent answers, then the main agent reads the report
+        // (all plain text turns: their order does not matter).
+        for (int i = 0; i < 3; ++i)
+            env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("look around in the background"));
+        QVERIFY(QTest::qWaitFor([&] { return env.server.requests().size() >= 4 && !sm.running(); },
+                                10000));
+        // The tool answered at once with the handle.
+        const QString all = QString::fromUtf8(env.server.requests()[1].body) +
+                            QString::fromUtf8(env.server.requests()[2].body);
+        QVERIFY2(all.contains("Started subagent a1"), qPrintable(all.left(400)));
+        // The report came back as a message to the main agent.
+        const QString last = QString::fromUtf8(env.server.requests()[3].body);
+        QVERIFY2(last.contains("Subagent a1") && last.contains("Hello there."),
+                 qPrintable(last.right(400)));
+        const QVariantList agents = sm.agents();
+        QCOMPARE(agents.size(), 1);
+        const QVariantMap a = agents.first().toMap();
+        QCOMPARE(a["handle"].toString(), QStringLiteral("a1"));
+        QCOMPARE(a["state"].toString(), QStringLiteral("done"));
+        QCOMPARE(a["report"].toString(), QStringLiteral("Hello there."));
+        // The user renames it; stopping an ended one is refused.
+        QVERIFY(sm.agentAction(a["id"].toString(), "rename", "Project tour"));
+        QCOMPARE(sm.agents().first().toMap()["title"].toString(), QStringLiteral("Project tour"));
+        QVERIFY(!sm.agentAction(a["id"].toString(), "stop"));
+    }
+
     void toolLoopRunsAndContinues()
     {
         Env env;
@@ -771,7 +808,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 14); // + shell_output, shell_kill, todo and agent
+                 15); // + shell_output, shell_kill, todo, agent and agent_control
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
@@ -1077,7 +1114,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 11); // read tools, web, ask_user, shell_output, todo, submit_plan, agent
+                 12); // read tools, web, ask_user, shell_output, todo, submit_plan, agents
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(

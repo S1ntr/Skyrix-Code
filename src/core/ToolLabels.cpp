@@ -55,6 +55,7 @@ const QHash<QString, Entry> &table()
         add({"send_to_main"}, {"Wrote to the main agent", "Writing to the main agent", false});
         add({"toolsearch"}, {"Loaded tools", "Loading tools", false});
         add({"task", "agent"}, {"Delegated", "Delegating", false});
+        add({"agent_control"}, {"Managed agents", "Managing agents", false});
         add({"mcp_servers", "mcp_resources"}, {"Listed", "Listing", false});
         add({"mcp_read_resource"}, {"Read resource", "Reading resource", false});
         return h;

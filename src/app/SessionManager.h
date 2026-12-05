@@ -191,6 +191,12 @@ public:
     QAbstractItemModel *sideTranscript();
     // Subagents the current project can use: [{name, description, scope, model, tools, path}].
     Q_INVOKABLE QVariantList agentList() const;
+    // Subagents of the current session, newest first: [{id, handle, name, title, state,
+    // lastStep, report, meta, steps, waiting}].
+    Q_PROPERTY(QVariantList agents READ agents NOTIFY agentsChanged)
+    QVariantList agents() const;
+    // pause | resume | stop | rename (arg: title) | message (arg: text) | open
+    Q_INVOKABLE bool agentAction(const QString &id, const QString &action, const QString &arg = {});
     Q_INVOKABLE bool openSide();
     Q_INVOKABLE bool sendSide(const QString &text);
     Q_INVOKABLE void stopSide();
@@ -259,6 +265,7 @@ signals:
     void sideChanged();
     void permissionRulesChanged();
     void sideRequested(); // /sidechat: the UI shows the side chat
+    void agentsChanged();
 
 private:
     struct Run {
@@ -400,13 +407,30 @@ private:
     struct AgentRun {
         QString parentId;
         QString callId;
-        QString def;       // the agent's name
-        QString prompt;    // the definition's system prompt
-        QStringList tools; // native names allowed; empty = all
-        QPointer<AgentJob> job;
+        QString def;            // the agent's name
+        QString prompt;         // the definition's system prompt
+        QStringList tools;      // native names allowed; empty = all
+        QPointer<AgentJob> job; // the main agent waits for it (none: runs in the background)
         QElapsedTimer started;
+        QString handle; // "a1": how the main agent names it
+        QString title;  // the task in a few words (renamable)
+        QString state;  // running | paused | done | stopped | failed
+        bool pauseAsked = false;
+        QString stoppedBy; // "user" | "main agent" when stopped on purpose
+        QString lastStep;  // the latest tool step, for status
+        QString report;    // its final report once it ended
+        QString meta;      // "6 tool calls · 14 s"
+        int steps = 0;
     };
-    QHash<QString, AgentRun> m_agentRuns; // subagent session id -> its run
+    // Subagent session id -> its run; kept after it ends (status, follow-up messages).
+    QHash<QString, AgentRun> m_agentRuns;
+    QHash<QString, int> m_agentCount; // main session id -> subagents started (for handles)
+    QString agentByHandle(const QString &parentId, const QString &handle) const;
+    bool holdAgent(const QString &sessionId); // paused: true = the next step waits
+    ToolResult agentControl(const QString &parentId, const QJsonObject &input);
+    bool agentDo(const QString &childId, const QString &action, const QString &arg,
+                 const QString &by, QString *error);
+    QString agentLine(const QString &childId) const; // one line of status for the model
     // Calls started together with their response, before the loop reaches them:
     // call id -> (main session id, job).
     QHash<QString, std::pair<QString, QPointer<AgentJob>>> m_agentJobs;

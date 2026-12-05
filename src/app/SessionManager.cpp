@@ -1733,6 +1733,8 @@ void SessionManager::nextTool(const QString &sessionId)
         if (const auto a = m_agentRuns.constFind(sessionId); a != m_agentRuns.constEnd()) {
             m_runs[a->parentId].status = tr("%1 waits for your approval").arg(a->def);
             rebuildProjects(); // "needs you" on the main session
+            if (a->parentId == m_currentSession)
+                emit agentsChanged();
         }
         return;
     }
@@ -1854,6 +1856,8 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
         return;
     }
     touch(sessionId);
+    if (holdAgent(sessionId))
+        return;           // a paused subagent: resume (or a message) continues it
     startTurn(sessionId); // the model sees the results and continues
 }
 
