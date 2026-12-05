@@ -10,6 +10,7 @@
 #include "core/ProjectMemory.h"
 #include "core/Skills.h"
 #include "core/SlashCommands.h"
+#include "mcp/McpConfig.h"
 #include "mcp/McpHost.h"
 
 #include <QDir>
@@ -1378,6 +1379,12 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
             const QString root = QDir::cleanPath(proj->path);
             if (const QJsonObject s = hooksSettingsForCli(activeHooks(root), root); !s.isEmpty())
                 req.settingsJson = QJsonDocument(s).toJson(QJsonDocument::Compact);
+            // The user's MCP servers (Skyrix's settings); the project's .mcp.json it reads itself.
+            if (m_mcp)
+                if (const QJsonObject m =
+                        userMcpServersForCli(loadMcpServers(root, m_mcp->userConfigPath()));
+                    !m.isEmpty())
+                    req.mcpConfigJson = QJsonDocument(m).toJson(QJsonDocument::Compact);
         }
         req.allowedTools = cliRules(m_permissions.rules(), QStringLiteral("allow"));
         req.disallowedTools = cliRules(m_permissions.rules(), QStringLiteral("deny"));

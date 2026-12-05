@@ -49,6 +49,12 @@ QList<McpServerConfig> parseMcpConfig(const QByteArray &json, const QString &sco
 QList<McpServerConfig> loadMcpServers(const QString &projectRoot, const QString &userConfigPath,
                                       QStringList *errors = nullptr, const EnvLookup &env = {});
 
+// The user's servers for an official CLI that reads only the project's .mcp.json itself
+// (Claude Code's --mcp-config): {"mcpServers": {...}} with ${VAR} expanded, without servers
+// that are switched off, broken or replaced by a project entry of the same name. Empty when
+// none is left.
+QJsonObject userMcpServersForCli(const QList<McpServerConfig> &servers);
+
 // Editing a config file (the raw entries, ${VAR} not expanded). Everything else in the
 // file is kept. The write functions return an error text, empty on success.
 QJsonObject readMcpEntry(const QString &path, const QString &name);

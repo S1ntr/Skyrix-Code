@@ -75,6 +75,9 @@ struct ChatRequest {
     // For CLI model sources: settings the CLI does not read itself (Claude Code's --settings
     // JSON: Skyrix's own hooks), empty when none.
     QByteArray settingsJson;
+    // For CLI model sources: MCP servers the CLI does not read itself (Claude Code's
+    // --mcp-config JSON: the user's Skyrix servers), empty when none.
+    QByteArray mcpConfigJson;
     // For CLI model sources: Skyrix tools the CLI may call (over Skyrix's MCP bridge, as
     // mcp__skyrix__<name>, allowed without a prompt) and how they run; `reply(text, isError)`.
     QList<ToolSpec> hostTools;

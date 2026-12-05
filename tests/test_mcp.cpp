@@ -198,6 +198,49 @@ private slots:
         QCOMPARE(list[1].scope, QStringLiteral("project"));
     }
 
+    void userServersForTheCli()
+    {
+        QTemporaryDir dir;
+        QFile u(dir.filePath("user.json"));
+        QVERIFY(u.open(QIODevice::WriteOnly));
+        u.write(QByteArray(
+                    "{'mcpServers': {"
+                    "'a': {'command': 'one'},"
+                    "'tools': {'command': 'npx', 'args': ['-y', 'srv'], 'env': {'K': "
+                    "'${SKYRIX_T_KEY}'}},"
+                    "'web': {'type': 'http', 'url': 'https://x.test/mcp', 'headers': {'H': 'v'}},"
+                    "'old': {'type': 'sse', 'url': 'https://x.test/sse'},"
+                    "'off': {'command': 'nope', 'disabled': true},"
+                    "'broken': {'type': 'ftp'}}}")
+                    .replace('\'', '"'));
+        u.close();
+        QFile p(dir.filePath(".mcp.json"));
+        QVERIFY(p.open(QIODevice::WriteOnly));
+        p.write(QByteArray("{'mcpServers': {'a': {'command': 'project-a'}}}").replace('\'', '"'));
+        p.close();
+        const EnvLookup env = [](const QString &name) -> std::optional<QString> {
+            if (name == QLatin1String("SKYRIX_T_KEY"))
+                return QStringLiteral("secret");
+            return std::nullopt;
+        };
+        const QJsonObject cli = userMcpServersForCli(
+            loadMcpServers(dir.path(), dir.filePath("user.json"), nullptr, env));
+        const QJsonObject s = cli["mcpServers"].toObject();
+        // Not the project's own (the CLI reads .mcp.json), not switched off, not broken.
+        QCOMPARE(s.keys(), QStringList({"old", "tools", "web"}));
+        const QJsonObject tools = s["tools"].toObject();
+        QCOMPARE(tools["command"].toString(), QStringLiteral("npx"));
+        QCOMPARE(tools["args"].toArray().size(), 2);
+        QCOMPARE(tools["env"].toObject()["K"].toString(), QStringLiteral("secret")); // expanded
+        QVERIFY(!tools.contains("type"));
+        QCOMPARE(s["web"].toObject()["type"].toString(), QStringLiteral("http"));
+        QCOMPARE(s["web"].toObject()["headers"].toObject()["H"].toString(), QStringLiteral("v"));
+        QCOMPARE(s["old"].toObject()["type"].toString(), QStringLiteral("sse"));
+        // The same format Skyrix reads.
+        QCOMPARE(parseMcpConfig(QJsonDocument(cli).toJson(), "user", env).size(), 3);
+        QVERIFY(userMcpServersForCli({}).isEmpty());
+    }
+
     void toolNames()
     {
         QCOMPARE(mcpToolName("git hub", "create.issue"),

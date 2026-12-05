@@ -175,6 +175,39 @@ QList<McpServerConfig> loadMcpServers(const QString &projectRoot, const QString 
     return out;
 }
 
+QJsonObject userMcpServersForCli(const QList<McpServerConfig> &servers)
+{
+    auto object = [](const QMap<QString, QString> &map) {
+        QJsonObject o;
+        for (auto it = map.cbegin(); it != map.cend(); ++it)
+            o.insert(it.key(), it.value());
+        return o;
+    };
+    QJsonObject out;
+    for (const McpServerConfig &c : servers) {
+        // loadMcpServers() replaced user entries the project redefines (scope "project").
+        if (c.scope != QLatin1String("user") || c.disabled || !c.error.isEmpty())
+            continue;
+        QJsonObject e;
+        if (c.transport == McpServerConfig::Transport::Stdio) {
+            e.insert("command", c.command);
+            if (!c.args.isEmpty())
+                e.insert("args", QJsonArray::fromStringList(c.args));
+            if (!c.env.isEmpty())
+                e.insert("env", object(c.env));
+        } else {
+            e.insert("type", c.transport == McpServerConfig::Transport::Sse
+                                 ? QStringLiteral("sse")
+                                 : QStringLiteral("http"));
+            e.insert("url", c.url);
+            if (!c.headers.isEmpty())
+                e.insert("headers", object(c.headers));
+        }
+        out.insert(c.name, e);
+    }
+    return out.isEmpty() ? QJsonObject() : QJsonObject{{"mcpServers", out}};
+}
+
 namespace {
 
 QJsonObject readFileObject(const QString &path, QString *error)

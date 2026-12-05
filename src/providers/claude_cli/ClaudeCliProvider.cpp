@@ -687,8 +687,22 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
                            QDir::toNativeSeparators(request.workingDirectory));
         }
     }
+    // The user's MCP servers from Skyrix's settings (it reads the project's .mcp.json itself).
+    // Variables are expanded in it: a file only its owner can read (QTemporaryFile).
+    QTemporaryFile *mcpFile = nullptr;
+    if (!request.mcpConfigJson.isEmpty()) {
+        mcpFile =
+            new QTemporaryFile(QDir::tempPath() + QStringLiteral("/skyrix-servers-XXXXXX.json"));
+        if (mcpFile->open()) {
+            mcpFile->write(request.mcpConfigJson);
+            mcpFile->flush();
+            args << QStringLiteral("--mcp-config") << mcpFile->fileName();
+        }
+    }
     auto *s = new Stream(acc, args, promptFor(request, !resume), request.workingDirectory,
                          m_limitSink, onOutcome, parent);
+    if (mcpFile)
+        mcpFile->setParent(s);
     if (appendFile)
         appendFile->setParent(s); // removed with the turn
     if (agentsFile)
