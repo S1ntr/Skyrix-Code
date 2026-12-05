@@ -4,6 +4,7 @@
 #include "core/Mentions.h"
 #include "core/ProjectMemory.h"
 #include "core/Skills.h"
+#include "core/SlashCommands.h"
 
 #include <QDir>
 #include <QFile>
@@ -793,11 +794,46 @@ bool SessionManager::send(const QString &rawText)
     return deliver(m_currentSession, text);
 }
 
-bool SessionManager::deliver(const QString &sessionId, const QString &text)
+QString SessionManager::commandsDir() const
+{
+    // Next to the user's skills (~/.skyrix-code/commands; dev runs use their own folder).
+    const QString skills = m_skills ? m_skills->userDir() : SkillCatalog::defaultUserDir();
+    return QFileInfo(skills).dir().filePath(QStringLiteral("commands"));
+}
+
+QVariantList SessionManager::slashCommandList() const
+{
+    QString root;
+    if (const auto p = project(m_currentProject))
+        root = p->path;
+    QVariantList out;
+    for (const SlashCommand &c : slashCommands(root, commandsDir()))
+        out.append(QVariantMap{{"name", c.name},
+                               {"description", c.description},
+                               {"argumentHint", c.argumentHint},
+                               {"scope", c.scope}});
+    return out;
+}
+
+bool SessionManager::deliver(const QString &sessionId, const QString &typed)
 {
     // "/compact [focus]" is a command, never a message to the model.
-    if (compactCommand(text))
-        return compactSession(sessionId, text.mid(8).trimmed());
+    if (compactCommand(typed))
+        return compactSession(sessionId, typed.mid(8).trimmed());
+    // "/name args": a custom command's prompt (.skyrix/commands, .claude/commands, user's).
+    QString text = typed;
+    bool command = false;
+    static const QRegularExpression slash(
+        QStringLiteral("^/([A-Za-z0-9][A-Za-z0-9_-]*)(?:\\s+|$)"));
+    if (const auto match = slash.match(typed); match.hasMatch()) {
+        const auto sess = m_store.session(sessionId);
+        const auto proj = sess ? project(sess->projectId) : std::nullopt;
+        if (const auto c =
+                findSlashCommand(match.captured(1), proj ? proj->path : QString(), commandsDir())) {
+            text = expandSlashCommand(*c, typed.mid(match.capturedLength()));
+            command = true;
+        }
+    }
     MessageRecord m;
     m.sessionId = sessionId;
     m.role = QStringLiteral("user");
@@ -820,7 +856,7 @@ bool SessionManager::deliver(const QString &sessionId, const QString &text)
             }
             // "/skill-name …": the user picked a skill for this request.
             static const QRegularExpression invoke(QStringLiteral("^/([a-z0-9][a-z0-9-]*)(\\s|$)"));
-            if (const auto match = invoke.match(text); match.hasMatch() && m_skills)
+            if (const auto match = invoke.match(text); !command && match.hasMatch() && m_skills)
                 if (const auto skill = m_skills->find(match.captured(1), proj->path);
                     skill && skill->usable())
                     m.content.append(QJsonObject{

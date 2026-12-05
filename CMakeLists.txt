@@ -88,6 +88,7 @@ add_library(skyrix_core STATIC
   src/core/VtScreen.cpp src/core/VtScreen.h
   src/core/Mentions.cpp src/core/Mentions.h
   src/core/ProjectMemory.cpp src/core/ProjectMemory.h
+  src/core/SlashCommands.cpp src/core/SlashCommands.h
   src/core/Skills.cpp src/core/Skills.h
   src/core/SkillInstaller.cpp src/core/SkillInstaller.h
   src/tools/SkillTool.cpp src/tools/SkillTool.h

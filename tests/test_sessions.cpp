@@ -394,6 +394,28 @@ private slots:
         QVERIFY(sm2.contextTokens() != store.lastContextTokens(sm.currentSessionId()));
     }
 
+    void customSlashCommand()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QDir(env.projectDir).mkpath(".skyrix/commands");
+        {
+            QFile f(QDir(env.projectDir).filePath(".skyrix/commands/fix.md"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("---\ndescription: Fix a bug\n---\nFix $ARGUMENTS carefully.");
+        }
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        bool listed = false;
+        for (const QVariant &c : sm.slashCommandList())
+            listed = listed || c.toMap()["name"].toString() == "fix";
+        QVERIFY(listed);
+        QVERIFY(sm.send("/fix the parser"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY(lastUserText(sentMessages(env.server, 0)).contains("Fix the parser carefully."));
+    }
+
     void skillsInPromptAndSlashInvocation()
     {
         Env env;

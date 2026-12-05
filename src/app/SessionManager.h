@@ -102,6 +102,9 @@ public:
     // contain it, best first; same shape as `projects`, each session with
     // match = title | text. Empty query: `projects`.
     Q_INVOKABLE QVariantList searchSessions(const QString &query) const;
+    // Custom slash commands of the current project and the user:
+    // [{name, description, argumentHint, scope}] (for the composer's "/" list).
+    Q_INVOKABLE QVariantList slashCommandList() const;
     // Starts a turn in the current session (creating it from the draft). False when
     // there is no project or the session is already running.
     Q_INVOKABLE bool send(const QString &text);
@@ -239,6 +242,7 @@ private:
     bool deliver(const QString &sessionId, const QString &text);
     void drainQueue(const QString &sessionId);
     void saveQueues(); // app setting "queues": {session id: [text]}
+    QString commandsDir() const;
     void interrupt(const QString &sessionId);
     void startTurn(const QString &sessionId, bool allowCompact = true);
     // Starts the summary request; on success stores the boundary, then continues the
