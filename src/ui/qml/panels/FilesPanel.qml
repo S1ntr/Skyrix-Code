@@ -561,7 +561,7 @@ Item {
         property var targets: []
         function ask(p) { targets = p; open() }
         title: targets.length === 1 ? qsTr("Delete “%1”?").arg(targets[0].substring(targets[0].lastIndexOf("/") + 1))
-                                    : qsTr("Delete %1 items?").arg(targets.length)
+                                    : qsTr("Delete %n items?", "", targets.length || 0)
         SxLabel {
             width: parent.width
             wrapMode: Text.Wrap

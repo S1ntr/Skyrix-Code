@@ -429,7 +429,11 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                     if (meta.isEmpty() && failed)
                         meta = tr("error");
                     items[row].meta = meta;
-                    items[row].failed = failed && meta != tr("interrupted");
+                    // Stopped by the user is no failure. The marker is the result the model got
+                    // (English, whatever the language was when it was stored).
+                    const bool interrupted = toolResultText(o.value("content")) ==
+                                             QLatin1String("Interrupted by the user.");
+                    items[row].failed = failed && !interrupted;
                     items[row].text = toolResultText(o.value("content")).left(4000);
                 }
             }

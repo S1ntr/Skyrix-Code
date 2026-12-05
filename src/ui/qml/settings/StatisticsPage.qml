@@ -82,7 +82,7 @@ Flickable {
             Tile {
                 label: qsTr("Requests")
                 value: page.fmt(page.summary.requests)
-                detail: (page.summary.activeDays === 1 ? qsTr("1 active day this year") : qsTr("%1 active days this year").arg(page.summary.activeDays)) + (page.summary.streak > 1 ? "\n" + qsTr("%1-day streak").arg(page.summary.streak) : "")
+                detail: qsTr("%n active days this year", "", page.summary.activeDays || 0) + (page.summary.streak > 1 ? "\n" + qsTr("%n-day streak", "", page.summary.streak || 0) : "")
             }
             Tile {
                 label: qsTr("Most used model")

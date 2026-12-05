@@ -200,7 +200,7 @@ QList<MentionAttachment> buildAttachments(const QString &root, const QString &te
             int n = 0;
             for (const QFileInfo &e : entries) {
                 if (n++ >= limits.dirEntries) {
-                    a.note = QObject::tr("listing cut at %1 entries").arg(limits.dirEntries);
+                    a.note = QObject::tr("listing cut at %n entries", "", int(limits.dirEntries));
                     break;
                 }
                 a.content +=
@@ -248,7 +248,7 @@ QList<MentionAttachment> buildAttachments(const QString &root, const QString &te
             if (cut)
                 a.note = QObject::tr("range cut at the size limit");
             else if (line < a.from)
-                a.note = QObject::tr("the file has only %1 lines").arg(line);
+                a.note = QObject::tr("the file has only %n lines", "", int(line));
         } else {
             const QByteArray data = f.read(cap + 1);
             a.content = QString::fromUtf8(data.left(cap));

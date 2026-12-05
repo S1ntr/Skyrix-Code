@@ -281,7 +281,7 @@ Item {
                 SxLabel {
                     Layout.fillWidth: true
                     text: root.hooksInfo.projectCount === 1 ? qsTr("The project's hook needs approval")
-                                                            : qsTr("The project's %1 hooks need approval").arg(root.hooksInfo.projectCount)
+                                                            : qsTr("The project's %n hooks need approval", "", root.hooksInfo.projectCount || 0)
                     color: Theme.warning
                     font.pixelSize: Theme.fontSizeSm
                     elide: Text.ElideRight
@@ -467,7 +467,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 0
                             Layout.minimumWidth: 0
-                            text: mcpRow.state === "ready" ? (mcpRow.modelData.toolCount === 1 ? qsTr("1 tool") : qsTr("%1 tools").arg(mcpRow.modelData.toolCount))
+                            text: mcpRow.state === "ready" ? qsTr("%n tools", "", mcpRow.modelData.toolCount || 0)
                                 : mcpRow.state === "starting" ? qsTr("Starting…")
                                 : mcpRow.state === "pending" ? qsTr("Needs approval")
                                 : mcpRow.state === "denied" ? qsTr("Blocked")
@@ -545,7 +545,7 @@ Item {
             }
             SxLabel {
                 Layout.fillWidth: true
-                text: root.files.length === 1 ? qsTr("1 changed file") : qsTr("%1 changed files").arg(root.files.length)
+                text: qsTr("%n changed files", "", root.files.length || 0)
                 font.weight: Theme.fontWeightMedium
                 elide: Text.ElideRight
             }

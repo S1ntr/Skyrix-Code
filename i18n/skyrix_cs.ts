@@ -1,0 +1,5284 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="cs_CZ" sourcelanguage="en">
+<context>
+    <name>AccountsPage</name>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Předplatná</translation>
+    </message>
+    <message>
+        <source>Coming soon</source>
+        <translation>Již brzy</translation>
+    </message>
+    <message>
+        <source>Install the official app first</source>
+        <translation>Nejdřív nainstalujte oficiální aplikaci</translation>
+    </message>
+    <message>
+        <source>No account yet</source>
+        <translation>Zatím žádný účet</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Přihlásit se</translation>
+    </message>
+    <message>
+        <source>Add account</source>
+        <translation>Přidat účet</translation>
+    </message>
+    <message>
+        <source>Not reported yet</source>
+        <translation>Zatím nenahlášeno</translation>
+    </message>
+    <message>
+        <source>Resets %1</source>
+        <translation>Obnoví se %1</translation>
+    </message>
+    <message>
+        <source>Use this account</source>
+        <translation>Použít tento účet</translation>
+    </message>
+    <message>
+        <source>New account</source>
+        <translation>Nový účet</translation>
+    </message>
+    <message>
+        <source>Claude Code needs a Pro or Max plan. This account is not used for sessions until it has one.</source>
+        <translation>Claude Code vyžaduje tarif Pro nebo Max. Dokud ho tento účet nemá, pro relace se nepoužívá.</translation>
+    </message>
+    <message>
+        <source>In use</source>
+        <translation>Používá se</translation>
+    </message>
+    <message>
+        <source>Description, e.g. Work Max</source>
+        <translation>Popis, např. Práce Max</translation>
+    </message>
+    <message>
+        <source>Finish signing in in the window that opened…</source>
+        <translation>Dokončete přihlášení v otevřeném okně…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Kontroluje se…</translation>
+    </message>
+    <message>
+        <source>Signing out…</source>
+        <translation>Odhlašuje se…</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>Nepřihlášeno</translation>
+    </message>
+    <message>
+        <source>Signed in</source>
+        <translation>Přihlášeno</translation>
+    </message>
+    <message>
+        <source>5-hour</source>
+        <translation>5hodinový</translation>
+    </message>
+    <message>
+        <source>Weekly</source>
+        <translation>Týdenní</translation>
+    </message>
+    <message>
+        <source>Edit description</source>
+        <translation>Upravit popis</translation>
+    </message>
+    <message>
+        <source>Check status</source>
+        <translation>Zkontrolovat stav</translation>
+    </message>
+    <message>
+        <source>Remove account</source>
+        <translation>Odebrat účet</translation>
+    </message>
+    <message>
+        <source>Sign out and remove this account from Skyrix? Your subscription is not affected.</source>
+        <translation>Odhlásit se a odebrat tento účet ze Skyrixu? Vašeho předplatného se to nedotkne.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n accounts</source>
+        <translation><numerusform>%n účet</numerusform><numerusform>%n účty</numerusform><numerusform>%n účtů</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>ActivityHeatmap</name>
+    <message>
+        <source>Mon</source>
+        <translation>Po</translation>
+    </message>
+    <message>
+        <source>Wed</source>
+        <translation>St</translation>
+    </message>
+    <message>
+        <source>Fri</source>
+        <translation>Pá</translation>
+    </message>
+    <message>
+        <source>%1 tokens in 1 request, %2</source>
+        <translation>Tokeny: %1 v 1 požadavku, %2</translation>
+    </message>
+    <message>
+        <source>%1 tokens in %3 requests, %2</source>
+        <translation>Tokeny: %1 v %3 požadavcích, %2</translation>
+    </message>
+    <message>
+        <source>No activity, %1</source>
+        <translation>Žádná aktivita, %1</translation>
+    </message>
+    <message>
+        <source>Less</source>
+        <translation>Méně</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Více</translation>
+    </message>
+</context>
+<context>
+    <name>AgentRow</name>
+    <message>
+        <source>waits for your approval</source>
+        <translation>čeká na vaše schválení</translation>
+    </message>
+    <message>
+        <source>pausing after this step</source>
+        <translation>po tomto kroku se pozastaví</translation>
+    </message>
+    <message>
+        <source>paused</source>
+        <translation>pozastaveno</translation>
+    </message>
+    <message>
+        <source>starting</source>
+        <translation>spouští se</translation>
+    </message>
+    <message>
+        <source>Pause after this step</source>
+        <translation>Pozastavit po tomto kroku</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Pokračovat</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Zastavit</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Přejmenovat</translation>
+    </message>
+    <message>
+        <source>Open its conversation</source>
+        <translation>Otevřít jeho konverzaci</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserPanel</name>
+    <message>
+        <source>Browser</source>
+        <translation>Prohlížeč</translation>
+    </message>
+    <message>
+        <source>New tab</source>
+        <translation>Nová karta</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Stránka</translation>
+    </message>
+    <message>
+        <source>Element added to your message</source>
+        <translation>Prvek přidán do zprávy</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Vpřed</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Zastavit</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Načíst znovu</translation>
+    </message>
+    <message>
+        <source>Type a URL</source>
+        <translation>Zadejte URL</translation>
+    </message>
+    <message>
+        <source>Stop picking (Esc)</source>
+        <translation>Ukončit výběr (Esc)</translation>
+    </message>
+    <message>
+        <source>Pick an element for the chat</source>
+        <translation>Vybrat prvek pro chat</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Další</translation>
+    </message>
+    <message>
+        <source>Detect dev server</source>
+        <translation>Najít vývojový server</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Kopírovat adresu</translation>
+    </message>
+    <message>
+        <source>Open in your browser</source>
+        <translation>Otevřít ve vašem prohlížeči</translation>
+    </message>
+    <message>
+        <source>Close tab</source>
+        <translation>Zavřít kartu</translation>
+    </message>
+    <message>
+        <source>Browse with Skyrix</source>
+        <translation>Prohlížení ve Skyrixu</translation>
+    </message>
+    <message>
+        <source>This build has no browser</source>
+        <translation>Toto sestavení nemá prohlížeč</translation>
+    </message>
+    <message>
+        <source>Open your app here. The agent can read and use the page while you watch.</source>
+        <translation>Otevřete tu svou aplikaci. Agent může stránku číst a ovládat, zatímco se díváte.</translation>
+    </message>
+    <message>
+        <source>Looking…</source>
+        <translation>Hledá se…</translation>
+    </message>
+    <message>
+        <source>No dev server is running. Start one, or type its address above.</source>
+        <translation>Neběží žádný vývojový server. Spusťte ho, nebo zadejte jeho adresu výše.</translation>
+    </message>
+</context>
+<context>
+    <name>CenterPane</name>
+    <message>
+        <source>Show sidebar</source>
+        <translation>Zobrazit postranní panel</translation>
+    </message>
+    <message>
+        <source>New session</source>
+        <translation>Nová relace</translation>
+    </message>
+</context>
+<context>
+    <name>ChangesCard</name>
+    <message>
+        <source>Changes undone</source>
+        <translation>Změny vráceny</translation>
+    </message>
+    <message>
+        <source>Undo turn</source>
+        <translation>Vrátit celé kolo</translation>
+    </message>
+    <message>
+        <source>New file</source>
+        <translation>Nový soubor</translation>
+    </message>
+    <message>
+        <source>Deleted</source>
+        <translation>Smazáno</translation>
+    </message>
+    <message>
+        <source>Edited</source>
+        <translation>Upraveno</translation>
+    </message>
+    <message>
+        <source>Undo: delete this new file</source>
+        <translation>Vrátit: smazat tento nový soubor</translation>
+    </message>
+    <message>
+        <source>Undo changes to this file</source>
+        <translation>Vrátit změny v tomto souboru</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Vrátit</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files edited</source>
+        <translation><numerusform>Upraven %n soubor</numerusform><numerusform>Upraveny %n soubory</numerusform><numerusform>Upraveno %n souborů</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>CodeBlock</name>
+    <message>
+        <source>Text</source>
+        <translation>Text</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Zkopírováno</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopírovat</translation>
+    </message>
+</context>
+<context>
+    <name>CommandPalette</name>
+    <message>
+        <source>Search commands</source>
+        <translation>Hledat příkazy</translation>
+    </message>
+    <message>
+        <source>No command matches “%1”</source>
+        <translation>Žádný příkaz neodpovídá „%1“</translation>
+    </message>
+</context>
+<context>
+    <name>Commands</name>
+    <message>
+        <source>Toggle sidebar</source>
+        <translation>Přepnout postranní panel</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Zobrazení</translation>
+    </message>
+    <message>
+        <source>Toggle side panel</source>
+        <translation>Přepnout boční panel</translation>
+    </message>
+    <message>
+        <source>Show browser</source>
+        <translation>Zobrazit prohlížeč</translation>
+    </message>
+    <message>
+        <source>Show terminal</source>
+        <translation>Zobrazit terminál</translation>
+    </message>
+    <message>
+        <source>Show files</source>
+        <translation>Zobrazit soubory</translation>
+    </message>
+    <message>
+        <source>Show editor</source>
+        <translation>Zobrazit editor</translation>
+    </message>
+    <message>
+        <source>Show session details</source>
+        <translation>Zobrazit podrobnosti relace</translation>
+    </message>
+    <message>
+        <source>Use dark mode</source>
+        <translation>Použít tmavý režim</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Motiv</translation>
+    </message>
+    <message>
+        <source>Use light mode</source>
+        <translation>Použít světlý režim</translation>
+    </message>
+    <message>
+        <source>Use Classic theme</source>
+        <translation>Použít motiv Classic</translation>
+    </message>
+    <message>
+        <source>Use Midnight theme</source>
+        <translation>Použít motiv Midnight</translation>
+    </message>
+    <message>
+        <source>Use Ember theme</source>
+        <translation>Použít motiv Ember</translation>
+    </message>
+    <message>
+        <source>Use Forest theme</source>
+        <translation>Použít motiv Forest</translation>
+    </message>
+    <message>
+        <source>Use high contrast theme</source>
+        <translation>Použít motiv s vysokým kontrastem</translation>
+    </message>
+    <message>
+        <source>New session</source>
+        <translation>Nová relace</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Relace</translation>
+    </message>
+    <message>
+        <source>Compact conversation</source>
+        <translation>Zhutnit konverzaci</translation>
+    </message>
+    <message>
+        <source>Open settings</source>
+        <translation>Otevřít nastavení</translation>
+    </message>
+    <message>
+        <source>Preferences</source>
+        <translation>Předvolby</translation>
+    </message>
+    <message>
+        <source>Customize status bar</source>
+        <translation>Upravit stavový řádek</translation>
+    </message>
+    <message>
+        <source>About Skyrix Code</source>
+        <translation>O aplikaci Skyrix Code</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Nápověda</translation>
+    </message>
+</context>
+<context>
+    <name>Composer</name>
+    <message>
+        <source>Describe the change you want</source>
+        <translation>Popište změnu, kterou chcete</translation>
+    </message>
+    <message>
+        <source>Summarise the conversation to free context</source>
+        <translation>Shrnout konverzaci a uvolnit kontext</translation>
+    </message>
+    <message>
+        <source>Ask on the side, with a model of your choice</source>
+        <translation>Zeptat se bokem, modelem podle vašeho výběru</translation>
+    </message>
+    <message>
+        <source>%1 · %2×%3</source>
+        <translation>%1 · %2×%3</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Odebrat %1</translation>
+    </message>
+    <message>
+        <source>attachment</source>
+        <translation>příloha</translation>
+    </message>
+    <message>
+        <source>Add images or files</source>
+        <translation>Přidat obrázky nebo soubory</translation>
+    </message>
+    <message>
+        <source>Thinking</source>
+        <translation>Přemýšlení</translation>
+    </message>
+    <message>
+        <source>No thinking</source>
+        <translation>Bez přemýšlení</translation>
+    </message>
+    <message>
+        <source>This model always thinks before it answers</source>
+        <translation>Tento model před odpovědí vždy přemýšlí</translation>
+    </message>
+    <message>
+        <source>This model answers without thinking</source>
+        <translation>Tento model odpovídá bez přemýšlení</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Oprávnění</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Odeslat</translation>
+    </message>
+    <message>
+        <source>Add to queue</source>
+        <translation>Přidat do fronty</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Zastavit</translation>
+    </message>
+    <message>
+        <source>Preparing attachments…</source>
+        <translation>Připravují se přílohy…</translation>
+    </message>
+    <message>
+        <source>Send (Enter)</source>
+        <translation>Odeslat (Enter)</translation>
+    </message>
+    <message>
+        <source>Add to queue (Enter) · Send now (Ctrl+Enter)</source>
+        <translation>Přidat do fronty (Enter) · Odeslat hned (Ctrl+Enter)</translation>
+    </message>
+    <message>
+        <source>Stop the agent</source>
+        <translation>Zastavit agenta</translation>
+    </message>
+    <message>
+        <source>Images and text files (*)</source>
+        <translation>Obrázky a textové soubory (*)</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp)</source>
+        <translation>Obrázky (*.png *.jpg *.jpeg *.gif *.webp *.bmp)</translation>
+    </message>
+    <message>
+        <source>Drop to attach</source>
+        <translation>Pusťte pro přiložení</translation>
+    </message>
+</context>
+<context>
+    <name>ContextDetail</name>
+    <message>
+        <source>just now</source>
+        <translation>právě teď</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>před %1 min</translation>
+    </message>
+    <message>
+        <source>Context</source>
+        <translation>Kontext</translation>
+    </message>
+    <message>
+        <source>used</source>
+        <translation>využito</translation>
+    </message>
+    <message>
+        <source>free</source>
+        <translation>volné</translation>
+    </message>
+    <message>
+        <source>window</source>
+        <translation>okno</translation>
+    </message>
+    <message>
+        <source>Compacts at %1 · %2 kept for it</source>
+        <translation>Zhutní se při %1 · %2 vyhrazeno</translation>
+    </message>
+    <message>
+        <source>Compacts at %1</source>
+        <translation>Zhutní se při %1</translation>
+    </message>
+    <message>
+        <source>+ %1 of tools load when the agent needs them</source>
+        <translation>+ %1 za nástroje, které se načtou, až je agent bude potřebovat</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Paměť</translation>
+    </message>
+    <message>
+        <source>MCP tools</source>
+        <translation>Nástroje MCP</translation>
+    </message>
+    <message>
+        <source>Skills</source>
+        <translation>Skilly</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agenti</translation>
+    </message>
+    <message>
+        <source>Counted by %1 · %2</source>
+        <translation>Spočítal: %1 · %2</translation>
+    </message>
+    <message>
+        <source>the agent</source>
+        <translation>agent</translation>
+    </message>
+    <message>
+        <source>What fills it appears after the next turn.</source>
+        <translation>Co ho zaplňuje, uvidíte po dalším kole.</translation>
+    </message>
+    <message>
+        <source>This source reports the total only.</source>
+        <translation>Tento zdroj hlásí jen celkový součet.</translation>
+    </message>
+</context>
+<context>
+    <name>ContextMeter</name>
+    <message>
+        <source>Context window</source>
+        <translation>Kontextové okno</translation>
+    </message>
+    <message>
+        <source>Context: %1 of %2 tokens</source>
+        <translation>Kontext: %1 z %2 tokenů</translation>
+    </message>
+    <message>
+        <source>Context: %1 tokens</source>
+        <translation>Kontext: %1 tokenů</translation>
+    </message>
+    <message>
+        <source>%1 window</source>
+        <translation>Okno %1</translation>
+    </message>
+    <message>
+        <source>used</source>
+        <translation>využito</translation>
+    </message>
+    <message>
+        <source>tokens used</source>
+        <translation>využito tokenů</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <translation>Využito</translation>
+    </message>
+    <message>
+        <source>%1 / %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>Volné</translation>
+    </message>
+    <message>
+        <source>Compacts at</source>
+        <translation>Zhutní se při</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Full breakdown</source>
+        <translation>Úplný rozpis</translation>
+    </message>
+    <message>
+        <source>Nothing sent yet. The meter fills as the conversation grows.</source>
+        <translation>Zatím nic neodesláno. Ukazatel se plní s tím, jak konverzace roste.</translation>
+    </message>
+    <message>
+        <source>This model does not report the size of its context window.</source>
+        <translation>Tento model nehlásí velikost svého kontextového okna.</translation>
+    </message>
+    <message>
+        <source>Compacted automatically by the agent when the window fills.</source>
+        <translation>Agent konverzaci automaticky zhutní, když se okno zaplní.</translation>
+    </message>
+    <message>
+        <source>Summarise the conversation so far and continue from the summary.</source>
+        <translation>Shrnout dosavadní konverzaci a pokračovat ze shrnutí.</translation>
+    </message>
+    <message>
+        <source>Available when the agent is idle.</source>
+        <translation>Dostupné, když je agent nečinný.</translation>
+    </message>
+    <message>
+        <source>Connect this model's provider to compact.</source>
+        <translation>Pro zhutnění připojte poskytovatele tohoto modelu.</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Zhutnit</translation>
+    </message>
+</context>
+<context>
+    <name>EditorPanel</name>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>Open file</source>
+        <translation>Otevřít soubor</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Upravit</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Náhled</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Uložit</translation>
+    </message>
+    <message>
+        <source>Changed on disk</source>
+        <translation>Změněno na disku</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Načíst znovu</translation>
+    </message>
+    <message>
+        <source>Go to line (1–%1)</source>
+        <translation>Přejít na řádek (1–%1)</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Najít</translation>
+    </message>
+    <message>
+        <source>No results</source>
+        <translation>Žádné výsledky</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 z %2</translation>
+    </message>
+    <message>
+        <source>Match case</source>
+        <translation>Rozlišovat velikost písmen</translation>
+    </message>
+    <message>
+        <source>Previous (Shift+Enter)</source>
+        <translation>Předchozí (Shift+Enter)</translation>
+    </message>
+    <message>
+        <source>Next (Enter)</source>
+        <translation>Další (Enter)</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Zavřít (Esc)</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Nahradit</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Vše</translation>
+    </message>
+    <message>
+        <source>Close without saving?</source>
+        <translation>Zavřít bez uložení?</translation>
+    </message>
+    <message>
+        <source>Your changes to %1 will be lost.</source>
+        <translation>Vaše změny v %1 budou ztraceny.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zavřít</translation>
+    </message>
+    <message>
+        <source>No file open</source>
+        <translation>Není otevřen žádný soubor</translation>
+    </message>
+</context>
+<context>
+    <name>FilesPanel</name>
+    <message>
+        <source>Collapse all</source>
+        <translation>Sbalit vše</translation>
+    </message>
+    <message>
+        <source>Filter, or ? to search</source>
+        <translation>Filtrovat, nebo ? pro hledání</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Hledá se…</translation>
+    </message>
+    <message>
+        <source>No matches</source>
+        <translation>Žádné shody</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Otevřít</translation>
+    </message>
+    <message>
+        <source>New file…</source>
+        <translation>Nový soubor…</translation>
+    </message>
+    <message>
+        <source>New folder…</source>
+        <translation>Nová složka…</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Vyjmout</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopírovat</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Vložit</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplikovat</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Přejmenovat…</translation>
+    </message>
+    <message>
+        <source>Copy path</source>
+        <translation>Kopírovat cestu</translation>
+    </message>
+    <message>
+        <source>Copy relative path</source>
+        <translation>Kopírovat relativní cestu</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>Zobrazit ve složce</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Vrátit</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Smazat…</translation>
+    </message>
+    <message>
+        <source>New file</source>
+        <translation>Nový soubor</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Nová složka</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Přejmenovat</translation>
+    </message>
+    <message>
+        <source>Folder name</source>
+        <translation>Název složky</translation>
+    </message>
+    <message>
+        <source>File name</source>
+        <translation>Název souboru</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Vytvořit</translation>
+    </message>
+    <message>
+        <source>Delete “%1”?</source>
+        <translation>Smazat „%1“?</translation>
+    </message>
+    <message>
+        <source>It moves to the trash.</source>
+        <translation>Přesune se do koše.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Smazat</translation>
+    </message>
+    <message>
+        <source>No project open</source>
+        <translation>Není otevřen žádný projekt</translation>
+    </message>
+    <message>
+        <source>Reading the folder…</source>
+        <translation>Načítá se složka…</translation>
+    </message>
+    <message>
+        <source>The folder is empty</source>
+        <translation>Složka je prázdná</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n items?</source>
+        <translation><numerusform>Smazat %n položku?</numerusform><numerusform>Smazat %n položky?</numerusform><numerusform>Smazat %n položek?</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>InfoPanel</name>
+    <message>
+        <source>Not a git repository</source>
+        <translation>Není to repozitář Git</translation>
+    </message>
+    <message>
+        <source>detached HEAD</source>
+        <translation>odpojený HEAD</translation>
+    </message>
+    <message>
+        <source>no line changes</source>
+        <translation>žádné změny řádků</translation>
+    </message>
+    <message>
+        <source>No changes since the last commit</source>
+        <translation>Od posledního commitu žádné změny</translation>
+    </message>
+    <message>
+        <source>in 1 file</source>
+        <translation>v 1 souboru</translation>
+    </message>
+    <message>
+        <source>in %1 files</source>
+        <translation>v %1 souborech</translation>
+    </message>
+    <message>
+        <source>Subagents</source>
+        <translation>Subagenti</translation>
+    </message>
+    <message>
+        <source>%1 running</source>
+        <translation>%1 běží</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Paměť</translation>
+    </message>
+    <message>
+        <source>read every request</source>
+        <translation>čte se při každém požadavku</translation>
+    </message>
+    <message>
+        <source>cut</source>
+        <translation>zkráceno</translation>
+    </message>
+    <message>
+        <source>Hooks</source>
+        <translation>Hooky</translation>
+    </message>
+    <message>
+        <source>1 active</source>
+        <translation>1 aktivní</translation>
+    </message>
+    <message>
+        <source>%1 active</source>
+        <translation>%1 aktivní</translation>
+    </message>
+    <message>
+        <source>The project's hook needs approval</source>
+        <translation>Hook projektu čeká na schválení</translation>
+    </message>
+    <message>
+        <source>They come with the repository and run commands on your computer. Check them below first.</source>
+        <translation>Jsou součástí repozitáře a spouštějí příkazy na vašem počítači. Nejdřív je níže zkontrolujte.</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Povolit</translation>
+    </message>
+    <message>
+        <source>Your settings</source>
+        <translation>Vaše nastavení</translation>
+    </message>
+    <message>
+        <source>Project settings</source>
+        <translation>Nastavení projektu</translation>
+    </message>
+    <message>
+        <source>yours</source>
+        <translation>vaše</translation>
+    </message>
+    <message>
+        <source>project</source>
+        <translation>projekt</translation>
+    </message>
+    <message>
+        <source>Stop the project's hooks</source>
+        <translation>Zastavit hooky projektu</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Na pozadí</translation>
+    </message>
+    <message>
+        <source>stopped</source>
+        <translation>zastaveno</translation>
+    </message>
+    <message>
+        <source>exit %1</source>
+        <translation>kód %1</translation>
+    </message>
+    <message>
+        <source>Stop %1</source>
+        <translation>Zastavit %1</translation>
+    </message>
+    <message>
+        <source>MCP servers</source>
+        <translation>MCP servery</translation>
+    </message>
+    <message>
+        <source>Edit .mcp.json</source>
+        <translation>Upravit .mcp.json</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>Spouští se…</translation>
+    </message>
+    <message>
+        <source>Needs approval</source>
+        <translation>Čeká na schválení</translation>
+    </message>
+    <message>
+        <source>Blocked</source>
+        <translation>Zablokováno</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Selhalo</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Zastaveno</translation>
+    </message>
+    <message>
+        <source>Restart %1</source>
+        <translation>Restartovat %1</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Zablokovat</translation>
+    </message>
+    <message>
+        <source>Back to Info</source>
+        <translation>Zpět na Info</translation>
+    </message>
+    <message>
+        <source>Pick a project</source>
+        <translation>Vyberte projekt</translation>
+    </message>
+    <message>
+        <source>Its folder, git changes, context and agents show here.</source>
+        <translation>Zobrazí se tu jeho složka, změny v Gitu, kontext a agenti.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The project's %n hooks need approval</source>
+        <translation><numerusform>Hook projektu čeká na schválení</numerusform><numerusform>%n hooky projektu čekají na schválení</numerusform><numerusform>%n hooků projektu čeká na schválení</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tools</source>
+        <translation><numerusform>%n nástroj</numerusform><numerusform>%n nástroje</numerusform><numerusform>%n nástrojů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n changed files</source>
+        <translation><numerusform>%n změněný soubor</numerusform><numerusform>%n změněné soubory</numerusform><numerusform>%n změněných souborů</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>LeftSidebar</name>
+    <message>
+        <source>Hide sidebar</source>
+        <translation>Skrýt postranní panel</translation>
+    </message>
+    <message>
+        <source>New session</source>
+        <translation>Nová relace</translation>
+    </message>
+    <message>
+        <source>Starts in %1</source>
+        <translation>Spustí se v projektu %1</translation>
+    </message>
+    <message>
+        <source>Search sessions</source>
+        <translation>Hledat relace</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Projekty</translation>
+    </message>
+    <message>
+        <source>Add project folder</source>
+        <translation>Přidat složku projektu</translation>
+    </message>
+    <message>
+        <source>Add a project folder</source>
+        <translation>Přidejte složku projektu</translation>
+    </message>
+    <message>
+        <source>No sessions match</source>
+        <translation>Žádné relace neodpovídají</translation>
+    </message>
+    <message>
+        <source>Remove from Skyrix</source>
+        <translation>Odebrat ze Skyrixu</translation>
+    </message>
+    <message>
+        <source>draft</source>
+        <translation>koncept</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Přejmenovat</translation>
+    </message>
+    <message>
+        <source>Delete session</source>
+        <translation>Smazat relaci</translation>
+    </message>
+    <message>
+        <source>Show %1 more</source>
+        <translation>Zobrazit další (%1)</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Nastavení</translation>
+    </message>
+    <message>
+        <source>Remove project?</source>
+        <translation>Odebrat projekt?</translation>
+    </message>
+    <message>
+        <source>Delete session?</source>
+        <translation>Smazat relaci?</translation>
+    </message>
+    <message>
+        <source>“%1” and the history of all its sessions will be removed from Skyrix. Files on disk are not touched.</source>
+        <translation>„%1“ a historie všech jeho relací budou ze Skyrixu odebrány. Soubory na disku zůstanou beze změny.</translation>
+    </message>
+    <message>
+        <source>“%1” and its history will be deleted. This cannot be undone.</source>
+        <translation>„%1“ a její historie budou smazány. Tuto akci nelze vrátit.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Smazat</translation>
+    </message>
+</context>
+<context>
+    <name>Main</name>
+    <message>
+        <source>Nothing to compact in this session</source>
+        <translation>V této relaci není co zhutnit</translation>
+    </message>
+    <message>
+        <source>API budget used up: $%1 of $%2 this month</source>
+        <translation>Rozpočet API vyčerpán: $%1 z $%2 tento měsíc</translation>
+    </message>
+    <message>
+        <source>%1% of the monthly API budget used: $%2 of $%3</source>
+        <translation>Využito %1 % měsíčního rozpočtu API: $%2 z $%3</translation>
+    </message>
+    <message>
+        <source>weekly limit</source>
+        <translation>týdenní limit</translation>
+    </message>
+    <message>
+        <source>5-hour limit</source>
+        <translation>5hodinový limit</translation>
+    </message>
+    <message>
+        <source>resets %1</source>
+        <translation>obnoví se %1</translation>
+    </message>
+    <message>
+        <source>%1: %2% of the %3 used</source>
+        <translation>%1: %3 využit na %2 %</translation>
+    </message>
+    <message>
+        <source>About Skyrix Code</source>
+        <translation>O aplikaci Skyrix Code</translation>
+    </message>
+    <message>
+        <source>Native AI coding environment. Qt %1.</source>
+        <translation>Nativní prostředí pro programování s AI. Qt %1.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zavřít</translation>
+    </message>
+</context>
+<context>
+    <name>McpPage</name>
+    <message>
+        <source>This project</source>
+        <translation>Tento projekt</translation>
+    </message>
+    <message>
+        <source>.mcp.json in the project, shared with everyone who clones it</source>
+        <translation>.mcp.json v projektu, sdílený se všemi, kdo si ho naklonují</translation>
+    </message>
+    <message>
+        <source>Your servers</source>
+        <translation>Vaše servery</translation>
+    </message>
+    <message>
+        <source>In every project, only on this computer</source>
+        <translation>Ve všech projektech, jen na tomto počítači</translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation>Spouští se…</translation>
+    </message>
+    <message>
+        <source>Needs approval</source>
+        <translation>Čeká na schválení</translation>
+    </message>
+    <message>
+        <source>Blocked</source>
+        <translation>Blokováno</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Vypnuto</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Selhalo</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Zastaveno</translation>
+    </message>
+    <message>
+        <source>MCP servers</source>
+        <translation>MCP servery</translation>
+    </message>
+    <message>
+        <source>Add server</source>
+        <translation>Přidat server</translation>
+    </message>
+    <message>
+        <source>Open file</source>
+        <translation>Otevřít soubor</translation>
+    </message>
+    <message>
+        <source>No servers</source>
+        <translation>Žádné servery</translation>
+    </message>
+    <message>
+        <source>Back to servers</source>
+        <translation>Zpět na servery</translation>
+    </message>
+    <message>
+        <source>Add an MCP server</source>
+        <translation>Přidat MCP server</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Název</translation>
+    </message>
+    <message>
+        <source>e.g. github</source>
+        <translation>např. github</translation>
+    </message>
+    <message>
+        <source>Available in</source>
+        <translation>Dostupné v</translation>
+    </message>
+    <message>
+        <source>All my projects</source>
+        <translation>Všechny mé projekty</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Připojení</translation>
+    </message>
+    <message>
+        <source>Local command</source>
+        <translation>Místní příkaz</translation>
+    </message>
+    <message>
+        <source>HTTP</source>
+        <translation>HTTP</translation>
+    </message>
+    <message>
+        <source>SSE (older)</source>
+        <translation>SSE (starší)</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>Příkaz</translation>
+    </message>
+    <message>
+        <source>Arguments</source>
+        <translation>Argumenty</translation>
+    </message>
+    <message>
+        <source>One per line</source>
+        <translation>Jeden na řádek</translation>
+    </message>
+    <message>
+        <source>Environment</source>
+        <translation>Prostředí</translation>
+    </message>
+    <message>
+        <source>KEY=value per line · ${VAR} reads your environment</source>
+        <translation>KLÍČ=hodnota na řádek · ${VAR} čte vaše prostředí</translation>
+    </message>
+    <message>
+        <source>URL</source>
+        <translation>URL</translation>
+    </message>
+    <message>
+        <source>Headers</source>
+        <translation>Hlavičky</translation>
+    </message>
+    <message>
+        <source>Name: value per line</source>
+        <translation>Název: hodnota na řádek</translation>
+    </message>
+    <message>
+        <source>Start it</source>
+        <translation>Spustit</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Uložit</translation>
+    </message>
+    <message>
+        <source>local</source>
+        <translation>místní</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Povolit</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Blokovat</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Restartovat</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Upravit</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Runs for the agent</source>
+        <translation>Běží pro agenta</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tools</source>
+        <translation><numerusform>%n nástroj</numerusform><numerusform>%n nástroje</numerusform><numerusform>%n nástrojů</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>NewSessionView</name>
+    <message>
+        <source>What should change?</source>
+        <translation>Co se má změnit?</translation>
+    </message>
+    <message>
+        <source>Project: %1</source>
+        <translation>Projekt: %1</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>žádný</translation>
+    </message>
+    <message>
+        <source>No project</source>
+        <translation>Bez projektu</translation>
+    </message>
+    <message>
+        <source>Recent projects</source>
+        <translation>Nedávné projekty</translation>
+    </message>
+    <message>
+        <source>Add project…</source>
+        <translation>Přidat projekt…</translation>
+    </message>
+</context>
+<context>
+    <name>PanelCluster</name>
+    <message>
+        <source>Files</source>
+        <translation>Soubory</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminál</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>Prohlížeč</translation>
+    </message>
+    <message>
+        <source>Info</source>
+        <translation>Informace</translation>
+    </message>
+    <message>
+        <source>Side chat</source>
+        <translation>Vedlejší chat</translation>
+    </message>
+    <message>
+        <source>%1 · agent at work</source>
+        <translation>%1 · agent pracuje</translation>
+    </message>
+    <message>
+        <source>%1 · MCP servers wait for your approval</source>
+        <translation>%1 · MCP servery čekají na vaše schválení</translation>
+    </message>
+    <message>
+        <source>%1 · minimized</source>
+        <translation>%1 · minimalizováno</translation>
+    </message>
+    <message>
+        <source>Hide side panel</source>
+        <translation>Skrýt boční panel</translation>
+    </message>
+    <message>
+        <source>Show side panel</source>
+        <translation>Zobrazit boční panel</translation>
+    </message>
+</context>
+<context>
+    <name>PermissionCard</name>
+    <message>
+        <source>Run this command?</source>
+        <translation>Spustit tento příkaz?</translation>
+    </message>
+    <message>
+        <source>Apply this change?</source>
+        <translation>Použít tuto změnu?</translation>
+    </message>
+    <message>
+        <source>Open this web page?</source>
+        <translation>Otevřít tuto webovou stránku?</translation>
+    </message>
+    <message>
+        <source>Read outside the project?</source>
+        <translation>Číst mimo projekt?</translation>
+    </message>
+    <message>
+        <source>from %1</source>
+        <translation>od %1</translation>
+    </message>
+    <message>
+        <source>outside project</source>
+        <translation>mimo projekt</translation>
+    </message>
+    <message>
+        <source>Enter allows · Esc denies</source>
+        <translation>Enter povolí · Esc zamítne</translation>
+    </message>
+    <message>
+        <source>Deny</source>
+        <translation>Zamítnout</translation>
+    </message>
+    <message>
+        <source>Allow for this session</source>
+        <translation>Povolit pro tuto relaci</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Povolit</translation>
+    </message>
+</context>
+<context>
+    <name>PermissionsPage</name>
+    <message>
+        <source>Command</source>
+        <translation>Příkaz</translation>
+    </message>
+    <message>
+        <source>File edit</source>
+        <translation>Úprava souboru</translation>
+    </message>
+    <message>
+        <source>File read</source>
+        <translation>Čtení souboru</translation>
+    </message>
+    <message>
+        <source>Website</source>
+        <translation>Web</translation>
+    </message>
+    <message>
+        <source>MCP tool</source>
+        <translation>MCP nástroj</translation>
+    </message>
+    <message>
+        <source>Any tool</source>
+        <translation>Jakýkoli nástroj</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Oprávnění</translation>
+    </message>
+    <message>
+        <source>Your rules for every session, applied before the permission mode. In a pattern, * stands for any text.</source>
+        <translation>Vaše pravidla pro každou relaci, uplatněná před režimem oprávnění. Ve vzoru * znamená libovolný text.</translation>
+    </message>
+    <message>
+        <source>Always block</source>
+        <translation>Vždy blokovat</translation>
+    </message>
+    <message>
+        <source>Wins over everything, Full auto included.</source>
+        <translation>Má přednost před vším, včetně režimu Plně automaticky.</translation>
+    </message>
+    <message>
+        <source>Always allow</source>
+        <translation>Vždy povolit</translation>
+    </message>
+    <message>
+        <source>Runs without asking. Plan mode still only reads.</source>
+        <translation>Proběhne bez ptaní. Režim plánování přesto jen čte.</translation>
+    </message>
+    <message>
+        <source>Add rule</source>
+        <translation>Přidat pravidlo</translation>
+    </message>
+    <message>
+        <source>Nothing is blocked beyond the permission mode.</source>
+        <translation>Nad rámec režimu oprávnění se nic neblokuje.</translation>
+    </message>
+    <message>
+        <source>Nothing runs without the permission mode's say.</source>
+        <translation>Nic neproběhne bez souhlasu režimu oprávnění.</translation>
+    </message>
+    <message>
+        <source>Remove rule</source>
+        <translation>Odebrat pravidlo</translation>
+    </message>
+    <message>
+        <source>Claude plan sessions get the rules Claude Code can express: commands by their beginning (npm test*), file paths and whole site names.</source>
+        <translation>Relace s tarifem Claude dostanou pravidla, která Claude Code umí vyjádřit: příkazy podle začátku (npm test*), cesty k souborům a celé názvy webů.</translation>
+    </message>
+</context>
+<context>
+    <name>PlanCard</name>
+    <message>
+        <source>Ready for review</source>
+        <translation>Připraveno ke kontrole</translation>
+    </message>
+    <message>
+        <source>Build in</source>
+        <translation>Provést v režimu</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Ptát se</translation>
+    </message>
+    <message>
+        <source>Auto-edit</source>
+        <translation>Automatické úpravy</translation>
+    </message>
+    <message>
+        <source>Full auto</source>
+        <translation>Plně automaticky</translation>
+    </message>
+    <message>
+        <source>Change it</source>
+        <translation>Upravit</translation>
+    </message>
+    <message>
+        <source>Approve plan</source>
+        <translation>Schválit plán</translation>
+    </message>
+    <message>
+        <source>What should change in the plan?</source>
+        <translation>Co se má v plánu změnit?</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Odeslat</translation>
+    </message>
+</context>
+<context>
+    <name>Prefs</name>
+    <message>
+        <source>Git branch</source>
+        <translation>Větev Gitu</translation>
+    </message>
+    <message>
+        <source>Branch of the current project</source>
+        <translation>Větev aktuálního projektu</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Model</translation>
+    </message>
+    <message>
+        <source>Model of the current session</source>
+        <translation>Model aktuální relace</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Kontextové okno</translation>
+    </message>
+    <message>
+        <source>How full the session context is</source>
+        <translation>Jak moc je kontext relace zaplněný</translation>
+    </message>
+    <message>
+        <source>Claude usage</source>
+        <translation>Využití Claude</translation>
+    </message>
+    <message>
+        <source>Limits of the active Claude account</source>
+        <translation>Limity aktivního účtu Claude</translation>
+    </message>
+    <message>
+        <source>Codex usage</source>
+        <translation>Využití Codex</translation>
+    </message>
+    <message>
+        <source>Limits of the active ChatGPT account</source>
+        <translation>Limity aktivního účtu ChatGPT</translation>
+    </message>
+    <message>
+        <source>Tokens today</source>
+        <translation>Tokeny dnes</translation>
+    </message>
+    <message>
+        <source>Tokens used by all requests today</source>
+        <translation>Tokeny všech dnešních požadavků</translation>
+    </message>
+    <message>
+        <source>Command palette</source>
+        <translation>Paleta příkazů</translation>
+    </message>
+    <message>
+        <source>Shortcut hint, opens the palette</source>
+        <translation>Nápověda klávesové zkratky, otevře paletu</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectFolderDialog</name>
+    <message>
+        <source>Add project folder</source>
+        <translation>Přidat složku projektu</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectRow</name>
+    <message>
+        <source>New session in %1</source>
+        <translation>Nová relace v %1</translation>
+    </message>
+</context>
+<context>
+    <name>ProviderRow</name>
+    <message>
+        <source>Checking the key with %1…</source>
+        <translation>Ověřování klíče u %1…</translation>
+    </message>
+    <message>
+        <source>Connecting to %1…</source>
+        <translation>Připojování k %1…</translation>
+    </message>
+    <message>
+        <source>Invalid API key</source>
+        <translation>Neplatný API klíč</translation>
+    </message>
+    <message>
+        <source>Could not connect</source>
+        <translation>Nelze se připojit</translation>
+    </message>
+    <message>
+        <source>Built in, no key needed</source>
+        <translation>Vestavěno, klíč není potřeba</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Připojeno</translation>
+    </message>
+    <message>
+        <source>updated %1</source>
+        <translation>aktualizováno %1</translation>
+    </message>
+    <message>
+        <source>Fetch the model list again</source>
+        <translation>Znovu načíst seznam modelů</translation>
+    </message>
+    <message>
+        <source>Remove key</source>
+        <translation>Odebrat klíč</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Odpojit</translation>
+    </message>
+    <message>
+        <source>Add key</source>
+        <translation>Přidat klíč</translation>
+    </message>
+    <message>
+        <source>Set up</source>
+        <translation>Nastavit</translation>
+    </message>
+    <message>
+        <source>API key (%1)</source>
+        <translation>API klíč (%1)</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>API klíč</translation>
+    </message>
+    <message>
+        <source>Hide key</source>
+        <translation>Skrýt klíč</translation>
+    </message>
+    <message>
+        <source>Show key</source>
+        <translation>Zobrazit klíč</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Ověřuje se…</translation>
+    </message>
+    <message>
+        <source>Check and save</source>
+        <translation>Ověřit a uložit</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Připojit</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>Získat klíč</translation>
+    </message>
+    <message>
+        <source>Documentation</source>
+        <translation>Dokumentace</translation>
+    </message>
+    <message>
+        <source>Remove the %1 key from this computer? Sessions on its models stop working until you add a key again.</source>
+        <translation>Odebrat klíč %1 z tohoto počítače? Relace s jeho modely přestanou fungovat, dokud klíč znovu nepřidáte.</translation>
+    </message>
+    <message>
+        <source>Disconnect %1?</source>
+        <translation>Odpojit %1?</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n models</source>
+        <translation><numerusform>%n model</numerusform><numerusform>%n modely</numerusform><numerusform>%n modelů</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>ProvidersPage</name>
+    <message>
+        <source>Models</source>
+        <translation>Modely</translation>
+    </message>
+    <message>
+        <source>Web search</source>
+        <translation>Vyhledávání na webu</translation>
+    </message>
+    <message>
+        <source>Search providers</source>
+        <translation>Hledat poskytovatele</translation>
+    </message>
+    <message>
+        <source>Secure key storage unavailable: keys can't be saved</source>
+        <translation>Zabezpečené úložiště klíčů není dostupné: klíče nelze uložit</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Připojeno</translation>
+    </message>
+    <message>
+        <source>Available</source>
+        <translation>Dostupné</translation>
+    </message>
+    <message>
+        <source>Not connected yet</source>
+        <translation>Zatím nepřipojeno</translation>
+    </message>
+    <message>
+        <source>No provider matches “%1”.</source>
+        <translation>„%1“ neodpovídá žádný poskytovatel.</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Connected</source>
+        <translation>Připojeno</translation>
+    </message>
+    <message>
+        <source>HTTP %1</source>
+        <translation>HTTP %1</translation>
+    </message>
+    <message>
+        <source>The response failed</source>
+        <translation>Odpověď selhala</translation>
+    </message>
+    <message>
+        <source>Claude Code stopped at its turn limit.</source>
+        <translation>Claude Code se zastavil na limitu kol.</translation>
+    </message>
+    <message>
+        <source>Claude Code reported an error (%1).</source>
+        <translation>Claude Code nahlásil chybu (%1).</translation>
+    </message>
+    <message>
+        <source>Signed in</source>
+        <translation>Přihlášeno</translation>
+    </message>
+    <message>
+        <source>No signed-in account</source>
+        <translation>Žádný přihlášený účet</translation>
+    </message>
+    <message>
+        <source>Usage credits</source>
+        <translation>Kredity využití</translation>
+    </message>
+    <message>
+        <source>Messages</source>
+        <translation>Zprávy</translation>
+    </message>
+    <message>
+        <source>%1 rejected this API key.</source>
+        <translation>%1 tento API klíč odmítl.</translation>
+    </message>
+    <message>
+        <source>Nothing answered at this address. Is %1 running?</source>
+        <translation>Na této adrese nic neodpovídá. Běží %1?</translation>
+    </message>
+    <message>
+        <source>Couldn't reach %1: %2</source>
+        <translation>Nelze se spojit s %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 answered with HTTP %2.</source>
+        <translation>%1 odpověděl s HTTP %2.</translation>
+    </message>
+    <message>
+        <source>API key rejected</source>
+        <translation>API klíč odmítnut</translation>
+    </message>
+    <message>
+        <source>Provider overloaded</source>
+        <translation>Poskytovatel je přetížen</translation>
+    </message>
+    <message>
+        <source>Rate limited</source>
+        <translation>Překročen limit požadavků</translation>
+    </message>
+    <message>
+        <source>Connection problem</source>
+        <translation>Problém s připojením</translation>
+    </message>
+    <message>
+        <source>Request failed</source>
+        <translation>Požadavek selhal</translation>
+    </message>
+    <message>
+        <source>The provider rejected the API key. Check it in Settings → Models.</source>
+        <translation>Poskytovatel odmítl API klíč. Zkontrolujte ho v Nastavení → Modely.</translation>
+    </message>
+    <message>
+        <source>The provider is overloaded right now. Try again in a moment.</source>
+        <translation>Poskytovatel je teď přetížen. Zkuste to za chvíli znovu.</translation>
+    </message>
+    <message>
+        <source>Rate limit reached. Wait a moment, then retry.</source>
+        <translation>Dosažen limit požadavků. Chvíli počkejte a zkuste to znovu.</translation>
+    </message>
+    <message>
+        <source>The request failed.</source>
+        <translation>Požadavek selhal.</translation>
+    </message>
+    <message>
+        <source>Pasted image</source>
+        <translation>Vložený obrázek</translation>
+    </message>
+    <message>
+        <source>unavailable</source>
+        <translation>nedostupné</translation>
+    </message>
+    <message>
+        <source>done</source>
+        <translation>hotovo</translation>
+    </message>
+    <message>
+        <source>error</source>
+        <translation>chyba</translation>
+    </message>
+    <message>
+        <source>Read the page</source>
+        <translation>Přečíst stránku</translation>
+    </message>
+    <message>
+        <source>Click element %1</source>
+        <translation>Kliknout na prvek %1</translation>
+    </message>
+    <message>
+        <source>Type into element %1</source>
+        <translation>Psát do prvku %1</translation>
+    </message>
+    <message>
+        <source>Type “%1” into element %2</source>
+        <translation>Napsat „%1“ do prvku %2</translation>
+    </message>
+    <message>
+        <source>Added a step: %1</source>
+        <translation>Přidán krok: %1</translation>
+    </message>
+    <message>
+        <source>Removed step %1</source>
+        <translation>Odebrán krok %1</translation>
+    </message>
+    <message>
+        <source>Checked off step %1</source>
+        <translation>Odškrtnut krok %1</translation>
+    </message>
+    <message>
+        <source>Started step %1</source>
+        <translation>Zahájen krok %1</translation>
+    </message>
+    <message>
+        <source>Reopened step %1</source>
+        <translation>Znovu otevřen krok %1</translation>
+    </message>
+    <message>
+        <source>Rewrote step %1</source>
+        <translation>Přepsán krok %1</translation>
+    </message>
+    <message>
+        <source>To-do list</source>
+        <translation>Seznam úkolů</translation>
+    </message>
+    <message>
+        <source>not attached (too much attached already); read it with a tool</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>could not be read</source>
+        <translation>nelze přečíst</translation>
+    </message>
+    <message>
+        <source>binary file, not attached</source>
+        <translation>binární soubor, nepřiloženo</translation>
+    </message>
+    <message>
+        <source>range cut at the size limit</source>
+        <translation>rozsah zkrácen na limit velikosti</translation>
+    </message>
+    <message>
+        <source>truncated at %1 KB</source>
+        <translation>zkráceno na %1 KB</translation>
+    </message>
+    <message>
+        <source>The picture could not be read.</source>
+        <translation>Obrázek nelze přečíst.</translation>
+    </message>
+    <message>
+        <source>The picture could not be saved.</source>
+        <translation>Obrázek nelze uložit.</translation>
+    </message>
+    <message>
+        <source>%1 is a folder.</source>
+        <translation>%1 je složka.</translation>
+    </message>
+    <message>
+        <source>%1 was not found.</source>
+        <translation>%1 nebyl nalezen.</translation>
+    </message>
+    <message>
+        <source>%1 is too large to attach (%2 KB at most). Mention it with @ instead.</source>
+        <translation>%1 je příliš velký k přiložení (nejvýše %2 KB). Zmiňte ho místo toho pomocí @.</translation>
+    </message>
+    <message>
+        <source>%1 could not be read.</source>
+        <translation>%1 nelze přečíst.</translation>
+    </message>
+    <message>
+        <source>%1 is neither text nor a picture.</source>
+        <translation>%1 není text ani obrázek.</translation>
+    </message>
+    <message>
+        <source>%1 could not be saved.</source>
+        <translation>%1 nelze uložit.</translation>
+    </message>
+    <message>
+        <source>[A picture that is no longer available: %1]</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>[The tool returned a picture; this model cannot see it.]</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>[The user attached a picture; this model cannot see pictures.]</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>not valid JSON (%1)</source>
+        <translation>neplatný JSON (%1)</translation>
+    </message>
+    <message>
+        <source>expected a JSON object</source>
+        <translation>očekáván objekt JSON</translation>
+    </message>
+    <message>
+        <source>unknown type "%1"</source>
+        <translation>neznámý typ „%1“</translation>
+    </message>
+    <message>
+        <source>no command</source>
+        <translation>chybí příkaz</translation>
+    </message>
+    <message>
+        <source>no http(s) URL</source>
+        <translation>chybí http(s) URL</translation>
+    </message>
+    <message>
+        <source>expected an object</source>
+        <translation>očekáván objekt</translation>
+    </message>
+    <message>
+        <source>environment variable %1 is not set</source>
+        <translation>proměnná prostředí %1 není nastavena</translation>
+    </message>
+    <message>
+        <source>%1 cannot be read.</source>
+        <translation>%1 nelze přečíst.</translation>
+    </message>
+    <message>
+        <source>%1 is not valid JSON; fix it first.</source>
+        <translation>%1 není platný JSON; nejdřív ho opravte.</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written.</source>
+        <translation>Do %1 nelze zapisovat.</translation>
+    </message>
+    <message>
+        <source>A server named “%1” already exists.</source>
+        <translation>Server s názvem „%1“ už existuje.</translation>
+    </message>
+    <message numerus="yes">
+        <source>[%n picture(s) could not be read]</source>
+        <translation><numerusform>[%n obrázek nelze přečíst]</numerusform><numerusform>[%n obrázky nelze přečíst]</numerusform><numerusform>[%n obrázků nelze přečíst]</numerusform></translation>
+    </message>
+    <message>
+        <source>[Picture %1 (%2), attached]</source>
+        <translation>[Obrázek %1 (%2), přiložen]</translation>
+    </message>
+    <message>
+        <source>[%1 %2, %3 KB – not shown to the model]</source>
+        <translation>[%1 %2, %3 KB – modelu nezobrazeno]</translation>
+    </message>
+    <message>
+        <source>[resource %1 (%2)]</source>
+        <translation>[zdroj %1 (%2)]</translation>
+    </message>
+    <message>
+        <source>
+
+[Output truncated: %1 more characters]</source>
+        <translation>
+
+[Výstup zkrácen: zbývá znaků: %1]</translation>
+    </message>
+    <message>
+        <source>The tool failed without a message.</source>
+        <translation>Nástroj selhal bez zprávy.</translation>
+    </message>
+    <message>
+        <source>(no output)</source>
+        <translation>(žádný výstup)</translation>
+    </message>
+    <message>
+        <source>Tool "%1" of the MCP server "%2".</source>
+        <translation>Nástroj „%1“ MCP serveru „%2“.</translation>
+    </message>
+    <message>
+        <source>The MCP server "%1" is not running.</source>
+        <translation>MCP server „%1“ neběží.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be downloaded (HTTP %2).</source>
+        <translation>„%1“ nelze stáhnout (HTTP %2).</translation>
+    </message>
+    <message>
+        <source>Loaded skill %1</source>
+        <translation>Načten skill %1</translation>
+    </message>
+    <message>
+        <source>Read %1 from skill %2</source>
+        <translation>Přečten %1 ze skillu %2</translation>
+    </message>
+    <message>
+        <source>Skills are not available.</source>
+        <translation>Skilly nejsou dostupné.</translation>
+    </message>
+    <message>
+        <source>File does not exist: %1</source>
+        <translation>Soubor neexistuje: %1</translation>
+    </message>
+    <message>
+        <source>%1 is a directory; use list_dir.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>File is too large (%1 MB).</source>
+        <translation>Soubor je příliš velký (%1 MB).</translation>
+    </message>
+    <message>
+        <source>%1 is a binary file.</source>
+        <translation>%1 je binární soubor.</translation>
+    </message>
+    <message>
+        <source>  … %1 more lines</source>
+        <translation>  … další řádky: %1</translation>
+    </message>
+    <message>
+        <source>(empty file)</source>
+        <translation>(prázdný soubor)</translation>
+    </message>
+    <message>
+        <source>empty</source>
+        <translation>prázdné</translation>
+    </message>
+    <message>
+        <source>offset %1 is past the end of the file (%2 lines).</source>
+        <translation>posun %1 je za koncem souboru (řádků: %2).</translation>
+    </message>
+    <message>
+        <source>(lines %1–%2 of %3)
+</source>
+        <translation>(řádky %1–%2 z %3)
+</translation>
+    </message>
+    <message>
+        <source>%1 is a directory.</source>
+        <translation>%1 je adresář.</translation>
+    </message>
+    <message>
+        <source>Updated %1.</source>
+        <translation>Aktualizováno: %1.</translation>
+    </message>
+    <message>
+        <source>Created %1.</source>
+        <translation>Vytvořeno: %1.</translation>
+    </message>
+    <message>
+        <source>old_string is empty; use write_file to create a file.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>old_string and new_string are identical.</source>
+        <translation>old_string a new_string jsou shodné.</translation>
+    </message>
+    <message>
+        <source>old_string was not found in the file.</source>
+        <translation>old_string nebyl v souboru nalezen.</translation>
+    </message>
+    <message>
+        <source>old_string occurs %1 times; add context to make it unique or set replace_all.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Edited %1.</source>
+        <translation>Upraveno: %1.</translation>
+    </message>
+    <message>
+        <source>Directory does not exist: %1</source>
+        <translation>Adresář neexistuje: %1</translation>
+    </message>
+    <message>
+        <source>(empty directory)</source>
+        <translation>(prázdný adresář)</translation>
+    </message>
+    <message>
+        <source>pattern is empty.</source>
+        <translation>vzor je prázdný.</translation>
+    </message>
+    <message>
+        <source>Invalid pattern.</source>
+        <translation>Neplatný vzor.</translation>
+    </message>
+    <message>
+        <source>… (%1 more)</source>
+        <translation>… (další: %1)</translation>
+    </message>
+    <message>
+        <source>No files match.</source>
+        <translation>Žádné odpovídající soubory.</translation>
+    </message>
+    <message>
+        <source>no matches</source>
+        <translation>žádné shody</translation>
+    </message>
+    <message>
+        <source>Path does not exist: %1</source>
+        <translation>Cesta neexistuje: %1</translation>
+    </message>
+    <message>
+        <source>Invalid regular expression: %1</source>
+        <translation>Neplatný regulární výraz: %1</translation>
+    </message>
+    <message>
+        <source>… (stopped at %1 matches)</source>
+        <translation>… (zastaveno po %1 shodách)</translation>
+    </message>
+    <message>
+        <source>No matches.</source>
+        <translation>Žádné shody.</translation>
+    </message>
+    <message>
+        <source>
+… [%1 characters omitted] …
+</source>
+        <translation>
+… [vynecháno znaků: %1] …
+</translation>
+    </message>
+    <message>
+        <source>No background command %1 in this session.</source>
+        <translation>V této relaci není žádný příkaz na pozadí %1.</translation>
+    </message>
+    <message>
+        <source>unknown id</source>
+        <translation>neznámé id</translation>
+    </message>
+    <message>
+        <source>Stopped %1.</source>
+        <translation>Zastaveno: %1.</translation>
+    </message>
+    <message>
+        <source>stopped</source>
+        <translation>zastaveno</translation>
+    </message>
+    <message>
+        <source>not started</source>
+        <translation>nespuštěno</translation>
+    </message>
+    <message>
+        <source>Started in the background as %1. Read its output with shell_output (id %1), stop it with shell_kill.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>background %1</source>
+        <translation>na pozadí %1</translation>
+    </message>
+    <message>
+        <source>
+[timed out, process killed]</source>
+        <translation>
+[vypršel časový limit, proces ukončen]</translation>
+    </message>
+    <message>
+        <source>timeout</source>
+        <translation>časový limit</translation>
+    </message>
+    <message>
+        <source>
+[process crashed]</source>
+        <translation>
+[proces spadl]</translation>
+    </message>
+    <message>
+        <source>crashed</source>
+        <translation>spadlo</translation>
+    </message>
+    <message>
+        <source>Could not start %1: %2</source>
+        <translation>Nelze spustit %1: %2</translation>
+    </message>
+    <message>
+        <source>Only absolute http(s) URLs can be fetched.</source>
+        <translation>Stáhnout lze jen absolutní http(s) URL.</translation>
+    </message>
+    <message>
+        <source>Could not fetch the page: %1</source>
+        <translation>Stránku nelze načíst: %1</translation>
+    </message>
+    <message>
+        <source>The URL returned %1, which is not text.</source>
+        <translation>URL vrátila %1, což není text.</translation>
+    </message>
+    <message>
+        <source>not text</source>
+        <translation>není text</translation>
+    </message>
+    <message>
+        <source>
+
+[truncated: showing %1 of %2 characters]</source>
+        <translation>
+
+[zkráceno: zobrazeno %1 z %2 znaků]</translation>
+    </message>
+    <message>
+        <source>Source: %1
+
+%2</source>
+        <translation>Zdroj: %1
+
+%2</translation>
+    </message>
+    <message>
+        <source>%1k chars</source>
+        <translation>%1 tis. znaků</translation>
+    </message>
+    <message>
+        <source>Web search failed: %1</source>
+        <translation>Vyhledávání na webu selhalo: %1</translation>
+    </message>
+    <message>
+        <source>failed</source>
+        <translation>selhalo</translation>
+    </message>
+    <message>
+        <source>Results from %1 for "%2":
+
+%3</source>
+        <translation>Výsledky z %1 pro „%2“:
+
+%3</translation>
+    </message>
+    <message>
+        <source>query is empty.</source>
+        <translation>dotaz je prázdný.</translation>
+    </message>
+    <message>
+        <source>Could not start the program (is it installed and on PATH?).</source>
+        <translation>Program nelze spustit (je nainstalovaný a v PATH?).</translation>
+    </message>
+    <message>
+        <source>The command failed.</source>
+        <translation>Příkaz selhal.</translation>
+    </message>
+    <message>
+        <source>clean</source>
+        <translation>čisté</translation>
+    </message>
+    <message>
+        <source>staged</source>
+        <translation>připravené</translation>
+    </message>
+    <message>
+        <source>working tree</source>
+        <translation>pracovní strom</translation>
+    </message>
+    <message>
+        <source>No differences.</source>
+        <translation>Žádné rozdíly.</translation>
+    </message>
+    <message>
+        <source>no changes</source>
+        <translation>žádné změny</translation>
+    </message>
+    <message>
+        <source>recent commits</source>
+        <translation>poslední commity</translation>
+    </message>
+    <message>
+        <source>No commits.</source>
+        <translation>Žádné commity.</translation>
+    </message>
+    <message>
+        <source>The commit message is empty.</source>
+        <translation>Zpráva commitu je prázdná.</translation>
+    </message>
+    <message>
+        <source>all changes</source>
+        <translation>všechny změny</translation>
+    </message>
+    <message>
+        <source>what is staged</source>
+        <translation>připravené změny</translation>
+    </message>
+    <message>
+        <source>Commit %1:
+
+%2</source>
+        <translation>Commitnout %1:
+
+%2</translation>
+    </message>
+    <message>
+        <source>Give a branch name.</source>
+        <translation>Zadejte název větve.</translation>
+    </message>
+    <message>
+        <source>Unknown action "%1" (list, create, switch).</source>
+        <translation>Neznámá akce „%1“ (list, create, switch).</translation>
+    </message>
+    <message>
+        <source>Done.</source>
+        <translation>Hotovo.</translation>
+    </message>
+    <message>
+        <source>Give the pull request a title.</source>
+        <translation>Zadejte název pull requestu.</translation>
+    </message>
+    <message>
+        <source>Unknown action "%1" (create, view, list).</source>
+        <translation>Neznámá akce „%1“ (create, view, list).</translation>
+    </message>
+    <message>
+        <source>Open a pull request%1:
+
+%2
+
+%3</source>
+        <translation>Otevřít pull request%1:
+
+%2
+
+%3</translation>
+    </message>
+    <message>
+        <source> (draft)</source>
+        <translation> (koncept)</translation>
+    </message>
+    <message>
+        <source>The GitHub CLI (gh) is not installed. The user can install it from cli.github.com and sign in with `gh auth login`.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>[binary %1, %2 KB]</source>
+        <translation>[binární %1, %2 KB]</translation>
+    </message>
+    <message>
+        <source>
+[truncated]</source>
+        <translation>
+[zkráceno]</translation>
+    </message>
+    <message>
+        <source>(empty)</source>
+        <translation>(prázdné)</translation>
+    </message>
+    <message>
+        <source>MCP servers</source>
+        <translation>MCP servery</translation>
+    </message>
+    <message>
+        <source>MCP is not available.</source>
+        <translation>MCP není k dispozici.</translation>
+    </message>
+    <message>
+        <source>No MCP servers. Project servers go in %1, the user's in %2.</source>
+        <translation>Žádné MCP servery. Servery projektu patří do %1, uživatelské do %2.</translation>
+    </message>
+    <message>
+        <source>name: use letters, digits, - and _.</source>
+        <translation>name: použijte písmena, číslice, - a _.</translation>
+    </message>
+    <message>
+        <source>command is required for a local server.</source>
+        <translation>Pro lokální server je povinný command.</translation>
+    </message>
+    <message>
+        <source>url must be http(s) for a remote server.</source>
+        <translation>Pro vzdálený server musí být url typu http(s).</translation>
+    </message>
+    <message>
+        <source>Add MCP server %1</source>
+        <translation>Přidat MCP server %1</translation>
+    </message>
+    <message>
+        <source>your servers (all projects)</source>
+        <translation>vašich serverů (všechny projekty)</translation>
+    </message>
+    <message>
+        <source>this project's .mcp.json</source>
+        <translation>souboru .mcp.json tohoto projektu</translation>
+    </message>
+    <message>
+        <source>Add “%1” to %2 and start it:
+%3</source>
+        <translation>Přidat „%1“ do %2 a spustit ho:
+%3</translation>
+    </message>
+    <message>
+        <source>A server named “%1” exists. Remove it first, or pick another name.</source>
+        <translation>Server s názvem „%1“ už existuje. Nejdřív ho odeberte, nebo zvolte jiný název.</translation>
+    </message>
+    <message>
+        <source>Added and running. Its tools: %1. They are available from your next step on as mcp__%2__&lt;tool&gt;.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>running</source>
+        <translation>běží</translation>
+    </message>
+    <message>
+        <source>Added, but it does not start: %1</source>
+        <translation>Přidáno, ale nespouští se: %1</translation>
+    </message>
+    <message>
+        <source>Added; it is still starting. Check with mcp_servers.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>starting</source>
+        <translation>spouští se</translation>
+    </message>
+    <message>
+        <source>Remove MCP server %1</source>
+        <translation>Odebrat MCP server %1</translation>
+    </message>
+    <message>
+        <source>There is no server named “%1”.</source>
+        <translation>Server s názvem „%1“ neexistuje.</translation>
+    </message>
+    <message>
+        <source>Removed “%1”.</source>
+        <translation>„%1“ odebrán.</translation>
+    </message>
+    <message>
+        <source>removed</source>
+        <translation>odebráno</translation>
+    </message>
+    <message>
+        <source>MCP resources</source>
+        <translation>MCP zdroje</translation>
+    </message>
+    <message>
+        <source>MCP resources of %1</source>
+        <translation>MCP zdroje serveru %1</translation>
+    </message>
+    <message>
+        <source>No MCP server is running.</source>
+        <translation>Neběží žádný MCP server.</translation>
+    </message>
+    <message>
+        <source>“%1” is not running.</source>
+        <translation>„%1“ neběží.</translation>
+    </message>
+    <message>
+        <source>%1: no resources</source>
+        <translation>%1: žádné zdroje</translation>
+    </message>
+    <message numerus="yes">
+        <source>Planned %n steps</source>
+        <translation><numerusform>Naplánován %n krok</numerusform><numerusform>Naplánovány %n kroky</numerusform><numerusform>Naplánováno %n kroků</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>listing cut at %n entries</source>
+        <translation><numerusform>výpis zkrácen na %n položku</numerusform><numerusform>výpis zkrácen na %n položky</numerusform><numerusform>výpis zkrácen na %n položek</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>the file has only %n lines</source>
+        <translation><numerusform>soubor má jen %n řádek</numerusform><numerusform>soubor má jen %n řádky</numerusform><numerusform>soubor má jen %n řádků</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n lines</source>
+        <translation><numerusform>%n řádek</numerusform><numerusform>%n řádky</numerusform><numerusform>%n řádků</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>… (truncated at %n entries)</source>
+        <translation><numerusform>… (zkráceno na %n položku)</numerusform><numerusform>… (zkráceno na %n položky)</numerusform><numerusform>… (zkráceno na %n položek)</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n entries</source>
+        <translation><numerusform>%n položka</numerusform><numerusform>%n položky</numerusform><numerusform>%n položek</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files</source>
+        <translation><numerusform>%n soubor</numerusform><numerusform>%n soubory</numerusform><numerusform>%n souborů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n matches</source>
+        <translation><numerusform>%n shoda</numerusform><numerusform>%n shody</numerusform><numerusform>%n shod</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n results</source>
+        <translation><numerusform>%n výsledek</numerusform><numerusform>%n výsledky</numerusform><numerusform>%n výsledků</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n changes</source>
+        <translation><numerusform>%n změna</numerusform><numerusform>%n změny</numerusform><numerusform>%n změn</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n commits</source>
+        <translation><numerusform>%n commit</numerusform><numerusform>%n commity</numerusform><numerusform>%n commitů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n servers</source>
+        <translation><numerusform>%n server</numerusform><numerusform>%n servery</numerusform><numerusform>%n serverů</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>QuestionCard</name>
+    <message>
+        <source>Or write your own answer</source>
+        <translation>Nebo napište vlastní odpověď</translation>
+    </message>
+    <message>
+        <source>Answer</source>
+        <translation>Odpovědět</translation>
+    </message>
+</context>
+<context>
+    <name>QueueTray</name>
+    <message>
+        <source>Queued · %1</source>
+        <translation>Ve frontě · %1</translation>
+    </message>
+    <message>
+        <source>Sends when the agent finishes</source>
+        <translation>Odešle se, až agent skončí</translation>
+    </message>
+    <message>
+        <source>Paused. Send one to continue</source>
+        <translation>Pozastaveno. Pokračujte odesláním jedné zprávy</translation>
+    </message>
+    <message>
+        <source>sends now</source>
+        <translation>odešle se hned</translation>
+    </message>
+    <message>
+        <source>Send now (interrupts the agent)</source>
+        <translation>Odeslat hned (přeruší agenta)</translation>
+    </message>
+    <message>
+        <source>Send now</source>
+        <translation>Odeslat hned</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Upravit</translation>
+    </message>
+    <message>
+        <source>Remove from queue</source>
+        <translation>Odebrat z fronty</translation>
+    </message>
+</context>
+<context>
+    <name>RightPanel</name>
+    <message>
+        <source>Browser</source>
+        <translation>Prohlížeč</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminál</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Soubory</translation>
+    </message>
+    <message>
+        <source>Info</source>
+        <translation>Informace</translation>
+    </message>
+    <message>
+        <source>Side chat</source>
+        <translation>Vedlejší chat</translation>
+    </message>
+    <message>
+        <source>Minimize %1 (keeps it as it is)</source>
+        <translation>Minimalizovat %1 (zachová stav)</translation>
+    </message>
+    <message>
+        <source>Close %1</source>
+        <translation>Zavřít %1</translation>
+    </message>
+</context>
+<context>
+    <name>SessionRow</name>
+    <message>
+        <source>needs you</source>
+        <translation>čeká na vás</translation>
+    </message>
+    <message>
+        <source>working</source>
+        <translation>pracuje</translation>
+    </message>
+    <message>
+        <source>Waiting for you: an approval or an answer</source>
+        <translation>Čeká na vás: schválení nebo odpověď</translation>
+    </message>
+    <message>
+        <source>Skyrix is working on this session (%1)</source>
+        <translation>Skyrix na této relaci pracuje (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>SessionView</name>
+    <message>
+        <source>Queue a message. Ctrl+Enter sends it now</source>
+        <translation>Zařadit zprávu do fronty. Ctrl+Enter ji odešle hned</translation>
+    </message>
+    <message>
+        <source>Reply or give the next instruction</source>
+        <translation>Odpovězte nebo zadejte další pokyn</translation>
+    </message>
+</context>
+<context>
+    <name>Settings</name>
+    <message>
+        <source>Appearance</source>
+        <translation>Vzhled</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>Modely</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Předplatná</translation>
+    </message>
+    <message>
+        <source>Web search</source>
+        <translation>Vyhledávání na webu</translation>
+    </message>
+    <message>
+        <source>Skills</source>
+        <translation>Skilly</translation>
+    </message>
+    <message>
+        <source>MCP servers</source>
+        <translation>MCP servery</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Stavový řádek</translation>
+    </message>
+    <message>
+        <source>Usage</source>
+        <translation>Využití</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsDialog</name>
+    <message>
+        <source>Appearance</source>
+        <translation>Vzhled</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>Modely</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Předplatná</translation>
+    </message>
+    <message>
+        <source>Web search</source>
+        <translation>Vyhledávání na webu</translation>
+    </message>
+    <message>
+        <source>Skills</source>
+        <translation>Skilly</translation>
+    </message>
+    <message>
+        <source>MCP servers</source>
+        <translation>MCP servery</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Oprávnění</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Stavový řádek</translation>
+    </message>
+    <message>
+        <source>Usage</source>
+        <translation>Využití</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Nastavení</translation>
+    </message>
+    <message>
+        <source>Search settings</source>
+        <translation>Hledat v nastavení</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Nic nenalezeno</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Zavřít (Esc)</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>Režim</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Tmavý</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Světlý</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Motiv</translation>
+    </message>
+    <message>
+        <source>High contrast</source>
+        <translation>Vysoký kontrast</translation>
+    </message>
+    <message>
+        <source>Pure black and white with the strongest borders. Replaces the theme.</source>
+        <translation>Čistě černá a bílá s nejvýraznějšími okraji. Nahradí motiv.</translation>
+    </message>
+    <message>
+        <source>Hide email addresses</source>
+        <translation>Skrýt e-mailové adresy</translation>
+    </message>
+    <message>
+        <source>Accounts show as j*****@e*****.com, for screen sharing and recordings.</source>
+        <translation>Účty se zobrazí jako j*****@e*****.com, pro sdílení obrazovky a nahrávání.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminál</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>Velikost textu</translation>
+    </message>
+    <message>
+        <source>Smaller</source>
+        <translation>Menší</translation>
+    </message>
+    <message>
+        <source>%1 px</source>
+        <translation>%1 px</translation>
+    </message>
+    <message>
+        <source>Larger</source>
+        <translation>Větší</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Výchozí</translation>
+    </message>
+    <message>
+        <source>5h</source>
+        <translation>5 h</translation>
+    </message>
+    <message>
+        <source>Week</source>
+        <translation>Týden</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Obnovit výchozí</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Jazyk</translation>
+    </message>
+    <message>
+        <source>Restart Skyrix Code to switch the language.</source>
+        <translation>Jazyk se změní po restartu Skyrix Code.</translation>
+    </message>
+    <message>
+        <source>Restart now</source>
+        <translation>Restartovat</translation>
+    </message>
+</context>
+<context>
+    <name>SideChatPanel</name>
+    <message>
+        <source>New side chat</source>
+        <translation>Nový vedlejší chat</translation>
+    </message>
+    <message>
+        <source>Ask on the side</source>
+        <translation>Zeptat se bokem</translation>
+    </message>
+    <message>
+        <source>No session open</source>
+        <translation>Žádná otevřená relace</translation>
+    </message>
+    <message>
+        <source>Questions about this session, with a model of your choice. It reads the conversation and the project; the main agent keeps working.</source>
+        <translation>Dotazy k této relaci s modelem podle vašeho výběru. Čte konverzaci i projekt; hlavní agent mezitím pracuje dál.</translation>
+    </message>
+    <message>
+        <source>Open or start a session; its side chat appears here.</source>
+        <translation>Otevřete nebo zahajte relaci; její vedlejší chat se zobrazí zde.</translation>
+    </message>
+    <message>
+        <source>Ask on the side…</source>
+        <translation>Zeptat se bokem…</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Zastavit</translation>
+    </message>
+    <message>
+        <source>Send (Enter)</source>
+        <translation>Odeslat (Enter)</translation>
+    </message>
+</context>
+<context>
+    <name>SkillsPage</name>
+    <message>
+        <source>License file</source>
+        <translation>Licenční soubor</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>Projekt</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Nainstalované</translation>
+    </message>
+    <message>
+        <source>Built-in</source>
+        <translation>Vestavěné</translation>
+    </message>
+    <message>
+        <source>Skills</source>
+        <translation>Skilly</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>Otevřít složku</translation>
+    </message>
+    <message>
+        <source>Paste a skills.sh or GitHub link</source>
+        <translation>Vložte odkaz na skills.sh nebo GitHub</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Náhled</translation>
+    </message>
+    <message>
+        <source>Fetching the skill…</source>
+        <translation>Načítá se skill…</translation>
+    </message>
+    <message>
+        <source>This repository has several skills</source>
+        <translation>Tento repozitář obsahuje více skillů</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Ukládá se…</translation>
+    </message>
+    <message>
+        <source>Installing %1 / %2</source>
+        <translation>Instaluje se %1 / %2</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualizovat</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Nainstalovat</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s)</source>
+        <translation><numerusform>%n soubor</numerusform><numerusform>%n soubory</numerusform><numerusform>%n souborů</numerusform></translation>
+    </message>
+    <message>
+        <source>Back to skills</source>
+        <translation>Zpět na skilly</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>Zobrazit ve složce</translation>
+    </message>
+    <message>
+        <source>Overridden</source>
+        <translation>Přepsáno</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>The agent can use it</source>
+        <translation>Agent ho může používat</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Vypnuto</translation>
+    </message>
+</context>
+<context>
+    <name>StatisticsPage</name>
+    <message>
+        <source>Tokens per month</source>
+        <translation>Tokeny za měsíc</translation>
+    </message>
+    <message>
+        <source>Tokens per week</source>
+        <translation>Tokeny za týden</translation>
+    </message>
+    <message>
+        <source>Tokens per day</source>
+        <translation>Tokeny za den</translation>
+    </message>
+    <message>
+        <source>Usage</source>
+        <translation>Využití</translation>
+    </message>
+    <message>
+        <source>Export CSV</source>
+        <translation>Exportovat CSV</translation>
+    </message>
+    <message>
+        <source>7 days</source>
+        <translation>7 dní</translation>
+    </message>
+    <message>
+        <source>30 days</source>
+        <translation>30 dní</translation>
+    </message>
+    <message>
+        <source>Year</source>
+        <translation>Rok</translation>
+    </message>
+    <message>
+        <source>All time</source>
+        <translation>Celkově</translation>
+    </message>
+    <message>
+        <source>Tokens</source>
+        <translation>Tokeny</translation>
+    </message>
+    <message>
+        <source>No requests yet</source>
+        <translation>Zatím žádné požadavky</translation>
+    </message>
+    <message>
+        <source>%1 in, %2 out
+%3 from cache</source>
+        <translation>%1 vstup, %2 výstup
+%3 z mezipaměti</translation>
+    </message>
+    <message>
+        <source>Requests</source>
+        <translation>Požadavky</translation>
+    </message>
+    <message>
+        <source>Most used model</source>
+        <translation>Nejpoužívanější model</translation>
+    </message>
+    <message>
+        <source>%1 of tokens</source>
+        <translation>%1 tokenů</translation>
+    </message>
+    <message>
+        <source>Most used provider</source>
+        <translation>Nejpoužívanější poskytovatel</translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation>Vstup</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Výstup</translation>
+    </message>
+    <message>
+        <source>Monthly API budget</source>
+        <translation>Měsíční rozpočet API</translation>
+    </message>
+    <message>
+        <source>API keys only, plans don't count</source>
+        <translation>Jen API klíče, tarify se nepočítají</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Bez limitu</translation>
+    </message>
+    <message>
+        <source>%1 of %2 in %3</source>
+        <translation>%1 z %2 za %3</translation>
+    </message>
+    <message>
+        <source>some requests had no price</source>
+        <translation>u některých požadavků chyběla cena</translation>
+    </message>
+    <message>
+        <source>Activity</source>
+        <translation>Aktivita</translation>
+    </message>
+    <message>
+        <source>Last 12 months</source>
+        <translation>Posledních 12 měsíců</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Model</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Zdroj</translation>
+    </message>
+    <message>
+        <source>Project</source>
+        <translation>Projekt</translation>
+    </message>
+    <message>
+        <source>Cost</source>
+        <translation>Cena</translation>
+    </message>
+    <message>
+        <source>Nothing counted in this period.</source>
+        <translation>V tomto období nic nezapočítáno.</translation>
+    </message>
+    <message>
+        <source>Export usage</source>
+        <translation>Exportovat využití</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv)</source>
+        <translation>Soubory CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>Usage exported</source>
+        <translation>Využití exportováno</translation>
+    </message>
+    <message>
+        <source>Couldn't write the file</source>
+        <translation>Soubor se nepodařilo zapsat</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n active days this year</source>
+        <translation><numerusform>Letos %n aktivní den</numerusform><numerusform>Letos %n aktivní dny</numerusform><numerusform>Letos %n aktivních dní</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n-day streak</source>
+        <translation><numerusform>%n den v řadě</numerusform><numerusform>%n dny v řadě</numerusform><numerusform>%n dní v řadě</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>StatusBar</name>
+    <message>
+        <source>Customize status bar</source>
+        <translation>Přizpůsobit stavový řádek</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Oznámení</translation>
+    </message>
+    <message>
+        <source>No %1 account. Add one in Settings → Subscriptions.</source>
+        <translation>Žádný účet %1. Přidejte ho v Nastavení → Předplatná.</translation>
+    </message>
+    <message>
+        <source>%1: not reported yet</source>
+        <translation>%1: zatím nenahlášeno</translation>
+    </message>
+    <message>
+        <source>%1 · resets %2</source>
+        <translation>%1 · obnoví se %2</translation>
+    </message>
+    <message>
+        <source>5h</source>
+        <translation>5 h</translation>
+    </message>
+    <message>
+        <source>week</source>
+        <translation>týden</translation>
+    </message>
+    <message>
+        <source>No model</source>
+        <translation>Žádný model</translation>
+    </message>
+    <message>
+        <source>Context %1%</source>
+        <translation>Kontext %1 %</translation>
+    </message>
+    <message>
+        <source>Context –</source>
+        <translation>Kontext –</translation>
+    </message>
+    <message>
+        <source>%1 of %2 tokens used by the last request</source>
+        <translation>Poslední požadavek použil %1 z %2 tokenů</translation>
+    </message>
+    <message>
+        <source>No request in this session yet</source>
+        <translation>V této relaci zatím žádný požadavek</translation>
+    </message>
+    <message>
+        <source>The provider does not report this model's context window</source>
+        <translation>Poskytovatel neuvádí kontextové okno tohoto modelu</translation>
+    </message>
+    <message>
+        <source>%1 tokens today</source>
+        <translation>Dnes %1 tokenů</translation>
+    </message>
+    <message>
+        <source>Command palette</source>
+        <translation>Paleta příkazů</translation>
+    </message>
+</context>
+<context>
+    <name>SxModelPicker</name>
+    <message>
+        <source>Model: %1</source>
+        <translation>Model: %1</translation>
+    </message>
+    <message>
+        <source>No model</source>
+        <translation>Žádný model</translation>
+    </message>
+    <message>
+        <source>Not offered by your connected sources right now (e.g. the active account). Pick another model, or switch accounts in Settings.</source>
+        <translation>Vaše připojené zdroje ho teď nenabízejí (např. aktivní účet). Vyberte jiný model nebo přepněte účet v Nastavení.</translation>
+    </message>
+    <message>
+        <source>No provider connected</source>
+        <translation>Není připojen žádný poskytovatel</translation>
+    </message>
+    <message>
+        <source>Add an API key in Settings → Models. Its models, with their real context windows, appear here.</source>
+        <translation>Přidejte API klíč v Nastavení → Modely. Jeho modely se tu zobrazí i se skutečnými kontextovými okny.</translation>
+    </message>
+    <message>
+        <source>Open providers</source>
+        <translation>Otevřít poskytovatele</translation>
+    </message>
+    <message>
+        <source>Search all models</source>
+        <translation>Hledat ve všech modelech</translation>
+    </message>
+    <message>
+        <source>All models</source>
+        <translation>Všechny modely</translation>
+    </message>
+    <message>
+        <source>%1 context</source>
+        <translation>Kontext %1</translation>
+    </message>
+    <message>
+        <source>No model matches “%1”</source>
+        <translation>Žádný model neodpovídá „%1“</translation>
+    </message>
+</context>
+<context>
+    <name>SxPanelTab</name>
+    <message>
+        <source>Close</source>
+        <translation>Zavřít</translation>
+    </message>
+</context>
+<context>
+    <name>TerminalPanel</name>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminál</translation>
+    </message>
+    <message>
+        <source>New terminal</source>
+        <translation>Nový terminál</translation>
+    </message>
+    <message>
+        <source>Terminal %1</source>
+        <translation>Terminál %1</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopírovat</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Vložit</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Vybrat vše</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Najít</translation>
+    </message>
+    <message>
+        <source>Restart shell</source>
+        <translation>Restartovat shell</translation>
+    </message>
+    <message>
+        <source>Find in terminal</source>
+        <translation>Hledat v terminálu</translation>
+    </message>
+    <message>
+        <source>No results</source>
+        <translation>Žádné výsledky</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 z %2</translation>
+    </message>
+    <message>
+        <source>Previous (Enter)</source>
+        <translation>Předchozí (Enter)</translation>
+    </message>
+    <message>
+        <source>Next (Shift+Enter)</source>
+        <translation>Další (Shift+Enter)</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Zavřít (Esc)</translation>
+    </message>
+    <message>
+        <source>No terminal running</source>
+        <translation>Neběží žádný terminál</translation>
+    </message>
+</context>
+<context>
+    <name>Theme</name>
+    <message>
+        <source>Classic</source>
+        <translation>Klasický</translation>
+    </message>
+    <message>
+        <source>Midnight</source>
+        <translation>Půlnoc</translation>
+    </message>
+    <message>
+        <source>Ember</source>
+        <translation>Žár</translation>
+    </message>
+    <message>
+        <source>Forest</source>
+        <translation>Les</translation>
+    </message>
+    <message>
+        <source>High contrast</source>
+        <translation>Vysoký kontrast</translation>
+    </message>
+</context>
+<context>
+    <name>TodoTray</name>
+    <message>
+        <source>Hide the to-do list</source>
+        <translation>Skrýt seznam úkolů</translation>
+    </message>
+    <message>
+        <source>Show the to-do list</source>
+        <translation>Zobrazit seznam úkolů</translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n step(s) done</source>
+        <translation><numerusform>Hotovo: %n krok</numerusform><numerusform>Hotovo: všechny %n kroky</numerusform><numerusform>Hotovo: všech %n kroků</numerusform></translation>
+    </message>
+    <message>
+        <source>To-do list</source>
+        <translation>Seznam úkolů</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 z %2</translation>
+    </message>
+</context>
+<context>
+    <name>Transcript</name>
+    <message>
+        <source>Rewind to here</source>
+        <translation>Vrátit zpět sem</translation>
+    </message>
+    <message>
+        <source>Thinking…</source>
+        <translation>Přemýšlí…</translation>
+    </message>
+    <message>
+        <source>Thought</source>
+        <translation>Přemýšlení</translation>
+    </message>
+    <message>
+        <source>Run in terminal</source>
+        <translation>Spustit v terminálu</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Zkusit znovu</translation>
+    </message>
+    <message>
+        <source>From the side chat</source>
+        <translation>Z vedlejšího chatu</translation>
+    </message>
+    <message>
+        <source>From a subagent</source>
+        <translation>Od subagenta</translation>
+    </message>
+    <message>
+        <source>From a Stop hook</source>
+        <translation>Ze Stop hooku</translation>
+    </message>
+    <message>
+        <source>From the main agent</source>
+        <translation>Od hlavního agenta</translation>
+    </message>
+    <message>
+        <source>Conversation compacted</source>
+        <translation>Konverzace zhutněna</translation>
+    </message>
+    <message>
+        <source>Rewind to this message?</source>
+        <translation>Vrátit zpět k této zprávě?</translation>
+    </message>
+    <message>
+        <source>Files the agent changed from this message on are restored, and the conversation after it is removed. The message goes back into the composer so you can edit and resend it. Changes made by shell commands are not undone.</source>
+        <translation>Soubory, které agent od této zprávy změnil, se obnoví a konverzace po ní se odstraní. Zpráva se vrátí do pole pro psaní, abyste ji mohli upravit a znovu odeslat. Změny provedené příkazy shellu se nevrátí.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Rewind</source>
+        <translation>Vrátit zpět</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n failed</source>
+        <translation><numerusform>%n selhalo</numerusform><numerusform>%n selhala</numerusform><numerusform>%n selhalo</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>UsageChart</name>
+    <message>
+        <source>%1 in · %2 out</source>
+        <translation>%1 vstup · %2 výstup</translation>
+    </message>
+    <message>
+        <source>No requests</source>
+        <translation>Žádné požadavky</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n requests</source>
+        <translation><numerusform>%n požadavek</numerusform><numerusform>%n požadavky</numerusform><numerusform>%n požadavků</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>Workspace</name>
+    <message>
+        <source>On</source>
+        <translation>Zapnuto</translation>
+    </message>
+    <message>
+        <source>Thinks before it answers</source>
+        <translation>Před odpovědí přemýšlí</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Vypnuto</translation>
+    </message>
+    <message>
+        <source>Answers without thinking</source>
+        <translation>Odpovídá bez přemýšlení</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Nízké</translation>
+    </message>
+    <message>
+        <source>Quick answers, small edits</source>
+        <translation>Rychlé odpovědi, drobné úpravy</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Střední</translation>
+    </message>
+    <message>
+        <source>Everyday changes</source>
+        <translation>Běžné změny</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Vysoké</translation>
+    </message>
+    <message>
+        <source>Multi-file work, recommended</source>
+        <translation>Práce na více souborech, doporučeno</translation>
+    </message>
+    <message>
+        <source>Extra high</source>
+        <translation>Velmi vysoké</translation>
+    </message>
+    <message>
+        <source>Hard bugs, refactors</source>
+        <translation>Těžké chyby, refaktoring</translation>
+    </message>
+    <message>
+        <source>Max</source>
+        <translation>Maximální</translation>
+    </message>
+    <message>
+        <source>Slowest, most thorough</source>
+        <translation>Nejpomalejší, nejdůkladnější</translation>
+    </message>
+    <message>
+        <source>Ask before edits</source>
+        <translation>Ptát se před úpravami</translation>
+    </message>
+    <message>
+        <source>Approve every file change and command</source>
+        <translation>Schvalovat každou změnu souboru a příkaz</translation>
+    </message>
+    <message>
+        <source>Auto-edit</source>
+        <translation>Automatické úpravy</translation>
+    </message>
+    <message>
+        <source>Edit files freely, ask before commands</source>
+        <translation>Volně upravuje soubory, před příkazy se ptá</translation>
+    </message>
+    <message>
+        <source>Plan only</source>
+        <translation>Jen plánovat</translation>
+    </message>
+    <message>
+        <source>Read and propose, change nothing</source>
+        <translation>Čte a navrhuje, nic nemění</translation>
+    </message>
+    <message>
+        <source>Full auto</source>
+        <translation>Plně automaticky</translation>
+    </message>
+    <message>
+        <source>No prompts. Use in a worktree</source>
+        <translation>Bez dotazů. Používejte ve worktree</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix</name>
+    <message>
+        <source># Subagents
+Delegate a self-contained task with the `agent` tool when it would fill your context with searching, or when several independent tasks can run at once (call `agent` several times in one response: they run in parallel). A subagent starts without this conversation: give it everything it needs in `prompt`. Only its final report comes back to you; the user does not see it unless you pass it on. Available agents:
+</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Called</source>
+        <translation>Zavolal</translation>
+    </message>
+    <message>
+        <source>Calling</source>
+        <translation>Volá</translation>
+    </message>
+    <message>
+        <source>used the browser</source>
+        <translation>použil prohlížeč</translation>
+    </message>
+    <message>
+        <source>thought</source>
+        <translation>přemýšlel</translation>
+    </message>
+    <message>
+        <source>worked</source>
+        <translation>pracoval</translation>
+    </message>
+    <message>
+        <source> and more</source>
+        <translation> a další</translation>
+    </message>
+    <message>
+        <source>SKILL.md has no frontmatter (--- at the top).</source>
+        <translation>SKILL.md nemá frontmatter (--- na začátku).</translation>
+    </message>
+    <message>
+        <source>The frontmatter of SKILL.md is not closed (---).</source>
+        <translation>Frontmatter v SKILL.md není uzavřen (---).</translation>
+    </message>
+    <message>
+        <source>SKILL.md has no name.</source>
+        <translation>SKILL.md nemá name.</translation>
+    </message>
+    <message>
+        <source>SKILL.md has no description.</source>
+        <translation>SKILL.md nemá description.</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Přečetl</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Čte</translation>
+    </message>
+    <message>
+        <source>Wrote</source>
+        <translation>Zapsal</translation>
+    </message>
+    <message>
+        <source>Writing</source>
+        <translation>Zapisuje</translation>
+    </message>
+    <message>
+        <source>Edited</source>
+        <translation>Upravil</translation>
+    </message>
+    <message>
+        <source>Editing</source>
+        <translation>Upravuje</translation>
+    </message>
+    <message>
+        <source>Listed</source>
+        <translation>Vypsal</translation>
+    </message>
+    <message>
+        <source>Listing</source>
+        <translation>Vypisuje</translation>
+    </message>
+    <message>
+        <source>Found files</source>
+        <translation>Našel soubory</translation>
+    </message>
+    <message>
+        <source>Finding files</source>
+        <translation>Hledá soubory</translation>
+    </message>
+    <message>
+        <source>Searched</source>
+        <translation>Prohledal</translation>
+    </message>
+    <message>
+        <source>Searching</source>
+        <translation>Prohledává</translation>
+    </message>
+    <message>
+        <source>Ran</source>
+        <translation>Spustil</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Spouští</translation>
+    </message>
+    <message>
+        <source>Checked output</source>
+        <translation>Zkontroloval výstup</translation>
+    </message>
+    <message>
+        <source>Checking output</source>
+        <translation>Kontroluje výstup</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Zastavil</translation>
+    </message>
+    <message>
+        <source>Stopping</source>
+        <translation>Zastavuje</translation>
+    </message>
+    <message>
+        <source>Fetched</source>
+        <translation>Stáhl</translation>
+    </message>
+    <message>
+        <source>Fetching</source>
+        <translation>Stahuje</translation>
+    </message>
+    <message>
+        <source>Searched the web</source>
+        <translation>Hledal na webu</translation>
+    </message>
+    <message>
+        <source>Searching the web</source>
+        <translation>Hledá na webu</translation>
+    </message>
+    <message>
+        <source>Opened</source>
+        <translation>Otevřel</translation>
+    </message>
+    <message>
+        <source>Opening</source>
+        <translation>Otevírá</translation>
+    </message>
+    <message>
+        <source>Read the page</source>
+        <translation>Přečetl stránku</translation>
+    </message>
+    <message>
+        <source>Reading the page</source>
+        <translation>Čte stránku</translation>
+    </message>
+    <message>
+        <source>Clicked</source>
+        <translation>Klikl</translation>
+    </message>
+    <message>
+        <source>Clicking</source>
+        <translation>Kliká</translation>
+    </message>
+    <message>
+        <source>Typed</source>
+        <translation>Napsal</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Píše</translation>
+    </message>
+    <message>
+        <source>Ran in the page</source>
+        <translation>Spustil na stránce</translation>
+    </message>
+    <message>
+        <source>Running in the page</source>
+        <translation>Spouští na stránce</translation>
+    </message>
+    <message>
+        <source>Loaded skill</source>
+        <translation>Načetl skill</translation>
+    </message>
+    <message>
+        <source>Loading skill</source>
+        <translation>Načítá skill</translation>
+    </message>
+    <message>
+        <source>Updated to-dos</source>
+        <translation>Aktualizoval úkoly</translation>
+    </message>
+    <message>
+        <source>Updating to-dos</source>
+        <translation>Aktualizuje úkoly</translation>
+    </message>
+    <message>
+        <source>Asked</source>
+        <translation>Zeptal se</translation>
+    </message>
+    <message>
+        <source>Asking</source>
+        <translation>Ptá se</translation>
+    </message>
+    <message>
+        <source>Proposed a plan</source>
+        <translation>Navrhl plán</translation>
+    </message>
+    <message>
+        <source>Proposing a plan</source>
+        <translation>Navrhuje plán</translation>
+    </message>
+    <message>
+        <source>Wrote to the side chat</source>
+        <translation>Napsal do vedlejšího chatu</translation>
+    </message>
+    <message>
+        <source>Writing to the side chat</source>
+        <translation>Píše do vedlejšího chatu</translation>
+    </message>
+    <message>
+        <source>Wrote to the main agent</source>
+        <translation>Napsal hlavnímu agentovi</translation>
+    </message>
+    <message>
+        <source>Writing to the main agent</source>
+        <translation>Píše hlavnímu agentovi</translation>
+    </message>
+    <message>
+        <source>Loaded tools</source>
+        <translation>Načetl nástroje</translation>
+    </message>
+    <message>
+        <source>Loading tools</source>
+        <translation>Načítá nástroje</translation>
+    </message>
+    <message>
+        <source>Delegated</source>
+        <translation>Předal</translation>
+    </message>
+    <message>
+        <source>Delegating</source>
+        <translation>Předává</translation>
+    </message>
+    <message>
+        <source>Managed agents</source>
+        <translation>Spravoval agenty</translation>
+    </message>
+    <message>
+        <source>Managing agents</source>
+        <translation>Spravuje agenty</translation>
+    </message>
+    <message>
+        <source>Checked git status</source>
+        <translation>Zkontroloval stav gitu</translation>
+    </message>
+    <message>
+        <source>Checking git status</source>
+        <translation>Kontroluje stav gitu</translation>
+    </message>
+    <message>
+        <source>Viewed the diff</source>
+        <translation>Prohlédl rozdíl</translation>
+    </message>
+    <message>
+        <source>Viewing the diff</source>
+        <translation>Prohlíží rozdíl</translation>
+    </message>
+    <message>
+        <source>Read the history</source>
+        <translation>Přečetl historii</translation>
+    </message>
+    <message>
+        <source>Reading the history</source>
+        <translation>Čte historii</translation>
+    </message>
+    <message>
+        <source>Committed</source>
+        <translation>Vytvořil commit</translation>
+    </message>
+    <message>
+        <source>Committing</source>
+        <translation>Vytváří commit</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>Pull request</source>
+        <translation>Pull request</translation>
+    </message>
+    <message>
+        <source>Read resource</source>
+        <translation>Přečetl zdroj</translation>
+    </message>
+    <message>
+        <source>Reading resource</source>
+        <translation>Čte zdroj</translation>
+    </message>
+    <message numerus="yes">
+        <source>edited %n files</source>
+        <translation><numerusform>upravil %n soubor</numerusform><numerusform>upravil %n soubory</numerusform><numerusform>upravil %n souborů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>wrote %n files</source>
+        <translation><numerusform>zapsal %n soubor</numerusform><numerusform>zapsal %n soubory</numerusform><numerusform>zapsal %n souborů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>ran %n commands</source>
+        <translation><numerusform>spustil %n příkaz</numerusform><numerusform>spustil %n příkazy</numerusform><numerusform>spustil %n příkazů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>delegated %n tasks</source>
+        <translation><numerusform>předal %n úkol</numerusform><numerusform>předal %n úkoly</numerusform><numerusform>předal %n úkolů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>read %n files</source>
+        <translation><numerusform>přečetl %n soubor</numerusform><numerusform>přečetl %n soubory</numerusform><numerusform>přečetl %n souborů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>searched the code %n times</source>
+        <translation><numerusform>prohledal kód</numerusform><numerusform>prohledal kód %nkrát</numerusform><numerusform>prohledal kód %nkrát</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>searched the web %n times</source>
+        <translation><numerusform>hledal na webu</numerusform><numerusform>hledal na webu %nkrát</numerusform><numerusform>hledal na webu %nkrát</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>fetched %n pages</source>
+        <translation><numerusform>stáhl %n stránku</numerusform><numerusform>stáhl %n stránky</numerusform><numerusform>stáhl %n stránek</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>loaded %n skills</source>
+        <translation><numerusform>načetl %n skill</numerusform><numerusform>načetl %n skilly</numerusform><numerusform>načetl %n skillů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>used %n tools</source>
+        <translation><numerusform>použil %n nástroj</numerusform><numerusform>použil %n nástroje</numerusform><numerusform>použil %n nástrojů</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::BackgroundProcesses</name>
+    <message>
+        <source>%1 background commands are running already; stop one first (shell_kill).</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Could not start %1: %2</source>
+        <translation>Nelze spustit %1: %2</translation>
+    </message>
+    <message>
+        <source>[%1 bytes of older output dropped]
+</source>
+        <translation>[vynecháno %1 B staršího výstupu]
+</translation>
+    </message>
+    <message>
+        <source>(no new output)</source>
+        <translation>(žádný nový výstup)</translation>
+    </message>
+    <message>
+        <source>[still running]</source>
+        <translation>[stále běží]</translation>
+    </message>
+    <message>
+        <source>[stopped]</source>
+        <translation>[zastaveno]</translation>
+    </message>
+    <message>
+        <source>[exited with code %1]</source>
+        <translation>[ukončeno s kódem %1]</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::EditorController</name>
+    <message>
+        <source>The file no longer exists.</source>
+        <translation>Soubor už neexistuje.</translation>
+    </message>
+    <message>
+        <source>The file is too large to open here (%1 MB).</source>
+        <translation>Soubor je příliš velký na otevření zde (%1 MB).</translation>
+    </message>
+    <message>
+        <source>The file cannot be read: %1</source>
+        <translation>Soubor nelze přečíst: %1</translation>
+    </message>
+    <message>
+        <source>This is a binary file.</source>
+        <translation>Toto je binární soubor.</translation>
+    </message>
+    <message>
+        <source>Could not save %1: %2</source>
+        <translation>%1 nelze uložit: %2</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::FileOps</name>
+    <message>
+        <source>That name cannot be used.</source>
+        <translation>Tento název nelze použít.</translation>
+    </message>
+    <message>
+        <source>Only files inside the project can be created.</source>
+        <translation>Vytvářet lze jen soubory uvnitř projektu.</translation>
+    </message>
+    <message>
+        <source>“%1” already exists.</source>
+        <translation>„%1“ už existuje.</translation>
+    </message>
+    <message>
+        <source>Only folders inside the project can be created.</source>
+        <translation>Vytvářet lze jen složky uvnitř projektu.</translation>
+    </message>
+    <message>
+        <source>The folder could not be created.</source>
+        <translation>Složku se nepodařilo vytvořit.</translation>
+    </message>
+    <message>
+        <source>This item cannot be renamed.</source>
+        <translation>Tuto položku nelze přejmenovat.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be renamed.</source>
+        <translation>„%1“ se nepodařilo přejmenovat.</translation>
+    </message>
+    <message>
+        <source>Only items inside the project can be copied here.</source>
+        <translation>Sem lze kopírovat jen položky uvnitř projektu.</translation>
+    </message>
+    <message>
+        <source>Items can only be copied into the project.</source>
+        <translation>Položky lze kopírovat jen do projektu.</translation>
+    </message>
+    <message>
+        <source>A folder cannot be copied into itself.</source>
+        <translation>Složku nelze zkopírovat do sebe sama.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be copied.</source>
+        <translation>„%1“ se nepodařilo zkopírovat.</translation>
+    </message>
+    <message>
+        <source>Items can only be moved inside the project.</source>
+        <translation>Položky lze přesouvat jen v rámci projektu.</translation>
+    </message>
+    <message>
+        <source>Only items inside the project can be moved.</source>
+        <translation>Přesouvat lze jen položky uvnitř projektu.</translation>
+    </message>
+    <message>
+        <source>A folder cannot be moved into itself.</source>
+        <translation>Složku nelze přesunout do sebe sama.</translation>
+    </message>
+    <message>
+        <source>“%1” already exists there.</source>
+        <translation>„%1“ už tam existuje.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be moved.</source>
+        <translation>„%1“ se nepodařilo přesunout.</translation>
+    </message>
+    <message>
+        <source>This item cannot be duplicated.</source>
+        <translation>Tuto položku nelze duplikovat.</translation>
+    </message>
+    <message>
+        <source>Only items inside the project can be deleted.</source>
+        <translation>Smazat lze jen položky uvnitř projektu.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be deleted.</source>
+        <translation>„%1“ se nepodařilo smazat.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be removed.</source>
+        <translation>„%1“ se nepodařilo odebrat.</translation>
+    </message>
+    <message>
+        <source>“%1” is no longer there.</source>
+        <translation>„%1“ už tam není.</translation>
+    </message>
+    <message>
+        <source>“%1” could not be restored.</source>
+        <translation>„%1“ se nepodařilo obnovit.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::HttpTransport</name>
+    <message>
+        <source>No network access.</source>
+        <translation>Žádný přístup k síti.</translation>
+    </message>
+    <message>
+        <source>Connection failed: %1</source>
+        <translation>Připojení selhalo: %1</translation>
+    </message>
+    <message>
+        <source>The server closed the event stream.</source>
+        <translation>Server ukončil stream událostí.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::McpClient</name>
+    <message>
+        <source>The server was stopped.</source>
+        <translation>Server byl zastaven.</translation>
+    </message>
+    <message>
+        <source>The server is not running.</source>
+        <translation>Server neběží.</translation>
+    </message>
+    <message>
+        <source>The server did not answer in time.</source>
+        <translation>Server neodpověděl včas.</translation>
+    </message>
+    <message>
+        <source>Error %1</source>
+        <translation>Chyba %1</translation>
+    </message>
+    <message>
+        <source>Listing its tools failed: %1</source>
+        <translation>Načtení seznamu nástrojů selhalo: %1</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::McpController</name>
+    <message>
+        <source>Open a project first.</source>
+        <translation>Nejdřív otevřete projekt.</translation>
+    </message>
+    <message>
+        <source>Use letters, digits, - and _ for the name.</source>
+        <translation>Název smí obsahovat písmena, číslice, - a _.</translation>
+    </message>
+    <message>
+        <source>Enter the command that starts the server.</source>
+        <translation>Zadejte příkaz, který spouští server.</translation>
+    </message>
+    <message>
+        <source>Environment lines are KEY=value ("%1").</source>
+        <translation>Řádky proměnných prostředí mají tvar KEY=value („%1“).</translation>
+    </message>
+    <message>
+        <source>Enter the server's http(s) address.</source>
+        <translation>Zadejte http(s) adresu serveru.</translation>
+    </message>
+    <message>
+        <source>Header lines are Name: value ("%1").</source>
+        <translation>Řádky hlaviček mají tvar Name: value („%1“).</translation>
+    </message>
+    <message>
+        <source>The server is no longer in its file.</source>
+        <translation>Server už ve svém souboru není.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::ProvidersController</name>
+    <message>
+        <source>The saved key could not be read. Add it again.</source>
+        <translation>Uložený klíč se nepodařilo načíst. Přidejte ho znovu.</translation>
+    </message>
+    <message>
+        <source>Paste an API key first.</source>
+        <translation>Nejdřív vložte API klíč.</translation>
+    </message>
+    <message>
+        <source>Secure key storage is not available on this system, so the key was not saved.</source>
+        <translation>Bezpečné úložiště klíčů není v tomto systému k dispozici, proto se klíč neuložil.</translation>
+    </message>
+    <message>
+        <source>Enter the address of your %1 instance.</source>
+        <translation>Zadejte adresu své instance %1.</translation>
+    </message>
+    <message>
+        <source>The saved key no longer works. %1</source>
+        <translation>Uložený klíč už nefunguje. %1</translation>
+    </message>
+    <message>
+        <source>Couldn't refresh models: %1</source>
+        <translation>Modely se nepodařilo obnovit: %1</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::SessionManager</name>
+    <message>
+        <source>now</source>
+        <translation>teď</translation>
+    </message>
+    <message>
+        <source>Untitled session</source>
+        <translation>Relace bez názvu</translation>
+    </message>
+    <message>
+        <source>error</source>
+        <translation>chyba</translation>
+    </message>
+    <message>
+        <source>interrupted</source>
+        <translation>přerušeno</translation>
+    </message>
+    <message>
+        <source>The response reached the output limit.</source>
+        <translation>Odpověď dosáhla limitu výstupu.</translation>
+    </message>
+    <message>
+        <source>Missing argument</source>
+        <translation>Chybí argument</translation>
+    </message>
+    <message>
+        <source>/%1 needs &lt;%2&gt;.</source>
+        <translation>/%1 vyžaduje &lt;%2&gt;.</translation>
+    </message>
+    <message>
+        <source>MCP prompt failed</source>
+        <translation>MCP prompt selhal</translation>
+    </message>
+    <message>
+        <source>/%1 gave no text.</source>
+        <translation>/%1 nevrátil žádný text.</translation>
+    </message>
+    <message>
+        <source>Blocked by a hook</source>
+        <translation>Zablokováno hookem</translation>
+    </message>
+    <message>
+        <source>Interrupted to send your next message.</source>
+        <translation>Přerušeno kvůli odeslání vaší další zprávy.</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>Zastaveno.</translation>
+    </message>
+    <message>
+        <source>Stopped. Queued messages are paused.</source>
+        <translation>Zastaveno. Zprávy ve frontě jsou pozastavené.</translation>
+    </message>
+    <message>
+        <source>No model selected</source>
+        <translation>Není vybrán žádný model</translation>
+    </message>
+    <message>
+        <source>Connect a provider in Settings → Models, then pick a model below.</source>
+        <translation>Připojte poskytovatele v Nastavení → Modely a pak níže vyberte model.</translation>
+    </message>
+    <message>
+        <source>Model unavailable</source>
+        <translation>Model není k dispozici</translation>
+    </message>
+    <message>
+        <source>No connected provider offers `%1`. Connect one in Settings → Models, or pick another model.</source>
+        <translation>Žádný připojený poskytovatel nenabízí `%1`. Připojte ho v Nastavení → Modely, nebo vyberte jiný model.</translation>
+    </message>
+    <message>
+        <source>%1 cannot see pictures: it gets a note in their place.</source>
+        <translation>%1 nevidí obrázky: místo nich dostane poznámku.</translation>
+    </message>
+    <message>
+        <source>Waiting for the model</source>
+        <translation>Čeká na model</translation>
+    </message>
+    <message>
+        <source>Writing</source>
+        <translation>Píše</translation>
+    </message>
+    <message>
+        <source>Thinking</source>
+        <translation>Přemýšlí</translation>
+    </message>
+    <message>
+        <source>Preparing a tool call</source>
+        <translation>Připravuje volání nástroje</translation>
+    </message>
+    <message>
+        <source>Working</source>
+        <translation>Pracuje</translation>
+    </message>
+    <message>
+        <source>The side chat only answers questions.</source>
+        <translation>Vedlejší chat jen odpovídá na otázky.</translation>
+    </message>
+    <message>
+        <source>Waiting for your review of the plan</source>
+        <translation>Čeká na vaši kontrolu plánu</translation>
+    </message>
+    <message>
+        <source>Waiting for your approval</source>
+        <translation>Čeká na vaše schválení</translation>
+    </message>
+    <message>
+        <source>Claude Code was not allowed to run: %1. Switch to Auto-edit or Full auto to let it.</source>
+        <translation>Claude Code nesměl spustit: %1. Pokud mu to chcete povolit, přepněte na Automatické úpravy nebo Plně automaticky.</translation>
+    </message>
+    <message>
+        <source>Declined</source>
+        <translation>Odmítnuto</translation>
+    </message>
+    <message>
+        <source>The model declined to answer this request.</source>
+        <translation>Model na tento požadavek odmítl odpovědět.</translation>
+    </message>
+    <message>
+        <source>Request failed</source>
+        <translation>Požadavek selhal</translation>
+    </message>
+    <message>
+        <source>The response ended unexpectedly.</source>
+        <translation>Odpověď neočekávaně skončila.</translation>
+    </message>
+    <message>
+        <source>A Stop hook asks you to continue:</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Unknown tool: %1</source>
+        <translation>Neznámý nástroj: %1</translation>
+    </message>
+    <message>
+        <source>unknown tool</source>
+        <translation>neznámý nástroj</translation>
+    </message>
+    <message>
+        <source>Skyrix is waiting for your review of the plan</source>
+        <translation>Skyrix čeká na vaši kontrolu plánu</translation>
+    </message>
+    <message>
+        <source>ask_user needs at least two options.</source>
+        <translation>ask_user potřebuje alespoň dvě možnosti.</translation>
+    </message>
+    <message>
+        <source>Waiting for your answer</source>
+        <translation>Čeká na vaši odpověď</translation>
+    </message>
+    <message>
+        <source>Skyrix is waiting for your answer</source>
+        <translation>Skyrix čeká na vaši odpověď</translation>
+    </message>
+    <message>
+        <source>Blocked by a hook: %1</source>
+        <translation>Zablokováno hookem: %1</translation>
+    </message>
+    <message>
+        <source>blocked</source>
+        <translation>zablokováno</translation>
+    </message>
+    <message>
+        <source>Running hooks</source>
+        <translation>Spouštějí se hooky</translation>
+    </message>
+    <message>
+        <source>Blocked by the user's permission rule (deny %1 "%2"). Do not try another way to do the same; tell the user what you needed instead.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Not allowed in Plan mode: only reading tools are available. Describe the change in your plan instead.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 waits for your approval</source>
+        <translation>%1 čeká na vaše schválení</translation>
+    </message>
+    <message>
+        <source>Skyrix needs your permission to use %1</source>
+        <translation>Skyrix potřebuje vaše oprávnění k použití %1</translation>
+    </message>
+    <message>
+        <source>Hook feedback: %1</source>
+        <translation>Zpětná vazba hooku: %1</translation>
+    </message>
+    <message>
+        <source>(no output)</source>
+        <translation>(žádný výstup)</translation>
+    </message>
+    <message>
+        <source>Paused after %1 tool steps. Send a message to continue.</source>
+        <translation>Pozastaveno po %1 krocích nástrojů. Pokračujte odesláním zprávy.</translation>
+    </message>
+    <message>
+        <source>The user chose %1: %2</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The user answered in their own words: %1</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The user denied this tool call. Do not retry it unchanged; ask or propose another approach.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>denied</source>
+        <translation>zamítnuto</translation>
+    </message>
+    <message>
+        <source>Side chat</source>
+        <translation>Vedlejší chat</translation>
+    </message>
+    <message>
+        <source>Compacting the conversation</source>
+        <translation>Zhutňuje se konverzace</translation>
+    </message>
+    <message>
+        <source>The conversation could not be compacted; continuing without it.</source>
+        <translation>Konverzaci se nepodařilo zhutnit; pokračuje se bez zhutnění.</translation>
+    </message>
+    <message>
+        <source>Compaction failed</source>
+        <translation>Zhutnění selhalo</translation>
+    </message>
+    <message>
+        <source>The conversation was not changed. Try again, or continue as it is.</source>
+        <translation>Konverzace zůstala beze změny. Zkuste to znovu, nebo pokračujte tak, jak je.</translation>
+    </message>
+    <message>
+        <source>This session no longer exists.</source>
+        <translation>Tato relace už neexistuje.</translation>
+    </message>
+    <message>
+        <source>There is no side chat for this session.</source>
+        <translation>Tato relace nemá vedlejší chat.</translation>
+    </message>
+    <message>
+        <source>The message is empty.</source>
+        <translation>Zpráva je prázdná.</translation>
+    </message>
+    <message>
+        <source>Not sent: the two chats have exchanged %1 messages since the user last wrote. Wait for the user.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>limit</source>
+        <translation>limit</translation>
+    </message>
+    <message>
+        <source>Message from the side chat:</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Message from the main agent:</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Delivered to the main agent. It reads it after its current step; do not wait for a reply.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Delivered to the side chat. It answers with a message of its own; do not wait for it.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>sent</source>
+        <translation>odesláno</translation>
+    </message>
+    <message>
+        <source>The session no longer exists.</source>
+        <translation>Relace už neexistuje.</translation>
+    </message>
+    <message>
+        <source>There is no agent named "%1". Available: %2.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The prompt is empty: give the agent its task.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The subagent could not be started (storage).</source>
+        <translation>Subagenta se nepodařilo spustit (úložiště).</translation>
+    </message>
+    <message>
+        <source>Started subagent %1 (%2) in the background. Its report arrives as a message when it ends; manage it with agent_control.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 min %2 s</source>
+        <translation>%1 min %2 s</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>The user stopped the subagent.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Stopped as you asked.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source> Its last words:
+
+</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The subagent stopped before it reported (failed or out of steps). Nothing came back.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The subagent stopped before it finished. Its last words:
+
+</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Subagent %1 (%2, "%3") %4:</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>finished</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>, waiting for the user's approval</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>, last step: %1</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Pozastaveno</translation>
+    </message>
+    <message>
+        <source>There is no such subagent.</source>
+        <translation>Takový subagent neexistuje.</translation>
+    </message>
+    <message>
+        <source>It already ended (%1).</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Only a running subagent can pause (it is %1).</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>It is not paused (it is %1).</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The title is empty.</source>
+        <translation>Název je prázdný.</translation>
+    </message>
+    <message>
+        <source>The message could not be delivered.</source>
+        <translation>Zprávu se nepodařilo doručit.</translation>
+    </message>
+    <message>
+        <source>Unknown action "%1".</source>
+        <translation>Neznámá akce „%1“.</translation>
+    </message>
+    <message>
+        <source>No subagents in this session yet.</source>
+        <translation>V této relaci zatím nejsou žádní subagenti.</translation>
+    </message>
+    <message>
+        <source>No subagent "%1" in this session. Use action list.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Done: %1</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 hook failed: %2</source>
+        <translation>Hook %1 selhal: %2</translation>
+    </message>
+    <message>
+        <source>Not available now.</source>
+        <translation>Teď není k dispozici.</translation>
+    </message>
+    <message>
+        <source>Not allowed: the user's permission rules or Plan mode block this. Do not try another way to do the same; tell the user what you needed instead.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The turn has ended.</source>
+        <translation>Kolo skončilo.</translation>
+    </message>
+    <message>
+        <source>Plan</source>
+        <translation>Plán</translation>
+    </message>
+    <message>
+        <source>The user approved the plan. Permission mode is now %1. Carry the plan out step by step with the tools, then report what you did and how you verified it.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>approved</source>
+        <translation>schváleno</translation>
+    </message>
+    <message>
+        <source>The user did not approve the plan yet. Ask what to change.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>The user wants the plan changed: %1
+Revise it (still in Plan mode, reading only) and submit it again.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>changes asked</source>
+        <translation>požadovány změny</translation>
+    </message>
+    <message>
+        <source>%1 of %2 done</source>
+        <translation>%1 z %2 hotovo</translation>
+    </message>
+    <message>
+        <source>1 of 5 done</source>
+        <translation>1 z 5 hotovo</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n agents</source>
+        <translation><numerusform>%n agent</numerusform><numerusform>%n agenti</numerusform><numerusform>%n agentů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool calls</source>
+        <translation><numerusform>%n volání nástroje</numerusform><numerusform>%n volání nástrojů</numerusform><numerusform>%n volání nástrojů</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::SettingsIndex</name>
+    <message>
+        <source>Appearance</source>
+        <translation>Vzhled</translation>
+    </message>
+    <message>
+        <source>theme</source>
+        <translation>motiv</translation>
+    </message>
+    <message>
+        <source>dark</source>
+        <translation>tmavý</translation>
+    </message>
+    <message>
+        <source>light</source>
+        <translation>světlý</translation>
+    </message>
+    <message>
+        <source>colors</source>
+        <translation>barvy</translation>
+    </message>
+    <message>
+        <source>contrast</source>
+        <translation>kontrast</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>Modely</translation>
+    </message>
+    <message>
+        <source>providers</source>
+        <translation>poskytovatelé</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>API klíč</translation>
+    </message>
+    <message>
+        <source>models</source>
+        <translation>modely</translation>
+    </message>
+    <message>
+        <source>connect</source>
+        <translation>připojit</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Předplatná</translation>
+    </message>
+    <message>
+        <source>accounts</source>
+        <translation>účty</translation>
+    </message>
+    <message>
+        <source>plan</source>
+        <translation>tarif</translation>
+    </message>
+    <message>
+        <source>sign in</source>
+        <translation>přihlásit se</translation>
+    </message>
+    <message>
+        <source>login</source>
+        <translation>přihlášení</translation>
+    </message>
+    <message>
+        <source>limits</source>
+        <translation>limity</translation>
+    </message>
+    <message>
+        <source>Web search</source>
+        <translation>Vyhledávání na webu</translation>
+    </message>
+    <message>
+        <source>search providers</source>
+        <translation>poskytovatelé vyhledávání</translation>
+    </message>
+    <message>
+        <source>web</source>
+        <translation>web</translation>
+    </message>
+    <message>
+        <source>Skills</source>
+        <translation>Skilly</translation>
+    </message>
+    <message>
+        <source>install</source>
+        <translation>nainstalovat</translation>
+    </message>
+    <message>
+        <source>skills.sh</source>
+        <translation>skills.sh</translation>
+    </message>
+    <message>
+        <source>GitHub</source>
+        <translation>GitHub</translation>
+    </message>
+    <message>
+        <source>MCP servers</source>
+        <translation>MCP servery</translation>
+    </message>
+    <message>
+        <source>MCP</source>
+        <translation>MCP</translation>
+    </message>
+    <message>
+        <source>Model Context Protocol</source>
+        <translation>Model Context Protocol</translation>
+    </message>
+    <message>
+        <source>tools</source>
+        <translation>nástroje</translation>
+    </message>
+    <message>
+        <source>servers</source>
+        <translation>servery</translation>
+    </message>
+    <message>
+        <source>.mcp.json</source>
+        <translation>.mcp.json</translation>
+    </message>
+    <message>
+        <source>Add an MCP server</source>
+        <translation>Přidat MCP server</translation>
+    </message>
+    <message>
+        <source>server</source>
+        <translation>server</translation>
+    </message>
+    <message>
+        <source>command</source>
+        <translation>příkaz</translation>
+    </message>
+    <message>
+        <source>URL</source>
+        <translation>URL</translation>
+    </message>
+    <message>
+        <source>npx</source>
+        <translation>npx</translation>
+    </message>
+    <message>
+        <source>Status bar</source>
+        <translation>Stavový řádek</translation>
+    </message>
+    <message>
+        <source>items</source>
+        <translation>položky</translation>
+    </message>
+    <message>
+        <source>bottom bar</source>
+        <translation>spodní lišta</translation>
+    </message>
+    <message>
+        <source>footer</source>
+        <translation>zápatí</translation>
+    </message>
+    <message>
+        <source>Usage</source>
+        <translation>Využití</translation>
+    </message>
+    <message>
+        <source>statistics</source>
+        <translation>statistiky</translation>
+    </message>
+    <message>
+        <source>tokens</source>
+        <translation>tokeny</translation>
+    </message>
+    <message>
+        <source>requests</source>
+        <translation>požadavky</translation>
+    </message>
+    <message>
+        <source>activity</source>
+        <translation>aktivita</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Motiv</translation>
+    </message>
+    <message>
+        <source>high contrast</source>
+        <translation>vysoký kontrast</translation>
+    </message>
+    <message>
+        <source>mode</source>
+        <translation>režim</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Klasický</translation>
+    </message>
+    <message>
+        <source>Midnight</source>
+        <translation>Půlnoc</translation>
+    </message>
+    <message>
+        <source>Ember</source>
+        <translation>Žár</translation>
+    </message>
+    <message>
+        <source>Forest</source>
+        <translation>Les</translation>
+    </message>
+    <message>
+        <source>Hide email addresses</source>
+        <translation>Skrýt e-mailové adresy</translation>
+    </message>
+    <message>
+        <source>privacy</source>
+        <translation>soukromí</translation>
+    </message>
+    <message>
+        <source>email</source>
+        <translation>e-mail</translation>
+    </message>
+    <message>
+        <source>mask</source>
+        <translation>maskovat</translation>
+    </message>
+    <message>
+        <source>streaming</source>
+        <translation>streamování</translation>
+    </message>
+    <message>
+        <source>screen sharing</source>
+        <translation>sdílení obrazovky</translation>
+    </message>
+    <message>
+        <source>Terminal text size</source>
+        <translation>Velikost textu terminálu</translation>
+    </message>
+    <message>
+        <source>font</source>
+        <translation>písmo</translation>
+    </message>
+    <message>
+        <source>terminal</source>
+        <translation>terminál</translation>
+    </message>
+    <message>
+        <source>zoom</source>
+        <translation>přiblížení</translation>
+    </message>
+    <message>
+        <source>shell</source>
+        <translation>shell</translation>
+    </message>
+    <message>
+        <source>5-hour limit</source>
+        <translation>5hodinový limit</translation>
+    </message>
+    <message>
+        <source>5h</source>
+        <translation>5 h</translation>
+    </message>
+    <message>
+        <source>five hour</source>
+        <translation>pět hodin</translation>
+    </message>
+    <message>
+        <source>usage</source>
+        <translation>využití</translation>
+    </message>
+    <message>
+        <source>limit</source>
+        <translation>limit</translation>
+    </message>
+    <message>
+        <source>session limit</source>
+        <translation>limit relace</translation>
+    </message>
+    <message>
+        <source>Weekly limit</source>
+        <translation>Týdenní limit</translation>
+    </message>
+    <message>
+        <source>week</source>
+        <translation>týden</translation>
+    </message>
+    <message>
+        <source>Add account</source>
+        <translation>Přidat účet</translation>
+    </message>
+    <message>
+        <source>account</source>
+        <translation>účet</translation>
+    </message>
+    <message>
+        <source>Account description</source>
+        <translation>Popis účtu</translation>
+    </message>
+    <message>
+        <source>label</source>
+        <translation>štítek</translation>
+    </message>
+    <message>
+        <source>name</source>
+        <translation>název</translation>
+    </message>
+    <message>
+        <source>Install a skill from a link</source>
+        <translation>Nainstalovat skill z odkazu</translation>
+    </message>
+    <message>
+        <source>link</source>
+        <translation>odkaz</translation>
+    </message>
+    <message>
+        <source>add</source>
+        <translation>přidat</translation>
+    </message>
+    <message>
+        <source>Skills folder</source>
+        <translation>Složka skillů</translation>
+    </message>
+    <message>
+        <source>open folder</source>
+        <translation>otevřít složku</translation>
+    </message>
+    <message>
+        <source>files</source>
+        <translation>soubory</translation>
+    </message>
+    <message>
+        <source>Git branch</source>
+        <translation>Větev Gitu</translation>
+    </message>
+    <message>
+        <source>status bar</source>
+        <translation>stavový řádek</translation>
+    </message>
+    <message>
+        <source>git</source>
+        <translation>git</translation>
+    </message>
+    <message>
+        <source>Model in the status bar</source>
+        <translation>Model ve stavovém řádku</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Kontextové okno</translation>
+    </message>
+    <message>
+        <source>context</source>
+        <translation>kontext</translation>
+    </message>
+    <message>
+        <source>Claude usage</source>
+        <translation>Využití Claude</translation>
+    </message>
+    <message>
+        <source>5-hour</source>
+        <translation>5hodinový</translation>
+    </message>
+    <message>
+        <source>weekly</source>
+        <translation>týdenní</translation>
+    </message>
+    <message>
+        <source>Codex usage</source>
+        <translation>Využití Codex</translation>
+    </message>
+    <message>
+        <source>ChatGPT</source>
+        <translation>ChatGPT</translation>
+    </message>
+    <message>
+        <source>Tokens today</source>
+        <translation>Tokeny dnes</translation>
+    </message>
+    <message>
+        <source>spend</source>
+        <translation>útrata</translation>
+    </message>
+    <message>
+        <source>Command palette shortcut</source>
+        <translation>Zkratka palety příkazů</translation>
+    </message>
+    <message>
+        <source>Ctrl+K</source>
+        <translation>Ctrl+K</translation>
+    </message>
+    <message>
+        <source>keyboard</source>
+        <translation>klávesnice</translation>
+    </message>
+    <message>
+        <source>Restore status bar defaults</source>
+        <translation>Obnovit výchozí stavový řádek</translation>
+    </message>
+    <message>
+        <source>reset</source>
+        <translation>obnovit</translation>
+    </message>
+    <message>
+        <source>Usage period</source>
+        <translation>Období využití</translation>
+    </message>
+    <message>
+        <source>7 days</source>
+        <translation>7 dní</translation>
+    </message>
+    <message>
+        <source>30 days</source>
+        <translation>30 dní</translation>
+    </message>
+    <message>
+        <source>year</source>
+        <translation>rok</translation>
+    </message>
+    <message>
+        <source>all time</source>
+        <translation>celé období</translation>
+    </message>
+    <message>
+        <source>Activity</source>
+        <translation>Aktivita</translation>
+    </message>
+    <message>
+        <source>heatmap</source>
+        <translation>mapa aktivity</translation>
+    </message>
+    <message>
+        <source>streak</source>
+        <translation>série</translation>
+    </message>
+    <message>
+        <source>days</source>
+        <translation>dny</translation>
+    </message>
+    <message>
+        <source>Usage by model</source>
+        <translation>Využití podle modelu</translation>
+    </message>
+    <message>
+        <source>provider</source>
+        <translation>poskytovatel</translation>
+    </message>
+    <message>
+        <source>local</source>
+        <translation>lokální</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Jazyk</translation>
+    </message>
+    <message>
+        <source>language</source>
+        <translation>jazyk</translation>
+    </message>
+    <message>
+        <source>English</source>
+        <translation>angličtina</translation>
+    </message>
+    <message>
+        <source>Czech</source>
+        <translation>čeština</translation>
+    </message>
+    <message>
+        <source>translation</source>
+        <translation>překlad</translation>
+    </message>
+    <message>
+        <source>locale</source>
+        <translation>národní prostředí</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::SkillCatalog</name>
+    <message>
+        <source>There is no skill named “%1”.</source>
+        <translation>Skill s názvem „%1“ neexistuje.</translation>
+    </message>
+    <message>
+        <source>The skill “%1” is switched off.</source>
+        <translation>Skill „%1“ je vypnutý.</translation>
+    </message>
+    <message>
+        <source>“%1” is not a file of the skill “%2”.</source>
+        <translation>„%1“ není soubor skillu „%2“.</translation>
+    </message>
+    <message>
+        <source>“%1” is a binary file. Its path: %2</source>
+        <translation>„%1“ je binární soubor. Jeho cesta: %2</translation>
+    </message>
+    <message>
+        <source>
+[cut at %1 KB]</source>
+        <translation>
+[zkráceno na %1 KB]</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::SkillInstaller</name>
+    <message>
+        <source>GitHub's limit for requests without an account was reached. Try again in an hour.</source>
+        <translation>Byl dosažen limit GitHubu pro požadavky bez účtu. Zkuste to znovu za hodinu.</translation>
+    </message>
+    <message>
+        <source>The repository %1/%2 does not exist or is private.</source>
+        <translation>Repozitář %1/%2 neexistuje nebo je soukromý.</translation>
+    </message>
+    <message>
+        <source>GitHub did not answer (HTTP %1).</source>
+        <translation>GitHub neodpověděl (HTTP %1).</translation>
+    </message>
+    <message>
+        <source>The repository has no default branch.</source>
+        <translation>Repozitář nemá výchozí větev.</translation>
+    </message>
+    <message>
+        <source>The files of the repository could not be listed (HTTP %1).</source>
+        <translation>Soubory repozitáře se nepodařilo vypsat (HTTP %1).</translation>
+    </message>
+    <message>
+        <source>There is no SKILL.md in this repository.</source>
+        <translation>V tomto repozitáři není žádný SKILL.md.</translation>
+    </message>
+    <message>
+        <source>There is no SKILL.md in %1.</source>
+        <translation>V %1 není žádný SKILL.md.</translation>
+    </message>
+    <message>
+        <source>The repository has no skill named “%1”.</source>
+        <translation>Repozitář nemá skill s názvem „%1“.</translation>
+    </message>
+    <message>
+        <source>The skill has more than %1 files.</source>
+        <translation>Skill má víc souborů, než je limit (%1).</translation>
+    </message>
+    <message>
+        <source>The skill is larger than %1 MB.</source>
+        <translation>Skill je větší než %1 MB.</translation>
+    </message>
+    <message>
+        <source>SKILL.md could not be downloaded (HTTP %1).</source>
+        <translation>SKILL.md se nepodařilo stáhnout (HTTP %1).</translation>
+    </message>
+    <message>
+        <source>The skill could not be installed.</source>
+        <translation>Skill se nepodařilo nainstalovat.</translation>
+    </message>
+    <message>
+        <source>Nothing to install.</source>
+        <translation>Není co instalovat.</translation>
+    </message>
+    <message>
+        <source>The skills folder could not be created: %1</source>
+        <translation>Složku skillů se nepodařilo vytvořit: %1</translation>
+    </message>
+    <message>
+        <source>“%1” could not be written.</source>
+        <translation>„%1“ se nepodařilo zapsat.</translation>
+    </message>
+    <message>
+        <source>The installed “%1” is in use and could not be replaced.</source>
+        <translation>Nainstalovaný „%1“ se právě používá a nepodařilo se ho nahradit.</translation>
+    </message>
+    <message>
+        <source>The skill could not be moved into place.</source>
+        <translation>Skill se nepodařilo přesunout na místo.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::SkillSource</name>
+    <message>
+        <source>Paste a link to a skill.</source>
+        <translation>Vložte odkaz na skill.</translation>
+    </message>
+    <message>
+        <source>This skill is not hosted on GitHub; Skyrix can install skills from GitHub.</source>
+        <translation>Tento skill není na GitHubu; Skyrix umí instalovat skilly jen z GitHubu.</translation>
+    </message>
+    <message>
+        <source>Open a skill on skills.sh and paste the link of its page.</source>
+        <translation>Otevřete skill na skills.sh a vložte odkaz na jeho stránku.</translation>
+    </message>
+    <message>
+        <source>That raw GitHub link does not point to a file.</source>
+        <translation>Tento raw odkaz na GitHub nevede na soubor.</translation>
+    </message>
+    <message>
+        <source>Paste the link of a repository or of a skill folder.</source>
+        <translation>Vložte odkaz na repozitář nebo na složku skillu.</translation>
+    </message>
+    <message>
+        <source>Use a link from skills.sh or GitHub.</source>
+        <translation>Použijte odkaz ze skills.sh nebo z GitHubu.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::SkillsController</name>
+    <message>
+        <source>Only installed skills can be removed.</source>
+        <translation>Odebrat lze jen nainstalované skilly.</translation>
+    </message>
+    <message>
+        <source>The skill could not be removed.</source>
+        <translation>Skill se nepodařilo odebrat.</translation>
+    </message>
+    <message>
+        <source>(binary file)</source>
+        <translation>(binární soubor)</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::SseStream</name>
+    <message>
+        <source>The provider stopped responding.</source>
+        <translation>Poskytovatel přestal odpovídat.</translation>
+    </message>
+    <message>
+        <source>HTTP %1</source>
+        <translation>HTTP %1</translation>
+    </message>
+    <message>
+        <source>The response ended unexpectedly.</source>
+        <translation>Odpověď neočekávaně skončila.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::StatsController</name>
+    <message>
+        <source>No project</source>
+        <translation>Žádný projekt</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::StdioTransport</name>
+    <message>
+        <source>Could not start %1: %2</source>
+        <translation>Nepodařilo se spustit %1: %2</translation>
+    </message>
+    <message>
+        <source>The server exited (code %1).</source>
+        <translation>Server skončil (kód %1).</translation>
+    </message>
+    <message>
+        <source>The server exited (code %1): %2</source>
+        <translation>Server skončil (kód %1): %2</translation>
+    </message>
+    <message>
+        <source>%1 was not found. Install it or put its folder on PATH.</source>
+        <translation>Program %1 nebyl nalezen. Nainstalujte ho, nebo přidejte jeho složku do PATH.</translation>
+    </message>
+    <message>
+        <source>The server sent a message that is too large.</source>
+        <translation>Server poslal příliš velkou zprávu.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::claudecli::PermissionBridge</name>
+    <message>
+        <source>Skyrix ended the turn.</source>
+        <translation>Skyrix ukončil kolo.</translation>
+    </message>
+    <message>
+        <source>The user denied this tool call.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>skyrix::claudecli::Stream</name>
+    <message>
+        <source>Could not start Claude Code: %1</source>
+        <translation>Nepodařilo se spustit Claude Code: %1</translation>
+    </message>
+    <message>
+        <source>No signed-in Claude account. Add one in Settings → Subscriptions.</source>
+        <translation>Není přihlášen žádný účet Claude. Přidejte ho v Nastavení → Předplatná.</translation>
+    </message>
+    <message>
+        <source>Claude Code exited (code %1) before finishing the turn.</source>
+        <translation>Claude Code skončil (kód %1) před dokončením kola.</translation>
+    </message>
+    <message>
+        <source>The turn ended.</source>
+        <translation>Kolo skončilo.</translation>
+    </message>
+    <message>
+        <source>Not available now.</source>
+        <translation>Teď není k dispozici.</translation>
+    </message>
+    <message>
+        <source>The user stopped the turn.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+</TS>

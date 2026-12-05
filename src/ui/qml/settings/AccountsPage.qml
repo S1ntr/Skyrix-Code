@@ -69,8 +69,7 @@ ColumnLayout {
                                     text: !svc.modelData.supported ? qsTr("Coming soon")
                                         : !svc.modelData.installed ? qsTr("Install the official app first")
                                         : svc.modelData.accounts.length === 0 ? qsTr("No account yet")
-                                        : svc.modelData.accounts.length === 1 ? qsTr("1 account")
-                                        : qsTr("%1 accounts").arg(svc.modelData.accounts.length)
+                                        : qsTr("%n accounts", "", svc.modelData.accounts.length || 0)
                                 }
                             }
                             Item { Layout.fillWidth: true }

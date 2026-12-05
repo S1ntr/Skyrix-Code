@@ -313,6 +313,10 @@ T.Dialog {
                 readonly property real cardWidth: Math.min(200, (width - 3 * Theme.spaceMd) / 4)
                 readonly property real rowWidth: 4 * cardWidth + 3 * Theme.spaceMd
                 function apply(id) { Theme.mode = id; LayoutState.setGlobalValue("theme", id) }
+                // Theme names come from the design tokens; listed here for translation.
+                readonly property var names: [QT_TRANSLATE_NOOP("Theme", "Classic"), QT_TRANSLATE_NOOP("Theme", "Midnight"),
+                    QT_TRANSLATE_NOOP("Theme", "Ember"), QT_TRANSLATE_NOOP("Theme", "Forest"),
+                    QT_TRANSLATE_NOOP("Theme", "High contrast")]
 
                 RowLayout {
                     width: themeSection.rowWidth
@@ -409,6 +413,36 @@ T.Dialog {
                         checked: themeSection.highContrast
                         onToggled: themeSection.apply(checked ? "highContrast" : "dark")
                     }
+                }
+            }
+
+            // Language of the interface; the change applies on the next start.
+            Column {
+                objectName: "settings:language"
+                width: themeSection.rowWidth
+                spacing: Theme.spaceSm
+                RowLayout {
+                    width: parent.width
+                    spacing: Theme.spaceMd
+                    SxLabel { Layout.fillWidth: true; text: qsTr("Language"); font.weight: Theme.fontWeightMedium }
+                    SxSegmented {
+                        options: Language.languages
+                        currentId: Language.language
+                        onPicked: id => Language.language = id
+                    }
+                }
+                RowLayout {
+                    visible: Language.restartNeeded
+                    width: parent.width
+                    spacing: Theme.spaceMd
+                    SxLabel {
+                        Layout.fillWidth: true
+                        text: qsTr("Restart Skyrix Code to switch the language.")
+                        secondary: true
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                    }
+                    SxButton { text: qsTr("Restart now"); onClicked: Language.restart() }
                 }
             }
 

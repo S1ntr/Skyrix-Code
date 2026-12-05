@@ -70,7 +70,7 @@ Rectangle {
                 SxLabel {
                     Layout.fillWidth: true
                     // Folded, it names the step in progress; open, the list below does.
-                    text: root.allDone ? qsTr("All %n step(s) done", "", root.items.length)
+                    text: root.allDone ? qsTr("All %n step(s) done", "", root.items.length || 0)
                         : !root.expanded && root.current ? (root.current.activeText.length > 0 ? root.current.activeText : root.current.text)
                         : qsTr("To-do list")
                     textFormat: Text.PlainText

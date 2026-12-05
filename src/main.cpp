@@ -30,6 +30,7 @@
 #include "app/AttachmentsController.h"
 #include "app/EditorController.h"
 #include "app/FileTreeModel.h"
+#include "app/LanguageController.h"
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
 #include "app/ProvidersController.h"
@@ -77,28 +78,50 @@ void countingHandler(QtMsgType type, const QMessageLogContext &ctx, const QStrin
 void registerDefaultCommands(skyrix::CommandRegistry &r)
 {
     const QList<skyrix::Command> commands = {
-        {"view.toggleLeftSidebar", "Toggle sidebar", "View", "Ctrl+B"},
-        {"view.toggleRightPanel", "Toggle side panel", "View", "Ctrl+Alt+B"},
-        {"view.browser", "Show browser", "View", ""},
-        {"view.terminal", "Show terminal", "View", ""},
-        {"view.files", "Show files", "View", ""},
-        {"view.editor", "Show editor", "View", ""},
-        {"view.session", "Show session details", "View", ""},
-        {"theme.dark", "Use dark mode", "Theme", ""},
-        {"theme.light", "Use light mode", "Theme", ""},
-        {"theme.classic", "Use Classic theme", "Theme", ""},
-        {"theme.midnight", "Use Midnight theme", "Theme", ""},
-        {"theme.ember", "Use Ember theme", "Theme", ""},
-        {"theme.forest", "Use Forest theme", "Theme", ""},
-        {"theme.highContrast", "Use high contrast theme", "Theme", ""},
-        {"app.newSession", "New session", "Session", "Ctrl+N"},
-        {"session.compact", "Compact conversation", "Session", ""},
-        {"app.settings", "Open settings", "Preferences", "Ctrl+,"},
-        {"app.statusBar", "Customize status bar", "Preferences", ""},
-        {"help.about", "About Skyrix Code", "Help", ""},
+        {"view.toggleLeftSidebar", QT_TRANSLATE_NOOP("Commands", "Toggle sidebar"),
+         QT_TRANSLATE_NOOP("Commands", "View"), "Ctrl+B"},
+        {"view.toggleRightPanel", QT_TRANSLATE_NOOP("Commands", "Toggle side panel"),
+         QT_TRANSLATE_NOOP("Commands", "View"), "Ctrl+Alt+B"},
+        {"view.browser", QT_TRANSLATE_NOOP("Commands", "Show browser"),
+         QT_TRANSLATE_NOOP("Commands", "View"), ""},
+        {"view.terminal", QT_TRANSLATE_NOOP("Commands", "Show terminal"),
+         QT_TRANSLATE_NOOP("Commands", "View"), ""},
+        {"view.files", QT_TRANSLATE_NOOP("Commands", "Show files"),
+         QT_TRANSLATE_NOOP("Commands", "View"), ""},
+        {"view.editor", QT_TRANSLATE_NOOP("Commands", "Show editor"),
+         QT_TRANSLATE_NOOP("Commands", "View"), ""},
+        {"view.session", QT_TRANSLATE_NOOP("Commands", "Show session details"),
+         QT_TRANSLATE_NOOP("Commands", "View"), ""},
+        {"theme.dark", QT_TRANSLATE_NOOP("Commands", "Use dark mode"),
+         QT_TRANSLATE_NOOP("Commands", "Theme"), ""},
+        {"theme.light", QT_TRANSLATE_NOOP("Commands", "Use light mode"),
+         QT_TRANSLATE_NOOP("Commands", "Theme"), ""},
+        {"theme.classic", QT_TRANSLATE_NOOP("Commands", "Use Classic theme"),
+         QT_TRANSLATE_NOOP("Commands", "Theme"), ""},
+        {"theme.midnight", QT_TRANSLATE_NOOP("Commands", "Use Midnight theme"),
+         QT_TRANSLATE_NOOP("Commands", "Theme"), ""},
+        {"theme.ember", QT_TRANSLATE_NOOP("Commands", "Use Ember theme"),
+         QT_TRANSLATE_NOOP("Commands", "Theme"), ""},
+        {"theme.forest", QT_TRANSLATE_NOOP("Commands", "Use Forest theme"),
+         QT_TRANSLATE_NOOP("Commands", "Theme"), ""},
+        {"theme.highContrast", QT_TRANSLATE_NOOP("Commands", "Use high contrast theme"),
+         QT_TRANSLATE_NOOP("Commands", "Theme"), ""},
+        {"app.newSession", QT_TRANSLATE_NOOP("Commands", "New session"),
+         QT_TRANSLATE_NOOP("Commands", "Session"), "Ctrl+N"},
+        {"session.compact", QT_TRANSLATE_NOOP("Commands", "Compact conversation"),
+         QT_TRANSLATE_NOOP("Commands", "Session"), ""},
+        {"app.settings", QT_TRANSLATE_NOOP("Commands", "Open settings"),
+         QT_TRANSLATE_NOOP("Commands", "Preferences"), "Ctrl+,"},
+        {"app.statusBar", QT_TRANSLATE_NOOP("Commands", "Customize status bar"),
+         QT_TRANSLATE_NOOP("Commands", "Preferences"), ""},
+        {"help.about", QT_TRANSLATE_NOOP("Commands", "About Skyrix Code"),
+         QT_TRANSLATE_NOOP("Commands", "Help"), ""},
     };
-    for (const auto &c : commands)
+    for (auto c : commands) { // shown in the palette in the UI language
+        c.title = QCoreApplication::translate("Commands", c.title.toUtf8().constData());
+        c.category = QCoreApplication::translate("Commands", c.category.toUtf8().constData());
         r.add(c);
+    }
 }
 
 } // namespace
@@ -139,6 +162,7 @@ int main(int argc, char *argv[])
     QCommandLineOption sizeOpt("size", "Dev: window size WxH.", "WxH");
     QCommandLineOption delayOpt("shot-delay", "Dev: ms before the screenshot (default 800).", "ms");
     QCommandLineOption themeOpt("theme", "Dev: dark|light|highContrast.", "mode");
+    QCommandLineOption langOpt("lang", "Dev: UI language for this run (en|cs).", "id");
     QCommandLineOption selftestOpt("selftest", "Load UI, quit; exit 1 on any QML warning.");
     QCommandLineOption settingsOpt("settings-file", "Dev: layout state INI path.", "path");
     QCommandLineOption demoUsageOpt(
@@ -151,7 +175,7 @@ int main(int argc, char *argv[])
         "\"click 900,120; rclick 900,160; move 10,10; type abc; key Ctrl+A; wait 300\".",
         "script");
     parser.addOptions({inputOpt, screenshotOpt, sizeOpt, delayOpt, themeOpt, selftestOpt,
-                       settingsOpt, openOpt, demoUsageOpt});
+                       settingsOpt, openOpt, demoUsageOpt, langOpt});
     parser.process(app);
 
     const bool devRun = parser.isSet(screenshotOpt) || parser.isSet(selftestOpt);
@@ -166,7 +190,6 @@ int main(int argc, char *argv[])
     }
 
     skyrix::CommandRegistry commands;
-    registerDefaultCommands(commands);
     skyrix::LayoutStateStore layoutState(settingsFile);
     skyrix::qml::CommandsSingleton::instance = &commands;
     skyrix::qml::LayoutStateSingleton::instance = &layoutState;
@@ -181,6 +204,11 @@ int main(int argc, char *argv[])
     if (parser.isSet(demoUsageOpt))
         QFile::remove(dbPath);
     skyrix::Database database(dbPath);
+    // The UI language first: every service's texts come out in it (a change needs a restart).
+    skyrix::LanguageController language(database.connectionName());
+    language.install(parser.value(langOpt));
+    skyrix::qml::LanguageSingleton::instance = &language;
+    registerDefaultCommands(commands);
     QNetworkAccessManager nam;
     auto secrets = skyrix::createPlatformSecretStore();
     skyrix::ProviderRegistry registry;

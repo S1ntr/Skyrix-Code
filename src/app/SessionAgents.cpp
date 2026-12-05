@@ -456,8 +456,7 @@ void SessionManager::agentTurnEnded(const QString &childId)
     const qint64 secs = a->started.isValid() ? a->started.elapsed() / 1000 : 0;
     const QString took =
         secs >= 60 ? tr("%1 min %2 s").arg(secs / 60).arg(secs % 60) : tr("%1 s").arg(secs);
-    a->meta = (calls == 1 ? tr("1 tool call") : tr("%1 tool calls").arg(calls)) +
-              QStringLiteral(" · ") + took;
+    a->meta = tr("%n tool calls", "", int(calls)) + QStringLiteral(" · ") + took;
     a->state = finished                  ? QStringLiteral("done")
                : !a->stoppedBy.isEmpty() ? QStringLiteral("stopped")
                                          : QStringLiteral("failed");
@@ -635,7 +634,7 @@ ToolResult SessionManager::agentControl(const QString &parentId, const QJsonObje
         lines.sort();
         return {lines.isEmpty() ? tr("No subagents in this session yet.")
                                 : lines.join(QLatin1Char('\n')),
-                false, countText(lines.size(), tr("1 agent"), tr("%1 agents"))};
+                false, tr("%n agents", "", int(lines.size()))};
     }
     const QString child = agentByHandle(parentId, input.value("id").toString());
     if (child.isEmpty())

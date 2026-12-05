@@ -10,6 +10,7 @@
 #include "app/AttachmentsController.h"
 #include "app/EditorController.h"
 #include "app/FileTreeModel.h"
+#include "app/LanguageController.h"
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
 #include "app/ProvidersController.h"
@@ -222,6 +223,19 @@ struct SettingsSearchSingleton {
 public:
     static inline skyrix::SettingsSearchController *instance = nullptr;
     static skyrix::SettingsSearchController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct LanguageSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::LanguageController)
+    QML_NAMED_ELEMENT(Language)
+    QML_SINGLETON
+public:
+    static inline skyrix::LanguageController *instance = nullptr;
+    static skyrix::LanguageController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

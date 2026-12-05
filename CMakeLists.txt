@@ -8,7 +8,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Plan targets Qt 6.12; 6.8 LTS accepted until 6.12 is available.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml Quick QuickControls2 Svg Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml Quick QuickControls2 Svg Test LinguistTools)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # Optional: the side panel's browser. Without it the panel says so.
 find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS WebEngineQuick)
@@ -123,6 +123,8 @@ add_library(skyrix_core STATIC
   src/tools/SkillTool.cpp src/tools/SkillTool.h
   src/platform/DirWatcher.cpp src/platform/DirWatcher.h
   src/app/AccountsController.cpp src/app/AccountsController.h
+  src/app/LanguageController.cpp src/app/LanguageController.h
+  src/core/Tr.h
   src/core/SettingsIndex.cpp src/core/SettingsIndex.h
   src/core/DevServer.cpp src/core/DevServer.h
   src/app/SettingsSearchController.cpp src/app/SettingsSearchController.h
@@ -280,5 +282,14 @@ if(TARGET Qt6::WebEngineQuick)
   target_link_libraries(skyrix_code PRIVATE Qt6::WebEngineQuick)
   target_compile_definitions(skyrix_code PRIVATE SKYRIX_HAS_WEBENGINE)
 endif()
+
+# UI translations (English is the source): i18n/skyrix_<lang>.ts, compiled into :/i18n.
+# In the core library, so tests have them too. Refresh the .ts files with the lupdate target.
+qt_add_translations(TARGETS skyrix_core
+  SOURCE_TARGETS skyrix_code skyrix_core
+  TS_FILES i18n/skyrix_cs.ts
+  PLURALS_TS_FILE i18n/skyrix_en.ts
+  RESOURCE_PREFIX /i18n
+  LUPDATE_OPTIONS -no-obsolete -locations none)
 
 add_subdirectory(tests)

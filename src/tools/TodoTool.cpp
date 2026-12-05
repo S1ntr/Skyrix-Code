@@ -56,7 +56,7 @@ QString TodoTool::title(const QJsonObject &input) const
     const QString id = QString::number(input.value(QStringLiteral("id")).toInt());
     if (action == QLatin1String("set")) {
         const int n = int(input.value(QStringLiteral("items")).toArray().size());
-        return n == 1 ? QObject::tr("Planned 1 step") : QObject::tr("Planned %1 steps").arg(n);
+        return QObject::tr("Planned %n steps", "", n);
     }
     if (action == QLatin1String("add"))
         return QObject::tr("Added a step: %1")

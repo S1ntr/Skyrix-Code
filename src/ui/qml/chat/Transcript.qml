@@ -394,7 +394,7 @@ Flickable {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: rh.d ? rh.d.groupFailed > 0 : false
                 width: visible ? implicitWidth : 0
-                text: !rh.d ? "" : rh.d.groupFailed === 1 ? qsTr("1 failed") : qsTr("%1 failed").arg(rh.d.groupFailed)
+                text: !rh.d ? "" : qsTr("%n failed", "", rh.d.groupFailed || 0)
                 font.pixelSize: Theme.fontSizeSm
                 color: Theme.danger
             }

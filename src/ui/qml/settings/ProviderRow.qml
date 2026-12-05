@@ -75,7 +75,7 @@ Rectangle {
                             if (root.p.builtIn) return qsTr("Built in, no key needed")
                             if (root.p.connected) {
                                 let t = qsTr("Connected")
-                                if (root.p.kind === "model") t += ", " + (root.p.modelCount === 1 ? qsTr("1 model") : qsTr("%1 models").arg(root.p.modelCount))
+                                if (root.p.kind === "model") t += ", " + qsTr("%n models", "", root.p.modelCount || 0)
                                 return t
                             }
                             return ""

@@ -1,5 +1,6 @@
 #include "core/Skills.h"
 
+#include "core/Tr.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -13,7 +14,7 @@ namespace skyrix {
 
 namespace {
 
-QString tr(const char *s) { return QCoreApplication::translate("Skills", s); }
+QString tr(const char *s) { return trIn({"skyrix::SkillCatalog", "skyrix"}, s); }
 
 QString unquote(QString v)
 {

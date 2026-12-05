@@ -91,12 +91,6 @@ public:
     ToolSpec spec() const { return {name(), description(), inputSchema()}; }
 };
 
-// A count for a call's status: "1 line" / "184 lines".
-inline QString countText(qsizetype n, const QString &one, const QString &many)
-{
-    return n == 1 ? one : many.arg(n);
-}
-
 // Resolves `path` (relative to the project root, or absolute) to a clean absolute path.
 QString resolvePath(const ToolContext &ctx, const QString &path);
 // True when `absPath` is the project root or inside it.

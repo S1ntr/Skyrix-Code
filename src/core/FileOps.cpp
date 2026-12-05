@@ -1,5 +1,6 @@
 #include "core/FileOps.h"
 
+#include "core/Tr.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -9,7 +10,7 @@
 namespace skyrix {
 
 namespace {
-QString tr(const char *s) { return QCoreApplication::translate("FileOps", s); }
+QString tr(const char *s) { return trIn({"skyrix::FileOps", "skyrix"}, s); }
 } // namespace
 
 FileOps::FileOps(QString root) : m_root(QDir::cleanPath(std::move(root))) {}

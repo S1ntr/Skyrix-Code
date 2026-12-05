@@ -1,5 +1,6 @@
 #include "core/SkillInstaller.h"
 
+#include "core/Tr.h"
 #include <QSet>
 
 #include <QCoreApplication>
@@ -25,7 +26,10 @@ namespace skyrix {
 
 namespace {
 
-QString tr(const char *s) { return QCoreApplication::translate("SkillInstaller", s); }
+QString tr(const char *s)
+{
+    return trIn({"skyrix::SkillInstaller", "skyrix::SkillSource", "skyrix"}, s);
+}
 
 bool safePath(const QString &p)
 {

@@ -4,6 +4,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include "FakeHttpServer.h"
@@ -89,7 +90,16 @@ class TestSessions : public QObject {
         return QTest::qWaitFor([&sm] { return !sm.running(); }, 5000);
     }
 
+    QTranslator m_plurals;
+
 private slots:
+    void initTestCase()
+    {
+        // As the app does: English plural forms ("1 line" / "%n lines").
+        QVERIFY(m_plurals.load(QStringLiteral(":/i18n/skyrix_en")));
+        QCoreApplication::installTranslator(&m_plurals);
+    }
+
     void transcriptBatchesText()
     {
         TranscriptModel t;

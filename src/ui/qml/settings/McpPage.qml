@@ -27,7 +27,7 @@ Item {
                                       command: "", args: "", env: "", url: "", headers: "", disabled: false }
     }
     function stateText(s) {
-        return s.state === "ready" ? (s.toolCount === 1 ? qsTr("1 tool") : qsTr("%1 tools").arg(s.toolCount))
+        return s.state === "ready" ? qsTr("%n tools", "", s.toolCount || 0)
              : s.state === "starting" ? qsTr("Starting…")
              : s.state === "pending" ? qsTr("Needs approval")
              : s.state === "denied" ? qsTr("Blocked")

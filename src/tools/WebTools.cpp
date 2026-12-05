@@ -318,8 +318,7 @@ private:
             hits = hits.mid(0, m_max);
             done({QObject::tr("Results from %1 for \"%2\":\n\n%3")
                       .arg(ep.id, m_query, WebSearchTool::format(hits)),
-                  false,
-                  countText(int(hits.size()), QObject::tr("1 result"), QObject::tr("%1 results"))});
+                  false, QObject::tr("%n results", "", int(int(hits.size())))});
         });
     }
 

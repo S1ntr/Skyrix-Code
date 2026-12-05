@@ -111,7 +111,7 @@ Item {
                     text: bar.modelData.label + "\n"
                           + (bar.modelData.tokens > 0
                              ? qsTr("%1 in · %2 out").arg(root.fmt(bar.modelData.input)).arg(root.fmt(bar.modelData.output))
-                               + "\n" + (bar.modelData.requests === 1 ? qsTr("1 request") : qsTr("%1 requests").arg(bar.modelData.requests))
+                               + "\n" + qsTr("%n requests", "", bar.modelData.requests || 0)
                                + (bar.modelData.cost > 0 ? " · " + root.money(bar.modelData.cost) : "")
                              : qsTr("No requests"))
                 }

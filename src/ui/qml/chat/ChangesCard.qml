@@ -68,7 +68,7 @@ Rectangle {
             spacing: Theme.spaceSm
             SxLabel {
                 text: root.files.length === 0 ? qsTr("Changes undone")
-                    : root.files.length === 1 ? qsTr("1 file edited") : qsTr("%1 files edited").arg(root.files.length)
+                    : qsTr("%n files edited", "", root.files.length || 0)
                 secondary: root.files.length > 0
                 muted: root.files.length === 0
                 font.pixelSize: Theme.fontSizeSm

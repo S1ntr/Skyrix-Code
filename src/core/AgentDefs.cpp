@@ -1,5 +1,6 @@
 #include "core/AgentDefs.h"
 
+#include "core/Tr.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -19,7 +20,7 @@ namespace {
 
 constexpr qint64 kMaxFile = 256 * 1024;
 
-QString tr(const char *s) { return QCoreApplication::translate("AgentDefs", s); }
+QString tr(const char *s) { return trIn({"skyrix"}, s); }
 
 QList<AgentDef> builtIns()
 {

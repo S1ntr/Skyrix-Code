@@ -2,6 +2,7 @@
 
 #include "core/TextDiff.h"
 
+#include "core/Tr.h"
 #include <QCoreApplication>
 #include <QHash>
 #include <QJsonArray>
@@ -14,7 +15,7 @@
 namespace skyrix {
 
 namespace {
-QString tr(const char *s) { return QCoreApplication::translate("ToolLabels", s); }
+QString tr(const char *s, const char * = nullptr, int n = -1) { return trIn({"skyrix"}, s, n); }
 
 struct Entry {
     const char *done;
@@ -31,39 +32,76 @@ const QHash<QString, Entry> &table()
             for (const char *n : names)
                 h.insert(QString::fromLatin1(n), e);
         };
-        add({"read_file", "read"}, {"Read", "Reading", false});
-        add({"write_file", "write"}, {"Wrote", "Writing", false});
-        add({"edit_file", "edit", "multiedit", "notebookedit"}, {"Edited", "Editing", false});
-        add({"list_dir", "ls"}, {"Listed", "Listing", false});
-        add({"glob"}, {"Found files", "Finding files", true});
-        add({"grep"}, {"Searched", "Searching", true});
-        add({"shell", "bash", "powershell"}, {"Ran", "Running", true});
-        add({"shell_output", "bashoutput"}, {"Checked output", "Checking output", false});
-        add({"shell_kill", "killshell", "killbash"}, {"Stopped", "Stopping", false});
-        add({"web_fetch", "webfetch"}, {"Fetched", "Fetching", false});
-        add({"web_search", "websearch"}, {"Searched the web", "Searching the web", false});
-        add({"browser_open"}, {"Opened", "Opening", false});
-        add({"browser_snapshot"}, {"Read the page", "Reading the page", false});
-        add({"browser_click"}, {"Clicked", "Clicking", false});
-        add({"browser_type"}, {"Typed", "Typing", false});
-        add({"browser_eval"}, {"Ran in the page", "Running in the page", true});
-        add({"skill"}, {"Loaded skill", "Loading skill", false});
-        add({"todo", "todowrite"}, {"Updated to-dos", "Updating to-dos", false});
-        add({"ask_user", "askuserquestion"}, {"Asked", "Asking", false});
-        add({"submit_plan", "exitplanmode"}, {"Proposed a plan", "Proposing a plan", false});
-        add({"send_to_side_chat"}, {"Wrote to the side chat", "Writing to the side chat", false});
-        add({"send_to_main"}, {"Wrote to the main agent", "Writing to the main agent", false});
-        add({"toolsearch"}, {"Loaded tools", "Loading tools", false});
-        add({"task", "agent"}, {"Delegated", "Delegating", false});
-        add({"agent_control"}, {"Managed agents", "Managing agents", false});
-        add({"git_status"}, {"Checked git status", "Checking git status", false});
-        add({"git_diff"}, {"Viewed the diff", "Viewing the diff", false});
-        add({"git_log"}, {"Read the history", "Reading the history", false});
-        add({"git_commit"}, {"Committed", "Committing", false});
-        add({"git_branch"}, {"Git", "Git", true});
-        add({"github_pr"}, {"Pull request", "Pull request", false});
-        add({"mcp_servers", "mcp_resources"}, {"Listed", "Listing", false});
-        add({"mcp_read_resource"}, {"Read resource", "Reading resource", false});
+        add({"read_file", "read"},
+            {QT_TRANSLATE_NOOP("skyrix", "Read"), QT_TRANSLATE_NOOP("skyrix", "Reading"), false});
+        add({"write_file", "write"},
+            {QT_TRANSLATE_NOOP("skyrix", "Wrote"), QT_TRANSLATE_NOOP("skyrix", "Writing"), false});
+        add({"edit_file", "edit", "multiedit", "notebookedit"},
+            {QT_TRANSLATE_NOOP("skyrix", "Edited"), QT_TRANSLATE_NOOP("skyrix", "Editing"), false});
+        add({"list_dir", "ls"},
+            {QT_TRANSLATE_NOOP("skyrix", "Listed"), QT_TRANSLATE_NOOP("skyrix", "Listing"), false});
+        add({"glob"}, {QT_TRANSLATE_NOOP("skyrix", "Found files"),
+                       QT_TRANSLATE_NOOP("skyrix", "Finding files"), true});
+        add({"grep"}, {QT_TRANSLATE_NOOP("skyrix", "Searched"),
+                       QT_TRANSLATE_NOOP("skyrix", "Searching"), true});
+        add({"shell", "bash", "powershell"},
+            {QT_TRANSLATE_NOOP("skyrix", "Ran"), QT_TRANSLATE_NOOP("skyrix", "Running"), true});
+        add({"shell_output", "bashoutput"},
+            {QT_TRANSLATE_NOOP("skyrix", "Checked output"),
+             QT_TRANSLATE_NOOP("skyrix", "Checking output"), false});
+        add({"shell_kill", "killshell", "killbash"},
+            {QT_TRANSLATE_NOOP("skyrix", "Stopped"), QT_TRANSLATE_NOOP("skyrix", "Stopping"),
+             false});
+        add({"web_fetch", "webfetch"}, {QT_TRANSLATE_NOOP("skyrix", "Fetched"),
+                                        QT_TRANSLATE_NOOP("skyrix", "Fetching"), false});
+        add({"web_search", "websearch"}, {QT_TRANSLATE_NOOP("skyrix", "Searched the web"),
+                                          QT_TRANSLATE_NOOP("skyrix", "Searching the web"), false});
+        add({"browser_open"},
+            {QT_TRANSLATE_NOOP("skyrix", "Opened"), QT_TRANSLATE_NOOP("skyrix", "Opening"), false});
+        add({"browser_snapshot"}, {QT_TRANSLATE_NOOP("skyrix", "Read the page"),
+                                   QT_TRANSLATE_NOOP("skyrix", "Reading the page"), false});
+        add({"browser_click"}, {QT_TRANSLATE_NOOP("skyrix", "Clicked"),
+                                QT_TRANSLATE_NOOP("skyrix", "Clicking"), false});
+        add({"browser_type"},
+            {QT_TRANSLATE_NOOP("skyrix", "Typed"), QT_TRANSLATE_NOOP("skyrix", "Typing"), false});
+        add({"browser_eval"}, {QT_TRANSLATE_NOOP("skyrix", "Ran in the page"),
+                               QT_TRANSLATE_NOOP("skyrix", "Running in the page"), true});
+        add({"skill"}, {QT_TRANSLATE_NOOP("skyrix", "Loaded skill"),
+                        QT_TRANSLATE_NOOP("skyrix", "Loading skill"), false});
+        add({"todo", "todowrite"}, {QT_TRANSLATE_NOOP("skyrix", "Updated to-dos"),
+                                    QT_TRANSLATE_NOOP("skyrix", "Updating to-dos"), false});
+        add({"ask_user", "askuserquestion"},
+            {QT_TRANSLATE_NOOP("skyrix", "Asked"), QT_TRANSLATE_NOOP("skyrix", "Asking"), false});
+        add({"submit_plan", "exitplanmode"},
+            {QT_TRANSLATE_NOOP("skyrix", "Proposed a plan"),
+             QT_TRANSLATE_NOOP("skyrix", "Proposing a plan"), false});
+        add({"send_to_side_chat"},
+            {QT_TRANSLATE_NOOP("skyrix", "Wrote to the side chat"),
+             QT_TRANSLATE_NOOP("skyrix", "Writing to the side chat"), false});
+        add({"send_to_main"}, {QT_TRANSLATE_NOOP("skyrix", "Wrote to the main agent"),
+                               QT_TRANSLATE_NOOP("skyrix", "Writing to the main agent"), false});
+        add({"toolsearch"}, {QT_TRANSLATE_NOOP("skyrix", "Loaded tools"),
+                             QT_TRANSLATE_NOOP("skyrix", "Loading tools"), false});
+        add({"task", "agent"}, {QT_TRANSLATE_NOOP("skyrix", "Delegated"),
+                                QT_TRANSLATE_NOOP("skyrix", "Delegating"), false});
+        add({"agent_control"}, {QT_TRANSLATE_NOOP("skyrix", "Managed agents"),
+                                QT_TRANSLATE_NOOP("skyrix", "Managing agents"), false});
+        add({"git_status"}, {QT_TRANSLATE_NOOP("skyrix", "Checked git status"),
+                             QT_TRANSLATE_NOOP("skyrix", "Checking git status"), false});
+        add({"git_diff"}, {QT_TRANSLATE_NOOP("skyrix", "Viewed the diff"),
+                           QT_TRANSLATE_NOOP("skyrix", "Viewing the diff"), false});
+        add({"git_log"}, {QT_TRANSLATE_NOOP("skyrix", "Read the history"),
+                          QT_TRANSLATE_NOOP("skyrix", "Reading the history"), false});
+        add({"git_commit"}, {QT_TRANSLATE_NOOP("skyrix", "Committed"),
+                             QT_TRANSLATE_NOOP("skyrix", "Committing"), false});
+        add({"git_branch"},
+            {QT_TRANSLATE_NOOP("skyrix", "Git"), QT_TRANSLATE_NOOP("skyrix", "Git"), true});
+        add({"github_pr"}, {QT_TRANSLATE_NOOP("skyrix", "Pull request"),
+                            QT_TRANSLATE_NOOP("skyrix", "Pull request"), false});
+        add({"mcp_servers", "mcp_resources"},
+            {QT_TRANSLATE_NOOP("skyrix", "Listed"), QT_TRANSLATE_NOOP("skyrix", "Listing"), false});
+        add({"mcp_read_resource"}, {QT_TRANSLATE_NOOP("skyrix", "Read resource"),
+                                    QT_TRANSLATE_NOOP("skyrix", "Reading resource"), false});
         return h;
     }();
     return t;
@@ -223,33 +261,31 @@ WorkSummary summarizeWork(const QList<WorkStep> &steps)
             files[k].insert(s.title);
     }
     auto distinct = [&](Kind k) { return files[k].isEmpty() ? calls[k] : int(files[k].size()); };
-    auto counted = [](int n, const char *one, const char *many) {
-        return n == 1 ? tr(one) : tr(many).arg(n);
-    };
-    // Most telling first; the rest folds into "and more" (the run opens below).
+    // Most telling first; the rest folds into "and more" (the run opens below). Plural
+    // forms come from the catalogues (%n).
     QStringList parts;
     if (calls[EditK])
-        parts << counted(distinct(EditK), "edited 1 file", "edited %1 files");
+        parts << tr("edited %n files", nullptr, distinct(EditK));
     if (calls[WriteK])
-        parts << counted(distinct(WriteK), "wrote 1 file", "wrote %1 files");
+        parts << tr("wrote %n files", nullptr, distinct(WriteK));
     if (calls[RunK])
-        parts << counted(calls[RunK], "ran 1 command", "ran %1 commands");
+        parts << tr("ran %n commands", nullptr, calls[RunK]);
     if (calls[AgentK])
-        parts << counted(calls[AgentK], "delegated 1 task", "delegated %1 tasks");
+        parts << tr("delegated %n tasks", nullptr, calls[AgentK]);
     if (calls[ReadK])
-        parts << counted(distinct(ReadK), "read 1 file", "read %1 files");
+        parts << tr("read %n files", nullptr, distinct(ReadK));
     if (calls[SearchK])
-        parts << counted(calls[SearchK], "searched the code", "searched the code %1 times");
+        parts << tr("searched the code %n times", nullptr, calls[SearchK]);
     if (calls[WebK])
-        parts << counted(calls[WebK], "searched the web", "searched the web %1 times");
+        parts << tr("searched the web %n times", nullptr, calls[WebK]);
     if (calls[FetchK])
-        parts << counted(distinct(FetchK), "fetched 1 page", "fetched %1 pages");
+        parts << tr("fetched %n pages", nullptr, distinct(FetchK));
     if (calls[BrowserK])
         parts << tr("used the browser");
     if (calls[SkillK])
-        parts << counted(distinct(SkillK), "loaded 1 skill", "loaded %1 skills");
+        parts << tr("loaded %n skills", nullptr, distinct(SkillK));
     if (calls[OtherK])
-        parts << counted(calls[OtherK], "used 1 tool", "used %1 tools");
+        parts << tr("used %n tools", nullptr, calls[OtherK]);
     constexpr int kShown = 3;
     const bool more = parts.size() > kShown;
     if (more)

@@ -5,13 +5,22 @@
 
 #include <QJsonArray>
 #include <QSignalSpy>
+#include <QTranslator>
 
 using namespace skyrix;
 
 class TestToolLabels : public QObject {
     Q_OBJECT
+    QTranslator m_plurals;
 
 private slots:
+    void initTestCase()
+    {
+        // As the app does: English plural forms ("edited 1 file" / "edited %n files").
+        QVERIFY(m_plurals.load(QStringLiteral(":/i18n/skyrix_en")));
+        QCoreApplication::installTranslator(&m_plurals);
+    }
+
     void nativeAndCliNamesShareLabels()
     {
         QCOMPARE(toolLabel("shell").done, QStringLiteral("Ran"));

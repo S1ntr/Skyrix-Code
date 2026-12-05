@@ -176,8 +176,7 @@ ToolJob *GitStatusTool::start(const QJsonObject &, const ToolContext &ctx, QObje
                 applyNumstat(s, o.out.value(1));
             return {describeGitSummary(s), false,
                     s.files.isEmpty() ? QObject::tr("clean")
-                                      : countText(s.files.size(), QObject::tr("1 change"),
-                                                  QObject::tr("%1 changes"))};
+                                      : QObject::tr("%n changes", "", int(s.files.size()))};
         },
         parent);
 }
@@ -273,7 +272,7 @@ ToolJob *GitLogTool::start(const QJsonObject &input, const ToolContext &ctx, QOb
             const QString t = text(o.out.value(0));
             const qsizetype lines = t.isEmpty() ? 0 : t.count(QLatin1Char('\n')) + 1;
             return {t.isEmpty() ? QObject::tr("No commits.") : t, false,
-                    countText(lines, QObject::tr("1 commit"), QObject::tr("%1 commits"))};
+                    QObject::tr("%n commits", "", int(lines))};
         },
         parent);
 }

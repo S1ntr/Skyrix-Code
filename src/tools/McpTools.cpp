@@ -111,8 +111,7 @@ ToolJob *McpServersTool::start(const QJsonObject &, const ToolContext &ctx, QObj
                      .arg(QDir::toNativeSeparators(m_host->configPath(root(ctx), "project")),
                           QDir::toNativeSeparators(m_host->userConfigPath()));
     return new ImmediateJob({lines.join(QLatin1Char('\n')), false,
-                             countText(m_host->servers(root(ctx)).size(), QObject::tr("1 server"),
-                                       QObject::tr("%1 servers"))},
+                             QObject::tr("%n servers", "", int(m_host->servers(root(ctx)).size()))},
                             parent);
 }
 

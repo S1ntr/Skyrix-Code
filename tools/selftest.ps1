@@ -1,10 +1,11 @@
 # Dev helper: run the app headless with --selftest or --screenshot, print QML log.
 # Usage: tools\selftest.ps1 [-Shot out.png] [-Size 1400x900] [-Theme light] [-Open session:s-tokens] [-Demo]
 # -Script "click 900,120; rclick 900,160; key Ctrl+A": input events sent to the window before the shot (src/ui/DevInput.h).
+# -Lang cs: the UI in that language for this run.
 # -Demo: separate demo.db with sample usage, projects, sessions and messages.
 # Screenshots render offscreen too: no window pops up and nothing takes the user's focus.
 # -Visible: a real window instead (WebEngine pages, native drag).
-param([string]$Shot = "", [string]$Size = "", [string]$Theme = "", [string]$Open = "", [switch]$Demo, [int]$Delay = 0, [string]$Script = "", [switch]$Visible)
+param([string]$Shot = "", [string]$Size = "", [string]$Theme = "", [string]$Open = "", [switch]$Demo, [int]$Delay = 0, [string]$Script = "", [switch]$Visible, [string]$Lang = "")
 $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root "build\dev"
 $env:PATH = "C:\Qt\6.8.3\msvc2022_64\bin;$env:PATH"
@@ -14,6 +15,7 @@ $args = @("--settings-file", (Join-Path $bin "selftest-layout.ini"))
 if ($Shot) { $args += @("--screenshot", $Shot) } else { $args += "--selftest" }
 if ($Size) { $args += @("--size", $Size) }
 if ($Theme) { $args += @("--theme", $Theme) }
+if ($Lang) { $args += @("--lang", $Lang) }
 if ($Open) { $args += @("--open", $Open) }
 if ($Demo) { $args += "--demo-usage" }
 if ($Script) { $args += @("--input", $Script) }

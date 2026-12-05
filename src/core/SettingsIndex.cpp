@@ -1,5 +1,6 @@
 #include "core/SettingsIndex.h"
 
+#include "core/Tr.h"
 #include <QCoreApplication>
 
 #include <algorithm>
@@ -11,7 +12,7 @@ namespace skyrix {
 
 namespace {
 
-QString tr(const char *text) { return QCoreApplication::translate("Settings", text); }
+QString tr(const char *text) { return trIn({"Settings", "skyrix::SettingsIndex", "skyrix"}, text); }
 
 struct Page {
     const char *id;
@@ -150,6 +151,8 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
     e << entry("appearance", "theme", tr("Theme"),
                {tr("dark"), tr("light"), tr("high contrast"), tr("mode"), tr("colors"),
                 tr("Classic"), tr("Midnight"), tr("Ember"), tr("Forest")});
+    e << entry("appearance", "language", tr("Language"),
+               {tr("language"), tr("English"), tr("Czech"), tr("translation"), tr("locale")});
     e << entry("appearance", "hide-emails", tr("Hide email addresses"),
                {tr("privacy"), tr("email"), tr("mask"), tr("streaming"), tr("screen sharing")});
     e << entry("appearance", "terminal-font", tr("Terminal text size"),
