@@ -179,10 +179,21 @@ Item {
 
             // Editor. The text area is the flickable's own (TextArea.flickable): Qt then sizes
             // the content, scrolls with the wheel and keys, and draws whatever comes into view.
+            // The width the text wraps at: the panel's, at once; a very long file (re-wrapping it
+            // costs a frame or more) takes the new width when a drag settles.
+            readonly property real textSpace: width - gutter.width
+            function applyTextSpace() { flick.width = textSpace }
+            onTextSpaceChanged: {
+                // Set outside this change (the text's width feeds back into the line numbers).
+                if (viewport.lineCount < 2000) { rewrap.stop(); Qt.callLater(applyTextSpace) }
+                else rewrap.restart()
+            }
+            Timer { id: rewrap; interval: 120; onTriggered: flick.parent.applyTextSpace() }
             Flickable {
                 id: flick
-                anchors.fill: parent
-                anchors.leftMargin: gutter.width
+                x: gutter.width
+                height: parent.height
+                Component.onCompleted: width = parent.textSpace
                 visible: Editor.problem.length === 0 && !root.showPreview && !Editor.image
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -199,8 +210,10 @@ Item {
                 T.TextArea.flickable: T.TextArea {
                     id: area
                     // Templates give no size of their own: the text's size is what scrolls.
-                    implicitWidth: contentWidth + leftPadding + rightPadding
+                    // Lines wrap at the panel's width, like a web page: no sideways scrolling.
+                    implicitWidth: flick.width
                     implicitHeight: contentHeight + topPadding + bottomPadding
+                    textFormat: TextEdit.PlainText
                     topPadding: Theme.spaceSm
                     // Room below the last line is the flickable's (a text edit cuts its drawn
                     // area short by its own padding).
@@ -208,11 +221,13 @@ Item {
                     leftPadding: Theme.spaceSm
                     rightPadding: Theme.spaceXl
                     readOnly: Editor.readOnly
-                    wrapMode: TextEdit.NoWrap
+                    wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
                     selectByMouse: true
                     persistentSelection: true
                     font.family: Theme.fontMonoResolved
                     font.pixelSize: Theme.fontSizeSm
+                    // Code reads as typed (no != → ≠), and shaping without ligatures is cheaper.
+                    font.features: { "calt": 0, "liga": 0 }
                     color: Theme.textPrimary
                     selectionColor: Theme.bgActive
                     selectedTextColor: Theme.textPrimary
@@ -241,27 +256,25 @@ Item {
                     }
                 }
             }
-            TextViewport { text: area; flickable: flick }
-            // Line numbers: a fixed column that follows the text vertically.
+            TextViewport { id: viewport; text: area; flickable: flick }
+            // Line numbers: only the lines in view, in a fixed column that follows the text.
             Item {
                 id: gutter
                 visible: flick.visible
-                width: numbers.implicitWidth + Theme.spaceMd + Theme.spaceSm
+                width: gutterMetrics.advanceWidth(String(Math.max(10, viewport.lineCount))) + Theme.spaceMd + Theme.spaceSm
                 height: parent.height
                 clip: true
-                Text {
-                    id: numbers
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.spaceSm
-                    y: area.topPadding - flick.contentY
-                    horizontalAlignment: Text.AlignRight
-                    font: area.font
-                    color: Theme.textMuted
-                    text: {
-                        const n = Math.max(1, area.lineCount)
-                        let s = ""
-                        for (let i = 1; i <= n; ++i) s += (i > 1 ? "\n" : "") + i
-                        return s
+                FontMetrics { id: gutterMetrics; font: area.font }
+                Repeater {
+                    model: viewport.lines
+                    delegate: Text {
+                        required property var modelData
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.spaceSm
+                        y: modelData.y + area.topPadding - flick.contentY
+                        text: modelData.n
+                        font: area.font
+                        color: Theme.textMuted
                     }
                 }
             }

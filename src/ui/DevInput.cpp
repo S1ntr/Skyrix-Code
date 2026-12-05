@@ -8,6 +8,9 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <QWheelEvent>
+#include <algorithm>
+#include <cstdio>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <memory>
 
@@ -55,6 +58,10 @@ void sendKey(QQuickWindow *w, int key, Qt::KeyboardModifiers mods, const QString
 
 void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> done)
 {
+    // The window is not active on screen (dev runs never take the user's focus); tell Qt it
+    // has the focus so keys reach the focused item.
+    QWindowSystemInterface::handleFocusWindowChanged(w, Qt::OtherFocusReason);
+    QWindowSystemInterface::flushWindowSystemEvents();
     auto steps = std::make_shared<QList<Step>>();
     const auto add = [&steps](std::function<void()> f, int waitMs = 30) {
         steps->append({std::move(f), waitMs});
@@ -116,6 +123,35 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
             qWarning("--input: unknown step '%s'", qPrintable(l));
         }
     }
+    // Responsiveness while the script runs: a 4 ms timer that arrives late means the UI
+    // thread was busy (layout, highlighting, …). The worst stall is printed at the end.
+    struct Stalls {
+        QElapsedTimer since;
+        qint64 worst = 0, total = 0;
+        int over50 = 0;
+    };
+    auto stalls = std::make_shared<Stalls>();
+    auto *probe = new QTimer(w);
+    probe->setTimerType(Qt::PreciseTimer);
+    probe->setInterval(4);
+    stalls->since.start();
+    QObject::connect(probe, &QTimer::timeout, w, [stalls] {
+        const qint64 late = stalls->since.restart() - 4;
+        if (late > 8) {
+            stalls->total += late;
+            stalls->worst = std::max(stalls->worst, late);
+            if (late > 50)
+                ++stalls->over50;
+        }
+    });
+    probe->start();
+    done = [done, stalls, probe] {
+        probe->stop();
+        fprintf(stderr, "input: worst stall %lld ms, %d over 50 ms, %lld ms stalled in total\n",
+                stalls->worst, stalls->over50, stalls->total);
+        fflush(stderr);
+        done();
+    };
     auto next = std::make_shared<std::function<void(int)>>();
     *next = [steps, w, done = std::move(done), next](int i) {
         if (i >= steps->size()) {

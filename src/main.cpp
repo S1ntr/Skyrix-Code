@@ -1,4 +1,7 @@
 #include <QCommandLineParser>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 #ifdef SKYRIX_HAS_WEBENGINE
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
 #endif
@@ -314,6 +317,8 @@ int main(int argc, char *argv[])
         initial.insert("startupTheme", parser.value(themeOpt));
     if (parser.isSet(openOpt))
         initial.insert("startupOverlay", parser.value(openOpt));
+    if (devRun)
+        initial.insert("startupHidden", true);
     if (!initial.isEmpty())
         engine.setInitialProperties(initial);
     engine.loadFromModule("Skyrix", "Main");
@@ -325,6 +330,17 @@ int main(int argc, char *argv[])
         const QStringList wh = parser.value(sizeOpt).split(QLatin1Char('x'));
         if (wh.size() == 2)
             window->resize(wh[0].toInt(), wh[1].toInt());
+    }
+    if (devRun && window) {
+        // Screenshots and checks run while the user works: shown without activation and at
+        // the bottom of the window stack, so it never comes to the front or takes the focus.
+        // (Off the screens it would not be exposed, and input would not reach it.)
+        window->setFlag(Qt::WindowDoesNotAcceptFocus, true);
+        window->show();
+#ifdef Q_OS_WIN
+        SetWindowPos(reinterpret_cast<HWND>(window->winId()), HWND_BOTTOM, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#endif
     }
 
     if (devRun && window) {
