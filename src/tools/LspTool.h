@@ -1,0 +1,35 @@
+#pragma once
+
+#include <QPointer>
+
+#include "lsp/LspHost.h"
+#include "tools/Tool.h"
+
+namespace skyrix {
+
+// `lsp`: what the project's language server knows about code: diagnostics of a file, where a
+// symbol is defined, every reference to it, its type and docs (hover), a file's outline.
+// Positions are 1-based (line, character), like the line numbers read_file shows.
+class LspTool : public ITool {
+public:
+    explicit LspTool(LspHost *host) : m_host(host) {}
+    QString name() const override { return QStringLiteral("lsp"); }
+    QString description() const override;
+    QJsonObject inputSchema() const override;
+    ToolKind kind() const override { return ToolKind::Read; }
+    QString title(const QJsonObject &input) const override;
+    QString icon() const override { return QStringLiteral("code"); }
+    QStringList paths(const QJsonObject &input, const ToolContext &ctx) const override;
+    ToolJob *start(const QJsonObject &input, const ToolContext &ctx, QObject *parent) override;
+
+    // Formatting, public for tests. Paths relative to `root` when inside it.
+    static QString formatDiagnostics(const QList<LspDiagnostic> &list, int max = 50);
+    static QString formatLocations(const QJsonValue &result, const QString &root, int max = 100);
+    static QString formatHover(const QJsonValue &result);
+    static QString formatSymbols(const QJsonValue &result);
+
+private:
+    QPointer<LspHost> m_host;
+};
+
+} // namespace skyrix

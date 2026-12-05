@@ -123,6 +123,10 @@ add_library(skyrix_core STATIC
   src/mcp/McpClient.cpp src/mcp/McpClient.h
   src/mcp/McpHost.cpp src/mcp/McpHost.h
   src/mcp/McpOAuth.cpp src/mcp/McpOAuth.h
+  src/lsp/LspServers.cpp src/lsp/LspServers.h
+  src/lsp/LspClient.cpp src/lsp/LspClient.h
+  src/lsp/LspHost.cpp src/lsp/LspHost.h
+  src/tools/LspTool.cpp src/tools/LspTool.h
   src/mcp/McpDemoServer.cpp src/mcp/McpDemoServer.h
   src/core/Skills.cpp src/core/Skills.h
   src/core/SkillInstaller.cpp src/core/SkillInstaller.h

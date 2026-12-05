@@ -47,6 +47,7 @@
 #include "core/SettingsIndex.h"
 #include "core/SkillInstaller.h"
 #include "core/Skills.h"
+#include "lsp/LspHost.h"
 #include "mcp/McpDemoServer.h"
 #include "mcp/McpHost.h"
 #include "mcp/McpOAuth.h"
@@ -373,6 +374,9 @@ int main(int argc, char *argv[])
     skyrix::AttachmentsController attachments(dataDir + QStringLiteral("/attachments"));
     skyrix::qml::AttachmentsSingleton::instance = &attachments;
     sessions.setMcpHost(&mcpHost);
+    // Language servers per project (~/.skyrix-code/lsp.json adds more), started on demand.
+    skyrix::LspHost lspHost(QFileInfo(userSkills).absolutePath() + QStringLiteral("/lsp.json"));
+    sessions.setLspHost(&lspHost);
     // The Claude plan source gets the same skills as a plugin (--plugin-dir), rebuilt
     // for each turn so installs and switches apply at once.
     if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(

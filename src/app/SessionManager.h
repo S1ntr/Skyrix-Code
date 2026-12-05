@@ -32,6 +32,7 @@ class IProvider;
 struct ChatRequest;
 class SkillCatalog;
 class McpHost;
+class LspHost;
 class StatsController;
 
 // Projects → sessions, the open session's transcript and the native agent loop.
@@ -266,6 +267,8 @@ public:
     void setSkills(SkillCatalog *skills);
     // MCP servers of the projects (SessionMcp.cpp): their tools join the native agent's.
     void setMcpHost(McpHost *host);
+    // Language servers: the `lsp` tool, and errors reported after the agent edits a file.
+    void setLspHost(LspHost *host);
     QString currentProjectPath() const; // cleaned, empty without a project
     // Agent tool calls per user message before the loop stops and asks to continue.
     static constexpr int kMaxSteps = 100;
@@ -444,6 +447,7 @@ private:
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;
     McpHost *m_mcp = nullptr;
+    LspHost *m_lsp = nullptr;
     // A tool by name: the built-in ones, then the MCP tools of the session's project.
     ITool *toolFor(const QString &sessionId, const QString &name) const;
     // Specs for a request in `root` (plan mode: read-only tools, no MCP tools).

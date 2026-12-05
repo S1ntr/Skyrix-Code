@@ -86,6 +86,8 @@ const QHash<QString, Entry> &table()
                                 QT_TRANSLATE_NOOP("skyrix", "Delegating"), false});
         add({"agent_control"}, {QT_TRANSLATE_NOOP("skyrix", "Managed agents"),
                                 QT_TRANSLATE_NOOP("skyrix", "Managing agents"), false});
+        add({"lsp"}, {QT_TRANSLATE_NOOP("skyrix", "Asked the language server"),
+                      QT_TRANSLATE_NOOP("skyrix", "Asking the language server"), false});
         add({"git_status"}, {QT_TRANSLATE_NOOP("skyrix", "Checked git status"),
                              QT_TRANSLATE_NOOP("skyrix", "Checking git status"), false});
         add({"git_diff"}, {QT_TRANSLATE_NOOP("skyrix", "Viewed the diff"),

@@ -4,6 +4,7 @@
 #include <QDir>
 
 #include "mcp/McpHost.h"
+#include "tools/LspTool.h"
 #include "tools/McpTools.h"
 #include "tools/ToolRegistry.h"
 
@@ -30,6 +31,13 @@ void SessionManager::setMcpHost(McpHost *host)
     };
     connect(this, &SessionManager::currentChanged, host, ensureCurrent);
     ensureCurrent();
+}
+
+void SessionManager::setLspHost(LspHost *host)
+{
+    m_lsp = host;
+    if (host && !m_tools->find(QStringLiteral("lsp")))
+        m_tools->add(std::make_unique<LspTool>(host));
 }
 
 QString SessionManager::currentProjectPath() const

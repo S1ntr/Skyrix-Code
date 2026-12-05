@@ -1,5 +1,8 @@
 #include "app/SessionManager.h"
 
+#include "lsp/LspHost.h"
+#include "tools/LspTool.h"
+
 #include "core/AgentDefs.h"
 #include "core/ToolLabels.h"
 #include "tools/GitTools.h"
@@ -1947,10 +1950,37 @@ void SessionManager::runTool(const QString &sessionId)
     ToolJob *job = isAgentTool(call.name) ? agentJob(sessionId, call.id, call.input)
                                           : tool->start(call.input, run.ctx, this);
     run.job = job;
-    connect(job, &ToolJob::finished, this, [this, sessionId, job](const ToolResult &r) {
-        job->deleteLater();
-        finishTool(sessionId, r);
-    });
+    // After a file changed: what a language server that already runs for it now reports, so
+    // the agent sees a broken build at once (nothing is started just for this).
+    QString changed;
+    if (m_lsp && !run.ctx.projectRoot.isEmpty() &&
+        (call.name == QLatin1String("edit_file") || call.name == QLatin1String("write_file")))
+        changed = resolvePath(run.ctx, call.input.value("path").toString());
+    connect(
+        job, &ToolJob::finished, this,
+        [this, sessionId, job, changed, root = run.ctx.projectRoot](const ToolResult &r) {
+            job->deleteLater();
+            LspClient *lsp =
+                !changed.isEmpty() && !r.isError ? m_lsp->running(root, changed) : nullptr;
+            if (!lsp)
+                return finishTool(sessionId, r);
+            m_lsp->diagnostics(
+                lsp, changed, 3000,
+                [this, sessionId, r](const QList<LspDiagnostic> &list, bool fresh) {
+                    ToolResult out = r;
+                    QList<LspDiagnostic> errors;
+                    for (const LspDiagnostic &d : list)
+                        if (d.severity == 1)
+                            errors << d;
+                    if (fresh && !errors.isEmpty())
+                        out.content +=
+                            QStringLiteral(
+                                "\n\nThe language server now reports %1 error(s) in this file:\n")
+                                .arg(errors.size()) +
+                            LspTool::formatDiagnostics(errors, 20);
+                    finishTool(sessionId, out);
+                });
+        });
 }
 
 void SessionManager::finishTool(const QString &sessionId, const ToolResult &result)
