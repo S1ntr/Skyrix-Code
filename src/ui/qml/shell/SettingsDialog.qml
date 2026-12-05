@@ -303,57 +303,111 @@ T.Dialog {
         Column {
             spacing: Theme.spaceXl
             PageTitle { title: qsTr("Appearance") }
-            Row {
+            // Mode (dark / light), then the theme in that mode; high contrast overrides both.
+            Column {
+                id: themeSection
                 objectName: "settings:theme"
+                width: parent ? parent.width : 0
                 spacing: Theme.spaceMd
-                Repeater {
-                    model: [
-                        { id: "dark", label: qsTr("Dark"), bg: "#0D0D0D", side: "#090909", line: "#2B2B2B", text: "#EDEDED" },
-                        { id: "light", label: qsTr("Light"), bg: "#FFFFFF", side: "#F7F7F7", line: "#D9D9D9", text: "#111111" },
-                        { id: "highContrast", label: qsTr("High contrast"), bg: "#000000", side: "#000000", line: "#8F8F8F", text: "#FFFFFF" }
-                    ]
-                    delegate: T.AbstractButton {
-                        id: card
-                        required property var modelData
-                        readonly property bool selected: Theme.mode === modelData.id
-                        width: 168
-                        height: 132
-                        hoverEnabled: true
-                        onClicked: { Theme.mode = modelData.id; LayoutState.setGlobalValue("theme", modelData.id) }
-                        contentItem: Column {
-                            spacing: Theme.spaceSm
-                            Rectangle {
-                                width: card.width
-                                height: 100
-                                radius: Theme.radiusLg
-                                color: card.modelData.bg
-                                border.width: card.selected ? 2 : 1
-                                border.color: card.selected ? Theme.focusRing : Theme.borderStrong
-                                clip: true
-                                Rectangle { x: 1; y: 1; width: 44; height: parent.height - 2; radius: Theme.radiusLg - 1; color: card.modelData.side }
-                                Rectangle { x: 44; y: 1; width: 1; height: parent.height - 2; color: card.modelData.line }
-                                Column {
-                                    x: 56; y: 18; spacing: 7
-                                    Rectangle { width: 70; height: 6; radius: 3; color: card.modelData.text }
-                                    Rectangle { width: 92; height: 4; radius: 2; color: card.modelData.text; opacity: 0.45 }
-                                    Rectangle { width: 80; height: 4; radius: 2; color: card.modelData.text; opacity: 0.45 }
-                                }
+                readonly property bool highContrast: Theme.mode === "highContrast"
+                readonly property real cardWidth: Math.min(200, (width - 3 * Theme.spaceMd) / 4)
+                readonly property real rowWidth: 4 * cardWidth + 3 * Theme.spaceMd
+                function apply(id) { Theme.mode = id; LayoutState.setGlobalValue("theme", id) }
+
+                RowLayout {
+                    width: themeSection.rowWidth
+                    spacing: Theme.spaceMd
+                    SxLabel { Layout.fillWidth: true; text: qsTr("Mode"); font.weight: Theme.fontWeightMedium }
+                    SxSegmented {
+                        options: [{ id: "dark", label: qsTr("Dark") }, { id: "light", label: qsTr("Light") }]
+                        currentId: Theme.isDark ? "dark" : "light"
+                        onPicked: id => themeSection.apply(Theme.themeId(
+                            themeSection.highContrast ? "classic" : Theme.motif, id === "dark"))
+                    }
+                }
+
+                SxLabel { topPadding: Theme.spaceSm; text: qsTr("Theme"); font.weight: Theme.fontWeightMedium }
+                Flow {
+                    width: parent.width
+                    spacing: Theme.spaceMd
+                    opacity: themeSection.highContrast ? 0.55 : 1
+                    Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
+                    Repeater {
+                        model: Theme.themes.filter(t => t.dark === Theme.isDark && t.motif !== "highContrast")
+                        delegate: T.AbstractButton {
+                            id: card
+                            required property var modelData
+                            readonly property bool selected: Theme.mode === modelData.id
+                            width: themeSection.cardWidth
+                            height: 118
+                            hoverEnabled: true
+                            Accessible.name: qsTranslate("Theme", card.modelData.label)
+                            onClicked: themeSection.apply(modelData.id)
+                            contentItem: Column {
+                                spacing: Theme.spaceSm
                                 Rectangle {
-                                    x: 56; y: 66; width: 96; height: 20; radius: 6
-                                    color: "transparent"; border.width: 1; border.color: card.modelData.line
+                                    width: card.width
+                                    height: 88
+                                    radius: Theme.radiusLg
+                                    color: card.modelData.bg
+                                    border.width: card.selected ? 2 : 1
+                                    border.color: card.selected ? Theme.focusRing
+                                                                : card.hovered ? Theme.textMuted : Theme.borderStrong
+                                    clip: true
+                                    Behavior on border.color { ColorAnimation { duration: Theme.motionFast } }
                                     Rectangle {
-                                        x: 6; y: 0; width: parent.width - 12; height: 1.5
-                                        gradient: Gradient { orientation: Gradient.Horizontal
-                                            GradientStop { position: 0; color: Theme.signalStart } GradientStop { position: 1; color: Theme.signalEnd } }
+                                        readonly property int bw: parent.border.width
+                                        x: bw; y: bw; width: 34 - bw; height: parent.height - 2 * bw
+                                        radius: Theme.radiusLg - bw; color: card.modelData.side
+                                    }
+                                    Rectangle { x: 34; y: parent.border.width; width: 1; height: parent.height - 2 * parent.border.width; color: card.modelData.line }
+                                    Column {
+                                        x: 46; y: 16; spacing: 6
+                                        readonly property real w: card.width - 46 - 12
+                                        Rectangle { width: parent.w * 0.62; height: 6; radius: 3; color: card.modelData.text }
+                                        Rectangle { width: parent.w * 0.9; height: 4; radius: 2; color: card.modelData.text; opacity: 0.45 }
+                                        Rectangle { width: parent.w * 0.76; height: 4; radius: 2; color: card.modelData.text; opacity: 0.45 }
+                                    }
+                                    Rectangle {
+                                        x: 46; y: 56; width: card.width - 46 - 12; height: 18; radius: 6
+                                        color: "transparent"; border.width: 1; border.color: card.modelData.line
+                                        Rectangle {
+                                            x: 6; y: 0; width: parent.width - 12; height: 1.5
+                                            gradient: Gradient { orientation: Gradient.Horizontal
+                                                GradientStop { position: 0; color: card.modelData.accent }
+                                                GradientStop { position: 1; color: card.modelData.accentAlt } }
+                                        }
                                     }
                                 }
-                            }
-                            SxLabel {
-                                text: card.modelData.label
-                                font.weight: card.selected ? Theme.fontWeightMedium : Theme.fontWeightRegular
-                                color: card.selected || card.hovered ? Theme.textPrimary : Theme.textSecondary
+                                SxLabel {
+                                    width: card.width
+                                    text: qsTranslate("Theme", card.modelData.label)
+                                    font.weight: card.selected ? Theme.fontWeightMedium : Theme.fontWeightRegular
+                                    color: card.selected || card.hovered ? Theme.textPrimary : Theme.textSecondary
+                                }
                             }
                         }
+                    }
+                }
+
+                RowLayout {
+                    width: themeSection.rowWidth
+                    spacing: Theme.spaceMd
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        SxLabel { text: qsTr("High contrast"); font.weight: Theme.fontWeightMedium }
+                        SxLabel {
+                            width: parent.width
+                            text: qsTr("Pure black and white with the strongest borders. Replaces the theme.")
+                            secondary: true
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                        }
+                    }
+                    SxSwitch {
+                        checked: themeSection.highContrast
+                        onToggled: themeSection.apply(checked ? "highContrast" : "dark")
                     }
                 }
             }

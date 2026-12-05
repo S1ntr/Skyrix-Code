@@ -135,7 +135,8 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        Theme.mode = startupTheme.length > 0 ? startupTheme : LayoutState.globalValue("theme", "dark")
+        const saved = startupTheme.length > 0 ? startupTheme : LayoutState.globalValue("theme", "dark")
+        Theme.mode = Theme.themes.some(t => t.id === saved) ? saved : "dark"
         leftVisible = LayoutState.boolValue("leftVisible", true)
         rightVisible = LayoutState.boolValue("rightVisible", true)
         const ps = LayoutState.value("panels")
@@ -203,7 +204,7 @@ ApplicationWindow {
 
     // Native title bar follows the theme (Windows: DWM caption colours).
     function applyChrome() {
-        WindowChrome.apply(win, Theme.bgSidebar, Theme.textSecondary, Theme.border, Theme.mode !== "light")
+        WindowChrome.apply(win, Theme.bgSidebar, Theme.textSecondary, Theme.border, Theme.isDark)
     }
     Connections {
         target: Theme
@@ -222,9 +223,13 @@ ApplicationWindow {
             case "view.files":
             case "view.editor":
             case "view.session": win.showPanel(id.substring(5)); break
-            case "theme.dark": win.setTheme("dark"); break
-            case "theme.light": win.setTheme("light"); break
+            case "theme.dark": win.setTheme(Theme.themeId(Theme.motif === "highContrast" ? "classic" : Theme.motif, true)); break
+            case "theme.light": win.setTheme(Theme.themeId(Theme.motif === "highContrast" ? "classic" : Theme.motif, false)); break
             case "theme.highContrast": win.setTheme("highContrast"); break
+            case "theme.classic":
+            case "theme.midnight":
+            case "theme.ember":
+            case "theme.forest": win.setTheme(Theme.themeId(id.substring(6), Theme.isDark)); break
             case "session.compact": if (!Sessions.compact()) toasts.show(qsTr("Nothing to compact in this session"), "info"); break
             case "app.newSession": if (Workspace.currentProject) Workspace.newSession(Workspace.currentProjectId); break
             case "app.settings": settings.openPage("appearance"); break

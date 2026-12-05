@@ -55,6 +55,41 @@ def main():
     )
     out.append("")
 
+    # Themes for the picker: id, label (English; QML translates it), dark or light, and
+    # the colours of its preview card.
+    meta = tokens.get("themeMeta", {})
+    dark_ids = [t for t in themes if meta.get(t, {}).get("dark", t != "light")]
+    out.append("    // --- themes ---")
+    out.append(f"    readonly property bool isDark: {json.dumps(dark_ids)}.indexOf(mode) >= 0")
+    entries = []
+    for t in themes:
+        c = tokens["color"]
+        entries.append({
+            "id": t,
+            "label": meta.get(t, {}).get("label", t),
+            "motif": meta.get(t, {}).get("motif", t),
+            "dark": t in dark_ids,
+            "bg": c["bgApp"][t],
+            "side": c["bgSidebar"][t],
+            "line": c["borderStrong"][t],
+            "text": c["textPrimary"][t],
+            "accent": c["accent"][t],
+            "accentAlt": c["accentAlt"][t],
+        })
+    out.append(f"    readonly property var themes: {json.dumps(entries)}")
+    # A motif in a mode: the theme id ("classic" + dark is "dark", "ember" + light "emberLight").
+    out.append("    function themeId(motif, dark) {")
+    out.append("        for (let i = 0; i < themes.length; ++i)")
+    out.append("            if (themes[i].motif === motif && themes[i].dark === dark) return themes[i].id")
+    out.append('        return dark ? "dark" : "light"')
+    out.append("    }")
+    out.append("    readonly property string motif: {")
+    out.append("        for (let i = 0; i < themes.length; ++i)")
+    out.append("            if (themes[i].id === mode) return themes[i].motif")
+    out.append('        return "classic"')
+    out.append("    }")
+    out.append("")
+
     font = tokens["font"]
     out.append("    // --- font ---")
     out.append(f'    readonly property string fontUi: "{font["familyUi"]}"')

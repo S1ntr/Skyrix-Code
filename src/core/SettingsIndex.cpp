@@ -148,7 +148,8 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
 
     // Appearance
     e << entry("appearance", "theme", tr("Theme"),
-               {tr("dark"), tr("light"), tr("high contrast"), tr("mode"), tr("colors")});
+               {tr("dark"), tr("light"), tr("high contrast"), tr("mode"), tr("colors"),
+                tr("Classic"), tr("Midnight"), tr("Ember"), tr("Forest")});
     e << entry("appearance", "terminal-font", tr("Terminal text size"),
                {tr("font"), tr("terminal"), tr("zoom"), tr("shell")});
 

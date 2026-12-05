@@ -19,7 +19,7 @@ Item {
             height: root.height + 2 * spread
             radius: root.radius + spread
             color: "#000000"
-            opacity: Theme.mode === "light" ? 0.035 : 0.12
+            opacity: Theme.isDark ? 0.12 : 0.035
         }
     }
 
