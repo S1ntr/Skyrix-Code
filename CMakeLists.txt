@@ -73,6 +73,9 @@ add_library(skyrix_core STATIC
   src/app/TranscriptModel.cpp src/app/TranscriptModel.h
   src/app/SessionManager.cpp src/app/SessionManager.h
   src/app/SessionCompact.cpp
+  src/app/SessionTodos.cpp
+  src/core/AgentTodos.cpp src/core/AgentTodos.h
+  src/tools/TodoTool.cpp src/tools/TodoTool.h
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h
   src/core/TextDiff.cpp src/core/TextDiff.h
@@ -199,6 +202,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/ProjectFolderDialog.qml
     src/ui/qml/chat/Transcript.qml
     src/ui/qml/chat/QueueTray.qml
+    src/ui/qml/chat/TodoTray.qml
     src/ui/qml/chat/PermissionCard.qml
     src/ui/qml/chat/QuestionCard.qml
     src/ui/qml/chat/ChangesCard.qml

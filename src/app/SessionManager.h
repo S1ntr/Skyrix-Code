@@ -11,6 +11,7 @@
 
 #include "agent/AgentEvent.h"
 #include "app/TranscriptModel.h"
+#include "core/AgentTodos.h"
 #include "core/CheckpointStore.h"
 #include "core/PermissionService.h"
 #include "core/SessionStore.h"
@@ -51,6 +52,9 @@ class SessionManager : public QObject {
     // A question from the agent (ask_user) in the current session, or empty:
     // {id, question, options: [{key, label, description, tag}], allowCustom}.
     Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged)
+    // The agent's to-do list in the current session (`todo` tool, Claude Code's TodoWrite):
+    // [{id, text, status: pending | in_progress | completed, activeText}].
+    Q_PROPERTY(QVariantList todos READ todos NOTIFY todosChanged)
     // Context use of the current session: tokens of the latest model call (prompt +
     // output, -1 when unknown) and the model's context window from the provider API
     // (0 when the provider does not report it).
@@ -78,6 +82,7 @@ public:
     QVariantList queue() const;
     QVariantMap permissionRequest() const;
     QVariantMap question() const;
+    QVariantList todos() const;
     qint64 contextTokens() const;
     qint64 contextWindow() const;
     int changesRevision() const { return m_changesRevision; }
@@ -178,6 +183,7 @@ signals:
     void runSettingsChanged();
     void permissionChanged();
     void questionChanged();
+    void todosChanged();
     void contextChanged();
     void changesRevisionChanged();
 
@@ -282,6 +288,13 @@ private:
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault();
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;
+    // To-do lists (SessionTodos.cpp): rebuilt from the stored messages on first use.
+    mutable QHash<QString, TodoList> m_todos;
+    TodoList &todoList(const QString &sessionId) const;
+    void installTodoTool();
+    void applyCliTodos(const QString &sessionId, const QJsonObject &input);
+    void forgetTodos(const QString &sessionId);
+    void seedDemoTodos(const QString &sessionId);
     // "Allow for this session" for Claude Code prompts: tool name, or Bash + command.
     QHash<QString, QSet<QString>> m_cliAllowed;
     static QString cliAllowKey(const QString &tool, const QJsonObject &input);

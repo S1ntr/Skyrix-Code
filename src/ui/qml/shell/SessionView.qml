@@ -47,6 +47,17 @@ Item {
             onDeny: Sessions.deny()
         }
 
+        TodoTray {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Theme.sizeChatMaxWidth
+            Layout.alignment: Qt.AlignHCenter
+            Layout.leftMargin: Theme.spaceXl
+            Layout.rightMargin: Theme.spaceXl
+            Layout.bottomMargin: visible ? Theme.spaceSm : 0
+            items: Sessions.todos
+            running: Sessions.running
+        }
+
         QueueTray {
             Layout.fillWidth: true
             Layout.maximumWidth: Theme.sizeChatMaxWidth

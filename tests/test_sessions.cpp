@@ -307,9 +307,10 @@ private slots:
     {
         Env env;
         env.server.enqueue(sse("anthropic_text_turn.sse"));
-        env.server.enqueue({400,
-                            {{"Content-Type", "application/json"}},
-                            R"({"type":"error","error":{"type":"invalid_request_error","message":"no"}})"});
+        env.server.enqueue(
+            {400,
+             {{"Content-Type", "application/json"}},
+             R"({"type":"error","error":{"type":"invalid_request_error","message":"no"}})"});
         env.server.enqueue(sse("anthropic_text_turn.sse"));
         SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
         sm.ensureModel();
@@ -373,9 +374,10 @@ private slots:
         QVERIFY(sm.send("/pdf fill the tax form"));
         QVERIFY(waitIdle(sm));
         const QJsonObject body = QJsonDocument::fromJson(env.server.requests()[0].body).object();
-        const QString system = body["system"].isString()
-                                   ? body["system"].toString()
-                                   : QString::fromUtf8(QJsonDocument(body["system"].toArray()).toJson());
+        const QString system =
+            body["system"].isString()
+                ? body["system"].toString()
+                : QString::fromUtf8(QJsonDocument(body["system"].toArray()).toJson());
         QVERIFY(system.contains("# Skills"));
         QVERIFY(system.contains("- pdf: Fill PDF forms."));
         bool hasTool = false;
@@ -424,7 +426,8 @@ private slots:
         QCOMPARE(meta(sm.transcript()), QStringLiteral("notes.md\t2-2\tfile\t"));
         SessionManager sm2(env.db.connectionName(), &env.registry, &env.stats);
         sm2.openSession(sid);
-        QCOMPARE(sm2.transcript()->data(sm2.transcript()->index(0, 0), TranscriptModel::TextRole)
+        QCOMPARE(sm2.transcript()
+                     ->data(sm2.transcript()->index(0, 0), TranscriptModel::TextRole)
                      .toString(),
                  QStringLiteral("Summarise @notes.md:2, and @missing.txt"));
         QCOMPARE(meta(sm2.transcript()), QStringLiteral("notes.md\t2-2\tfile\t"));
@@ -515,7 +518,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 10);
+                 11); // + todo
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
@@ -702,6 +705,56 @@ private slots:
         QVERIFY(!sm.running());
     }
 
+    void todoListFollowsTheChatAndRewind()
+    {
+        Env env;
+        const QJsonArray steps{QJsonObject{{"text", "Read"}}, QJsonObject{{"text", "Fix"}},
+                               QJsonObject{{"text", "Test"}}};
+        env.server.enqueue(toolTurn("toolu_t1", "todo", {{"action", "set"}, {"items", steps}}));
+        env.server.enqueue(toolTurn("toolu_t2", "todo",
+                                    {{"action", "update"}, {"id", 1}, {"status", "completed"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        sm.setPermission("plan"); // changes no files: allowed even in Plan mode
+        QSignalSpy changed(&sm, &SessionManager::todosChanged);
+        QVERIFY(sm.send("plan it"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY(changed.size() >= 2);
+        QVariantList todos = sm.todos();
+        QCOMPARE(todos.size(), 3);
+        QCOMPARE(todos[0].toMap()["status"].toString(), QStringLiteral("completed"));
+        QCOMPARE(todos[1].toMap()["text"].toString(), QStringLiteral("Fix"));
+        // The model got the whole list back.
+        const QJsonArray sent = lastRequest(env.server)["messages"].toArray();
+        const QString answer = sent[sent.size() - 1]
+                                   .toObject()["content"]
+                                   .toArray()[0]
+                                   .toObject()["content"]
+                                   .toString();
+        QVERIFY2(answer.contains("1 of 3 done"), qPrintable(answer));
+
+        // A second turn adds a step; rewinding to it brings the list back.
+        env.server.enqueue(toolTurn("toolu_t3", "todo", {{"action", "add"}, {"text", "Docs"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QVERIFY(sm.send("one more"));
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(sm.todos().size(), 4);
+        SessionStore store(env.db.connectionName());
+        int secondSeq = 0;
+        for (const MessageRecord &m : store.messages(sm.currentSessionId()))
+            if (m.role == "user" && m.content[0].toObject()["type"].toString() == "text")
+                secondSeq = m.seq;
+        sm.rewind(secondSeq);
+        QCOMPARE(sm.todos().size(), 3);
+
+        // Reopened from storage: same list.
+        SessionManager sm2(env.db.connectionName(), &env.registry, &env.stats);
+        sm2.openSession(sm.currentSessionId());
+        QCOMPARE(sm2.todos(), sm.todos());
+    }
+
     void planModeBlocksEdits()
     {
         Env env;
@@ -718,7 +771,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 7);
+                 8); // read-only tools + todo
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(

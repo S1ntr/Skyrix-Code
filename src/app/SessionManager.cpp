@@ -103,6 +103,8 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::questionChanged);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::todosChanged);
+    installTodoTool();
     connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
     connect(this, &SessionManager::runSettingsChanged, this, &SessionManager::contextChanged);
     m_clock.start();
@@ -423,6 +425,10 @@ TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJs
         t.icon = QStringLiteral("folder");
     else
         t.icon = QStringLiteral("terminal");
+    if (name == QLatin1String("TodoWrite")) { // the list itself shows above the composer
+        t.title = tr("Updated the to-do list");
+        t.icon = QStringLiteral("check");
+    }
     return t;
 }
 
@@ -554,6 +560,7 @@ void SessionManager::deleteSession(const QString &id)
     m_queues.remove(id);
     m_permissions.forgetSession(id);
     m_checkpoints.forgetSession(id);
+    m_todos.remove(id);
     m_store.removeSession(id);
     if (TranscriptModel *t = m_transcripts.take(id))
         t->deleteLater();
@@ -1065,6 +1072,8 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         break;
     case T::BlockStop:
         t->setStreaming(run.rows.value(e.blockIndex, -1), false);
+        if (run.cliTools && e.toolName == QLatin1String("TodoWrite"))
+            applyCliTodos(sessionId, e.input); // whole list: announcing it twice is harmless
         // A CLI model source runs the tool itself: show the call (partial stream and
         // the final message both announce it).
         if (run.cliTools && !e.toolId.isEmpty() && !run.cliToolRows.contains(e.toolId)) {
@@ -1705,6 +1714,7 @@ QString SessionManager::rewind(int seq)
     }
     m_checkpoints.rewind(id, seq);
     m_store.truncateFrom(id, seq);
+    forgetTodos(id);
     if (TranscriptModel *t = m_transcripts.value(id))
         t->reset(itemsFromMessages(m_store.messages(id), m_tools.get(),
                                    m_checkpoints.turnsWithChanges(id)));
@@ -1919,6 +1929,7 @@ void SessionManager::seedDemo()
     add(live, "user",
         textContent(
             QStringLiteral("Add a provider registry that resolves a model id to its provider.")));
+    seedDemoTodos(live);
     TranscriptModel *t = transcriptFor(live);
     TranscriptModel::Item th{QStringLiteral("thinking"),
                              QStringLiteral("Registry owns providers; lookup by exact model id.")};
