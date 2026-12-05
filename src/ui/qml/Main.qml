@@ -66,11 +66,20 @@ ApplicationWindow {
         if (medium || !rightVisible) { editorExtra = 0; return }
         const w = rightSlot.width
         if (on) {
-            const target = Math.max(w, Math.min(rightSpace - 100, w + Theme.sizeEditorDefault))
+            // As much as the chat can give while its composer keeps full chips; at least room
+            // for the editor and a narrow tree when the window has it.
+            const comfort = rightSpace + Theme.sizeCenterMin - Theme.sizeCenterComfort
+            const files = Panels.arrange(w - 1, rightSlot.height).panels.files
+            const needed = w + Math.max(0, Theme.sizeEditorMin + 1 + Theme.sizeFilesTreeMin - (files ? files.width : w))
+            const target = Math.max(w, Math.min(w + Theme.sizeEditorDefault, Math.max(comfort, Math.min(needed, rightSpace))))
             editorExtra = target - w
+            if (editorExtra <= 0) return
+            Panels.widen("files", editorExtra, w - 1) // all of it to the column with Files
             rightSlot.SplitView.preferredWidth = target
         } else if (editorExtra > 0) {
-            rightSlot.SplitView.preferredWidth = Math.max(Theme.sizeRightPanelMin, w - editorExtra)
+            const target = Math.max(Theme.sizeRightPanelMin, w - editorExtra)
+            Panels.widen("files", target - w, w - 1)
+            rightSlot.SplitView.preferredWidth = target
             editorExtra = 0
         }
     }

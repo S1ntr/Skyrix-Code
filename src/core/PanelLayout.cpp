@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace skyrix {
 
@@ -286,6 +287,30 @@ void PanelLayout::resizeColumn(int index, double x, double width)
     // Columns not shown keep a share of the same scale.
     for (qsizetype i = px.size(); i < m_columns.size(); ++i)
         m_columns[i].weight = double(width) / double(px.size());
+    bump();
+}
+
+void PanelLayout::widen(const QString &id, double by, double width)
+{
+    const QList<Column> cols = shown();
+    double sum = 0;
+    for (const Column &c : cols)
+        sum += c.weight;
+    if (cols.isEmpty() || sum <= 0 || width <= 0)
+        return;
+    QList<double> px;
+    int at = -1;
+    for (qsizetype i = 0; i < cols.size(); ++i) {
+        px.append(cols[i].weight / sum * width);
+        if (cols[i].ids.contains(id))
+            at = int(i);
+    }
+    if (at < 0)
+        return;
+    px[at] = std::max(double(kMinWidth), px[at] + by);
+    const double total = std::accumulate(px.cbegin(), px.cend(), 0.0);
+    for (qsizetype i = 0; i < px.size(); ++i)
+        m_columns[i].weight = px[i] / total * double(px.size()); // weights near 1
     bump();
 }
 

@@ -11,6 +11,9 @@ Item {
     onProjectPathChanged: Editor.root = projectPath
     Component.onCompleted: Editor.root = projectPath
     property bool preview: false
+    // "+" in the tabs: pick another file (the tree beside the editor answers).
+    signal openFileRequested()
+    signal tabPicked()
     // Dev hook (--open panel:editor[:preview|:code]): a demo file.
     Connections {
         target: Workspace
@@ -39,7 +42,7 @@ Item {
         emptyTitle: qsTr("Editor")
         emptyIcon: "file"
         addTip: qsTr("Open file")
-        onAddRequested: Workspace.panelRequested("files")
+        onAddRequested: root.openFileRequested()
         model: Editor.documents
         delegate: SxPanelTab {
             required property var modelData
@@ -48,7 +51,7 @@ Item {
             text: modelData.name
             current: index === Editor.current
             dirty: modelData.dirty
-            onClicked: Editor.current = index
+            onClicked: { Editor.current = index; root.tabPicked() }
             onCloseRequested: root.closeTab(index)
         }
     }

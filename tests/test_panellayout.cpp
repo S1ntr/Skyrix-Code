@@ -166,6 +166,20 @@ private slots:
         QVERIFY(l.minimized().isEmpty());
     }
 
+    void widenGivesTheWidthToOneColumn()
+    {
+        PanelLayout l;
+        for (const char *id : {"files", "terminal", "browser"})
+            l.open(id); // [files terminal] [browser]
+        QCOMPARE(rect(l, "files").width(), 400);
+        l.widen("files", 400, 801);
+        QCOMPARE(rect(l, "files", 1201).width(), 800);
+        QCOMPARE(rect(l, "browser", 1201).width(), 400);
+        l.widen("files", -400, 1201);
+        QCOMPARE(rect(l, "files").width(), 400);
+        QCOMPARE(rect(l, "browser").width(), 400);
+    }
+
     void busyPanels()
     {
         PanelLayout l;

@@ -64,11 +64,24 @@ Rectangle {
             panel: "files"; title: qsTr("Files"); icon: "folder"
             actionsItem: filesPanel.actions
             headerItem: filesHead
-            readonly property bool editing: Editor.documents.length > 0
+            // Too narrow for both (e.g. the drawer): the editor takes the panel, "+" shows the
+            // tree in its place until a file is picked.
+            readonly property bool roomy: width >= Theme.sizeEditorMin + Theme.sizeFilesTreeMin + 1
+            property bool browsing: false
+            readonly property bool editing: Editor.documents.length > 0 && !(browsing && !roomy)
+            readonly property bool both: editing && roomy
             property real treeWidth: Number(LayoutState.value("filesTree", Theme.sizeFilesTreeDefault))
-            readonly property real treeShown: editing
-                ? Math.round(Math.max(Theme.sizeFilesTreeMin, Math.min(treeWidth, width - Theme.sizeEditorMin - 1))) : width
-            divider: editing ? width - treeShown - 1 : -1
+            readonly property real treeShown: !editing ? width : !roomy ? 0
+                : Math.round(Math.max(Theme.sizeFilesTreeMin, Math.min(treeWidth, width - Theme.sizeEditorMin - 1)))
+            divider: both ? width - treeShown - 1 : -1
+            Connections {
+                target: Workspace
+                function onPanelRequested(panel) { if (panel === "editor") filesFrame.browsing = false }
+            }
+            Connections {
+                target: editorPanel
+                function onTabPicked() { filesFrame.browsing = false }
+            }
             onDividerMoved: (x) => {
                 treeWidth = Math.max(Theme.sizeFilesTreeMin, Math.min(width - x - 1, width - Theme.sizeEditorMin - 1))
                 LayoutState.setValue("filesTree", treeWidth)
@@ -77,12 +90,17 @@ Rectangle {
             EditorPanel {
                 id: editorPanel
                 visible: filesFrame.editing
-                width: Math.max(0, filesFrame.divider)
+                width: filesFrame.both ? filesFrame.divider : parent.width
                 height: parent.height
+                onOpenFileRequested: {
+                    if (filesFrame.roomy) filesPanel.focusFilter()
+                    else { filesFrame.browsing = true; Qt.callLater(filesPanel.focusFilter) }
+                }
             }
             FilesPanel {
                 id: filesPanel
-                x: filesFrame.editing ? filesFrame.divider + 1 : 0
+                visible: filesFrame.treeShown > 0
+                x: filesFrame.both ? filesFrame.divider + 1 : 0
                 width: filesFrame.treeShown
                 height: parent.height
                 active: filesFrame.visible
@@ -91,11 +109,12 @@ Rectangle {
             Item {
                 id: filesHead
                 // The tree's left edge in this item (the header row starts `lead` into the frame).
-                readonly property real treeX: (filesFrame.editing ? filesFrame.divider + 1 : 0) - filesFrame.lead
+                readonly property real treeX: (filesFrame.both ? filesFrame.divider + 1 : filesFrame.editing ? filesFrame.width : 0) - filesFrame.lead
                 Item {
                     id: tabsBox
-                    visible: filesFrame.editing
-                    width: Math.max(0, filesHead.treeX - Theme.spaceSm)
+                    // Narrow: the tabs take the whole header (also while picking a file, to go back).
+                    visible: filesFrame.both || (!filesFrame.roomy && Editor.documents.length > 0)
+                    width: filesFrame.roomy ? Math.max(0, filesHead.treeX - Theme.spaceSm) : filesHead.width
                     height: parent.height
                     clip: true
                     Component.onCompleted: {
@@ -105,11 +124,13 @@ Rectangle {
                 }
                 SxIcon {
                     id: filesIcon
+                    visible: !tabsBox.visible || filesFrame.roomy
                     x: filesHead.treeX + Theme.spaceMd
                     anchors.verticalCenter: parent.verticalCenter
                     name: "folder"; size: Theme.sizeIconSm; color: Theme.textMuted
                 }
                 SxLabel {
+                    visible: filesIcon.visible
                     anchors.left: filesIcon.right
                     anchors.leftMargin: Theme.spaceXs + Theme.spaceXxs
                     anchors.right: parent.right

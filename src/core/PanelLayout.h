@@ -65,6 +65,9 @@ public:
     // Moves the line right of column `index` / below panel `id` to x / y in the same space.
     Q_INVOKABLE void resizeColumn(int index, double x, double width);
     Q_INVOKABLE void resizeRow(const QString &id, double y, double height);
+    // The side area grows from `width` by `by` px (shrinks when negative): all of it goes to
+    // (comes from) the column of panel `id`, the others keep their pixels.
+    Q_INVOKABLE void widen(const QString &id, double by, double width);
 
     Q_INVOKABLE QString save() const;
     Q_INVOKABLE void restore(const QString &state);
