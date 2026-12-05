@@ -208,6 +208,7 @@ Rectangle {
                 onPicked: (id) => Sessions.model = id
             }
             SxChoiceChip {
+                visible: !Workspace.modelInfo || Workspace.modelInfo.noEffort !== true
                 compact: root.width < 520
                 title: qsTr("Thinking")
                 iconName: "gauge"

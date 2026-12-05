@@ -381,6 +381,8 @@ QVariantList ProvidersController::models() const
                 {"maxOutputTokens", m.maxOutputTokens},
                 {"context", tokensLabel(m.contextWindow)},
                 {"hint", m.displayName != m.id ? m.displayName : QString()},
+                {"note", m.note},
+                {"efforts", m.supportsEffort ? m.effortLevels : QStringList()},
             });
         }
     }
@@ -395,12 +397,15 @@ QVariantList ProvidersController::models() const
                     {"provider", p->id()},
                     {"providerName", p->displayName()},
                     {"name", m.displayName},
-                    {"label", m.displayName}, // a plan alias ("Opus"), not an API id
+                    {"label", m.displayName}, // a name ("Opus 5.5"), not an API id
                     {"mono", false},
                     {"contextWindow", m.contextWindow},
                     {"maxOutputTokens", m.maxOutputTokens},
                     {"context", m.contextWindow > 0 ? tokensLabel(m.contextWindow) : QString()},
                     {"hint", QString()},
+                    {"note", m.note},
+                    {"efforts", m.supportsEffort ? m.effortLevels : QStringList()},
+                    {"noEffort", !m.supportsEffort},
                 });
             }
         }

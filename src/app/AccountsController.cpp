@@ -1,6 +1,9 @@
 #include "app/AccountsController.h"
 
+#include "providers/claude_cli/CliInfo.h"
+
 #include <QDir>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
@@ -67,6 +70,10 @@ QList<AgentService> AccountsController::serviceSpecs()
 AccountsController::AccountsController(QString dbConnection, QString dataDir, QObject *parent)
     : QObject(parent), m_store(std::move(dbConnection)), m_dataDir(std::move(dataDir))
 {
+    // The plan is used elsewhere too (other apps, other computers).
+    m_infoTimer.setInterval(5 * 60 * 1000);
+    connect(&m_infoTimer, &QTimer::timeout, this, &AccountsController::refreshInfo);
+    m_infoTimer.start();
 }
 
 std::optional<AgentService> AccountsController::spec(const QString &service) const
@@ -101,6 +108,11 @@ namespace {
 
 QVariantMap accountMap(const AgentAccount &a)
 {
+    // A window that has reset since the last report starts empty.
+    const QDateTime now = QDateTime::currentDateTime();
+    const auto used = [&now](double value, const QDateTime &resets) {
+        return value > 0 && resets.isValid() && resets <= now ? 0.0 : value;
+    };
     return QVariantMap{
         {"id", a.id},
         {"label", a.label},
@@ -108,8 +120,8 @@ QVariantMap accountMap(const AgentAccount &a)
         {"plan", a.plan},
         {"signedIn", a.signedIn},
         {"active", a.active},
-        {"fiveHour", a.fiveHour},
-        {"weekly", a.weekly},
+        {"fiveHour", used(a.fiveHour, a.fiveHourResets)},
+        {"weekly", used(a.weekly, a.weeklyResets)},
         {"fiveHourResets",
          a.fiveHourResets.isValid() ? a.fiveHourResets.toString(Qt::ISODate) : QString()},
         {"weeklyResets",
@@ -240,6 +252,8 @@ void AccountsController::refresh(const QString &id)
         acc->checkedAt = QDateTime::currentDateTime();
         m_store.update(*acc);
         setBusy(id, {});
+        if (acc->signedIn)
+            requestInfo(id, true);
     });
     connect(p, &QProcess::errorOccurred, this, [this, p, id](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart)
@@ -249,6 +263,48 @@ void AccountsController::refresh(const QString &id)
     });
     setBusy(id, QStringLiteral("checking"));
     p->start(executable(a->service), s->statusArgs);
+}
+
+void AccountsController::refreshInfo()
+{
+    for (const AgentAccount &a : m_store.accounts())
+        if (a.signedIn)
+            requestInfo(a.id, false);
+}
+
+void AccountsController::requestInfo(const QString &id, bool force)
+{
+    const auto a = m_store.account(id);
+    if (!m_infoEnabled || !a || a->service != QLatin1String("claude"))
+        return;
+    const QDateTime now = QDateTime::currentDateTime();
+    if (const QDateTime last = m_infoAt.value(id);
+        !force && last.isValid() && last.secsTo(now) < 30)
+        return;
+    claudecli::AccountRef ref;
+    ref.id = id;
+    ref.executable = executable(a->service);
+    ref.env = environmentFor(*a);
+    if (ref.executable.isEmpty())
+        return;
+    m_infoAt.insert(id, now);
+    auto *r = new claudecli::InfoRequest(ref, a->configDir, this);
+    connect(r, &claudecli::InfoRequest::finished, this,
+            [this, r, id](const claudecli::AccountInfo &info) {
+                QTimer::singleShot(3000, r, &QObject::deleteLater); // let the CLI exit by itself
+                auto acc = m_store.account(id);
+                if (!info.ok || !acc)
+                    return;
+                if (!info.plan.isEmpty())
+                    acc->plan = info.plan;
+                if (!info.models.isEmpty())
+                    acc->models = QString::fromUtf8(
+                        QJsonDocument(info.models).toJson(QJsonDocument::Compact));
+                m_store.update(*acc);
+                reportUsage(id, info.limits.fiveHour, info.limits.weekly,
+                            info.limits.fiveHourResets, info.limits.weeklyResets);
+            });
+    r->start();
 }
 
 void AccountsController::refreshAll()
@@ -321,6 +377,21 @@ void AccountsController::removeAccount(const QString &id)
 void AccountsController::seedDemo()
 {
     const QDateTime now = QDateTime::currentDateTime();
+    QJsonArray models;
+    for (const char *m :
+         {"opus|Opus 5.5", "sonnet|Sonnet 5.5", "fable|Fable 5.2", "haiku|Haiku 5.5",
+          "claude-fable-5-1|Fable 5.1", "claude-haiku-4-5-20251001|Haiku 4.5",
+          "claude-sonnet-5|Sonnet 5", "claude-opus-5|Opus 5", "claude-opus-4-8|Opus 4.8"}) {
+        const QStringList p = QString::fromLatin1(m).split(QLatin1Char('|'));
+        const bool effort = p[1] != QLatin1String("Haiku 4.5");
+        models.append(QJsonObject{
+            {"value", p[0]},
+            {"displayName", p[1]},
+            {"supportsEffort", effort},
+            {"supportedEffortLevels",
+             effort ? QJsonArray{"low", "medium", "high", "xhigh", "max"} : QJsonArray()}});
+    }
+    const QByteArray demoModels = QJsonDocument(models).toJson(QJsonDocument::Compact);
     auto add = [&](const char *id, const char *label, const char *email, const char *plan,
                    bool active, double five, double week, int order) {
         AgentAccount a;
@@ -337,6 +408,7 @@ void AccountsController::seedDemo()
         a.weekly = week;
         a.fiveHourResets = now.addSecs(2 * 3600);
         a.weeklyResets = now.addDays(3);
+        a.models = QString::fromUtf8(demoModels);
         m_store.add(a);
     };
     add("demo-work", "Work", "dev@company.example", "max", true, 0.34, 0.81, 0);

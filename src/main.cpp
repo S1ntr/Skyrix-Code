@@ -170,6 +170,7 @@ int main(int argc, char *argv[])
             registry.add(std::make_unique<skyrix::openai::CompatProvider>(&nam, spec));
     // Accounts exist before any provider asks for one (Claude plan runs as the active account).
     skyrix::AccountsController accounts(database.connectionName(), dataDir);
+    accounts.setInfoEnabled(!devRun);
     skyrix::SessionStore cliSessions(database.connectionName());
     {
         auto claudePlan = std::make_unique<skyrix::claudecli::Provider>();
@@ -180,6 +181,8 @@ int main(int argc, char *argv[])
                 ref.executable = accounts.executable(QStringLiteral("claude"));
                 ref.env = accounts.environmentFor(*a);
                 ref.signedIn = a->signedIn;
+                ref.plan = a->plan;
+                ref.models = a->models;
             }
             return ref;
         });
@@ -248,6 +251,12 @@ int main(int argc, char *argv[])
     if (!devRun)
         accounts.refreshAll(); // status from each CLI's own `auth status`
     skyrix::qml::AccountsSingleton::instance = &accounts;
+    // A finished turn used some of the plan.
+    QObject::connect(&sessions, &skyrix::SessionManager::runningChanged, &accounts,
+                     [&accounts, &sessions] {
+                         if (!sessions.running())
+                             accounts.refreshInfo();
+                     });
     skyrix::GitFileIndex fileIndex;
     skyrix::FileTreeModel files(&fileIndex);
     // A finished agent turn may have changed files.

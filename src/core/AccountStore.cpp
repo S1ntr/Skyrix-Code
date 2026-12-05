@@ -9,7 +9,7 @@ namespace skyrix {
 namespace {
 
 const char *kColumns = "id, service, label, config_dir, email, plan, signed_in, active, created_at,"
-                       " checked_at, five_hour, weekly, five_hour_resets, weekly_resets";
+                       " checked_at, five_hour, weekly, five_hour_resets, weekly_resets, models";
 
 QDateTime fromMs(const QVariant &v)
 {
@@ -39,6 +39,7 @@ AgentAccount read(const QSqlQuery &q)
     a.weekly = q.value(11).isNull() ? -1 : q.value(11).toDouble();
     a.fiveHourResets = fromMs(q.value(12));
     a.weeklyResets = fromMs(q.value(13));
+    a.models = q.value(14).toString();
     return a;
 }
 
@@ -57,6 +58,7 @@ void bind(QSqlQuery &q, const AgentAccount &a)
     q.addBindValue(a.weekly < 0 ? QVariant() : QVariant(a.weekly));
     q.addBindValue(toMs(a.fiveHourResets));
     q.addBindValue(toMs(a.weeklyResets));
+    q.addBindValue(a.models);
 }
 
 } // namespace
@@ -104,9 +106,10 @@ std::optional<AgentAccount> AccountStore::active(const QString &service) const
 bool AccountStore::add(const AgentAccount &a)
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(QStringLiteral(
-                  "INSERT INTO agent_accounts(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                  .arg(QLatin1String(kColumns)));
+    q.prepare(
+        QStringLiteral(
+            "INSERT INTO agent_accounts(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .arg(QLatin1String(kColumns)));
     q.addBindValue(a.id);
     bind(q, a);
     return q.exec();
@@ -118,7 +121,7 @@ bool AccountStore::update(const AgentAccount &a)
     q.prepare(QStringLiteral(
         "UPDATE agent_accounts SET service = ?, label = ?, config_dir = ?, email = ?, plan = ?,"
         " signed_in = ?, active = ?, created_at = ?, checked_at = ?, five_hour = ?, weekly = ?,"
-        " five_hour_resets = ?, weekly_resets = ? WHERE id = ?"));
+        " five_hour_resets = ?, weekly_resets = ?, models = ? WHERE id = ?"));
     bind(q, a);
     q.addBindValue(a.id);
     return q.exec();

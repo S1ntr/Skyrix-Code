@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QObject>
 #include <QProcessEnvironment>
+#include <QTimer>
 #include <QVariantList>
 
 #include "core/AccountStore.h"
@@ -50,6 +51,9 @@ public:
     Q_INVOKABLE void signIn(const QString &id);
     Q_INVOKABLE void refresh(const QString &id);
     Q_INVOKABLE void refreshAll();
+    // Asks the CLI for plan limits and models of every signed-in account (no turn, no
+    // quota). Cheap to call often: an account is asked at most every 30 s.
+    Q_INVOKABLE void refreshInfo();
     Q_INVOKABLE void setActive(const QString &id);
     Q_INVOKABLE void rename(const QString &id, const QString &label);
     // Signs the CLI out of this account (official logout) and deletes its folder.
@@ -70,6 +74,8 @@ public:
     {
         m_overrides[service] = path;
     }
+    // Dev runs with sample accounts: never ask a CLI by itself.
+    void setInfoEnabled(bool on) { m_infoEnabled = on; }
     void setLoginInNewConsole(bool on) { m_newConsole = on; }
 
 signals:
@@ -79,12 +85,16 @@ signals:
 private:
     std::optional<AgentService> spec(const QString &service) const;
     void setBusy(const QString &id, const QString &state);
+    void requestInfo(const QString &id, bool force);
 
     AccountStore m_store;
     QString m_dataDir;
     QHash<QString, QString> m_busy; // account id → signing-in | checking | removing
     QHash<QString, QString> m_overrides;
     bool m_newConsole = true;
+    bool m_infoEnabled = true;
+    QHash<QString, QDateTime> m_infoAt; // account id → last asked
+    QTimer m_infoTimer;
 };
 
 } // namespace skyrix

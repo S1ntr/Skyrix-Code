@@ -8,6 +8,8 @@ import Skyrix
 ColumnLayout {
     id: page
     spacing: Theme.spaceLg
+    Component.onCompleted: Accounts.refreshInfo()
+    onVisibleChanged: if (visible) Accounts.refreshInfo()
 
     Column {
         Layout.fillWidth: true
@@ -130,7 +132,7 @@ ColumnLayout {
         HoverHandler { id: meterHover }
         SxToolTip {
             visible: meterHover.hovered
-            text: meter.value < 0 ? qsTr("Shown after the first turn with this account")
+            text: meter.value < 0 ? qsTr("Not reported yet")
                 : meter.resets.length > 0 ? qsTr("Resets %1").arg(new Date(meter.resets).toLocaleString(Qt.locale(), Locale.ShortFormat))
                 : ""
         }

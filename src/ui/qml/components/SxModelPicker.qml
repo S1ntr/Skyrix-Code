@@ -92,7 +92,7 @@ T.Button {
         property int fitHeight: 380
         function fit() {
             if (root.models.length === 0) { fitHeight = 260; return }
-            const rows = root.providers.length * 28 + root.models.length * 42 + 2 * Theme.spaceXs
+            const rows = root.providers.length * 28 + root.models.reduce((h, m) => h + (m.hint ? 42 : 32), 0) + 2 * Theme.spaceXs
             const nav = (root.providers.length + 1) * (Theme.sizeControlMd + Theme.spaceXxs) + 2 * Theme.spaceXs
             fitHeight = Math.min(380, 44 + 1 + Math.max(rows, nav))
         }
@@ -213,7 +213,7 @@ T.Button {
                     readonly property bool isHeader: modelData.header === true
                     readonly property bool selected: !isHeader && modelData.id === root.currentId
                     width: list.width - Theme.spaceXs
-                    implicitHeight: isHeader ? 28 : 42
+                    implicitHeight: isHeader ? 28 : modelData.hint ? 42 : 32
                     enabled: !isHeader
                     hoverEnabled: true
                     leftPadding: Theme.spaceSm + 2
@@ -246,7 +246,8 @@ T.Button {
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Theme.spaceSm
-                            SxLabel { text: md.modelData.context ? qsTr("%1 context").arg(md.modelData.context) : ""; muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
+                            SxLabel { visible: text.length > 0; text: md.modelData.context ? qsTr("%1 context").arg(md.modelData.context) : ""; muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
+                            SxLabel { visible: text.length > 0; text: md.modelData.note || ""; muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
                             SxIcon { name: "check"; size: Theme.sizeIconSm; color: Theme.textPrimary; opacity: md.selected ? 1 : 0; anchors.verticalCenter: parent.verticalCenter }
                         }
                     }

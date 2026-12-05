@@ -1,5 +1,7 @@
 #include "providers/claude_cli/ClaudeCliProvider.h"
 
+#include "providers/claude_cli/CliInfo.h"
+
 #include <QCryptographicHash>
 #include <QFile>
 #include <QJsonDocument>
@@ -459,6 +461,18 @@ QList<ModelInfo> Provider::models() const
     QList<ModelInfo> out;
     if (!isConfigured())
         return out;
+    const AccountRef acc = m_account();
+    if (!acc.models.isEmpty()) {
+        if (const QString key = acc.plan + acc.models; key != m_modelsKey) {
+            m_modelsKey = key;
+            m_models = InfoRequest::modelsFrom(QJsonDocument::fromJson(acc.models.toUtf8()).array(),
+                                               acc.plan);
+            for (ModelInfo &m : m_models)
+                m.provider = id();
+        }
+        if (!m_models.isEmpty())
+            return m_models;
+    }
     readHelp();
     for (const QString &a : std::as_const(m_aliases)) {
         ModelInfo m;
@@ -603,8 +617,21 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             bridge = nullptr;
         }
     }
+    // The effort this model takes: the nearest lower level, none when it has no setting.
+    ChatRequest run = request;
+    for (const ModelInfo &m : acc.models.isEmpty() ? QList<ModelInfo>() : models()) {
+        if (m.id != request.model)
+            continue;
+        static const QStringList order{QStringLiteral("low"), QStringLiteral("medium"),
+                                       QStringLiteral("high"), QStringLiteral("xhigh"),
+                                       QStringLiteral("max")};
+        qsizetype i = m.supportsEffort ? order.indexOf(run.effort) : -1;
+        while (i >= 0 && !m.effortLevels.contains(order[i]))
+            --i;
+        run.effort = i >= 0 ? order[i] : QString();
+    }
     QStringList args =
-        arguments(request, cliSession, resume, bridge ? bridge->configFile() : QString());
+        arguments(run, cliSession, resume, bridge ? bridge->configFile() : QString());
     // Skyrix's skills as a plugin (official --plugin-dir; Claude Code reads the
     // project's own .claude/skills itself).
     if (m_pluginDir)

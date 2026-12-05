@@ -28,6 +28,7 @@ struct ModelInfo {
     QString id;
     QString provider;
     QString displayName;
+    QString note; // condition shown next to the name, e.g. "Usage credits"
     qint64 contextWindow = 0;
     qint64 maxOutputTokens = 0;
     ThinkingMode thinking = ThinkingMode::None;

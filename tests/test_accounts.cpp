@@ -5,6 +5,7 @@
 #include "app/AccountsController.h"
 #include "core/AccountStore.h"
 #include "core/Database.h"
+#include "providers/claude_cli/CliInfo.h"
 
 using namespace skyrix;
 
@@ -21,18 +22,25 @@ class TestAccounts : public QObject {
         const QString path = m_dir.filePath("fakeclaude.cmd");
         QFile f(path);
         f.open(QIODevice::WriteOnly);
-        f.write("@echo off\r\n"
-                "if \"%2\"==\"login\" ( echo %CLAUDE_CONFIG_DIR%> "
-                "\"%CLAUDE_CONFIG_DIR%\\logged-in\" & exit /b 0 )\r\n"
-                "if \"%2\"==\"logout\" ( del \"%CLAUDE_CONFIG_DIR%\\logged-in\" & exit /b 0 )\r\n"
-                "if exist \"%CLAUDE_CONFIG_DIR%\\logged-in\" ( echo "
-                "{\"loggedIn\":true,\"email\":\"dev@example.com\",\"subscriptionType\":\"max\"} ) "
-                "else ( echo {\"loggedIn\":false} )\r\n");
+        f.write(
+            "@echo off\r\n"
+            "if \"%1\"==\"-p\" ( type \"" +
+            QDir::toNativeSeparators(QFINDTESTDATA("fixtures/claude_info.jsonl")).toLocal8Bit() +
+            "\" & exit /b 0 )\r\n"
+            "if \"%2\"==\"login\" ( echo %CLAUDE_CONFIG_DIR%> "
+            "\"%CLAUDE_CONFIG_DIR%\\logged-in\" & exit /b 0 )\r\n"
+            "if \"%2\"==\"logout\" ( del \"%CLAUDE_CONFIG_DIR%\\logged-in\" & exit /b 0 )\r\n"
+            "if exist \"%CLAUDE_CONFIG_DIR%\\logged-in\" ( echo "
+            "{\"loggedIn\":true,\"email\":\"dev@example.com\",\"subscriptionType\":\"max\"} ) "
+            "else ( echo {\"loggedIn\":false} )\r\n");
 #else
         const QString path = m_dir.filePath("fakeclaude.sh");
         QFile f(path);
         f.open(QIODevice::WriteOnly);
         f.write("#!/bin/sh\n"
+                "if [ \"$1\" = -p ]; then cat '" +
+                QFINDTESTDATA("fixtures/claude_info.jsonl").toLocal8Bit() +
+                "'; exit 0; fi\n"
                 "if [ \"$2\" = login ]; then touch \"$CLAUDE_CONFIG_DIR/logged-in\"; exit 0; fi\n"
                 "if [ \"$2\" = logout ]; then rm -f \"$CLAUDE_CONFIG_DIR/logged-in\"; exit 0; fi\n"
                 "if [ -f \"$CLAUDE_CONFIG_DIR/logged-in\" ]; then echo "
@@ -98,7 +106,30 @@ private slots:
         QCOMPARE(acc->email, QString("dev@example.com"));
         QCOMPARE(c.activeAccounts().value("claude").toMap().value("id").toString(), first);
         QVERIFY(!c.activeAccounts().contains("codex"));
-        QCOMPARE(acc->plan, QString("max"));
+        QVERIFY(acc->plan == QString("max") || acc->plan == QString("pro"));
+        // Plan limits and models come right after, without any turn.
+        QTRY_VERIFY_WITH_TIMEOUT(c.activeAccount("claude")->fiveHour >= 0, 10000);
+        acc = c.activeAccount("claude");
+        QCOMPARE(acc->fiveHour, 0.84);
+        QCOMPARE(acc->weekly, 0.33);
+        QCOMPARE(acc->plan, QString("pro"));
+        QVERIFY(acc->fiveHourResets.isValid());
+        QCOMPARE(c.activeAccounts().value("claude").toMap().value("fiveHour").toDouble(), 0.84);
+        const QList<ModelInfo> models = claudecli::InfoRequest::modelsFrom(
+            QJsonDocument::fromJson(acc->models.toUtf8()).array(), acc->plan);
+        QStringList names;
+        for (const ModelInfo &m : models)
+            names << m.displayName;
+        QCOMPARE(names, QStringList({"Fable 5.2", "Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5",
+                                     "Opus 4.8", "Opus 4.7", "Opus 4.6", "Sonnet 5.5", "Sonnet 5",
+                                     "Sonnet 4.6", "Haiku 5.5", "Haiku 4.5"}));
+        QCOMPARE(models.first().id, QString("sub:claude:fable"));
+        QVERIFY(!models.first().note.isEmpty()); // not part of Pro
+        QVERIFY(models[3].note.isEmpty());
+        QVERIFY(!models.last().supportsEffort);
+        // A window that has reset starts empty again.
+        c.reportUsage(first, 0.9, -1, QDateTime::currentDateTime().addSecs(-60), {});
+        QCOMPARE(c.activeAccounts().value("claude").toMap().value("fiveHour").toDouble(), 0.0);
         QVERIFY(QDir(acc->configDir).exists());
         QVERIFY(acc->configDir.startsWith(QDir::cleanPath(m_dir.filePath("data/accounts/claude"))));
 

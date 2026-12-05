@@ -93,6 +93,10 @@ bool Database::migrate()
             " active INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, checked_at INTEGER,"
             " five_hour REAL, weekly REAL, five_hour_resets INTEGER, weekly_resets INTEGER)",
         },
+        // 4: models an account's plan offers, as its CLI reported them (JSON array).
+        {
+            "ALTER TABLE agent_accounts ADD COLUMN models TEXT",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;

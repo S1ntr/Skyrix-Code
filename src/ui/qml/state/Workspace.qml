@@ -54,7 +54,13 @@ QtObject {
 
     // --- Run settings chosen in the composer -------------------------------
     readonly property string model: Sessions.model
-    readonly property string effort: Sessions.effort
+    // The chosen level, or the nearest lower one the model takes (what a turn runs with).
+    readonly property string effort: {
+        const all = allEfforts.map(e => e.id)
+        for (let i = all.indexOf(Sessions.effort); i >= 0; --i)
+            if (efforts.some(e => e.id === all[i])) return all[i]
+        return Sessions.effort
+    }
     readonly property string permission: Sessions.permission
 
     // Models come only from connected providers' APIs (Settings → Models).
@@ -68,7 +74,10 @@ QtObject {
         return out
     }
 
-    readonly property var efforts: [
+    // Levels the current model takes (all of them when its source does not say).
+    readonly property var efforts: modelInfo && modelInfo.efforts.length > 0
+        ? allEfforts.filter(e => modelInfo.efforts.indexOf(e.id) >= 0) : allEfforts
+    readonly property var allEfforts: [
         { id: "low",    label: qsTr("Low"),        hint: qsTr("Quick answers, small edits") },
         { id: "medium", label: qsTr("Medium"),     hint: qsTr("Everyday changes") },
         { id: "high",   label: qsTr("High"),       hint: qsTr("Multi-file work, recommended") },

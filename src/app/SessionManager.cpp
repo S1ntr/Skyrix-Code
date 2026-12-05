@@ -651,8 +651,12 @@ void SessionManager::ensureModel()
     if (!m_model.isEmpty() || !m_registry)
         return;
     const QList<ModelInfo> models = m_registry->allModels();
-    if (!models.isEmpty())
-        setModel(models.first().id);
+    if (models.isEmpty())
+        return;
+    // Not one that needs something extra (usage credits).
+    const auto it = std::find_if(models.cbegin(), models.cend(),
+                                 [](const ModelInfo &m) { return m.note.isEmpty(); });
+    setModel(it != models.cend() ? it->id : models.first().id);
 }
 
 // --- Agent loop --------------------------------------------------------------
@@ -733,14 +737,14 @@ bool SessionManager::deliver(const QString &sessionId, const QString &text)
     if (const auto sess = m_store.session(sessionId)) {
         if (const auto proj = project(sess->projectId)) {
             for (const MentionAttachment &a : buildAttachments(proj->path, text)) {
-                m.content.append(QJsonObject{{"type", "text"},
-                                             {"text", a.block()},
-                                             {"skyrix_mention", mentionChip(a)}});
+                m.content.append(QJsonObject{
+                    {"type", "text"}, {"text", a.block()}, {"skyrix_mention", mentionChip(a)}});
             }
             // "/skill-name …": the user picked a skill for this request.
             static const QRegularExpression invoke(QStringLiteral("^/([a-z0-9][a-z0-9-]*)(\\s|$)"));
             if (const auto match = invoke.match(text); match.hasMatch() && m_skills)
-                if (const auto skill = m_skills->find(match.captured(1), proj->path); skill && skill->usable())
+                if (const auto skill = m_skills->find(match.captured(1), proj->path);
+                    skill && skill->usable())
                     m.content.append(QJsonObject{
                         {"type", "text"},
                         {"text", QStringLiteral("Use the skill \"%1\" for this request: load it "
@@ -975,8 +979,8 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         for (const ModelInfo &mi : provider->models())
             if (mi.id == model)
                 window = mi.contextWindow;
-        if (window > 0 &&
-            estimateTokens(req.messages, req.system) > window - compactReserve(window, req.maxTokens)) {
+        if (window > 0 && estimateTokens(req.messages, req.system) >
+                              window - compactReserve(window, req.maxTokens)) {
             const QList<MessageRecord> since = sinceCompaction(m_store.messages(sessionId));
             // Keep the current turn verbatim when there is an earlier part to summarise
             // and the turn itself is not the bulk; otherwise summarise everything.
@@ -995,9 +999,8 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
                 earlier && estimateTokens(buildHistory(tail, provider->id()), {}) < window / 2;
             const bool summarisable =
                 !(head.size() == 1 && isCompactBoundary(head.first())) && !head.isEmpty();
-            if (summarisable &&
-                startCompaction(sessionId, provider, req, keepTail ? head : since,
-                                keepTail ? turnSeq : 0, {}, true))
+            if (summarisable && startCompaction(sessionId, provider, req, keepTail ? head : since,
+                                                keepTail ? turnSeq : 0, {}, true))
                 return;
         }
     }
@@ -1868,16 +1871,18 @@ void SessionManager::seedDemo()
             {"text", QStringLiteral("Summary of the earlier part.")},
             {"skyrix_compact", true},
             {"skyrix_summary",
-             QStringLiteral("**Requests.** Tune the dark theme tokens for contrast.\n\n"
-                            "**Files.** `design/tokens.json` (colours), `tools/gen_theme.py` "
-                            "(generator).\n\n**Current state.** Dark theme checked; light theme next.")}}});
+             QStringLiteral(
+                 "**Requests.** Tune the dark theme tokens for contrast.\n\n"
+                 "**Files.** `design/tokens.json` (colours), `tools/gen_theme.py` "
+                 "(generator).\n\n**Current state.** Dark theme checked; light theme next.")}}});
     {
         // A message with @mentions (chips under the bubble).
         QJsonArray c = textContent(QStringLiteral(
             "Now check the light theme too, @design/tokens.json and @tools/gen_theme.py:20-48."));
-        c.append(QJsonObject{{"type", "text"},
-                             {"text", QStringLiteral("<file path=\"design/tokens.json\">\n{}\n</file>")},
-                             {"skyrix_mention", QStringLiteral("design/tokens.json\t\tfile\t")}});
+        c.append(
+            QJsonObject{{"type", "text"},
+                        {"text", QStringLiteral("<file path=\"design/tokens.json\">\n{}\n</file>")},
+                        {"skyrix_mention", QStringLiteral("design/tokens.json\t\tfile\t")}});
         c.append(QJsonObject{
             {"type", "text"},
             {"text", QStringLiteral("<file path=\"tools/gen_theme.py\" lines=\"20-48\">\n</file>")},

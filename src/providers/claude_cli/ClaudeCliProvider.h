@@ -22,6 +22,8 @@ struct AccountRef {
     QString executable;      // path to the official `claude`
     QProcessEnvironment env; // includes CLAUDE_CONFIG_DIR of the account
     bool signedIn = false;
+    QString plan;
+    QString models; // JSON array of the plan's models (CliInfo), empty = not asked yet
 };
 
 // Plan-limit report from the CLI (rate limit events): 0..1, < 0 unknown.
@@ -155,7 +157,8 @@ public:
         m_limitSink = std::move(sink);
     }
 
-    // Model aliases the CLI documents in `claude --help` (--model): read once.
+    // Model aliases the CLI documents in `claude --help` (--model): read once, used until
+    // the CLI has reported the plan's models (CliInfo).
     static QStringList aliasesFromHelp(const QString &helpText);
     static QStringList effortLevelsFromHelp(const QString &helpText);
     static QString permissionModeFor(const QString &skyrixMode);
@@ -197,6 +200,8 @@ private:
     mutable QStringList m_aliases;
     mutable QStringList m_effortLevels;
     mutable QString m_helpFor;
+    mutable QString m_modelsKey; // plan + JSON that m_models was read from
+    mutable QList<ModelInfo> m_models;
 };
 
 } // namespace skyrix::claudecli

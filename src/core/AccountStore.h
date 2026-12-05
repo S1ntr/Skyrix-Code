@@ -28,6 +28,7 @@ struct AgentAccount {
     double weekly = -1;
     QDateTime fiveHourResets;
     QDateTime weeklyResets;
+    QString models; // JSON array as last reported by the CLI
 };
 
 class AccountStore {
