@@ -96,6 +96,14 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
             m_currentProject = p.id;
     if (m_currentProject.isEmpty() && !projects.isEmpty())
         m_currentProject = projects.first().id;
+    // Messages queued before a restart wait until sent.
+    const QJsonObject queues =
+        QJsonDocument::fromJson(m_store.setting(QStringLiteral("queues")).toUtf8()).object();
+    for (auto it = queues.constBegin(); it != queues.constEnd(); ++it)
+        if (m_store.session(it.key()))
+            for (const QJsonValue &t : it.value().toArray())
+                if (!t.toString().isEmpty())
+                    m_queues[it.key()].append({newId(), t.toString()});
     rebuildProjects();
 
     // Relative times in the sidebar ("5m", "2h") stay current.
@@ -565,7 +573,8 @@ void SessionManager::deleteSession(const QString &id)
 {
     interrupt(id);
     m_runs.remove(id);
-    m_queues.remove(id);
+    if (m_queues.remove(id) > 0)
+        saveQueues();
     m_permissions.forgetSession(id);
     m_checkpoints.forgetSession(id);
     m_store.removeSession(id);
@@ -755,6 +764,7 @@ bool SessionManager::send(const QString &rawText)
         return false; // nothing to compact yet
     if (running()) {
         m_queues[m_currentSession].append({newId(), text});
+        saveQueues();
         emit queueChanged();
         return true;
     }
@@ -883,6 +893,7 @@ bool SessionManager::sendNow(const QString &rawText)
         if (q.isEmpty())
             return false;
         text = q.takeFirst().text;
+        saveQueues();
         emit queueChanged();
     }
     if (running()) {
@@ -907,6 +918,7 @@ QString SessionManager::takeQueued(const QString &id)
     for (qsizetype i = 0; i < q.size(); ++i) {
         if (q[i].id == id) {
             const QString text = q.takeAt(i).text;
+            saveQueues();
             emit queueChanged();
             return text;
         }
@@ -922,9 +934,24 @@ void SessionManager::drainQueue(const QString &sessionId)
     if (q.isEmpty())
         return;
     const QString text = q.takeFirst().text;
+    saveQueues();
     if (sessionId == m_currentSession)
         emit queueChanged();
     deliver(sessionId, text);
+}
+
+void SessionManager::saveQueues()
+{
+    QJsonObject all;
+    for (auto it = m_queues.constBegin(); it != m_queues.constEnd(); ++it) {
+        QJsonArray texts;
+        for (const Queued &q : it.value())
+            texts.append(q.text);
+        if (!texts.isEmpty())
+            all.insert(it.key(), texts);
+    }
+    m_store.setSetting(QStringLiteral("queues"),
+                       QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact)));
 }
 
 void SessionManager::retry()

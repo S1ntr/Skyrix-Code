@@ -238,6 +238,7 @@ private:
     TranscriptModel *transcriptFor(const QString &sessionId);
     bool deliver(const QString &sessionId, const QString &text);
     void drainQueue(const QString &sessionId);
+    void saveQueues(); // app setting "queues": {session id: [text]}
     void interrupt(const QString &sessionId);
     void startTurn(const QString &sessionId, bool allowCompact = true);
     // Starts the summary request; on success stores the boundary, then continues the
@@ -284,7 +285,7 @@ private:
     TranscriptModel m_draft;
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;
-    QHash<QString, QList<Queued>> m_queues; // session id → queued messages (in memory)
+    QHash<QString, QList<Queued>> m_queues; // session id → queued messages (saved)
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault();
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;

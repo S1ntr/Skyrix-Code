@@ -1188,6 +1188,13 @@ private slots:
         const QString editId = sm.queue()[1].toMap()["id"].toString();
         QCOMPARE(sm.takeQueued(editId), QStringLiteral("edit me"));
         QCOMPARE(sm.queue().size(), 1);
+        {
+            // The queue survives a restart (it waits there until sent).
+            SessionManager again(env.db.connectionName(), &env.registry, &env.stats);
+            again.openSession(sm.currentSessionId());
+            QCOMPARE(again.queue().size(), 1);
+            QCOMPARE(again.queue()[0].toMap()["text"].toString(), QStringLiteral("later"));
+        }
 
         // Ctrl+Enter: interrupts the running turn and sends immediately.
         QVERIFY(sm.sendNow("urgent"));
