@@ -93,6 +93,8 @@ Item {
         else if (action === "click") pg.view.agentClick(args.ref, reply)
         else if (action === "type") pg.view.agentType(args.ref, args.text, args.submit === true, reply)
         else if (action === "eval") pg.view.agentEval(args.script, reply)
+        else if (action === "console") pg.view.agentConsole(args.errorsOnly === true, reply)
+        else if (action === "network") pg.view.agentNetwork(reply)
         else reply(false, "Unknown browser action: " + action)
     }
     Connections {
@@ -120,7 +122,9 @@ Item {
             case 2: ask("type", { ref: 1, text: "ada@example.com", submit: false }); break
             case 3: ask("click", { ref: 2 }); break
             case 4: ask("eval", { script: "document.getElementById('h').textContent" }); break
-            case 5: ask("click", { ref: 9 }); break
+            case 5: ask("console", { errorsOnly: false }); break
+            case 6: ask("network", {}); break
+            case 7: ask("click", { ref: 9 }); break
             default: stop()
             }
         }

@@ -65,6 +65,10 @@ const QHash<QString, Entry> &table()
                                 QT_TRANSLATE_NOOP("skyrix", "Clicking"), false});
         add({"browser_type"},
             {QT_TRANSLATE_NOOP("skyrix", "Typed"), QT_TRANSLATE_NOOP("skyrix", "Typing"), false});
+        add({"browser_console"}, {QT_TRANSLATE_NOOP("skyrix", "Read the console"),
+                                  QT_TRANSLATE_NOOP("skyrix", "Reading the console"), false});
+        add({"browser_network"}, {QT_TRANSLATE_NOOP("skyrix", "Read the requests"),
+                                  QT_TRANSLATE_NOOP("skyrix", "Reading the requests"), false});
         add({"browser_eval"}, {QT_TRANSLATE_NOOP("skyrix", "Ran in the page"),
                                QT_TRANSLATE_NOOP("skyrix", "Running in the page"), true});
         add({"skill"}, {QT_TRANSLATE_NOOP("skyrix", "Loaded skill"),

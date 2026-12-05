@@ -198,3 +198,21 @@ function describe(r, consoleLines) {
         out += "\n\nConsole (latest):\n" + consoleLines.join("\n")
     return out
 }
+
+
+// The requests the page made, from the browser's own timing records (status codes since
+// Chromium 109): failed ones first, at most 80 lines.
+var network = "(function () {\n" +
+"  var all = performance.getEntriesByType('navigation').concat(performance.getEntriesByType('resource'));\n" +
+"  if (all.length === 0) return 'No requests recorded for this page.';\n" +
+"  var rows = all.map(function (e) {\n" +
+"    var s = e.responseStatus || 0;\n" +
+"    var kb = e.transferSize ? Math.round(e.transferSize / 102.4) / 10 + ' KB' : (e.transferSize === 0 ? 'cached' : '');\n" +
+"    return { bad: s >= 400 || (s === 0 && e.transferSize === 0 && e.decodedBodySize === 0 && e.entryType !== 'navigation'),\n" +
+"             line: (s || '—') + ' ' + (e.initiatorType || e.entryType) + ' ' + e.name + ' ' + Math.round(e.duration) + ' ms' + (kb ? ' ' + kb : '') };\n" +
+"  });\n" +
+"  rows.sort(function (a, b) { return (b.bad ? 1 : 0) - (a.bad ? 1 : 0); });\n" +
+"  var out = rows.slice(0, 80).map(function (r) { return r.line; });\n" +
+"  if (rows.length > 80) out.push('… ' + (rows.length - 80) + ' more');\n" +
+"  return out.join('\\n');\n" +
+"})()";

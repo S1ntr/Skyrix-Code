@@ -86,6 +86,17 @@ WebEngineView {
             else done(true, "Typed into element " + ref + (submit ? " and pressed Enter." : "."))
         })
     }
+    function agentConsole(errorsOnly, done) {
+        const lines = errorsOnly ? consoleLines.filter(l => l.startsWith("error")) : consoleLines
+        done(true, lines.length === 0 ? (errorsOnly ? "No errors in the console." : "The console is empty.")
+                                      : lines.join("\n"))
+    }
+    function agentNetwork(done) {
+        runJavaScript(Agent.network, WebEngineScript.MainWorld, (r) => {
+            if (r === undefined || r === null) { done(false, "The page could not be read (it may still be loading)."); return }
+            done(true, String(r))
+        })
+    }
     function agentEval(script, done) {
         runJavaScript(Agent.evaluate(script), WebEngineScript.MainWorld, (r) => {
             const s = r === undefined || r === null ? "null" : String(r)

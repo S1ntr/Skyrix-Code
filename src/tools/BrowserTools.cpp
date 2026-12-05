@@ -90,6 +90,10 @@ QString BrowserTool::name() const
         return QStringLiteral("browser_type");
     case Action::Eval:
         return QStringLiteral("browser_eval");
+    case Action::Console:
+        return QStringLiteral("browser_console");
+    case Action::Network:
+        return QStringLiteral("browser_network");
     }
     return {};
 }
@@ -119,6 +123,14 @@ QString BrowserTool::description() const
         return QStringLiteral(
             "Run JavaScript in the page and get the result (the value of the last expression, "
             "as JSON). For reading state the snapshot does not show; prefer browser_snapshot.");
+    case Action::Console:
+        return QStringLiteral(
+            "Read the console of the page open in the browser (logs, warnings, errors with their "
+            "source line), oldest first, since it was loaded. errors_only: true for errors only.");
+    case Action::Network:
+        return QStringLiteral(
+            "List the requests the page open in the browser made (documents, scripts, styles, "
+            "images, fetch/XHR): HTTP status, type, size and time, failed ones first.");
     }
     return {};
 }
@@ -148,6 +160,11 @@ QJsonObject BrowserTool::inputSchema() const
         props.insert("script", prop("string", "JavaScript; the last expression is the result"));
         required = {"script"};
         break;
+    case Action::Console:
+        props.insert("errors_only", prop("boolean", "Only errors"));
+        break;
+    case Action::Network:
+        break;
     }
     QJsonObject schema{{"type", "object"}, {"properties", props}};
     if (!required.isEmpty())
@@ -161,6 +178,8 @@ ToolKind BrowserTool::kind() const
     case Action::Open:
         return ToolKind::Network; // reads from the network, changes nothing here
     case Action::Snapshot:
+    case Action::Console:
+    case Action::Network:
         return ToolKind::Read;
     case Action::Click:
     case Action::Type:
@@ -189,6 +208,10 @@ QString BrowserTool::title(const QJsonObject &input) const
         return QObject::tr("Type into element %1").arg(refOf(input));
     case Action::Eval:
         return input.value(QStringLiteral("script")).toString().simplified().left(100);
+    case Action::Console:
+        return QObject::tr("Read the console");
+    case Action::Network:
+        return QObject::tr("Read the network requests");
     }
     return name();
 }
@@ -255,6 +278,13 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
         if (input.value(QStringLiteral("script")).toString().trimmed().isEmpty())
             invalid = QStringLiteral("Give the JavaScript to run in `script`.");
         break;
+    case Action::Console:
+        action = QStringLiteral("console");
+        args.insert("errorsOnly", input.value(QStringLiteral("errors_only")).toBool());
+        break;
+    case Action::Network:
+        action = QStringLiteral("network");
+        break;
     }
     if (!invalid.isEmpty())
         return new ImmediateJob({invalid, true, QObject::tr("error")}, parent);
@@ -264,7 +294,8 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
 std::vector<std::unique_ptr<ITool>> BrowserTool::all(const Source &browser)
 {
     std::vector<std::unique_ptr<ITool>> out;
-    for (Action a : {Action::Open, Action::Snapshot, Action::Click, Action::Type, Action::Eval})
+    for (Action a : {Action::Open, Action::Snapshot, Action::Click, Action::Type, Action::Eval,
+                     Action::Console, Action::Network})
         out.push_back(std::make_unique<BrowserTool>(a, browser));
     return out;
 }
