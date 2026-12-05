@@ -2,7 +2,9 @@
 
 #include <QJsonArray>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTimer>
+#include <QUrl>
 
 #include "core/BrowserBridge.h"
 
@@ -46,8 +48,10 @@ private:
 QString urlOf(const QJsonObject &input)
 {
     QString url = input.value(QStringLiteral("url")).toString().trimmed();
-    if (!url.isEmpty() && !url.contains(QLatin1String("://")) &&
-        !url.startsWith(QLatin1String("about:")))
+    // A scheme of its own (javascript:, file:, …) stays as given so start() can refuse it;
+    // "localhost:5173" is a host and a port, not a scheme.
+    static const QRegularExpression scheme(QStringLiteral(R"(^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d))"));
+    if (!url.isEmpty() && !scheme.match(url).hasMatch())
         url = (url.startsWith(QLatin1String("localhost")) || url.startsWith(QLatin1String("127."))
                    ? QStringLiteral("http://")
                    : QStringLiteral("https://")) +
@@ -214,8 +218,19 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
     case Action::Open:
         action = QStringLiteral("open");
         args.insert("url", urlOf(input));
-        if (urlOf(input).isEmpty())
+        if (urlOf(input).isEmpty()) {
             invalid = QStringLiteral("Give the address to open in `url`.");
+        } else {
+            // Web pages only. file:, javascript:, view-source:, chrome: … would let the
+            // agent read files outside the project (open + snapshot) without being asked.
+            const QUrl url(urlOf(input));
+            const QString scheme = url.scheme().toLower();
+            if (scheme != QLatin1String("http") && scheme != QLatin1String("https") &&
+                url.toString() != QLatin1String("about:blank"))
+                invalid = QStringLiteral("Only http and https pages can be opened (not %1:). "
+                                         "Read local files with the file tools.")
+                              .arg(scheme);
+        }
         break;
     case Action::Snapshot:
         action = QStringLiteral("snapshot");

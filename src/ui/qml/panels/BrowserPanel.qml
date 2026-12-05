@@ -103,16 +103,19 @@ Item {
         repeat: true
         onTriggered: {
             const pg = root.agentTab() >= 0 ? pages.itemAt(root.agentTab()) : null
-            if (step > 0 && (!pg || !pg.view || pg.view.loading || pg.pendingOpens.length > 0)) return // like browser_open: wait for the page
-            const n = step
-            const log = (ok, text) => console.log("agent-demo step " + n + " ok=" + ok + "\n" + text)
+            // Wait for the page and for the previous request, as the agent loop does.
+            if (Sessions.browser.pendingCount() > 0) return
+            if (step > 0 && (!pg || !pg.view || pg.view.loading)) return
+            // Through Sessions.browser (C++ request → this panel → reply), like the tools.
+            const ask = (action, args) => Sessions.browser.devRequest(action, args)
+            const page = "data:text/html,<title>Signup</title><body style='font-family:sans-serif;padding:20px'><h2 id=h>Join the beta</h2><input placeholder='Email' id=e><button onclick=\"document.getElementById('h').textContent='Thanks, '+document.getElementById('e').value\">Sign up</button><script>console.error('demo error')</script></body>"
             switch (step++) {
-            case 0: root.handleAgent(-1, "open", { url: "data:text/html,<title>Signup</title><body style='font-family:sans-serif;padding:20px'><h2 id=h>Join the beta</h2><input placeholder='Email' id=e><button onclick=\"document.getElementById('h').textContent='Thanks, '+document.getElementById('e').value\">Sign up</button><script>console.error('demo error')</script></body>" }); break
-            case 1: if (pickOnly) { pg.view.startPicking(); stop() } else pg.view.agentSnapshot(log); break
-            case 2: pg.view.agentType(1, "ada@example.com", false, log); break
-            case 3: pg.view.agentClick(2, log); break
-            case 4: pg.view.agentEval("document.getElementById('h').textContent", log); break
-            case 5: pg.view.agentClick(9, log); break
+            case 0: if (pickOnly) root.handleAgent(-1, "open", { url: page }); else ask("open", { url: page }); break
+            case 1: if (pickOnly) { pg.view.startPicking(); stop() } else ask("snapshot", {}); break
+            case 2: ask("type", { ref: 1, text: "ada@example.com", submit: false }); break
+            case 3: ask("click", { ref: 2 }); break
+            case 4: ask("eval", { script: "document.getElementById('h').textContent" }); break
+            case 5: ask("click", { ref: 9 }); break
             default: stop()
             }
         }

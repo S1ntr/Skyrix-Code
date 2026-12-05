@@ -1,5 +1,7 @@
 #include "core/BrowserBridge.h"
 
+#include <QDebug>
+
 namespace skyrix {
 
 BrowserBridge::BrowserBridge(QObject *parent) : QObject(parent)
@@ -37,6 +39,14 @@ void BrowserBridge::request(const QString &action, const QJsonObject &args,
     m_pending.insert(id, {std::move(done), timer});
     updateActive();
     emit requested(id, action, args.toVariantMap());
+}
+
+void BrowserBridge::devRequest(const QString &action, const QVariantMap &args)
+{
+    request(action, QJsonObject::fromVariantMap(args), [action](const BrowserReply &r) {
+        qInfo().noquote() << "bridge" << action << (r.ok ? "ok" : "failed") << ":"
+                          << (r.ok ? r.text : r.error);
+    });
 }
 
 void BrowserBridge::reply(int id, bool ok, const QString &text)

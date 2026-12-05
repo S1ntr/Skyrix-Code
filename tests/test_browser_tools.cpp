@@ -99,6 +99,14 @@ private slots:
         FakeBrowser fake;
         auto tools = BrowserTool::all([&fake]() -> IBrowser * { return &fake; });
         QVERIFY(run(*find(tools, "browser_open"), {}).isError);
+        // Web pages only: no local files or scripts through the browser.
+        for (const char *url :
+             {"file:///C:/Users/x/.ssh/id_rsa", "javascript:alert(1)",
+              "view-source:http://localhost/", "chrome://settings", "FILE:///etc/passwd"}) {
+            const ToolResult r = run(*find(tools, "browser_open"), {{"url", url}});
+            QVERIFY2(r.isError, url);
+            QVERIFY(r.content.contains("Only http and https"));
+        }
         QVERIFY(run(*find(tools, "browser_click"), {}).isError);
         QVERIFY(run(*find(tools, "browser_type"), {{"text", "x"}}).isError);
         QVERIFY(run(*find(tools, "browser_eval"), {{"script", "  "}}).isError);

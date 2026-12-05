@@ -51,6 +51,10 @@ public:
     bool active() const { return m_active; }
 
     Q_INVOKABLE void reply(int id, bool ok, const QString &text);
+    // Dev (--open panel:browser:agent): a request through the same path the tools use,
+    // the answer printed to the log. pendingCount() lets the demo wait for it.
+    Q_INVOKABLE void devRequest(const QString &action, const QVariantMap &args);
+    Q_INVOKABLE int pendingCount() const { return int(m_pending.size()); }
 
     int timeoutMs = 20000;     // opening a page may take a while
     int activeLingerMs = 3000; // `active` stays on this long after the last request
