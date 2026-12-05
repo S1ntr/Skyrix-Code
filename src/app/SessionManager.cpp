@@ -1617,6 +1617,19 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         }
         break;
     case T::PermissionRequest:
+        // A CLI's question to the user: the question card, the answer back to the CLI.
+        if (!e.toolId.isEmpty() && e.toolName == QLatin1String("ask_user")) {
+            run.cliQuestionId = e.toolId;
+            run.cliQuestion = e.input;
+            run.awaitingAnswer = true;
+            run.status = tr("Waiting for your answer");
+            notifyHooks(sessionId, tr("Skyrix is waiting for your answer"));
+            if (sessionId == m_currentSession) {
+                emit questionChanged();
+                emit runningChanged();
+            }
+            break;
+        }
         if (!e.toolId.isEmpty()) { // Claude Code asks; the user answers
             if (m_cliAllowed.value(sessionId).contains(cliAllowKey(e.toolName, e.input)) &&
                 !cliOutside(run, e.input)) { // outside the project always asks
@@ -2211,18 +2224,20 @@ qint64 SessionManager::reportedWindow(const QString &model) const
 QVariantMap SessionManager::question() const
 {
     const auto it = m_runs.constFind(m_currentSession);
-    if (m_currentSession.isEmpty() || it == m_runs.constEnd() || !it->awaitingAnswer ||
-        it->callIndex < 0 || it->callIndex >= it->calls.size())
+    if (m_currentSession.isEmpty() || it == m_runs.constEnd() || !it->awaitingAnswer)
         return {};
-    const Run::Call &call = it->calls[it->callIndex];
+    const bool cli = !it->cliQuestionId.isEmpty();
+    if (!cli && (it->callIndex < 0 || it->callIndex >= it->calls.size()))
+        return {};
+    const QJsonObject input = cli ? it->cliQuestion : it->calls[it->callIndex].input;
     QVariantList options;
-    for (const AskUserTool::Option &o : AskUserTool::options(call.input))
+    for (const AskUserTool::Option &o : AskUserTool::options(input))
         options.append(QVariantMap{
             {"key", o.key}, {"label", o.label}, {"description", o.description}, {"tag", o.tag}});
-    return {{"id", call.id},
-            {"question", call.input.value("question").toString()},
+    return {{"id", cli ? it->cliQuestionId : it->calls[it->callIndex].id},
+            {"question", input.value("question").toString()},
             {"options", options},
-            {"allowCustom", AskUserTool::allowsCustom(call.input)}};
+            {"allowCustom", AskUserTool::allowsCustom(input)}};
 }
 
 void SessionManager::answerQuestion(int index, const QString &text)
@@ -2230,6 +2245,26 @@ void SessionManager::answerQuestion(int index, const QString &text)
     auto it = m_runs.find(m_currentSession);
     if (it == m_runs.end() || !it->awaitingAnswer)
         return;
+    // A CLI's question: the chosen label or the user's words go back to it.
+    if (!it->cliQuestionId.isEmpty()) {
+        const QList<AskUserTool::Option> options = AskUserTool::options(it->cliQuestion);
+        QString answer;
+        if (index >= 0 && index < options.size())
+            answer = options[index].label;
+        else if (!text.trimmed().isEmpty() && AskUserTool::allowsCustom(it->cliQuestion))
+            answer = text.trimmed();
+        else
+            return;
+        const QString id = std::exchange(it->cliQuestionId, QString());
+        it->cliQuestion = {};
+        it->awaitingAnswer = false;
+        it->status = tr("Working");
+        if (it->stream)
+            it->stream->answerPermission(id, true, answer);
+        emit questionChanged();
+        emit runningChanged();
+        return;
+    }
     const QJsonObject input = it->calls[it->callIndex].input;
     const QList<AskUserTool::Option> options = AskUserTool::options(input);
     QString content;

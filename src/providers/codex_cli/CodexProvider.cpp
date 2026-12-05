@@ -581,7 +581,32 @@ void Stream::onServerRequest(const QJsonObject &m)
         // Questions, sign-in refreshes and other prompts Skyrix does not take: refused, so
         // the turn goes on instead of waiting.
         if (method == QLatin1String("item/tool/requestUserInput")) {
-            send({{"id", rpcId}, {"result", QJsonObject{{"answers", QJsonObject()}}}});
+            // The first question to the question card (more are rare: they get no answer).
+            const QJsonArray questions = p.value("questions").toArray();
+            const QJsonObject q = questions.isEmpty() ? QJsonObject() : questions.at(0).toObject();
+            if (q.isEmpty() || q.value("isSecret").toBool()) {
+                send({{"id", rpcId}, {"result", QJsonObject{{"answers", QJsonObject()}}}});
+                return;
+            }
+            QJsonArray options;
+            for (const auto &v : q.value("options").toArray())
+                options.append(QJsonObject{{"label", v.toObject().value("label")},
+                                           {"description", v.toObject().value("description")}});
+            const QString key = QStringLiteral("codex-q-") + QString::number(rpcId.toInteger());
+            m_pending.insert(key, QJsonObject{{"id", rpcId},
+                                              {"method", method},
+                                              {"question", q.value("id").toString()}});
+            AgentEvent e;
+            e.type = AgentEvent::Type::PermissionRequest;
+            e.toolId = key;
+            e.toolName = QStringLiteral("ask_user");
+            const QString header = q.value("header").toString();
+            e.input = {{"question", header.isEmpty() ? q.value("question").toString()
+                                                     : header + QStringLiteral(": ") +
+                                                           q.value("question").toString()},
+                       {"options", options},
+                       {"allow_custom", options.isEmpty() || q.value("isOther").toBool()}};
+            emit event(e);
         } else if (method == QLatin1String("applyPatchApproval") ||
                    method == QLatin1String("execCommandApproval")) {
             send({{"id", rpcId}, {"result", QJsonObject{{"decision", "denied"}}}});
@@ -606,12 +631,19 @@ void Stream::onServerRequest(const QJsonObject &m)
 
 void Stream::answerPermission(const QString &requestId, bool allow, const QString &message)
 {
-    Q_UNUSED(message);
     if (!m_pending.contains(requestId))
         return;
     const QJsonObject r = m_pending.take(requestId);
     const QString method = r.value("method").toString();
     QJsonObject result;
+    if (method == QLatin1String("item/tool/requestUserInput")) {
+        QJsonObject answers;
+        if (allow && !message.isEmpty())
+            answers.insert(r.value("question").toString(),
+                           QJsonObject{{"answers", QJsonArray{message}}});
+        send({{"id", r.value("id")}, {"result", QJsonObject{{"answers", answers}}}});
+        return;
+    }
     if (method == QLatin1String("item/permissions/requestApproval"))
         result = {{"permissions", allow
                                       ? r.value("params").toObject().value("permissions").toObject()
@@ -630,7 +662,11 @@ void Stream::cancel()
         request(QStringLiteral("turn/interrupt"),
                 {{"threadId", m_threadId}, {"turnId", m_decoder.turnId()}});
     for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it)
-        send({{"id", it->value("id")}, {"result", QJsonObject{{"decision", "cancel"}}}});
+        send({{"id", it->value("id")},
+              {"result",
+               it->value("method").toString() == QLatin1String("item/tool/requestUserInput")
+                   ? QJsonObject{{"answers", QJsonObject()}}
+                   : QJsonObject{{"decision", "cancel"}}}});
     m_pending.clear();
     m_done = true;
     emit finished(false, {}, {});
@@ -658,7 +694,11 @@ void Stream::finishOnce(bool ok)
     if (m_limitSink && (limits.fiveHour >= 0 || limits.weekly >= 0))
         m_limitSink(limits);
     for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it)
-        send({{"id", it->value("id")}, {"result", QJsonObject{{"decision", "cancel"}}}});
+        send({{"id", it->value("id")},
+              {"result",
+               it->value("method").toString() == QLatin1String("item/tool/requestUserInput")
+                   ? QJsonObject{{"answers", QJsonObject()}}
+                   : QJsonObject{{"decision", "cancel"}}}});
     m_pending.clear();
     const QJsonArray content = ok ? m_decoder.assistantContent() : QJsonArray();
     if (m_outcomeSink)

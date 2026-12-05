@@ -337,6 +337,9 @@ private:
             QJsonObject input;
         };
         QList<CliApproval> cliApprovals;
+        // A question an official CLI asks (ask_user shape), answered through the stream.
+        QString cliQuestionId;
+        QJsonObject cliQuestion;
         // Skyrix tools the CLI called that wait for the user (SessionHostTools): their answers.
         QHash<QString, std::function<void(const QString &, bool)>> hostReplies;
         int hostSeq = 0;
