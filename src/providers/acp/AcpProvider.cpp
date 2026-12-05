@@ -857,6 +857,8 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             set(key, QString());
         }
     };
+    if (m_skillsSync && !acc.executable.isEmpty())
+        m_skillsSync(acc, request.workingDirectory);
     auto *s = new Stream(std::move(setup), onOutcome, parent);
     QTimer::singleShot(0, s, &Stream::start);
     return s;

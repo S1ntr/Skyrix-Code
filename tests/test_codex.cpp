@@ -244,6 +244,7 @@ private slots:
         p.setSessionMap([&](const QString &k) { return sessions.value(k); },
                         [&](const QString &k, const QString &v) { sessions.insert(k, v); });
         QVERIFY(p.isConfigured());
+        p.setSkillsSource([&](const QString &) { return tmp.path(); });
         QCOMPARE(p.models().size(), 1);
 
         ChatRequest req;
@@ -294,6 +295,7 @@ private slots:
         QVERIFY(sent.contains("\"decision\":\"accept\""));
         QVERIFY2(sent.contains("\"mcp_servers\":{\"skyrix\":{"), sent.constData());
         QVERIFY(sent.contains("http://127.0.0.1:"));
+        QVERIFY(sent.contains("\"method\":\"skills/extraRoots/set\""));
         // Skyrix's tools called over the bridge show as Skyrix's own.
         QCOMPARE(toolLabel("mcp__skyrix__lsp").done, toolLabel("lsp").done);
         QCOMPARE(cliToolTarget("mcp__skyrix__lsp", {{"path", "a.py"}}), QString("a.py"));

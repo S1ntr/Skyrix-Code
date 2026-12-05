@@ -36,7 +36,8 @@ struct AccountRef {
     QString executable;
     QProcessEnvironment env;
     bool signedIn = false;
-    QString models; // JSON array of the agent's model options, empty = not asked yet
+    QString models;    // JSON array of the agent's model options, empty = not asked yet
+    QString configDir; // the account's folder (the agent's home)
 };
 
 // The model selector a session reports (a config option of category "model"): its options,
@@ -205,6 +206,11 @@ public:
     }
     void setTurnsDisabled(bool off) { m_turnsDisabled = off; }
     const AgentSpec &spec() const { return m_spec; }
+    // Before each turn: Skyrix's skills go where the agent reads them (account, project).
+    void setSkillsSync(std::function<void(const AccountRef &, const QString &workingDir)> s)
+    {
+        m_skillsSync = std::move(s);
+    }
 
 private:
     AgentSpec m_spec;
@@ -212,6 +218,7 @@ private:
     std::function<QString(const QString &)> m_get;
     std::function<void(const QString &, const QString &)> m_set;
     bool m_turnsDisabled = false;
+    std::function<void(const AccountRef &, const QString &)> m_skillsSync;
     mutable QString m_modelsKey;
     mutable QList<ModelInfo> m_models;
 };

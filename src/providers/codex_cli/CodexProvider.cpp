@@ -503,6 +503,9 @@ void Stream::onMessage(const QJsonObject &m)
             if (!error.isEmpty())
                 return fail(QStringLiteral("cli_error"), error);
             send({{"method", "initialized"}});
+            if (!m_setup.skillsRoot.isEmpty()) // Skyrix's skills next to Codex's own
+                request(QStringLiteral("skills/extraRoots/set"),
+                        {{"extraRoots", QJsonArray{QDir::toNativeSeparators(m_setup.skillsRoot)}}});
             QJsonObject params{{"cwd", QDir::toNativeSeparators(m_setup.workingDir)},
                                {"approvalPolicy", approvalPolicyFor(m_setup.mode)},
                                {"sandbox", sandboxFor(m_setup.mode)},
@@ -737,6 +740,8 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     setup.instructions = request.appendSystem;
     setup.hostTools = request.hostTools;
     setup.runHostTool = request.runHostTool;
+    if (m_skills && !acc.executable.isEmpty())
+        setup.skillsRoot = m_skills(request.workingDirectory);
     if (request.permissionMode == QLatin1String("plan"))
         setup.instructions.prepend(QStringLiteral(
             "Plan mode: do not change files or run commands that change anything. Read what "

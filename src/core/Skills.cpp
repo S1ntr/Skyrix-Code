@@ -241,6 +241,36 @@ bool SkillCatalog::writePlugin(const QString &projectRoot, const QString &plugin
     return true;
 }
 
+bool SkillCatalog::syncInto(const QString &projectRoot, const QString &skillsDir) const
+{
+    QDir root(skillsDir);
+    if (!root.mkpath(QStringLiteral(".")))
+        return false;
+    static const QString marker = QStringLiteral(".skyrix-managed");
+    for (const QString &d : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        if (QFileInfo::exists(root.filePath(d + QLatin1Char('/') + marker)))
+            QDir(root.filePath(d)).removeRecursively();
+    for (const SkillInfo &s : skills(projectRoot)) {
+        if (!s.usable() || s.scope == QLatin1String("plugin"))
+            continue;
+        const QString name = QFileInfo(s.dir).fileName();
+        if (root.exists(name)) // the CLI's own skill of that name wins
+            continue;
+        const QString target = root.filePath(name);
+        for (const QString &rel : filesOf(s.dir)) {
+            if (rel == QLatin1String(".skyrix-source.json"))
+                continue;
+            const QString to = target + QLatin1Char('/') + rel;
+            QDir().mkpath(QFileInfo(to).absolutePath());
+            QFile::copy(s.dir + QLatin1Char('/') + rel, to);
+        }
+        QFile m(target + QLatin1Char('/') + marker);
+        if (m.open(QIODevice::WriteOnly))
+            m.write("Copied by Skyrix Code; replaced on the next turn.\n");
+    }
+    return true;
+}
+
 QStringList SkillCatalog::filesOf(const QString &dir)
 {
     QStringList out;

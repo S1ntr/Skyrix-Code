@@ -68,6 +68,10 @@ public:
     // Skills of the project's own .claude/skills are left out (Claude Code reads them).
     // Returns false when nothing could be written.
     bool writePlugin(const QString &projectRoot, const QString &pluginDir) const;
+    // Copies Skyrix's skills into `skillsDir` (one folder per skill, each marked as Skyrix's):
+    // folders Skyrix put there before are replaced, others are left alone. For CLIs that read
+    // a skills folder (Gemini's ~/.gemini/skills, a Codex extra root).
+    bool syncInto(const QString &projectRoot, const QString &skillsDir) const;
     // Files of a skill relative to its folder (for the UI and the tool), sorted.
     static QStringList filesOf(const QString &dir);
     // ~/.skyrix-code/skills

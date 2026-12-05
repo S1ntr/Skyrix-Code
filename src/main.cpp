@@ -339,6 +339,7 @@ int main(int argc, char *argv[])
                 ref.env = accounts.environmentFor(*a);
                 ref.signedIn = a->signedIn;
                 ref.models = a->models;
+                ref.configDir = a->configDir;
             }
             return ref;
         });
@@ -454,6 +455,21 @@ int main(int argc, char *argv[])
     // Language servers per project (~/.skyrix-code/lsp.json adds more), started on demand.
     skyrix::LspHost lspHost(QFileInfo(userSkills).absolutePath() + QStringLiteral("/lsp.json"));
     sessions.setLspHost(&lspHost);
+    // Codex gets Skyrix's skills as an extra skills root, Gemini in its own skills folder
+    // (the account's home), both rebuilt for each turn.
+    if (auto *codex = dynamic_cast<skyrix::codexcli::Provider *>(
+            registry.provider(QStringLiteral("codex-subscription"))))
+        codex->setSkillsSource([&skillCatalog, dataDir](const QString &workingDir) {
+            const QString dir = dataDir + QStringLiteral("/codex-skills");
+            return skillCatalog.syncInto(workingDir, dir) ? dir : QString();
+        });
+    if (auto *gemini = dynamic_cast<skyrix::acp::Provider *>(
+            registry.provider(QStringLiteral("gemini-subscription"))))
+        gemini->setSkillsSync([&skillCatalog](const skyrix::acp::AccountRef &a,
+                                              const QString &workingDir) {
+            if (!a.configDir.isEmpty())
+                skillCatalog.syncInto(workingDir, a.configDir + QStringLiteral("/.gemini/skills"));
+        });
     // The Claude plan source gets the same skills as a plugin (--plugin-dir), rebuilt
     // for each turn so installs and switches apply at once.
     if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(

@@ -88,6 +88,7 @@ public:
         QString prompt;       // the user's message (with earlier history on a new thread)
         QString instructions; // developer instructions (Skyrix's extra context)
         // Skyrix's own tools, served to Codex as the MCP server "skyrix" for this turn.
+        QString skillsRoot; // Skyrix's skills for this turn (a Codex extra skills root)
         QList<ToolSpec> hostTools;
         std::function<void(const QString &, const QJsonObject &,
                            std::function<void(const QString &, bool)>)>
@@ -167,6 +168,11 @@ public:
     }
     // Dev (--demo-usage): list the models, never run a turn.
     void setTurnsDisabled(bool off) { m_turnsDisabled = off; }
+    // A folder with Skyrix's skills for a project folder, empty = none.
+    void setSkillsSource(std::function<QString(const QString &workingDir)> s)
+    {
+        m_skills = std::move(s);
+    }
 
     // "sub:codex:gpt-6.2-sol" → "gpt-6.2-sol".
     static QString cliModel(const QString &modelId);
@@ -179,6 +185,7 @@ private:
     SessionSet m_set;
     std::function<void(const LimitReport &)> m_limitSink;
     bool m_turnsDisabled = false;
+    std::function<QString(const QString &)> m_skills;
     mutable QString m_modelsKey;
     mutable QList<ModelInfo> m_models;
 };
