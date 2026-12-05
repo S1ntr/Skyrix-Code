@@ -11,6 +11,8 @@ Rectangle {
     implicitHeight: Theme.sizeStatusBar
     color: Theme.bgSidebar
     property bool preview: false   // rendered inside Settings as a live preview
+    // Width that shows every enabled item (the preview scales down to it when space is short).
+    readonly property real contentWidth: bar.implicitWidth + bar.anchors.leftMargin + bar.anchors.rightMargin
     property var items: Prefs.statusItems
     signal paletteRequested()
     signal customizeRequested()

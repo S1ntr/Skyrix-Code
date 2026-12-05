@@ -669,9 +669,16 @@ T.Dialog {
                 border.width: 1
                 border.color: Theme.border
                 clip: true
+                // Longer texts (Czech) or a narrow window: shrink the whole bar instead of cutting it off.
                 StatusBar {
-                    anchors.fill: parent
-                    anchors.margins: 1
+                    id: previewBar
+                    readonly property real avail: parent.width - 2
+                    x: 1
+                    y: 1
+                    width: Math.max(avail, contentWidth)
+                    height: parent.height - 2
+                    scale: contentWidth > avail ? avail / contentWidth : 1
+                    transformOrigin: Item.Left
                     preview: true
                     color: "transparent"
                     onMoveRequested: (from, to) => { itemsModel.move(from, to, 1); sp.save() }
