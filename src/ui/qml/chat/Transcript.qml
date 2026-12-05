@@ -118,7 +118,9 @@ Flickable {
             Rectangle {
                 id: bubble
                 anchors.right: parent.right
-                width: Math.max(height, Math.min(parent.width * 0.75, Math.ceil(txt.implicitWidth) + 2 * Theme.spaceMd + 2))
+                // At least as wide as one line is tall: a single character is a round pill.
+                width: Math.max(Math.ceil(lineMetrics.height) + 2 * (Theme.spaceSm + 1), Math.min(parent.width * 0.75, Math.ceil(txt.implicitWidth) + 2 * Theme.spaceMd + 2))
+                FontMetrics { id: lineMetrics; font: txt.font }
                 height: Math.ceil(txt.implicitHeight) + 2 * (Theme.spaceSm + 1)
                 radius: Theme.radiusXl
                 bottomRightRadius: Theme.radiusSm
@@ -136,7 +138,9 @@ Flickable {
                     elide: Text.ElideNone
                     font.pixelSize: Theme.fontSizeLg
                     color: Theme.textPrimary
-                    lineHeight: lineCount > 1 ? 1.35 : 1.0
+                    // Several lines (a break, or longer than the bubble): from the text and the width,
+                    // not lineCount, which itself depends on the line height.
+                    lineHeight: text.indexOf("\n") >= 0 || text.indexOf("<br>") >= 0 || implicitWidth > width + 0.5 ? 1.35 : 1.0
                 }
             }
             Flow {
