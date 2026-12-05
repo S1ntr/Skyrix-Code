@@ -92,6 +92,8 @@ add_library(skyrix_core STATIC
   src/tools/SkillTool.cpp src/tools/SkillTool.h
   src/platform/DirWatcher.cpp src/platform/DirWatcher.h
   src/app/AccountsController.cpp src/app/AccountsController.h
+  src/core/SettingsIndex.cpp src/core/SettingsIndex.h
+  src/app/SettingsSearchController.cpp src/app/SettingsSearchController.h
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h
   src/tools/ShellTool.cpp src/tools/ShellTool.h

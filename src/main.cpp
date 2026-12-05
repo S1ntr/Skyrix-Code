@@ -26,12 +26,14 @@
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
+#include "app/SettingsSearchController.h"
 #include "app/SkillsController.h"
 #include "app/StatsController.h"
 #include "core/Database.h"
 #include "core/FileIndex.h"
 #include "core/PanelLayout.h"
 #include "core/SessionStore.h"
+#include "core/SettingsIndex.h"
 #include "core/SkillInstaller.h"
 #include "core/Skills.h"
 #include "platform/SecretStore.h"
@@ -271,6 +273,32 @@ int main(int argc, char *argv[])
     skyrix::MarkdownService markdown;
     skyrix::qml::MarkdownSingleton::instance = &markdown;
     skyrix::qml::WindowChromeSingleton::instance = &windowChrome;
+    // Settings search: the static catalog plus subscription services and installed skills.
+    skyrix::SettingsIndex settingsIndex;
+    settingsIndex.addSource([] {
+        QList<skyrix::SettingsEntry> out;
+        for (const skyrix::AgentService &s : skyrix::AccountsController::serviceSpecs())
+            out.append({QStringLiteral("subscriptions"),
+                        QStringLiteral("service:") + s.id,
+                        s.name,
+                        {QStringLiteral("account"), QStringLiteral("subscription")}});
+        return out;
+    });
+    settingsIndex.addSource([&skills] {
+        QList<skyrix::SettingsEntry> out;
+        for (const QVariant &v : skills.skills()) {
+            const QVariantMap m = v.toMap();
+            const QString name = m.value(QStringLiteral("name")).toString();
+            out.append(
+                {QStringLiteral("skills"),
+                 QStringLiteral("skill:") + name,
+                 name,
+                 {QStringLiteral("skill"), m.value(QStringLiteral("description")).toString()}});
+        }
+        return out;
+    });
+    skyrix::SettingsSearchController settingsSearch(&settingsIndex);
+    skyrix::qml::SettingsSearchSingleton::instance = &settingsSearch;
 
     QQmlApplicationEngine engine;
     QObject::connect(

@@ -16,9 +16,102 @@ T.Dialog {
     focus: true
     padding: 0
     margins: Theme.spaceSm
-    closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
+    // Esc with a search typed clears it (the field handles it), the next Esc closes.
+    closePolicy: searching ? T.Popup.CloseOnPressOutside : T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
     function openPage(p) { page = p; open() }
+
+    // --- Search ----------------------------------------------------------------
+    // Results come from the C++ index (SettingsSearch); a hit opens its page and
+    // flashes the option it names (objectName "settings:<anchor>" on the page).
+    property var results: []
+    property int resultIndex: 0
+    readonly property bool searching: searchField.text.trim().length > 0
+    property string pendingAnchor: ""
+    onClosed: searchField.text = ""
+
+    function openResult(hit) {
+        page = hit.page
+        pendingAnchor = hit.anchor
+        revealTimer.restart() // after the page has loaded and laid out
+    }
+    function findNamed(item, name) {
+        if (!item) return null
+        if (item.objectName === name) return item
+        for (let i = 0; i < item.children.length; ++i) {
+            const found = findNamed(item.children[i], name)
+            if (found) return found
+        }
+        return null
+    }
+    function reveal() {
+        if (pendingAnchor.length === 0) return
+        const target = findNamed(pageLoader.item, "settings:" + pendingAnchor)
+        pendingAnchor = ""
+        if (!target) return
+        // Scroll the nearest Flickable so the option sits near the top.
+        flash.flick = null
+        for (let p = target.parent; p; p = p.parent) {
+            if (p.contentY !== undefined && p.contentHeight !== undefined && p.contentItem) {
+                const y = target.mapToItem(p.contentItem, 0, 0).y
+                const maxY = Math.max(0, p.contentHeight - p.height)
+                scrollAnim.target = p
+                scrollAnim.to = Math.max(0, Math.min(maxY, y - Theme.spaceLg))
+                scrollAnim.restart()
+                flash.flick = p
+                break
+            }
+        }
+        flash.target = target
+        flash.restart()
+    }
+    Timer { id: revealTimer; interval: 40; onTriggered: root.reveal() }
+    NumberAnimation { id: scrollAnim; property: "contentY"; duration: Theme.motionSlow; easing.type: Easing.OutCubic }
+
+    component SearchResultRow: T.ItemDelegate {
+        id: hitRow
+        property var hit
+        property bool active: false
+        readonly property var pageInfo: root.pages.find(p => p.id === hit.page)
+        implicitHeight: hit.isPage ? Theme.sizeControlMd + 2 : Theme.sizeControlMd + 14
+        leftPadding: Theme.spaceSm + 2
+        rightPadding: Theme.spaceSm
+        topPadding: 0
+        bottomPadding: 0
+        hoverEnabled: true
+        contentItem: Item {
+            SxIcon {
+                id: hitIcon
+                name: hitRow.pageInfo ? hitRow.pageInfo.icon : "search"
+                size: Theme.sizeIconSm + 1
+                anchors.verticalCenter: parent.verticalCenter
+                color: hitRow.active || hitRow.hovered ? Theme.textPrimary : Theme.textSecondary
+            }
+            Column {
+                anchors.left: hitIcon.right
+                anchors.leftMargin: Theme.spaceSm + 2
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 0
+                SxLabel {
+                    width: parent.width
+                    text: hitRow.hit.label
+                    color: hitRow.active || hitRow.hovered ? Theme.textPrimary : Theme.textSecondary
+                }
+                SxLabel {
+                    visible: !hitRow.hit.isPage
+                    width: parent.width
+                    text: hitRow.hit.pageLabel
+                    muted: true
+                    font.pixelSize: Theme.fontSizeXs
+                }
+            }
+        }
+        background: Rectangle {
+            radius: Theme.radiusSm
+            color: hitRow.active ? Theme.bgActive : hitRow.hovered ? Theme.bgHover : "transparent"
+        }
+    }
 
     T.Overlay.modal: Rectangle { color: Theme.bgOverlay }
     enter: Transition {
@@ -52,7 +145,9 @@ T.Dialog {
             Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.border }
 
             Column {
+                id: nav
                 anchors.fill: parent
+                clip: true // many results in a short window
                 anchors.margins: Theme.spaceSm
                 anchors.topMargin: Theme.spaceLg
                 spacing: Theme.spaceXxs
@@ -63,8 +158,28 @@ T.Dialog {
                     leftPadding: Theme.spaceSm + 2
                     bottomPadding: Theme.spaceMd
                 }
+                SxTextField {
+                    id: searchField
+                    objectName: "settingsSearchField"
+                    width: parent.width
+                    iconName: "search"
+                    placeholderText: qsTr("Search settings")
+                    onTextChanged: { root.results = SettingsSearch.search(text); root.resultIndex = 0 }
+                    Keys.onDownPressed: root.resultIndex = Math.min(root.resultIndex + 1, root.results.length - 1)
+                    Keys.onUpPressed: root.resultIndex = Math.max(root.resultIndex - 1, 0)
+                    Keys.onReturnPressed: if (root.results.length > 0) root.openResult(root.results[root.resultIndex])
+                    Keys.onEnterPressed: if (root.results.length > 0) root.openResult(root.results[root.resultIndex])
+                    // First Esc clears the search, the next one closes Settings.
+                    Keys.onEscapePressed: (event) => {
+                        if (text.length > 0) { text = ""; event.accepted = true }
+                        else { event.accepted = false }
+                    }
+                }
+                Item { width: 1; height: Theme.spaceSm }
+
+                // Sections, or what the search found.
                 Repeater {
-                    model: root.pages
+                    model: root.searching ? [] : root.pages
                     delegate: SidebarRow {
                         required property var modelData
                         width: parent.width
@@ -73,6 +188,25 @@ T.Dialog {
                         active: root.page === modelData.id
                         onClicked: root.page = modelData.id
                     }
+                }
+                Repeater {
+                    model: root.searching ? root.results : []
+                    delegate: SearchResultRow {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        hit: modelData
+                        active: index === root.resultIndex
+                        onClicked: { root.resultIndex = index; root.openResult(modelData) }
+                    }
+                }
+                SxLabel {
+                    visible: root.searching && root.results.length === 0
+                    width: parent.width
+                    leftPadding: Theme.spaceSm + 2
+                    topPadding: Theme.spaceXs
+                    text: qsTr("Nothing found")
+                    muted: true
                 }
             }
         }
@@ -93,6 +227,7 @@ T.Dialog {
             }
 
             Loader {
+                id: pageLoader
                 anchors.fill: parent
                 anchors.margins: Theme.spaceXl
                 anchors.topMargin: Theme.spaceLg + 2
@@ -103,6 +238,37 @@ T.Dialog {
                                : root.page === "search" ? searchPage
                                : root.page === "skills" ? skillsPage
                                : root.page === "statistics" ? statisticsPage : subscriptionsPage
+            }
+            // The found option: a soft tonal box with a signal edge that fades out.
+            Rectangle {
+                id: flash
+                visible: opacity > 0
+                opacity: 0
+                z: 100
+                // Drawn over the page, not inside the option: options can live in
+                // positioners (Row, Column) that would lay it out as a sibling.
+                property Item target: null
+                property Item flick: null
+                function place() {
+                    if (!target) return
+                    const p = target.mapToItem(parent, 0, 0)
+                    x = p.x; y = p.y; width = target.width; height = target.height
+                }
+                Connections {
+                    target: flash.flick
+                    function onContentYChanged() { flash.place() }
+                }
+                radius: Theme.radiusMd
+                color: Qt.rgba(Theme.focusRing.r, Theme.focusRing.g, Theme.focusRing.b, 0.08)
+                border.width: 1
+                border.color: Theme.focusRing
+                function restart() { place(); flashAnim.restart() }
+                SequentialAnimation {
+                    id: flashAnim
+                    NumberAnimation { target: flash; property: "opacity"; to: 1; duration: Theme.motionNormal; easing.type: Easing.OutCubic }
+                    PauseAnimation { duration: Theme.motionSlow * 4 }
+                    NumberAnimation { target: flash; property: "opacity"; to: 0; duration: Theme.motionSlow * 3; easing.type: Easing.InOutQuad }
+                }
             }
         }
     }
@@ -125,6 +291,7 @@ T.Dialog {
             spacing: Theme.spaceXl
             PageTitle { title: qsTr("Appearance") }
             Row {
+                objectName: "settings:theme"
                 spacing: Theme.spaceMd
                 Repeater {
                     model: [
@@ -272,6 +439,7 @@ T.Dialog {
                     id: row
                     required property int index
                     required property string itemId
+                    objectName: "settings:status:" + itemId
                     required property bool shown
                     required property bool fiveHour
                     required property bool weekly
@@ -350,6 +518,7 @@ T.Dialog {
             }
 
             SxButton {
+                objectName: "settings:restore"
                 text: qsTr("Restore defaults")
                 variant: "ghost"
                 onClicked: { Prefs.resetStatusItems(); sp.load() }

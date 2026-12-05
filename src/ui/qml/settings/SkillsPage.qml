@@ -28,11 +28,12 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             SxLabel { Layout.fillWidth: true; text: qsTr("Skills"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
-            SxButton { text: qsTr("Open folder"); iconName: "folder"; variant: "ghost"; onClicked: Skills.reveal(Skills.userDir) }
+            SxButton { objectName: "settings:folder"; text: qsTr("Open folder"); iconName: "folder"; variant: "ghost"; onClicked: Skills.reveal(Skills.userDir) }
         }
 
         // Install from a link.
         RowLayout {
+            objectName: "settings:install"
             Layout.fillWidth: true
             spacing: Theme.spaceSm
             SxTextField {
@@ -184,7 +185,7 @@ Item {
                         SxLabel { text: grp.modelData.title; muted: true; font.pixelSize: Theme.fontSizeSm; font.weight: Theme.fontWeightMedium; bottomPadding: 2 }
                         Repeater {
                             model: grp.items
-                            delegate: SkillRow { required property var modelData; skill: modelData; width: grp.width }
+                            delegate: SkillRow { required property var modelData; skill: modelData; width: grp.width; objectName: "settings:skill:" + modelData.name }
                         }
                     }
                 }

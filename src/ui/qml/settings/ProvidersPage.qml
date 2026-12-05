@@ -74,7 +74,7 @@ ColumnLayout {
             }
             Repeater {
                 model: page.connectedRows
-                delegate: ProviderRow { required property var modelData; p: modelData }
+                delegate: ProviderRow { required property var modelData; p: modelData; objectName: "settings:provider:" + modelData.id }
             }
             Item { width: 1; height: Theme.spaceMd; visible: page.connectedRows.length > 0 }
             SxLabel {
@@ -88,7 +88,7 @@ ColumnLayout {
             }
             Repeater {
                 model: page.otherRows
-                delegate: ProviderRow { required property var modelData; p: modelData }
+                delegate: ProviderRow { required property var modelData; p: modelData; objectName: "settings:provider:" + modelData.id }
             }
             SxLabel {
                 visible: page.rows.length === 0

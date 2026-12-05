@@ -35,6 +35,7 @@ ColumnLayout {
                 delegate: Rectangle {
                     id: svc
                     required property var modelData
+                    objectName: "settings:service:" + modelData.id
                     readonly property bool available: modelData.supported && modelData.installed
                     width: list.width
                     implicitHeight: svcCol.implicitHeight + 2 * Theme.spaceMd

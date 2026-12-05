@@ -44,6 +44,7 @@ Flickable {
                 SxLabel { text: qsTr("Usage"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
             }
             SxSegmented {
+                objectName: "settings:period"
                 options: [{ id: "7", label: qsTr("7 days") }, { id: "30", label: qsTr("30 days") },
                           { id: "365", label: qsTr("Year") }, { id: "0", label: qsTr("All time") }]
                 currentId: "" + page.days
@@ -94,6 +95,7 @@ Flickable {
             color: "transparent"
             border.width: 1
             border.color: Theme.border
+            objectName: "settings:activity"
             ColumnLayout {
                 id: actCol
                 anchors.fill: parent
@@ -121,6 +123,7 @@ Flickable {
             color: "transparent"
             border.width: 1
             border.color: Theme.border
+            objectName: "settings:by-model"
             ColumnLayout {
                 id: bdCol
                 anchors.fill: parent

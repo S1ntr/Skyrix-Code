@@ -12,6 +12,7 @@
 #include "app/MarkdownService.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
+#include "app/SettingsSearchController.h"
 #include "app/SkillsController.h"
 #include "app/StatsController.h"
 #include "core/CommandRegistry.h"
@@ -180,6 +181,19 @@ struct EditorSingleton {
 public:
     static inline skyrix::EditorController *instance = nullptr;
     static skyrix::EditorController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct SettingsSearchSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::SettingsSearchController)
+    QML_NAMED_ELEMENT(SettingsSearch)
+    QML_SINGLETON
+public:
+    static inline skyrix::SettingsSearchController *instance = nullptr;
+    static skyrix::SettingsSearchController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }
