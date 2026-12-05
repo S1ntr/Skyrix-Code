@@ -213,6 +213,20 @@ Rectangle {
         setText(input.text.trim().length > 0 ? input.text.replace(/\s+$/, "") + "\n" + t : t)
         input.forceActiveFocus()
     }
+    // A message taken back (queue edit, rewind): {text, attachments}. Its pictures and files
+    // join what is already attached, each once.
+    function editMessage(m, replace) {
+        if (!m) return
+        if (replace) setText(m.text || "")
+        else if ((m.text || "").length > 0) editText(m.text)
+        const list = replace ? [] : attachments.slice()
+        for (const a of (m.attachments || [])) {
+            if (list.some(x => !x.loading && x.path === a.path)) continue
+            list.push(Object.assign({ key: ++attachmentKey, ticket: -1, loading: false }, a))
+        }
+        attachments = list
+        input.forceActiveFocus()
+    }
     Connections {
         target: Workspace
         // Only the composer on screen (the new-session view and a session each have one).

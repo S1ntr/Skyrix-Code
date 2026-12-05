@@ -14,7 +14,7 @@ Flickable {
     property bool canRetry: false
     signal retryRequested()
     // The user confirmed going back to before message `seq`; `text` is that message.
-    signal rewound(string text)
+    signal rewound(var message) // {text, attachments}
 
     property bool pinned: true
     contentHeight: msgs.implicitHeight + 2 * Theme.spaceXl

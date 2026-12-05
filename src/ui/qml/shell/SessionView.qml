@@ -19,7 +19,7 @@ Item {
             status: Sessions.status
             canRetry: Sessions.canRetry
             onRetryRequested: Sessions.retry()
-            onRewound: (text) => { composer.setText(text); composer.focusInput() }
+            onRewound: (message) => { composer.editMessage(message, true); composer.focusInput() }
         }
 
         QuestionCard {
@@ -80,7 +80,7 @@ Item {
             items: Sessions.queue
             running: Sessions.running
             onSendNow: (id) => Sessions.sendQueuedNow(id)
-            onEdit: (id) => composer.editText(Sessions.takeQueued(id))
+            onEdit: (id) => composer.editMessage(Sessions.takeQueued(id), false)
             onRemove: (id) => Sessions.removeQueued(id)
         }
 

@@ -208,6 +208,38 @@ Attachment attachmentFromVariant(const QVariantMap &m)
     return a;
 }
 
+QVariantList attachmentsOfMessage(const QJsonArray &content)
+{
+    QVariantList out;
+    for (const auto &v : content) {
+        const QJsonObject b = v.toObject();
+        // "path<TAB>lines<TAB>kind<TAB>note<TAB>name" (attachmentBlock)
+        const QStringList chip = b.value("skyrix_mention").toString().split(QLatin1Char('\t'));
+        if (chip.size() < 5)
+            continue;
+        const bool image = chip[2] == QLatin1String("image");
+        if (!image && chip[2] != QLatin1String("attachment"))
+            continue; // an @mention of a project file
+        const QFileInfo fi(chip[0]);
+        if (!fi.isFile())
+            continue;
+        Attachment a;
+        a.path = chip[0];
+        a.name = chip[4].isEmpty() ? fi.fileName() : chip[4];
+        a.kind = image ? QStringLiteral("image") : QStringLiteral("file");
+        a.mediaType = image ? b.value("source").toObject().value("media_type").toString()
+                            : QStringLiteral("text/plain");
+        a.bytes = fi.size();
+        if (image) {
+            const QSize size = QImageReader(a.path).size();
+            a.width = size.width();
+            a.height = size.height();
+        }
+        out.append(attachmentToVariant(a));
+    }
+    return out;
+}
+
 QJsonObject inlineImage(const QJsonObject &block)
 {
     const QString path = block.value("skyrix_file").toString();

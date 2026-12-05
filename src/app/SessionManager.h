@@ -149,8 +149,8 @@ public:
     Q_INVOKABLE bool sendNow(const QString &text, const QVariantList &attachments = {});
     Q_INVOKABLE void sendQueuedNow(const QString &id);
     Q_INVOKABLE void removeQueued(const QString &id);
-    // Removes a queued message and returns its text, for editing in the composer.
-    Q_INVOKABLE QString takeQueued(const QString &id);
+    // Removes a queued message and returns it for editing in the composer: {text, attachments}.
+    Q_INVOKABLE QVariantMap takeQueued(const QString &id);
     Q_INVOKABLE void stop();
     // Re-runs the last turn when the history ends with an unanswered user message.
     Q_INVOKABLE void retry();
@@ -171,8 +171,9 @@ public:
     Q_INVOKABLE bool revertFile(int turnSeq, const QString &path);
     Q_INVOKABLE void revertTurn(int turnSeq);
     // Goes back to before user message `seq`: restores the files changed since,
-    // drops the later conversation and returns the message text for editing.
-    Q_INVOKABLE QString rewind(int seq);
+    // drops the later conversation and returns the message for editing: {text, attachments}
+    // (the pictures and files that came with it).
+    Q_INVOKABLE QVariantMap rewind(int seq);
 
     // Summarises the conversation so far and continues from the summary (/compact).
     // `instructions`: what the summary should focus on. Not for official-CLI sources,

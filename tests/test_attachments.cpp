@@ -149,6 +149,37 @@ private slots:
         QCOMPARE(attachmentFromVariant(attachmentToVariant(img)).path, img.path);
     }
 
+    void attachmentsComeBackFromAMessage()
+    {
+        QTemporaryDir dir;
+        const Attachment img = prepareImage(picture(12, 8), "a.png", dir.path());
+        write(dir.filePath("n.txt"), "hello");
+        const Attachment file = prepareAttachment(dir.filePath("n.txt"), dir.filePath("s"));
+        const QJsonObject imageBlock = attachmentBlock(img);
+        QJsonArray content{QJsonObject{{"type", "text"}, {"text", "look"}}, imageBlock,
+                           attachmentBlock(file),
+                           // an @mention of a project file is not an attachment
+                           QJsonObject{{"type", "text"},
+                                       {"text", "<file>x</file>"},
+                                       {"skyrix_mention", "src/x.cpp\t\tfile\t\tx.cpp"}}};
+        QJsonObject stale = imageBlock;
+        stale.insert("skyrix_mention", dir.filePath("deleted.png") + "\t\timage\t\tdeleted.png");
+        content.append(stale); // its copy is gone
+        const QVariantList back = attachmentsOfMessage(content);
+        QCOMPARE(back.size(), 2);
+        const QVariantMap p = back[0].toMap();
+        QCOMPARE(p["path"].toString(), img.path);
+        QCOMPARE(p["name"].toString(), QStringLiteral("a.png"));
+        QCOMPARE(p["kind"].toString(), QStringLiteral("image"));
+        QCOMPARE(p["mediaType"].toString(), QStringLiteral("image/png"));
+        QCOMPARE(p["width"].toInt(), 12);
+        QCOMPARE(p["height"].toInt(), 8);
+        const QVariantMap f = back[1].toMap();
+        QCOMPARE(f["kind"].toString(), QStringLiteral("file"));
+        QCOMPARE(f["name"].toString(), QStringLiteral("n.txt"));
+        QCOMPARE(f["path"].toString(), file.path);
+    }
+
     void controllerSortsAndPrepares()
     {
         QTemporaryDir dir;

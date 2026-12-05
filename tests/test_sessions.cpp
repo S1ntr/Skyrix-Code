@@ -1160,7 +1160,7 @@ private slots:
         for (const MessageRecord &m : before)
             if (m.role == "user" && m.content[0].toObject()["type"].toString() == "text")
                 secondSeq = m.seq;
-        QCOMPARE(sm.rewind(secondSeq), QStringLiteral("again"));
+        QCOMPARE(sm.rewind(secondSeq).value("text").toString(), QStringLiteral("again"));
         QCOMPARE(readFile("app.txt"), QByteArray("one\ntwo\nthree\n"));
         QCOMPARE(store.messages(sm.currentSessionId()).size(), secondSeq - 1);
         QVERIFY(!sm.running());
@@ -1709,13 +1709,20 @@ private slots:
         sm.addProject(env.projectDir);
         QVERIFY(sm.send("long"));
         QVERIFY(sm.send("later"));
-        QVERIFY(sm.send("edit me"));
+        const QVariantList picture{
+            QVariantMap{{"path", "C:/x/shot.png"}, {"name", "shot.png"}, {"kind", "image"}}};
+        QVERIFY(sm.send("edit me", picture));
         QCOMPARE(sm.queue().size(), 2);
         QTest::qWait(150);
 
         // Edit: taken out of the queue, back to the composer.
         const QString editId = sm.queue()[1].toMap()["id"].toString();
-        QCOMPARE(sm.takeQueued(editId), QStringLiteral("edit me"));
+        const QVariantMap edited = sm.takeQueued(editId);
+        QCOMPARE(edited.value("text").toString(), QStringLiteral("edit me"));
+        // The picture goes back to the composer with it.
+        QCOMPARE(edited.value("attachments").toList().size(), 1);
+        QCOMPARE(edited.value("attachments").toList()[0].toMap()["name"].toString(),
+                 QStringLiteral("shot.png"));
         QCOMPARE(sm.queue().size(), 1);
         {
             // The queue survives a restart (it waits there until sent).

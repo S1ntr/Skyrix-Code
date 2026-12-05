@@ -1163,17 +1163,17 @@ void SessionManager::sendQueuedNow(const QString &id)
     }
 }
 
-void SessionManager::removeQueued(const QString &id) { takeQueued(id); }
+void SessionManager::removeQueued(const QString &id) { (void)takeQueued(id); }
 
-QString SessionManager::takeQueued(const QString &id)
+QVariantMap SessionManager::takeQueued(const QString &id)
 {
     QList<Queued> &q = m_queues[m_currentSession];
     for (qsizetype i = 0; i < q.size(); ++i) {
         if (q[i].id == id) {
-            const QString text = q.takeAt(i).text;
+            const Queued item = q.takeAt(i);
             saveQueues();
             emit queueChanged();
-            return text;
+            return {{"text", item.text}, {"attachments", item.attachments}};
         }
     }
     return {};
@@ -2309,14 +2309,16 @@ void SessionManager::revertTurn(int turnSeq)
     emit changesRevisionChanged();
 }
 
-QString SessionManager::rewind(int seq)
+QVariantMap SessionManager::rewind(int seq)
 {
     const QString id = m_currentSession;
     if (id.isEmpty() || seq <= 0)
         return {};
     QString text;
+    QVariantList attachments;
     for (const MessageRecord &m : m_store.messages(id))
-        if (m.seq == seq)
+        if (m.seq == seq) {
+            attachments = attachmentsOfMessage(m.content);
             for (const auto &b : m.content) {
                 const QJsonObject o = b.toObject();
                 // What the user typed: not the attached files of its @mentions.
@@ -2325,6 +2327,7 @@ QString SessionManager::rewind(int seq)
                     !o.contains(QLatin1String("skyrix_skill")))
                     text += o.value("text").toString();
             }
+        }
     if (m_runs.contains(id)) {
         interrupt(id);
         m_runs.remove(id);
@@ -2340,7 +2343,7 @@ QString SessionManager::rewind(int seq)
     emit changesRevisionChanged();
     emit runningChanged();
     emit contextChanged();
-    return text;
+    return {{"text", text}, {"attachments", attachments}};
 }
 
 // --- Demo data ---------------------------------------------------------------

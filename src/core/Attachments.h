@@ -52,6 +52,11 @@ QJsonArray withoutPictures(const QJsonArray &messages, int *replaced = nullptr);
 QVariantMap attachmentToVariant(const Attachment &a);
 Attachment attachmentFromVariant(const QVariantMap &m);
 
+// The attachments of a stored user message (its attachmentBlock()s), as attachmentToVariant()
+// gives them, for putting the message back into the composer. Copies that are gone are left out;
+// @mentions of project files are not attachments.
+QVariantList attachmentsOfMessage(const QJsonArray &content);
+
 // Rough token cost of an image block for context estimates (the API counts about
 // width*height/750; a model-sized picture is ~1.6k).
 constexpr qint64 kImageTokenEstimate = 1600;
