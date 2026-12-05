@@ -39,6 +39,7 @@ Row {
                 readonly property bool shown: root.panelOpen && Panels.panels.indexOf(modelData.panel) >= 0
                 iconName: modelData.icon
                 tooltip: busy ? qsTr("%1 · agent at work").arg(modelData.tip)
+                       : asks ? qsTr("%1 · MCP servers wait for your approval").arg(modelData.tip)
                        : !shown && Panels.minimized.indexOf(modelData.panel) >= 0 ? qsTr("%1 · minimized").arg(modelData.tip)
                        : modelData.tip
                 active: shown
@@ -51,6 +52,8 @@ Row {
                     visible: button.shown
                 }
                 readonly property bool busy: Panels.busy.indexOf(modelData.panel) >= 0
+                // The project's own MCP servers wait for approval (in the Session panel).
+                readonly property bool asks: modelData.panel === "session" && Mcp.pendingCount > 0
                 // Minimized: its content lives on (a terminal keeps running), a click brings
                 // it back where it was.
                 Rectangle {
@@ -63,6 +66,16 @@ Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 1
+                }
+                Rectangle {
+                    visible: button.asks && !button.busy
+                    width: Theme.spaceXs + Theme.spaceXxs
+                    height: width
+                    radius: width / 2
+                    color: Theme.warning
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.margins: Theme.spaceXxs
                 }
                 // An agent is working in it (e.g. driving the browser): a click shows it live.
                 SxSignalDot {

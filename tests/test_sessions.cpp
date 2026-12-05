@@ -12,6 +12,7 @@
 #include "core/SessionStore.h"
 #include "core/Skills.h"
 #include "core/UsageStore.h"
+#include "mcp/McpHost.h"
 #include "providers/ProviderRegistry.h"
 #include "providers/anthropic/AnthropicProvider.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
@@ -659,6 +660,60 @@ private slots:
         QVERIFY(QFile::exists(env.projectDir + "/out.txt"));
         QVERIFY(QFile::exists(env.projectDir + "/out2.txt")); // no second prompt
         QCOMPARE(store.messages(sm.currentSessionId()).size(), 10);
+    }
+
+    void mcpToolsJoinTheLoop()
+    {
+        // test_mcp, built next to this test, doubles as a stdio MCP server.
+        QTemporaryDir cfg;
+        QFile f(cfg.filePath("mcp.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(
+            QJsonDocument(
+                QJsonObject{
+                    {"mcpServers",
+                     QJsonObject{
+                         {"demo", QJsonObject{{"command", QCoreApplication::applicationDirPath() +
+                                                              "/test_mcp"},
+                                              {"args", QJsonArray{"--mcp-demo-server"}}}}}}})
+                .toJson());
+        f.close();
+        Env env;
+        McpHost host(nullptr, cfg.filePath("mcp.json"), {}, {});
+        env.server.enqueue(toolTurn("toolu_m", "mcp__demo__echo", {{"text", "from mcp"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        sm.setMcpHost(&host); // starts the servers of the open project
+        const QString root = QDir::cleanPath(env.projectDir);
+        QTRY_COMPARE_WITH_TIMEOUT(host.specs(root).size(), 3, 15000);
+
+        QVERIFY(sm.send("echo it"));
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.permissionRequest().isEmpty(), 5000);
+        QCOMPARE(sm.permissionRequest()["kind"].toString(), QStringLiteral("execute"));
+        QCOMPARE(sm.permissionRequest()["title"].toString(), QStringLiteral("demo · echo"));
+        sm.approve("once");
+        QVERIFY(waitIdle(sm));
+
+        bool offered = false;
+        for (const auto &t :
+             QJsonDocument::fromJson(env.server.requests()[0].body).object()["tools"].toArray())
+            offered =
+                offered || t.toObject()["name"].toString() == QLatin1String("mcp__demo__echo");
+        QVERIFY(offered);
+        SessionStore store(env.db.connectionName());
+        const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
+        QCOMPARE(msgs.size(), 4);
+        QCOMPARE(msgs[2].content[0].toObject()["content"].toString(), QStringLiteral("from mcp"));
+
+        // Plan mode: MCP tools are not offered.
+        sm.setPermission(QStringLiteral("plan"));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        QVERIFY(sm.send("plan it"));
+        QVERIFY(waitIdle(sm));
+        for (const auto &t : lastRequest(env.server)["tools"].toArray())
+            QVERIFY(!t.toObject()["name"].toString().startsWith("mcp__"));
     }
 
     void askUserQuestion()
