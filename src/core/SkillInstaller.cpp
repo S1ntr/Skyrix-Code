@@ -11,6 +11,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPromise>
@@ -278,9 +279,13 @@ void SkillInstaller::pickFolder(const std::shared_ptr<Job> &job)
         return readSkillMd(job);
     }
     if (src.skill.isEmpty()) {
-        // Several skills, none named: the user picks one.
-        for (const QString &d : std::as_const(job->skillDirs))
-            job->pkg.choices.append({d.isEmpty() ? src.repo : d.section(QLatin1Char('/'), -1), d});
+        // Several skills, none named: the user picks one (the same skill packaged twice is one).
+        const auto choices = choicesFor(job->skillDirs, src.repo);
+        if (choices.size() == 1) {
+            src.path = choices.first().second;
+            return readSkillMd(job);
+        }
+        job->pkg.choices = choices;
         return finish(job);
     }
     // By folder name first (the usual layout), then by the name inside SKILL.md.
@@ -422,6 +427,44 @@ void SkillInstaller::fetch(const SkillPackage &package, std::function<void(int, 
         }
     };
     (*next)();
+}
+
+QList<QPair<QString, QString>> SkillInstaller::choicesFor(const QStringList &skillDirs,
+                                                          const QString &repo)
+{
+    // Where a skill's own copy lives: 0 = skills/<n> or .claude|.agents/skills/<n>, 1 = the
+    // repository root or a top-level folder, 2 = anywhere else (templates, packaged copies).
+    const auto rank = [](const QString &dir) {
+        static const QRegularExpression home(
+            QStringLiteral(R"(^(?:\.(?:claude|agents)/)?skills/[^/]+$)"));
+        if (home.match(dir).hasMatch())
+            return 0;
+        return dir.count(QLatin1Char('/')) == 0 ? 1 : 2;
+    };
+    QMap<QString, QString> best; // name -> folder
+    for (const QString &d : skillDirs) {
+        const QString name = d.isEmpty() ? repo : d.section(QLatin1Char('/'), -1);
+        const QString key = normalized(name);
+        const auto it = best.find(key);
+        if (it == best.end() || rank(d) < rank(it.value()) ||
+            (rank(d) == rank(it.value()) && d.size() < it.value().size()))
+            best.insert(key, d);
+    }
+    QString repoName = normalized(repo);
+    static const QRegularExpression suffix(QStringLiteral("-(?:agent-)?skills?$"));
+    repoName.remove(suffix);
+    QList<QPair<QString, QString>> out;
+    for (auto it = best.cbegin(); it != best.cend(); ++it) {
+        const QString &d = it.value();
+        out.append({d.isEmpty() ? repo : d.section(QLatin1Char('/'), -1), d});
+    }
+    std::stable_sort(out.begin(), out.end(), [&repoName](const auto &a, const auto &b) {
+        const bool am = normalized(a.first) == repoName, bm = normalized(b.first) == repoName;
+        if (am != bm)
+            return am;
+        return a.first.compare(b.first, Qt::CaseInsensitive) < 0;
+    });
+    return out;
 }
 
 // --- Installing ----------------------------------------------------------------------

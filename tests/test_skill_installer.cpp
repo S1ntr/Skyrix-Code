@@ -37,6 +37,27 @@ class TestSkillInstaller : public QObject {
     }
 
 private slots:
+    void choicesAreOnePerSkillRepoNamedFirst()
+    {
+        // Layout of nextlevelbuilder/ui-ux-pro-max-skill: the skills in .claude/skills and the
+        // same ones packaged again in cli/assets/skills.
+        const QStringList dirs = {".claude/skills/brand", ".claude/skills/design",
+                                  ".claude/skills/ui-ux-pro-max", "cli/assets/skills/brand",
+                                  "cli/assets/skills/design"};
+        const auto c = SkillInstaller::choicesFor(dirs, "ui-ux-pro-max-skill");
+        QCOMPARE(c.size(), 3);
+        QCOMPARE(c[0].first, QStringLiteral("ui-ux-pro-max")); // named like the repository
+        QCOMPARE(c[0].second, QStringLiteral(".claude/skills/ui-ux-pro-max"));
+        QCOMPARE(c[1].first, QStringLiteral("brand"));
+        QCOMPARE(c[1].second, QStringLiteral(".claude/skills/brand")); // not the packaged copy
+        QCOMPARE(c[2].first, QStringLiteral("design"));
+        // skills/ wins over a copy elsewhere; a root SKILL.md is named after the repository.
+        const auto d = SkillInstaller::choicesFor({"examples/pdf", "skills/pdf", ""}, "docs");
+        QCOMPARE(d.size(), 2);
+        QCOMPARE(d[0].first, QStringLiteral("docs"));
+        QCOMPARE(d[1].second, QStringLiteral("skills/pdf"));
+    }
+
     void parsesLinks()
     {
         auto s = SkillSource::parse("https://skills.sh/vercel-labs/skills/find-skills");

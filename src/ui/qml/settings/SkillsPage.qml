@@ -10,6 +10,13 @@ Item {
     id: page
     property var opened: null // a skill shown with its files
     property string openedFile: "SKILL.md"
+    // A short license name as is (MIT, Apache-2.0); a sentence ("Complete terms in
+    // LICENSE.txt") means the terms ship as a file.
+    function licenseLabel(l) {
+        const t = l.trim()
+        if (t.length === 0) return ""
+        return t.length <= 24 && !/license\.|\bterms\b/i.test(t) ? t : qsTr("License file")
+    }
 
     Component.onCompleted: Skills.refresh()
 
@@ -83,14 +90,36 @@ Item {
                 }
                 // Several skills in the repository.
                 SxLabel { visible: Skills.previewState === "choose"; text: qsTr("This repository has several skills"); font.weight: Theme.fontWeightMedium }
-                Repeater {
-                    model: Skills.previewState === "choose" ? Skills.preview.choices : []
+                // At most six rows; the rest scrolls. Each shows the folder it comes from.
+                ListView {
+                    id: choiceList
+                    visible: Skills.previewState === "choose"
+                    Layout.fillWidth: true
+                    readonly property int rowH: Theme.sizeControlMd + 2
+                    Layout.preferredHeight: Math.min(count, 6.5) * rowH
+                    model: visible ? Skills.preview.choices : []
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: contentHeight > height
+                    T.ScrollBar.vertical: SxScrollBar {}
                     delegate: SidebarRow {
                         required property var modelData
-                        Layout.fillWidth: true
+                        width: choiceList.width
+                        height: choiceList.rowH
                         iconName: "sparkle"
                         text: modelData.name
                         onClicked: Skills.choose(modelData.path)
+                        SxLabel {
+                            anchors.right: parent.right
+                            anchors.rightMargin: Theme.spaceMd
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, parent.width / 2)
+                            text: modelData.path.length > 0 ? modelData.path : "/"
+                            mono: true
+                            muted: true
+                            font.pixelSize: Theme.fontSizeXs
+                            elide: Text.ElideLeft
+                        }
                     }
                 }
                 // Ready to install.
@@ -103,7 +132,7 @@ Item {
                         spacing: Theme.spaceSm
                         SxIcon { name: "sparkle"; size: Theme.sizeIconMd; color: Theme.textSecondary }
                         SxLabel { text: Skills.preview.name || ""; font.weight: Theme.fontWeightSemibold }
-                        Tag { visible: (Skills.preview.license || "").length > 0; text: Skills.preview.license || "" }
+                        Tag { visible: text.length > 0; text: page.licenseLabel(Skills.preview.license || "") }
                         Item { Layout.fillWidth: true }
                         SxButton { text: qsTr("Cancel"); variant: "ghost"; onClicked: { Skills.clearPreview(); link.text = "" } }
                         SxButton {

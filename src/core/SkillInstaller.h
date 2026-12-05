@@ -85,6 +85,11 @@ public:
     static constexpr int kParallel = 8;
     // Folder name for a skill: its name when valid, else a cleaned-up version.
     static QString folderName(const QString &name);
+    // The skills of a repository to offer (name, folder), from the folders that hold a SKILL.md:
+    // one per name (the copy in skills/, .claude/skills/ or .agents/skills/ wins over packaged
+    // copies elsewhere), the one named like the repository first, then by name.
+    static QList<QPair<QString, QString>> choicesFor(const QStringList &skillDirs,
+                                                     const QString &repo);
 
 private:
     struct Job;
