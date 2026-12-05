@@ -95,9 +95,10 @@ class TestSessions : public QObject {
 private slots:
     void initTestCase()
     {
-        // As the app does: English plural forms ("1 line" / "%n lines").
+        // As the app does in English: plural forms ("1 line" / "%n lines") and dates.
         QVERIFY(m_plurals.load(QStringLiteral(":/i18n/skyrix_en")));
         QCoreApplication::installTranslator(&m_plurals);
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
     }
 
     void transcriptBatchesText()

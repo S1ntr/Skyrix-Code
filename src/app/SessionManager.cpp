@@ -177,15 +177,15 @@ QString SessionManager::relativeTime(const QDateTime &t, const QDateTime &now)
     if (secs < 60)
         return tr("now");
     if (secs < 3600)
-        return QStringLiteral("%1m").arg(secs / 60);
+        return tr("%1m", "minutes ago, short").arg(secs / 60);
     if (secs < qint64(24) * 3600)
-        return QStringLiteral("%1h").arg(secs / 3600);
-    const QLocale en(QLocale::English);
+        return tr("%1h", "hours ago, short").arg(secs / 3600);
+    const QLocale loc; // the UI language
     if (t.date().daysTo(now.date()) < 7)
-        return en.toString(t.date(), QStringLiteral("ddd"));
+        return loc.toString(t.date(), QStringLiteral("ddd"));
     if (t.date().year() == now.date().year())
-        return en.toString(t.date(), QStringLiteral("d MMM"));
-    return en.toString(t.date(), QStringLiteral("d MMM yyyy"));
+        return loc.toString(t.date(), tr("d MMM", "date format, e.g. 5 Dec"));
+    return loc.toString(t.date(), tr("d MMM yyyy", "date format, e.g. 5 Dec 2026"));
 }
 
 QString SessionManager::readBranch(const QString &projectPath)

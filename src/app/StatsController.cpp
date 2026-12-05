@@ -59,7 +59,7 @@ QVariantMap StatsController::budgetState() const
             {"fraction", fraction},
             {"complete", complete},
             {"level", b > 0 ? budgetLevel(fraction) : 0},
-            {"month", QLocale(QLocale::English).standaloneMonthName(QDate::currentDate().month())}};
+            {"month", QLocale().standaloneMonthName(QDate::currentDate().month())}};
 }
 
 void StatsController::checkBudget()
@@ -182,7 +182,7 @@ QVariantList StatsController::daily(int days) const
     }
     const qint64 span = from.daysTo(today) + 1;
     enum { Day, Week, Month } unit = span <= 90 ? Day : span <= 730 ? Week : Month;
-    const QLocale loc(QLocale::English);
+    const QLocale loc; // the UI language (LanguageController sets the default)
     const auto rows = m_store.daily(from, today);
 
     QVariantList out;
@@ -191,15 +191,16 @@ QVariantList StatsController::daily(int days) const
     auto flush = [&](const QDate &last) {
         QString label, tick;
         if (unit == Day) {
-            label = loc.toString(bucketStart, QStringLiteral("ddd, MMM d"));
-            tick = loc.toString(bucketStart, QStringLiteral("MMM d"));
+            label = loc.toString(bucketStart, tr("ddd, MMM d", "date format, e.g. Fri, Dec 5"));
+            tick = loc.toString(bucketStart, tr("MMM d", "date format, e.g. Dec 5"));
         } else if (unit == Week) {
-            label = loc.toString(bucketStart, QStringLiteral("MMM d")) + QStringLiteral(" – ") +
-                    loc.toString(last, QStringLiteral("MMM d"));
-            tick = loc.toString(bucketStart, QStringLiteral("MMM d"));
+            label = loc.toString(bucketStart, tr("MMM d", "date format, e.g. Dec 5")) +
+                    QStringLiteral(" – ") +
+                    loc.toString(last, tr("MMM d", "date format, e.g. Dec 5"));
+            tick = loc.toString(bucketStart, tr("MMM d", "date format, e.g. Dec 5"));
         } else {
-            label = loc.toString(bucketStart, QStringLiteral("MMMM yyyy"));
-            tick = loc.toString(bucketStart, QStringLiteral("MMM yy"));
+            label = loc.toString(bucketStart, tr("MMMM yyyy", "date format, e.g. December 2026"));
+            tick = loc.toString(bucketStart, tr("MMM yy", "date format, e.g. Dec 26"));
         }
         out.append(QVariantMap{{"unit", unit == Day    ? QStringLiteral("day")
                                         : unit == Week ? QStringLiteral("week")
@@ -336,7 +337,7 @@ QVariantList StatsController::heatmap() const
     const qint64 q1 = q(0.25), q2 = q(0.5), q3 = q(0.75);
 
     QVariantList out;
-    const QLocale loc(QLocale::English); // UI language; follows app localisation later
+    const QLocale loc; // the UI language
     for (int i = 0; i < 53 * 7; ++i) {
         const QDate d = first.addDays(i);
         const bool future = d > today;
@@ -364,7 +365,7 @@ QVariantList StatsController::monthLabels() const
     const QDate first = today.addDays(-(today.dayOfWeek() - 1)).addDays(-52 * 7);
     QVariantList out;
     int lastMonth = -1;
-    const QLocale loc(QLocale::English);
+    const QLocale loc;
     for (int w = 0; w < 53; ++w) {
         const QDate d = first.addDays(w * 7);
         if (d.month() != lastMonth) {

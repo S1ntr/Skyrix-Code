@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QLibraryInfo>
+#include <QLocale>
 #include <QProcess>
 #include <QTranslator>
 #include <QWindow>
@@ -66,6 +67,8 @@ QString LanguageController::install(const QString &id)
             m_plurals = std::move(plurals);
         }
     }
+    // Dates and month names follow the UI language, not the system's.
+    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
     if (lang == QLatin1String("en") || !isKnown(lang))
         return m_active;
     auto own = std::make_unique<QTranslator>();
@@ -80,6 +83,8 @@ QString LanguageController::install(const QString &id)
         QCoreApplication::installTranslator(qt.get());
         m_qt = std::move(qt);
     }
+    if (lang == QLatin1String("cs"))
+        QLocale::setDefault(QLocale(QLocale::Czech, QLocale::Czechia));
     m_active = lang;
     return m_active;
 }

@@ -1540,7 +1540,7 @@
     </message>
     <message>
         <source>Runs without asking. Plan mode still only reads.</source>
-        <translation>Proběhne bez ptaní. Režim plánování přesto jen čte.</translation>
+        <translation>Spustí se bez ptaní. Režim plánování přesto jen čte.</translation>
     </message>
     <message>
         <source>Add rule</source>
@@ -4596,6 +4596,26 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>%n tool calls</source>
         <translation><numerusform>%n volání nástroje</numerusform><numerusform>%n volání nástrojů</numerusform><numerusform>%n volání nástrojů</numerusform></translation>
     </message>
+    <message>
+        <source>%1m</source>
+        <comment>minutes ago, short</comment>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1h</source>
+        <comment>hours ago, short</comment>
+        <translation>%1 h</translation>
+    </message>
+    <message>
+        <source>d MMM</source>
+        <comment>date format, e.g. 5 Dec</comment>
+        <translation>d. M.</translation>
+    </message>
+    <message>
+        <source>d MMM yyyy</source>
+        <comment>date format, e.g. 5 Dec 2026</comment>
+        <translation>d. M. yyyy</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SettingsIndex</name>
@@ -5226,6 +5246,26 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>No project</source>
         <translation>Žádný projekt</translation>
+    </message>
+    <message>
+        <source>ddd, MMM d</source>
+        <comment>date format, e.g. Fri, Dec 5</comment>
+        <translation>ddd d. M.</translation>
+    </message>
+    <message>
+        <source>MMM d</source>
+        <comment>date format, e.g. Dec 5</comment>
+        <translation>d. M.</translation>
+    </message>
+    <message>
+        <source>MMMM yyyy</source>
+        <comment>date format, e.g. December 2026</comment>
+        <translation>M. yyyy</translation>
+    </message>
+    <message>
+        <source>MMM yy</source>
+        <comment>date format, e.g. Dec 26</comment>
+        <translation>M/yy</translation>
     </message>
 </context>
 <context>
