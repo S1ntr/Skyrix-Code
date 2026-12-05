@@ -96,6 +96,7 @@ add_library(skyrix_core STATIC
   src/platform/DirWatcher.cpp src/platform/DirWatcher.h
   src/app/AccountsController.cpp src/app/AccountsController.h
   src/core/SettingsIndex.cpp src/core/SettingsIndex.h
+  src/core/DevServer.cpp src/core/DevServer.h
   src/app/SettingsSearchController.cpp src/app/SettingsSearchController.h
   src/tools/Tool.h
   src/tools/FileTools.cpp src/tools/FileTools.h
@@ -136,6 +137,7 @@ qt_add_qml_module(skyrix_code
     src/ui/QmlSingletons.h
     src/ui/CodeHighlighter.cpp src/ui/CodeHighlighter.h
     src/ui/TerminalView.cpp src/ui/TerminalView.h
+    src/ui/DevServerProbe.cpp src/ui/DevServerProbe.h
     src/ui/MentionHighlighter.cpp src/ui/MentionHighlighter.h
     src/ui/SvgIcon.cpp src/ui/SvgIcon.h
     src/ui/TextViewport.cpp src/ui/TextViewport.h

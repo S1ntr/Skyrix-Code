@@ -39,7 +39,8 @@ Rectangle {
 
         Frame {
             panel: "browser"; title: qsTr("Browser"); icon: "globe"
-            BrowserPanel { anchors.fill: parent }
+            headerItem: browserPanel.header
+            BrowserPanel { id: browserPanel; anchors.fill: parent }
         }
         Frame {
             id: terminalFrame

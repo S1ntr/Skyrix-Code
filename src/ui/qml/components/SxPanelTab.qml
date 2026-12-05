@@ -37,6 +37,7 @@ T.AbstractButton {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, root.maxLabelWidth)
                 text: root.text
+                textFormat: Text.PlainText // titles come from pages, files and shells
                 elide: Text.ElideRight
                 font.pixelSize: Theme.fontSizeSm
                 font.weight: root.current ? Theme.fontWeightMedium : Theme.fontWeightRegular
