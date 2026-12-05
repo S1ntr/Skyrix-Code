@@ -45,7 +45,7 @@ class BackgroundProcesses : public QObject, public IBackgroundProcesses {
     Q_OBJECT
 public:
     static constexpr int kMaxPerSession = 8;
-    static constexpr qsizetype kMaxBuffer = 1024 * 1024; // older output is dropped
+    static constexpr qsizetype kMaxBuffer = qsizetype(1024) * 1024; // older output is dropped
 
     explicit BackgroundProcesses(QObject *parent = nullptr);
     ~BackgroundProcesses() override;

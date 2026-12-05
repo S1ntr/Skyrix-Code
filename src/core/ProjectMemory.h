@@ -14,8 +14,8 @@ struct MemoryFile {
 };
 
 struct MemoryLimits {
-    qint64 perFile = 32 * 1024;
-    qint64 total = 64 * 1024;
+    qint64 perFile = qint64(32) * 1024;
+    qint64 total = qint64(64) * 1024;
 };
 
 // The files that exist, in that order; a file with the same content as an earlier one
