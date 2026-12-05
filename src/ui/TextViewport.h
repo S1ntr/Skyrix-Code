@@ -2,6 +2,7 @@
 
 #include <QPointer>
 #include <QQuickItem>
+#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -22,8 +23,15 @@ class TextViewport : public QObject {
     // once at its first row), and the number of lines (for the gutter's width).
     Q_PROPERTY(QVariantList lines READ lines NOTIFY linesChanged)
     Q_PROPERTY(int lineCount READ lineCount NOTIFY lineCountChanged)
+    // A long text being put in piece by piece (load()).
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
+    // Replaces the text edit's text without freezing the UI: the first screen at once, the rest
+    // in pieces of a few milliseconds per frame (only new lines are laid out, never the whole
+    // file again). Undo starts empty afterwards. A new load() or setting the text cancels it.
+    Q_INVOKABLE void load(const QString &text);
+    bool loading() const { return m_loadTimer != nullptr; }
     using QObject::QObject;
     QQuickItem *text() const { return m_text; }
     void setText(QQuickItem *text);
@@ -37,6 +45,8 @@ signals:
     void changed();
     void linesChanged();
     void lineCountChanged();
+    void loadingChanged();
+    void loaded(); // the whole text of the last load() is in
 
 private slots:
     void refresh();
@@ -50,6 +60,11 @@ private:
     int m_lineCount = 0;
     bool m_linesQueued = false;
     void queueLines();
+    void loadStep();
+    void finishLoad();
+    QString m_pending; // what load() still has to put in
+    qsizetype m_pendingAt = 0;
+    QTimer *m_loadTimer = nullptr;
 };
 
 } // namespace skyrix::qml

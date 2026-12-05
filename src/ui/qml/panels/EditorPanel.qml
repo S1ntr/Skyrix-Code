@@ -64,16 +64,37 @@ Item {
     // Text arrives from C++ only on open/switch/reload; typing goes back via edit().
     property bool loading: false
     property string loadedPath: ""
+    // A very long file goes in at the width it ends up with (the first file widens the panel)
+    // and piece by piece (TextViewport.load): laying out thousands of wrapped lines at once,
+    // twice, froze the UI for a moment.
+    property bool pending: false
+    readonly property int bigLines: 2000
+    function loadText() {
+        root.pending = false
+        rewrap.stop()
+        flick.parent.applyTextSpace()
+        root.loading = true // until the whole text is in: no edit() for the pieces
+        root.loadedPath = Editor.path
+        viewport.load(Editor.text)
+        area.cursorPosition = 0
+        flick.contentX = 0
+        flick.contentY = 0
+    }
+    Timer { id: settle; interval: 60; onTriggered: root.loadText() }
+    Connections {
+        target: viewport
+        function onLoaded() { root.loading = false }
+    }
     Connections {
         target: Editor
         function onTextReloaded() {
-            root.loading = true
-            area.text = Editor.text
-            root.loadedPath = Editor.path
-            root.loading = false
-            area.cursorPosition = 0
-            flick.contentX = 0
-            flick.contentY = 0
+            let lines = 0
+            const text = Editor.text // once: every read copies the whole file from C++
+            for (let i = text.indexOf("\n"); i >= 0 && lines < root.bigLines; i = text.indexOf("\n", i + 1))
+                ++lines
+            if (lines < root.bigLines) { settle.stop(); root.loadText(); return }
+            root.pending = true
+            settle.restart()
         }
         function onCurrentChanged() { root.preview = Editor.markdown && root.preview }
         // A search result: the line in view, the cursor on it.
@@ -192,8 +213,10 @@ Item {
             readonly property real textSpace: width - gutter.width
             function applyTextSpace() { flick.width = textSpace }
             onTextSpaceChanged: {
+                // A long file waiting for its first layout takes the width when the panel settles.
+                if (root.pending) { settle.restart(); return }
                 // Set outside this change (the text's width feeds back into the line numbers).
-                if (viewport.lineCount < 2000) { rewrap.stop(); Qt.callLater(applyTextSpace) }
+                if (viewport.lineCount < root.bigLines) { rewrap.stop(); Qt.callLater(applyTextSpace) }
                 else rewrap.restart()
             }
             Timer { id: rewrap; interval: 120; onTriggered: flick.parent.applyTextSpace() }
@@ -231,7 +254,8 @@ Item {
                     bottomPadding: 0
                     leftPadding: Theme.spaceSm
                     rightPadding: Theme.spaceXl
-                    readOnly: Editor.readOnly
+                    // No typing while a long file is still coming in (or the previous one is shown).
+                    readOnly: Editor.readOnly || root.pending || viewport.loading
                     wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
                     selectByMouse: true
                     persistentSelection: true

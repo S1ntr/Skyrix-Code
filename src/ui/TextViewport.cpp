@@ -1,8 +1,10 @@
 #include "ui/TextViewport.h"
 
 #include <QAbstractTextDocumentLayout>
+#include <QElapsedTimer>
 #include <QQuickTextDocument>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QTimer>
 #include <QtQuick/private/qquicktextedit_p_p.h>
@@ -16,6 +18,8 @@ void TextViewport::setText(QQuickItem *text)
     if (text == m_text)
         return;
     disconnect(m_doc);
+    if (loading())
+        finishLoad(); // the text it was filling is gone
     m_text = text;
     if (auto *edit = qobject_cast<QQuickTextEdit *>(text))
         if (QTextDocument *doc = edit->textDocument()->textDocument())
@@ -69,6 +73,86 @@ void TextViewport::updateLines()
         m_lines = out;
         emit linesChanged();
     }
+}
+
+namespace {
+constexpr qsizetype kPieceChars = 16 * 1024; // ~200 lines of code
+constexpr qint64 kStepBudgetMs = 6;          // of a 16 ms frame
+
+// Where a piece starting at `from` ends: at a line break at least kPieceChars on, before
+// its "\r\n" as a whole (split in two, it would make an extra empty line). Else the end.
+qsizetype pieceEnd(const QString &text, qsizetype from)
+{
+    const qsizetype nl = text.indexOf(QLatin1Char('\n'), from + kPieceChars);
+    if (nl < 0)
+        return text.size();
+    return nl > from && text.at(nl - 1) == QLatin1Char('\r') ? nl - 1 : nl;
+}
+} // namespace
+
+void TextViewport::load(const QString &text)
+{
+    auto *edit = qobject_cast<QQuickTextEdit *>(m_text.data());
+    QTextDocument *doc = edit ? edit->textDocument()->textDocument() : nullptr;
+    if (!doc)
+        return;
+    const bool wasLoading = loading();
+    delete m_loadTimer;
+    m_loadTimer = nullptr;
+    doc->setUndoRedoEnabled(false); // loading is not an edit to undo
+    // The first piece ends at a line break, so every later piece starts with one.
+    const qsizetype first = text.size() > 2 * kPieceChars ? pieceEnd(text, 0) : text.size();
+    edit->setText(text.left(first));
+    if (first >= text.size()) {
+        m_pending.clear();
+        doc->setUndoRedoEnabled(true);
+        if (wasLoading)
+            emit loadingChanged();
+        emit loaded();
+        return;
+    }
+    m_pending = text;
+    m_pendingAt = first;
+    m_loadTimer = new QTimer(this);
+    m_loadTimer->setInterval(4); // a frame gets drawn between the pieces
+    connect(m_loadTimer, &QTimer::timeout, this, &TextViewport::loadStep);
+    m_loadTimer->start();
+    if (!wasLoading)
+        emit loadingChanged();
+}
+
+void TextViewport::loadStep()
+{
+    auto *edit = qobject_cast<QQuickTextEdit *>(m_text.data());
+    QTextDocument *doc = edit ? edit->textDocument()->textDocument() : nullptr;
+    if (!doc) {
+        finishLoad();
+        return;
+    }
+    QElapsedTimer spent;
+    spent.start();
+    QTextCursor end(doc);
+    while (m_pendingAt < m_pending.size() && spent.elapsed() < kStepBudgetMs) {
+        const qsizetype stop = pieceEnd(m_pending, m_pendingAt);
+        end.movePosition(QTextCursor::End);
+        end.insertText(m_pending.mid(m_pendingAt, stop - m_pendingAt));
+        m_pendingAt = stop;
+    }
+    if (m_pendingAt >= m_pending.size())
+        finishLoad();
+}
+
+void TextViewport::finishLoad()
+{
+    delete m_loadTimer;
+    m_loadTimer = nullptr;
+    m_pending.clear();
+    m_pendingAt = 0;
+    if (auto *edit = qobject_cast<QQuickTextEdit *>(m_text.data()))
+        if (QTextDocument *doc = edit->textDocument()->textDocument())
+            doc->setUndoRedoEnabled(true);
+    emit loadingChanged();
+    emit loaded();
 }
 
 void TextViewport::setFlickable(QQuickItem *flickable)
