@@ -206,6 +206,7 @@ ApplicationWindow {
             case "theme.dark": win.setTheme("dark"); break
             case "theme.light": win.setTheme("light"); break
             case "theme.highContrast": win.setTheme("highContrast"); break
+            case "session.compact": if (!Sessions.compact()) toasts.show(qsTr("Nothing to compact in this session"), "info"); break
             case "app.newSession": if (Workspace.currentProject) Workspace.newSession(Workspace.currentProjectId); break
             case "app.settings": settings.openPage("appearance"); break
             case "app.statusBar": settings.openPage("statusbar"); break
