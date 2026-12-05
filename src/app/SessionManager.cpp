@@ -1213,6 +1213,10 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     const QString before = run.status;
     using T = AgentEvent::Type;
     switch (e.type) {
+    case T::MessageStart:
+        if (!e.model.isEmpty())
+            run.servedModel = e.model;
+        break;
     case T::BlockStart:
         if (e.blockKind == QLatin1String("text")) {
             TranscriptModel::Item a{QStringLiteral("assistant")};
@@ -1300,7 +1304,8 @@ void SessionManager::recordUsage(const QString &sessionId, const Run &run)
     UsageRecord r;
     r.at = QDateTime::currentDateTime();
     r.provider = run.provider;
-    r.model = run.model;
+    // Usage names the model that answered ("claude-opus-5-5"), not the alias asked for.
+    r.model = run.servedModel.isEmpty() ? run.model : run.servedModel;
     if (const auto s = m_store.session(sessionId))
         if (const auto p = project(s->projectId))
             r.project = p->path;
