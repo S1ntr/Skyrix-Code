@@ -197,8 +197,8 @@ private slots:
         r = wait(shell.start({{"command", chatty}, {"background", true}}, ctx(), this));
         const QString chattyId = r.meta.section(' ', 1);
         QString seen;
-        QTRY_VERIFY_WITH_TIMEOUT((seen += bg.read(chattyId, "s1").value_or("")).contains("127.0.0.1"),
-                                 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (seen += bg.read(chattyId, "s1").value_or("")).contains("127.0.0.1"), 10000);
         QVERIFY2(bg.read(chattyId, "s1")->contains("still running"), qPrintable(seen));
         QVERIFY(bg.kill(chattyId, "s1"));
 
@@ -212,11 +212,14 @@ private slots:
         r = wait(killer.start({{"id", "bg3"}}, ctx(), this));
         QVERIFY(!r.isError);
         QVERIFY(!bg.list("s1")[2].running);
+        QVERIFY(bg.list("s1")[2].stopped);
+        QVERIFY(bg.read("bg3", "s1")->contains("[stopped]"));
         QVERIFY(wait(killer.start({{"id", "bg9"}}, ctx(), this)).isError);
 
         // A session's processes end with it.
         r = wait(shell.start({{"command", cmd}, {"background", true}}, ctx(), this));
         QCOMPARE(bg.list("s1").size(), 4);
+        QCOMPARE(bg.list("s1").last().id, QString("bg4")); // in the order they started
         bg.killSession("s1");
         QVERIFY(bg.list("s1").isEmpty());
     }

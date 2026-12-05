@@ -46,6 +46,9 @@ class SessionManager : public QObject {
     // Messages written while the agent works: [{id, text}], oldest first. They are
     // sent one by one as turns finish; a stopped or failed turn pauses the queue.
     Q_PROPERTY(QVariantList queue READ queue NOTIFY queueChanged)
+    // Commands the agent runs in the background in the current session:
+    // [{id, command, running, exitCode, startedAt}] (newest first).
+    Q_PROPERTY(QVariantList backgroundCommands READ backgroundCommands NOTIFY backgroundChanged)
     // A tool call waiting for the user's decision in the current session, or empty:
     // {id, tool, title, preview, kind: read|edit|execute, outside: bool}.
     Q_PROPERTY(QVariantMap permissionRequest READ permissionRequest NOTIFY permissionChanged)
@@ -77,6 +80,7 @@ public:
     QString status() const;
     bool canRetry() const;
     QVariantList queue() const;
+    QVariantList backgroundCommands() const;
     QVariantMap permissionRequest() const;
     QVariantMap question() const;
     qint64 contextTokens() const;
@@ -97,6 +101,8 @@ public:
     Q_INVOKABLE void newSession(const QString &projectId);
     Q_INVOKABLE void openSession(const QString &id);
     Q_INVOKABLE void deleteSession(const QString &id);
+    // Stops a background command of the current session.
+    Q_INVOKABLE void stopBackground(const QString &id);
     // A title of the user's (empty = keep the current one).
     Q_INVOKABLE void renameSession(const QString &id, const QString &title);
     // Projects with the sessions whose title matches `query` (fuzzy) or whose messages
@@ -185,6 +191,7 @@ signals:
     void currentChanged();
     void runningChanged();
     void queueChanged();
+    void backgroundChanged();
     void runSettingsChanged();
     void permissionChanged();
     void questionChanged();

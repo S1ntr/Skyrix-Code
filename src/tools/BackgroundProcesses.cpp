@@ -25,6 +25,7 @@ void BackgroundProcesses::stop(Proc &p)
     p.tree->kill();
     p.process->waitForFinished(2000);
     p.info.running = false;
+    p.info.stopped = true;
 }
 
 QString BackgroundProcesses::start(const QString &command, const QString &cwd,
@@ -40,7 +41,7 @@ QString BackgroundProcesses::start(const QString &command, const QString &cwd,
     }
     const QString id = QStringLiteral("bg%1").arg(m_next++);
     Proc &p = m_procs[id];
-    p.info = {id, sessionId, command, true, 0, QDateTime::currentDateTime()};
+    p.info = {id, sessionId, command, true, false, 0, QDateTime::currentDateTime()};
     p.process = std::make_unique<QProcess>();
     p.tree = std::make_unique<ProcessTree>();
     QProcess *proc = p.process.get();
@@ -94,8 +95,9 @@ std::optional<QString> BackgroundProcesses::read(const QString &id, const QStrin
     p.dropped = 0;
     if (out.isEmpty())
         out = tr("(no new output)");
-    const QString status =
-        p.info.running ? tr("[still running]") : tr("[exited with code %1]").arg(p.info.exitCode);
+    const QString status = p.info.running   ? tr("[still running]")
+                           : p.info.stopped ? tr("[stopped]")
+                                            : tr("[exited with code %1]").arg(p.info.exitCode);
     return out + QLatin1Char('\n') + status;
 }
 
@@ -133,6 +135,10 @@ QList<IBackgroundProcesses::Info> BackgroundProcesses::list(const QString &sessi
     for (const auto &[id, p] : m_procs)
         if (sessionId.isEmpty() || p.info.sessionId == sessionId)
             out.append(p.info);
+    // In the order they started (ids sort as text: bg10 before bg2).
+    std::stable_sort(out.begin(), out.end(), [](const Info &a, const Info &b) {
+        return a.id.mid(2).toInt() < b.id.mid(2).toInt();
+    });
     return out;
 }
 

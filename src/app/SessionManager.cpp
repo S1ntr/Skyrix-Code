@@ -112,6 +112,8 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     m_clock.setInterval(60 * 1000);
     connect(&m_clock, &QTimer::timeout, this, &SessionManager::rebuildProjects);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::backgroundChanged);
+    connect(&m_background, &BackgroundProcesses::changed, this, &SessionManager::backgroundChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::questionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
@@ -892,6 +894,23 @@ int SessionManager::lastUserTurnSeq(const QString &sessionId) const
     }
     return 0;
 }
+
+QVariantList SessionManager::backgroundCommands() const
+{
+    QVariantList out;
+    if (m_currentSession.isEmpty())
+        return out;
+    for (const auto &i : m_background.list(m_currentSession))
+        out.prepend(QVariantMap{{"id", i.id},
+                                {"command", i.command},
+                                {"running", i.running},
+                                {"stopped", i.stopped},
+                                {"exitCode", i.exitCode},
+                                {"startedAt", i.startedAt.toMSecsSinceEpoch()}});
+    return out;
+}
+
+void SessionManager::stopBackground(const QString &id) { m_background.kill(id, m_currentSession); }
 
 QVariantList SessionManager::queue() const
 {
@@ -2085,6 +2104,14 @@ void SessionManager::seedDemo()
     m_runs.insert(live, run);
     m_queues[live] = {{newId(), QStringLiteral("Also add a unit test for an unknown model id.")},
                       {newId(), QStringLiteral("Then update the handoff doc.")}};
+    // Background commands: one finished, one still running (ends with the app).
+#ifdef Q_OS_WIN
+    m_background.start(QStringLiteral("Write-Output 'built'"), QDir::tempPath(), live, nullptr);
+    m_background.start(QStringLiteral("ping -n 600 127.0.0.1"), QDir::tempPath(), live, nullptr);
+#else
+    m_background.start(QStringLiteral("echo built"), QDir::tempPath(), live, nullptr);
+    m_background.start(QStringLiteral("sleep 600"), QDir::tempPath(), live, nullptr);
+#endif
 
     // Tool calls, one of them waiting for approval.
     const QString tools = QStringLiteral("s-pty");
