@@ -632,12 +632,16 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
         arguments(run, cliSession, resume, bridge && prompts ? bridge->configFile() : QString());
     if (bridge && !prompts) // only the Skyrix tools: the server, no permission prompts
         args << QStringLiteral("--mcp-config") << bridge->configFile();
-    if (bridge && !request.hostTools.isEmpty()) {
-        QStringList allowed;
+    // The user's rules, and the Skyrix tools without a prompt.
+    QStringList allowed = request.allowedTools;
+    if (bridge)
         for (const ToolSpec &t : request.hostTools)
             allowed << PermissionBridge::hostToolName(t.name);
+    if (!allowed.isEmpty())
         args << QStringLiteral("--allowedTools") << allowed.join(QLatin1Char(','));
-    }
+    if (!request.disallowedTools.isEmpty())
+        args << QStringLiteral("--disallowedTools")
+             << request.disallowedTools.join(QLatin1Char(','));
     // Skyrix's skills as a plugin (official --plugin-dir; Claude Code reads the
     // project's own .claude/skills itself).
     if (m_pluginDir)

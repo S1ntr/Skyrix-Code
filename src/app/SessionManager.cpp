@@ -140,6 +140,9 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::questionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::todosChanged);
+    m_permissions.setRules(PermissionService::rulesFromJson(
+        QJsonDocument::fromJson(m_store.setting(QStringLiteral("permissions.rules")).toUtf8())
+            .array()));
     installTodoTool();
     installSideTools();
     installBrowserTools();
@@ -1297,8 +1300,10 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
                 !skills.isEmpty())
                 req.system += QStringLiteral("\n\n") + skills;
     }
-    // An official CLI gets the side chat's message tool from Skyrix (MCP bridge).
+    // An official CLI gets the user's rules and the side chat's message tool (MCP bridge).
     if (cliTools) {
+        req.allowedTools = cliRules(m_permissions.rules(), QStringLiteral("allow"));
+        req.disallowedTools = cliRules(m_permissions.rules(), QStringLiteral("deny"));
         const QString relayName = side ? QStringLiteral("send_to_main")
                                   : !sideIdOf(sessionId).isEmpty()
                                       ? QStringLiteral("send_to_side_chat")
@@ -1647,9 +1652,18 @@ void SessionManager::nextTool(const QString &sessionId)
         runTool(sessionId);
         return;
     case PermissionService::Decision::Deny:
-        finishTool(sessionId, {tr("Not allowed in Plan mode: only reading tools are available. "
-                                  "Describe the change in your plan instead."),
-                               true, tr("blocked")});
+        if (const auto *rule =
+                m_permissions.matchingRule(QStringLiteral("deny"), *tool, call.input, run.ctx))
+            finishTool(sessionId,
+                       {tr("Blocked by the user's permission rule (deny %1 \"%2\"). Do not try "
+                           "another way to do the same; tell the user what you needed instead.")
+                            .arg(rule->tool,
+                                 rule->pattern.isEmpty() ? QStringLiteral("*") : rule->pattern),
+                        true, tr("blocked")});
+        else
+            finishTool(sessionId, {tr("Not allowed in Plan mode: only reading tools are available. "
+                                      "Describe the change in your plan instead."),
+                                   true, tr("blocked")});
         return;
     case PermissionService::Decision::Ask:
         run.awaitingApproval = true;
@@ -2188,6 +2202,12 @@ void SessionManager::seedDemo()
         m_store.appendMessage(m);
     };
     const QString s = QStringLiteral("s-tokens");
+    // Permission rules as a user would write them.
+    setPermissionRules(
+        {QVariantMap{{"action", "deny"}, {"tool", "shell"}, {"pattern", "rm -rf*"}},
+         QVariantMap{{"action", "deny"}, {"tool", "read"}, {"pattern", ".env*"}},
+         QVariantMap{{"action", "allow"}, {"tool", "shell"}, {"pattern", "npm test*"}},
+         QVariantMap{{"action", "allow"}, {"tool", "edit"}, {"pattern", "src/*"}}});
     // A side chat on another model, asked while the main agent worked.
     {
         SessionRecord side;

@@ -178,6 +178,7 @@ ApplicationWindow {
         else if (startupOverlay.indexOf("providers:") === 0) { settings.openPage("providers"); devTimer.start() }
         else if (startupOverlay === "statistics") settings.openPage("statistics")
         else if (startupOverlay === "mcp") settings.openPage("mcp")
+        else if (startupOverlay === "permissions") settings.openPage("permissions")
         else if (startupOverlay.indexOf("mcp:") === 0) { settings.openPage("mcp"); devTimer.start() }
         else if (startupOverlay === "accounts") settings.openPage("subscriptions")
         else if (startupOverlay === "search") settings.openPage("search")

@@ -417,6 +417,41 @@ private slots:
             D::Ask);
     }
 
+    void permissionRules()
+    {
+        auto reg = ToolRegistry::createDefault();
+        PermissionService p;
+        using D = PermissionService::Decision;
+        ITool *edit = reg->find("edit_file");
+        ITool *shell = reg->find("shell");
+        ITool *fetch = reg->find("web_fetch");
+        const QJsonArray json{
+            QJsonObject{{"action", "deny"}, {"tool", "shell"}, {"pattern", "rm -rf*"}},
+            QJsonObject{{"action", "allow"}, {"tool", "shell"}, {"pattern", "npm test*"}},
+            QJsonObject{{"action", "allow"}, {"tool", "edit"}, {"pattern", "src/*"}},
+            QJsonObject{{"action", "deny"}, {"tool", "web"}, {"pattern", "*.tracker.io"}},
+            QJsonObject{{"action", "maybe"}, {"tool", "shell"}}}; // not a rule
+        p.setRules(PermissionService::rulesFromJson(json));
+        QCOMPARE(p.rules().size(), 4);
+        QCOMPARE(PermissionService::rulesFromJson(PermissionService::rulesToJson(p.rules())),
+                 p.rules());
+
+        // Deny wins in every mode, Full auto included.
+        QCOMPARE(p.decide("s", *shell, {{"command", "rm -rf build"}}, ctx(), "full"), D::Deny);
+        QCOMPARE(p.decide("s", *fetch, {{"url", "https://a.tracker.io/x"}}, ctx(), "auto"),
+                 D::Deny);
+        // Allow runs it without asking (the pattern spans the whole command).
+        QCOMPARE(p.decide("s", *shell, {{"command", "npm test -- --watch"}}, ctx(), "ask"),
+                 D::Allow);
+        QCOMPARE(p.decide("s", *shell, {{"command", "npm install"}}, ctx(), "ask"), D::Ask);
+        // Files: every path of the call, relative to the project root.
+        QCOMPARE(p.decide("s", *edit, {{"path", "src/a/b.cpp"}}, ctx(), "ask"), D::Allow);
+        QCOMPARE(p.decide("s", *edit, {{"path", "docs/a.md"}}, ctx(), "ask"), D::Ask);
+        // Plan mode still changes nothing.
+        QCOMPARE(p.decide("s", *edit, {{"path", "src/a.cpp"}}, ctx(), "plan"), D::Deny);
+        QVERIFY(p.matchingRule("deny", *shell, {{"command", "RM -RF /"}}, ctx())); // any case
+    }
+
     void permissions()
     {
         auto reg = ToolRegistry::createDefault();

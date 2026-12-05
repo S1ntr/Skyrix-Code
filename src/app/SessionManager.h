@@ -77,6 +77,9 @@ class SessionManager : public QObject {
     // Its own model; it knows the main conversation and only reads.
     Q_PROPERTY(QVariantMap side READ side NOTIFY sideChanged)
     Q_PROPERTY(QAbstractItemModel *sideTranscript READ sideTranscript NOTIFY sideChanged)
+    // Settings → Permissions: [{action: allow|deny, tool, pattern}] (PermissionService).
+    Q_PROPERTY(QVariantList permissionRules READ permissionRules WRITE setPermissionRules NOTIFY
+                   permissionRulesChanged)
     // Bumped when files are reverted, so change cards re-read turnChanges().
     Q_PROPERTY(int changesRevision READ changesRevision NOTIFY changesRevisionChanged)
     // Run settings of the current session (a new session takes the last used ones).
@@ -170,6 +173,11 @@ public:
     // Asks the session's source what fills its context (contextInfo.detail); cheap to call
     // often: only when something changed since the last answer and none is pending.
     Q_INVOKABLE void refreshContextDetail();
+    QVariantList permissionRules() const;
+    void setPermissionRules(const QVariantList &rules);
+    // The rules as Claude Code's --allowedTools / --disallowedTools entries (those it can
+    // express: commands by prefix, file paths, sites).
+    static QStringList cliRules(const QList<PermissionService::Rule> &rules, const QString &action);
 
     // Side chat (SessionSide.cpp). openSide() creates it for the current session if needed.
     QVariantMap side() const;
@@ -239,6 +247,7 @@ signals:
     void contextChanged();
     void changesRevisionChanged();
     void sideChanged();
+    void permissionRulesChanged();
     void sideRequested(); // /sidechat: the UI shows the side chat
 
 private:

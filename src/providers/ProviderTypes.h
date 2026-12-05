@@ -72,6 +72,9 @@ struct ChatRequest {
     // For CLI model sources: Skyrix tools the CLI may call (over Skyrix's MCP bridge, as
     // mcp__skyrix__<name>, allowed without a prompt) and how they run; `reply(text, isError)`.
     QList<ToolSpec> hostTools;
+    // For CLI model sources: the user's permission rules in the CLI's own terms.
+    QStringList allowedTools;
+    QStringList disallowedTools;
     std::function<void(const QString &name, const QJsonObject &input,
                        std::function<void(const QString &, bool)> reply)>
         runHostTool;

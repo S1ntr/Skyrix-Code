@@ -10,6 +10,7 @@
 #include "app/TranscriptModel.h"
 #include "core/Attachments.h"
 #include "core/Database.h"
+#include "core/PermissionService.h"
 #include "core/SessionStore.h"
 #include "core/Skills.h"
 #include "core/UsageStore.h"
@@ -160,6 +161,31 @@ private slots:
             QVERIFY(!store.session("s1"));
             QCOMPARE(store.messages("s1").size(), 0);
         }
+    }
+
+    void permissionRulesPersistAndReachClaudeCode()
+    {
+        using R = PermissionService::Rule;
+        const QList<R> rules{{"allow", "shell", "npm test*"},
+                             {"deny", "shell", "rm -rf*"},
+                             {"allow", "edit", "src/*"},
+                             {"deny", "web", "ads.example.com"},
+                             {"deny", "shell", "a*b*"}, // not expressible: left out
+                             {"allow", "read", ""}};
+        QCOMPARE(SessionManager::cliRules(rules, "allow"),
+                 QStringList({"Bash(npm test:*)", "Edit(src/**)", "Write(src/**)", "Read"}));
+        QCOMPARE(SessionManager::cliRules(rules, "deny"),
+                 QStringList({"Bash(rm -rf:*)", "WebFetch(domain:ads.example.com)"}));
+
+        Env env;
+        {
+            SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+            sm.setPermissionRules(
+                {QVariantMap{{"action", "deny"}, {"tool", "shell"}, {"pattern", "rm*"}}});
+            QCOMPARE(sm.permissionRules().size(), 1);
+        }
+        SessionManager again(env.db.connectionName(), &env.registry, &env.stats);
+        QCOMPARE(again.permissionRules().first().toMap()["pattern"].toString(), QString("rm*"));
     }
 
     void sideChatKnowsTheMainSessionAndOnlyReads()

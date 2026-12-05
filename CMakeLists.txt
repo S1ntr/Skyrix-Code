@@ -74,6 +74,7 @@ add_library(skyrix_core STATIC
   src/app/SessionManager.cpp src/app/SessionManager.h
   src/app/SessionCompact.cpp
   src/app/SessionSide.cpp
+  src/app/SessionRules.cpp
   src/app/SessionTodos.cpp
   src/app/SessionBrowser.cpp
   src/app/SessionMcp.cpp
@@ -200,6 +201,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/AccountsPage.qml
     src/ui/qml/settings/SkillsPage.qml
     src/ui/qml/settings/McpPage.qml
+    src/ui/qml/settings/PermissionsPage.qml
     src/ui/qml/chat/MarkdownView.qml
     src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml

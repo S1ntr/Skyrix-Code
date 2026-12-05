@@ -138,6 +138,7 @@ T.Dialog {
         { id: "search",        label: qsTr("Web search"),    icon: "globe" },
         { id: "skills",        label: qsTr("Skills"),        icon: "sparkle" },
         { id: "mcp",           label: qsTr("MCP servers"),   icon: "plug" },
+        { id: "permissions",   label: qsTr("Permissions"),   icon: "shield" },
         { id: "statusbar",     label: qsTr("Status bar"),    icon: "panel-bottom" },
         { id: "statistics",    label: qsTr("Usage"),         icon: "chart" }
     ]
@@ -248,6 +249,7 @@ T.Dialog {
                                : root.page === "search" ? searchPage
                                : root.page === "skills" ? skillsPage
                                : root.page === "mcp" ? mcpPage
+                               : root.page === "permissions" ? permissionsPage
                                : root.page === "statistics" ? statisticsPage : subscriptionsPage
             }
             // The found option: a soft tonal box with a signal edge that fades out.
@@ -598,6 +600,7 @@ T.Dialog {
     Component { id: searchPage; ProvidersPage { kind: "search" } }
     Component { id: skillsPage; SkillsPage {} }
     Component { id: mcpPage; McpPage {} }
+    Component { id: permissionsPage; PermissionsPage {} }
     Component { id: statisticsPage; StatisticsPage {} }
     Component { id: subscriptionsPage; AccountsPage {} }
 }
