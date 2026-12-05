@@ -109,6 +109,7 @@ add_library(skyrix_core STATIC
   src/core/TerminalText.cpp src/core/TerminalText.h
   src/core/Mentions.cpp src/core/Mentions.h
   src/core/ProjectMemory.cpp src/core/ProjectMemory.h
+  src/core/AppHome.cpp src/core/AppHome.h
   src/core/SlashCommands.cpp src/core/SlashCommands.h
   src/core/ModelNames.cpp src/core/ModelNames.h
   src/core/ToolLabels.cpp src/core/ToolLabels.h

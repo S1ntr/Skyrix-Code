@@ -38,6 +38,7 @@
 #include "app/SettingsSearchController.h"
 #include "app/SkillsController.h"
 #include "app/StatsController.h"
+#include "core/AppHome.h"
 #include "core/Database.h"
 #include "core/FileIndex.h"
 #include "core/PanelLayout.h"
@@ -184,7 +185,14 @@ int main(int argc, char *argv[])
 
     QString settingsFile = parser.value(settingsOpt);
     if (settingsFile.isEmpty()) {
-        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        // Everything of the user's lives in ~/.skyrix-code; older versions kept it in the OS
+        // app-config folder and move over once.
+        QString why;
+        const QString dir = skyrix::migrateAppHome(
+            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
+            skyrix::appHomeDir(), &why);
+        if (!why.isEmpty())
+            qWarning("Settings stay in %s for now: %s", qPrintable(dir), qPrintable(why));
         QDir().mkpath(dir);
         settingsFile = dir + QStringLiteral("/layout.ini");
     }
