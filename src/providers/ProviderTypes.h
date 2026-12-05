@@ -69,6 +69,9 @@ struct ChatRequest {
     QString permissionMode;
     // For CLI model sources: added to the CLI's own system prompt (it ignores `system`).
     QString appendSystem;
+    // For CLI model sources: extra subagent definitions (Claude Code's --agents JSON object),
+    // empty when none.
+    QByteArray agentsJson;
     // For CLI model sources: Skyrix tools the CLI may call (over Skyrix's MCP bridge, as
     // mcp__skyrix__<name>, allowed without a prompt) and how they run; `reply(text, isError)`.
     QList<ToolSpec> hostTools;

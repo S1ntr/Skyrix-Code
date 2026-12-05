@@ -16,6 +16,8 @@ namespace skyrix {
 
 namespace {
 
+constexpr int kCountedNewFiles = 40;
+
 // Lines of a new (untracked) file, read only when it is small.
 int lineCount(const QString &path)
 {
@@ -41,14 +43,18 @@ void SessionManager::refreshProjectInfo()
     }
     const QString root = currentProjectPath();
     if (root.isEmpty()) {
-        m_projectInfo = {};
-        emit projectInfoChanged();
+        if (!m_projectInfo.isEmpty()) {
+            m_projectInfo = {};
+            emit projectInfoChanged();
+        }
         return;
     }
+    const QString native = QDir::toNativeSeparators(root);
     // What needs no process: the folder and the memory files.
+    // The same project keeps its git fields until git answers again (no flicker).
     QVariantMap info =
-        m_projectInfo.value("path").toString() == root ? m_projectInfo : QVariantMap();
-    info.insert("path", QDir::toNativeSeparators(root));
+        m_projectInfo.value("path").toString() == native ? m_projectInfo : QVariantMap();
+    info.insert("path", native);
     info.insert("name", QFileInfo(root).fileName());
     QVariantList memory;
     for (const MemoryFile &m : loadProjectMemory(root))
@@ -57,8 +63,10 @@ void SessionManager::refreshProjectInfo()
                                   {"bytes", m.content.toUtf8().size()},
                                   {"cut", m.cut}});
     info.insert("memory", memory);
-    m_projectInfo = info;
-    emit projectInfoChanged();
+    if (info != m_projectInfo) { // views rebuild their rows on every change
+        m_projectInfo = info;
+        emit projectInfoChanged();
+    }
 
     if (m_gitProbe) // one at a time; the latest answer wins
         return;
@@ -80,8 +88,10 @@ void SessionManager::refreshProjectInfo()
             }
             QVariantList files;
             int added = 0, removed = 0;
+            int counted = 0; // new files are read to count their lines: a few, small ones
             for (GitFileChange &f : s.files) {
-                if (f.status == QLatin1String("?") && f.added < 0 && !f.path.endsWith('/'))
+                if (f.status == QLatin1String("?") && f.added < 0 && !f.path.endsWith('/') &&
+                    counted++ < kCountedNewFiles)
                     if (const int n = lineCount(QDir(root).filePath(f.path)); n >= 0) {
                         f.added = n;
                         f.removed = 0;
@@ -102,8 +112,10 @@ void SessionManager::refreshProjectInfo()
             info.insert("files", files);
             info.insert("added", added);
             info.insert("removed", removed);
-            m_projectInfo = info;
-            emit projectInfoChanged();
+            if (info != m_projectInfo) {
+                m_projectInfo = info;
+                emit projectInfoChanged();
+            }
             return {};
         },
         this);

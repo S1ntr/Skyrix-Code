@@ -14,7 +14,15 @@ Item {
     readonly property bool hasProject: (info.path || "").length > 0
     readonly property var files: info.files || []
     readonly property var memory: info.memory || []
-    readonly property var agents: Sessions.agents
+    // While a subagent is renamed the list holds still (its row keeps the text field).
+    property string openAgent: ""
+    property string renamingAgent: ""
+    property var agents: Sessions.agents
+    Connections {
+        target: Sessions
+        function onAgentsChanged() { if (root.renamingAgent.length === 0) root.agents = Sessions.agents }
+    }
+    onRenamingAgentChanged: if (renamingAgent.length === 0) agents = Sessions.agents
     readonly property var background: Sessions.backgroundCommands
     readonly property bool hasContext: Workspace.currentSessionId.length > 0 && root.tokens >= 0
     readonly property var mcpServers: Mcp.servers
@@ -202,7 +210,15 @@ Item {
             }
             Repeater {
                 model: root.agents
-                delegate: AgentRow { required property var modelData; agent: modelData; Layout.fillWidth: true }
+                delegate: AgentRow {
+                    required property var modelData
+                    agent: modelData
+                    Layout.fillWidth: true
+                    open: root.openAgent === modelData.id
+                    renaming: root.renamingAgent === modelData.id
+                    onOpenToggled: root.openAgent = open ? "" : modelData.id
+                    onRenamingSet: (on) => root.renamingAgent = on ? modelData.id : ""
+                }
             }
 
             // --- Memory: the instruction files sent with every request ----------------------

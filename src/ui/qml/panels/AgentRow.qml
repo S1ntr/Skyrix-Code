@@ -10,8 +10,11 @@ ColumnLayout {
     property var agent: ({})
     readonly property string state: agent.state || ""
     readonly property bool live: state === "running" || state === "pausing" || state === "paused"
+    // Kept by the panel per agent: rows are rebuilt whenever a subagent takes a step.
     property bool open: false
     property bool renaming: false
+    signal openToggled()
+    signal renamingSet(bool on)
     spacing: 0
 
     Item {
@@ -27,7 +30,7 @@ ColumnLayout {
             anchors.fill: parent
             enabled: (root.agent.report || "").length > 0 && !root.renaming
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: root.open = !root.open
+            onClicked: root.openToggled()
         }
         // State mark, centred on the first line.
         Item {
@@ -68,12 +71,14 @@ ColumnLayout {
             SxTextField {
                 id: renameField
                 visible: root.renaming
+                onVisibleChanged: if (visible) { forceActiveFocus(); selectAll() }
+                Component.onCompleted: if (visible) { forceActiveFocus(); selectAll() }
                 Layout.fillWidth: true
                 implicitHeight: Theme.sizeControlSm
                 text: root.agent.title || ""
-                onAccepted: { Sessions.agentAction(root.agent.id, "rename", text); root.renaming = false }
-                Keys.onEscapePressed: root.renaming = false
-                onActiveFocusChanged: if (!activeFocus) root.renaming = false
+                onAccepted: { Sessions.agentAction(root.agent.id, "rename", text); root.renamingSet(false) }
+                Keys.onEscapePressed: root.renamingSet(false)
+                onActiveFocusChanged: if (!activeFocus && root.renaming) root.renamingSet(false)
             }
             SxLabel {
                 Layout.fillWidth: true
@@ -119,7 +124,7 @@ ColumnLayout {
                 size: Theme.sizeControlSm
                 iconSize: Theme.sizeIconSm
                 tooltip: qsTr("Rename")
-                onClicked: { root.renaming = true; renameField.forceActiveFocus(); renameField.selectAll() }
+                onClicked: root.renamingSet(true)
             }
             SxIconButton {
                 iconName: "external"

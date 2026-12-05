@@ -1,5 +1,6 @@
 #include "app/SessionManager.h"
 
+#include "core/AgentDefs.h"
 #include "core/ToolLabels.h"
 #include "tools/GitTools.h"
 
@@ -686,6 +687,7 @@ void SessionManager::deleteSession(const QString &id)
         if (TranscriptModel *t = m_transcripts.take(side))
             t->deleteLater();
     }
+    stopAgentsOf(id); // its subagents end with it
     interrupt(id);
     m_background.killSession(id);
     m_runs.remove(id);
@@ -1328,6 +1330,9 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         adaptAgentRequest(sessionId, req);
     // An official CLI gets the user's rules and the side chat's message tool (MCP bridge).
     if (cliTools) {
+        if (!side && !session->isAgent()) // Skyrix's own subagents, through --agents
+            req.agentsJson =
+                claudeAgentsJson(agentDefinitions(QDir::cleanPath(proj->path), agentsDir()));
         req.allowedTools = cliRules(m_permissions.rules(), QStringLiteral("allow"));
         req.disallowedTools = cliRules(m_permissions.rules(), QStringLiteral("deny"));
         const QString relayName = side ? QStringLiteral("send_to_main")

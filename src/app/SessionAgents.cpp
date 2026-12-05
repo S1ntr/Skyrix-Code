@@ -307,6 +307,7 @@ SessionManager::AgentJob *SessionManager::startAgent(const QString &parentId, co
     run.title = s.title;
     run.state = QStringLiteral("running");
     const bool background = input.value("background").toBool();
+    run.background = background;
     if (!background)
         run.job = job;
     m_agentRuns.insert(s.id, run);
@@ -324,7 +325,10 @@ SessionManager::AgentJob *SessionManager::startAgent(const QString &parentId, co
     });
     // After the caller has the job: a turn that fails at once ends it right away.
     QTimer::singleShot(0, this, [this, childId, prompt] {
-        if (!m_agentRuns.contains(childId))
+        // Stopped before its first turn (the main agent was stopped): it never starts.
+        const auto a = m_agentRuns.constFind(childId);
+        if (a == m_agentRuns.constEnd() || a->state != QLatin1String("running") ||
+            !a->stoppedBy.isEmpty())
             return;
         if (!deliver(childId, prompt))
             agentTurnEnded(childId);
@@ -345,6 +349,12 @@ void SessionManager::adaptAgentRequest(const QString &sessionId, ChatRequest &re
         (it != m_agentRuns.constEnd() && !it->prompt.isEmpty() ? QStringLiteral("\n\n") + it->prompt
                                                                : QString());
     req.system += role;
+    // Plan mode reaches a subagent as reading only: it has no plan to hand in.
+    if (const auto s = m_store.session(sessionId); s && s->permission == QLatin1String("plan"))
+        req.system += QStringLiteral(
+            "\n\nIgnore the Plan mode note above about submit_plan: you cannot change anything "
+            "and do not hand in a plan; put what you found and what you would change into "
+            "your report.");
     if (!req.appendSystem.isEmpty() || req.tools.isEmpty())
         req.appendSystem += role; // an official CLI source takes it this way
     // No nesting, no questions to the user, no plans to approve, no to-do tray.
@@ -468,11 +478,16 @@ void SessionManager::agentTurnEnded(const QString &childId)
                    ? tr("The subagent stopped before it reported (failed or out of steps). "
                         "Nothing came back.")
                    : tr("The subagent stopped before it finished. Its last words:\n\n") + report;
-    if (run.job) { // the main agent waits for it: the tool's result
-        run.job->complete({text, !finished, finished ? run.meta : run.state});
+    if (!run.background) { // the main agent waits for it (if still): the tool's result
+        if (run.job)
+            run.job->complete({text, !finished, finished ? run.meta : run.state});
         m_agentRuns[childId].job.clear();
         return;
     }
+    // Stopped on purpose (by the user, the main agent, or with the main agent): nothing
+    // to hand over, and no new turn for the main agent.
+    if (!run.stoppedBy.isEmpty())
+        return;
     // In the background: the report comes to the main agent as a message, after its
     // current step (never into a running turn).
     const QString message =
@@ -685,8 +700,17 @@ void SessionManager::stopAgentsOf(const QString &parentId)
     for (auto it = m_agentRuns.cbegin(); it != m_agentRuns.cend(); ++it)
         if (it->parentId == parentId)
             children << it.key();
-    for (const QString &c : children)
-        interrupt(c);
+    for (const QString &c : children) {
+        AgentRun &a = m_agentRuns[c];
+        if (a.state != QLatin1String("running") && a.state != QLatin1String("paused"))
+            continue;
+        a.stoppedBy = QStringLiteral("user");
+        m_queues.remove(c);
+        if (m_runs.contains(c))
+            interrupt(c); // ends it through runEnded
+        else
+            agentTurnEnded(c); // not started yet
+    }
     // Started for calls the loop never reached: nobody waits for them.
     for (auto it = m_agentJobs.begin(); it != m_agentJobs.end();) {
         if (it->first == parentId) {

@@ -1,6 +1,8 @@
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
+#include <QProcess>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -749,6 +751,71 @@ private slots:
         SessionStore store(env.db.connectionName());
         QCOMPARE(store.sessions(store.projects().first().id).size(), 1);
         QVERIFY(!store.childSession(sm.currentSessionId())); // not a side chat
+    }
+
+    void projectInfoKeepsGitFieldsBetweenRefreshes()
+    {
+        if (QStandardPaths::findExecutable("git").isEmpty())
+            QSKIP("git is not installed");
+        Env env;
+        QDir().mkpath(env.projectDir);
+        auto git = [&](const QStringList &args) {
+            QProcess p;
+            p.setWorkingDirectory(env.projectDir);
+            p.start("git", args);
+            p.waitForFinished(30000);
+        };
+        git({"init", "-q", "-b", "main"});
+        QFile f(env.projectDir + "/a.txt");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("one\ntwo\n");
+        f.close();
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.addProject(env.projectDir);
+        sm.refreshProjectInfo();
+        QTRY_VERIFY_WITH_TIMEOUT(sm.projectInfo().value("isRepo").toBool(), 10000);
+        const QString branch = sm.projectInfo()["branch"].toString(); // Env's HEAD
+        QVERIFY(!branch.isEmpty());
+        QCOMPARE(sm.projectInfo()["added"].toInt(), 2); // the new file's lines
+        // Later refreshes never show the panel without its git fields (no flicker), and
+        // nothing is announced when nothing changed.
+        QList<QVariantMap> seen;
+        connect(&sm, &SessionManager::projectInfoChanged, &sm,
+                [&] { seen.append(sm.projectInfo()); });
+        sm.refreshProjectInfo();
+        QTest::qWait(1500);
+        sm.refreshProjectInfo();
+        QTest::qWait(1500);
+        for (const QVariantMap &m : seen)
+            QVERIFY(m.contains("isRepo") && m.value("branch").toString() == branch);
+        QVERIFY(seen.isEmpty());
+    }
+
+    void stoppingTheMainAgentStopsItsSubagents()
+    {
+        Env env;
+        // The main agent delegates; the subagent wants a shell command (waits for approval).
+        env.server.enqueue(toolTurn("toolu_s", "agent",
+                                    {{"description", "Build it"}, {"prompt", "Run the build."}}));
+        env.server.enqueue(toolTurn("toolu_c", "shell", {{"command", "cmake --build ."}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse")); // must never be asked for
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        sm.setPermission("ask");
+        QVERIFY(sm.send("build it"));
+        // The subagent's approval shows in the main session.
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.permissionRequest().isEmpty(), 10000);
+        QCOMPARE(sm.permissionRequest()["agent"].toString(), QStringLiteral("general-purpose"));
+        QCOMPARE(env.server.requests().size(), 2);
+        sm.stop();
+        QVERIFY(waitIdle(sm));
+        QTest::qWait(500); // anything scheduled after the stop would run now
+        QCOMPARE(env.server.requests().size(), 2); // no new turn for anyone
+        QVERIFY(!sm.running());
+        const QVariantList agents = sm.agents();
+        QCOMPARE(agents.size(), 1);
+        QCOMPARE(agents.first().toMap()["state"].toString(), QStringLiteral("stopped"));
     }
 
     void backgroundSubagentReportsAsMessage()

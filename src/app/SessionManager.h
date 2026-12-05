@@ -423,10 +423,11 @@ private:
         QString title;  // the task in a few words (renamable)
         QString state;  // running | paused | done | stopped | failed
         bool pauseAsked = false;
-        QString stoppedBy; // "user" | "main agent" when stopped on purpose
-        QString lastStep;  // the latest tool step, for status
-        QString report;    // its final report once it ended
-        QString meta;      // "6 tool calls · 14 s"
+        bool background = false; // started with background: its report comes as a message
+        QString stoppedBy;       // "user" | "main agent" when stopped on purpose
+        QString lastStep;        // the latest tool step, for status
+        QString report;          // its final report once it ended
+        QString meta;            // "6 tool calls · 14 s"
         int steps = 0;
     };
     // Subagent session id -> its run; kept after it ends (status, follow-up messages).

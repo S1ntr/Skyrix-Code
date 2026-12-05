@@ -41,6 +41,11 @@ std::optional<AgentDef> parseAgentFile(const QString &text, const QString &fileN
 // Read → read_file, Bash → shell + shell_output + shell_kill, …). Empty = all tools.
 QStringList nativeToolNames(const QStringList &tools);
 
+// Claude Code's --agents object for the definitions it does not read itself (not
+// .claude/agents, not the built-in ones): {"name": {"description", "prompt", "tools"?,
+// "model"?}}. Empty when there are none.
+QByteArray claudeAgentsJson(const QList<AgentDef> &agents);
+
 // The system prompt section listing the agents the main agent can delegate to.
 QString agentsPromptSection(const QList<AgentDef> &agents);
 
