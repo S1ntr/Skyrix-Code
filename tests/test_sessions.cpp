@@ -808,7 +808,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 15); // + shell_output, shell_kill, todo, agent and agent_control
+                 21); // + shell_output, shell_kill, todo, agent, agent_control, 6 git
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
@@ -1110,11 +1110,12 @@ private slots:
         sm.setPermission("plan");
         QVERIFY(sm.send("change it"));
         QVERIFY(waitIdle(sm));
-        QCOMPARE(QJsonDocument::fromJson(env.server.requests()[0].body)
-                     .object()["tools"]
-                     .toArray()
-                     .size(),
-                 12); // read tools, web, ask_user, shell_output, todo, submit_plan, agents
+        QCOMPARE(
+            QJsonDocument::fromJson(env.server.requests()[0].body)
+                .object()["tools"]
+                .toArray()
+                .size(),
+            15); // read tools, web, ask_user, shell_output, todo, submit_plan, agents, git reads
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(

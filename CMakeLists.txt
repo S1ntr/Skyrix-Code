@@ -86,6 +86,7 @@ add_library(skyrix_core STATIC
   src/tools/BrowserTools.cpp src/tools/BrowserTools.h
   src/core/AgentTodos.cpp src/core/AgentTodos.h
   src/core/AgentDefs.cpp src/core/AgentDefs.h
+  src/core/GitInfo.cpp src/core/GitInfo.h
   src/tools/TodoTool.cpp src/tools/TodoTool.h
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h
@@ -126,6 +127,7 @@ add_library(skyrix_core STATIC
   src/tools/BackgroundProcesses.cpp src/tools/BackgroundProcesses.h
   src/tools/AskUserTool.cpp src/tools/AskUserTool.h
   src/tools/WebTools.cpp src/tools/WebTools.h
+  src/tools/GitTools.cpp src/tools/GitTools.h
   src/tools/McpTools.cpp src/tools/McpTools.h
   src/tools/ToolRegistry.cpp src/tools/ToolRegistry.h
   src/core/Markdown.cpp src/core/Markdown.h

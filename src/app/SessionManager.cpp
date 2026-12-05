@@ -1,6 +1,7 @@
 #include "app/SessionManager.h"
 
 #include "core/ToolLabels.h"
+#include "tools/GitTools.h"
 
 #include "core/Attachments.h"
 #include "core/FuzzyMatcher.h"
@@ -150,6 +151,8 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     installSideTools();
     installPlanTool();
     installAgentTool();
+    for (auto &tool : gitTools()) // git_status, git_diff, git_log, git_commit, …
+        m_tools->add(std::move(tool));
     installBrowserTools();
     connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
     connect(this, &SessionManager::runSettingsChanged, this, &SessionManager::contextChanged);

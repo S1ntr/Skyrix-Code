@@ -56,6 +56,12 @@ const QHash<QString, Entry> &table()
         add({"toolsearch"}, {"Loaded tools", "Loading tools", false});
         add({"task", "agent"}, {"Delegated", "Delegating", false});
         add({"agent_control"}, {"Managed agents", "Managing agents", false});
+        add({"git_status"}, {"Checked git status", "Checking git status", false});
+        add({"git_diff"}, {"Viewed the diff", "Viewing the diff", false});
+        add({"git_log"}, {"Read the history", "Reading the history", false});
+        add({"git_commit"}, {"Committed", "Committing", false});
+        add({"git_branch"}, {"Git", "Git", true});
+        add({"github_pr"}, {"Pull request", "Pull request", false});
         add({"mcp_servers", "mcp_resources"}, {"Listed", "Listing", false});
         add({"mcp_read_resource"}, {"Read resource", "Reading resource", false});
         return h;
