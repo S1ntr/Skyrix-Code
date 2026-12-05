@@ -143,6 +143,10 @@ add_library(skyrix_core STATIC
 )
 target_include_directories(skyrix_core PUBLIC src)
 target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql PRIVATE md4c)
+if(APPLE)
+  # SecretStore: the login Keychain.
+  target_link_libraries(skyrix_core PRIVATE "-framework Security" "-framework CoreFoundation")
+endif()
 if(WIN32)
   target_link_libraries(skyrix_core PRIVATE dwmapi crypt32 advapi32)
 endif()

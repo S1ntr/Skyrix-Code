@@ -46,8 +46,9 @@ private:
 //   current Windows user, with an app-specific entropy), then the ciphertext is kept
 //   in Windows Credential Manager. Reading it back requires the same user session
 //   *and* the entropy, so the credential's raw blob is useless to other software.
-// - Other platforms: not available yet (macOS Keychain / libsecret come next); the
-//   store refuses to save rather than falling back to plain text.
+// - macOS: the user's login Keychain (generic password, service "Skyrix Code", never synced).
+// - Linux: the Secret Service (GNOME Keyring, KWallet) through libsecret, loaded at run time.
+// Where none of these exists the store refuses to save rather than fall back to plain text.
 std::unique_ptr<ISecretStore> createPlatformSecretStore();
 
 // Exposed for tests: DPAPI wrap/unwrap (Windows only; returns empty elsewhere).
