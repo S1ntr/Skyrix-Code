@@ -201,6 +201,7 @@ Item {
                     // Templates give no size of their own: the text's size is what scrolls.
                     implicitWidth: contentWidth + leftPadding + rightPadding
                     implicitHeight: contentHeight + topPadding + bottomPadding
+                    textFormat: TextEdit.PlainText
                     topPadding: Theme.spaceSm
                     // Room below the last line is the flickable's (a text edit cuts its drawn
                     // area short by its own padding).
@@ -213,6 +214,8 @@ Item {
                     persistentSelection: true
                     font.family: Theme.fontMonoResolved
                     font.pixelSize: Theme.fontSizeSm
+                    // Code reads as typed (no != → ≠), and shaping without ligatures is cheaper.
+                    font.features: { "calt": 0, "liga": 0 }
                     color: Theme.textPrimary
                     selectionColor: Theme.bgActive
                     selectedTextColor: Theme.textPrimary
@@ -241,27 +244,25 @@ Item {
                     }
                 }
             }
-            TextViewport { text: area; flickable: flick }
-            // Line numbers: a fixed column that follows the text vertically.
+            TextViewport { id: viewport; text: area; flickable: flick }
+            // Line numbers: only the lines in view, in a fixed column that follows the text.
             Item {
                 id: gutter
                 visible: flick.visible
-                width: numbers.implicitWidth + Theme.spaceMd + Theme.spaceSm
+                width: gutterMetrics.advanceWidth(String(Math.max(10, viewport.lineCount))) + Theme.spaceMd + Theme.spaceSm
                 height: parent.height
                 clip: true
-                Text {
-                    id: numbers
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.spaceSm
-                    y: area.topPadding - flick.contentY
-                    horizontalAlignment: Text.AlignRight
-                    font: area.font
-                    color: Theme.textMuted
-                    text: {
-                        const n = Math.max(1, area.lineCount)
-                        let s = ""
-                        for (let i = 1; i <= n; ++i) s += (i > 1 ? "\n" : "") + i
-                        return s
+                FontMetrics { id: gutterMetrics; font: area.font }
+                Repeater {
+                    model: viewport.lines
+                    delegate: Text {
+                        required property var modelData
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.spaceSm
+                        y: modelData.y + area.topPadding - flick.contentY
+                        text: modelData.n
+                        font: area.font
+                        color: Theme.textMuted
                     }
                 }
             }

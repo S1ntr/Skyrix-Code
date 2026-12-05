@@ -1851,6 +1851,20 @@ void SessionManager::seedDemo()
                             QByteArray::number(i * 7) + "; // line " + QByteArray::number(i) + "\n";
             CheckpointStore::writeState(root + QStringLiteral("/src/values.cpp"), true, longFile);
             CheckpointStore::writeState(root + QStringLiteral("/docs/values.txt"), true, longFile);
+            // A big source file (~6000 lines) for responsiveness checks.
+            QByteArray big;
+            for (int i = 1; i <= 750; ++i)
+                big += "// Handles request " + QByteArray::number(i) +
+                       " and reports what happened.\n"
+                       "static int handle" +
+                       QByteArray::number(i) +
+                       "(const QString &name, int count)\n{\n"
+                       "    if (name.isEmpty() || count < 0)\n        return -1;\n"
+                       "    const double ratio = count * 0." +
+                       QByteArray::number(i % 97 + 1) +
+                       ";\n    return int(ratio) + name.size(); // \"done\"\n}\n";
+            CheckpointStore::writeState(root + QStringLiteral("/src/big.cpp"), true, big);
+            CheckpointStore::writeState(root + QStringLiteral("/docs/big.txt"), true, big);
             QDir().mkpath(root + QStringLiteral("/docs"));
             for (int i = 1; i <= 40; ++i)
                 CheckpointStore::writeState(
