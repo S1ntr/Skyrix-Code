@@ -18,6 +18,13 @@
 
 namespace skyrix {
 
+std::unique_ptr<IProvider> makeCustomProvider(QNetworkAccessManager *nam, const ProviderSpec &spec)
+{
+    if (spec.anthropicApi)
+        return std::make_unique<anthropic::Provider>(nam, spec.id, spec.name);
+    return std::make_unique<openai::CompatProvider>(nam, spec);
+}
+
 namespace {
 QString keyHint(const QString &key)
 {
@@ -261,17 +268,18 @@ void ProvidersController::removeProvider(const QString &id)
     emit changed();
 }
 
-QString ProvidersController::addCustomProvider(const QString &name, bool needsKey)
+QString ProvidersController::addCustomProvider(const QString &name, bool needsKey,
+                                               const QString &api)
 {
     if (name.trimmed().isEmpty())
         return {};
-    const QString id = skyrix::addCustomProvider(name, needsKey);
+    const QString id = skyrix::addCustomProvider(name, needsKey, api);
     SessionStore(m_conn).setSetting(
         QStringLiteral("providers.custom"),
         QString::fromUtf8(QJsonDocument(customProviders()).toJson(QJsonDocument::Compact)));
     if (m_registry && !m_registry->provider(id))
         if (const ProviderSpec *spec = findProviderSpec(id))
-            m_registry->add(std::make_unique<openai::CompatProvider>(m_nam, *spec));
+            m_registry->add(makeCustomProvider(m_nam, *spec));
     emit changed();
     return id;
 }
@@ -446,8 +454,7 @@ QVariantList ProvidersController::models() const
 QVariantMap ProvidersController::thinkingOf(const ModelInfo &m, const QString &provider)
 {
     // Only the Anthropic request sends "thinking: disabled" (models whose API says so).
-    const bool off =
-        provider == QLatin1String("anthropic") && m.thinking == ThinkingMode::AdaptiveOrOff;
+    const bool off = speaksAnthropic(provider) && m.thinking == ThinkingMode::AdaptiveOrOff;
     QString kind = QStringLiteral("none");
     if (m.supportsEffort && !m.effortLevels.isEmpty())
         kind = QStringLiteral("levels");

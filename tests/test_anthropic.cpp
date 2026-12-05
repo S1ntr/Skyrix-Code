@@ -1,5 +1,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QNetworkRequest>
+#include <QUrlQuery>
 #include <QtTest>
 
 #include "app/ProvidersController.h"
@@ -209,6 +211,49 @@ private slots:
                  QString("fixed")); // only the Anthropic request can switch it off
         QCOMPARE(ProvidersController::thinkingOf(models[1], "anthropic").value("kind").toString(),
                  QString("none"));
+    }
+
+    // The user's own Anthropic-compatible server: Messages API paths, x-api-key, models
+    // parsed like Anthropic's and owned by that provider.
+    void customAnthropicProvider()
+    {
+        setCustomProviders({});
+        const QString id = addCustomProvider("Gateway", true, "anthropic");
+        const ProviderSpec *spec = findProviderSpec(id);
+        QVERIFY(spec);
+        QVERIFY(spec->anthropicApi);
+        QVERIFY(spec->chatPath.isEmpty());
+        QCOMPARE(spec->modelsPath, QString("/v1/models"));
+        QCOMPARE(spec->auth, AuthStyle::AnthropicKey);
+        QVERIFY(speaksAnthropic(id));
+        QVERIFY(speaksAnthropic("anthropic"));
+        QVERIFY(!speaksAnthropic("openai"));
+        const QJsonObject page{
+            {"data", QJsonArray{QJsonObject{{"id", "claude-x"}, {"display_name", "Claude X"}}}},
+            {"has_more", true},
+            {"last_id", "claude-x"}};
+        QString cursor;
+        const auto models = parseModels(*spec, page, &cursor);
+        QCOMPARE(models.size(), 1);
+        QCOMPARE(models[0].provider, id);
+        QCOMPARE(cursor, QString("claude-x"));
+        QCOMPARE(nextPageQuery(*spec, cursor).queryItemValue("after_id"), QString("claude-x"));
+        const QNetworkRequest req =
+            authorizedRequest(*spec, spec->modelsPath, "k", {}, "https://gw.example.com/");
+        QCOMPARE(req.url().toString(), QString("https://gw.example.com/v1/models"));
+        QCOMPARE(req.rawHeader("x-api-key"), QByteArray("k"));
+
+        // Without a key: no auth header; an OpenAI one stays on Chat Completions.
+        QCOMPARE(findProviderSpec(addCustomProvider("Local", false, "anthropic"))->auth,
+                 AuthStyle::None);
+        const ProviderSpec *oa = findProviderSpec(addCustomProvider("vLLM", true));
+        QVERIFY(!oa->anthropicApi);
+        QCOMPARE(oa->chatPath, QString("/chat/completions"));
+        // Saved and loaded again (app start) it keeps its API.
+        const QJsonArray saved = customProviders();
+        setCustomProviders(saved);
+        QVERIFY(findProviderSpec(id)->anthropicApi);
+        setCustomProviders({});
     }
 
     void headersNeverContainKey()

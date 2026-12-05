@@ -14,10 +14,12 @@ using TransportOptions = skyrix::TransportOptions;
 class Provider : public IProvider {
 public:
     explicit Provider(QNetworkAccessManager *nam, QUrl baseUrl = QUrl(kDefaultBaseUrlStr()));
+    // Another server with the same API (the user's own provider): its id and name.
+    Provider(QNetworkAccessManager *nam, QString id, QString name);
     static QString kDefaultBaseUrlStr();
 
-    QString id() const override { return QStringLiteral("anthropic"); }
-    QString displayName() const override { return QStringLiteral("Anthropic"); }
+    QString id() const override { return m_id; }
+    QString displayName() const override { return m_name; }
     QList<ModelInfo> models() const override;
     bool isConfigured() const override { return !m_apiKey.isEmpty(); }
     void setApiKey(const QString &key) override { m_apiKey = key; }
@@ -33,6 +35,8 @@ public:
     }
 
 private:
+    QString m_id = QStringLiteral("anthropic");
+    QString m_name = QStringLiteral("Anthropic");
     QNetworkAccessManager *m_nam;
     QUrl m_baseUrl;
     QString m_apiKey;

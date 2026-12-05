@@ -5,6 +5,8 @@
 #include <QObject>
 #include <QVariantList>
 
+#include <memory>
+
 #include "providers/ProviderCatalog.h"
 #include "tools/WebTools.h"
 
@@ -12,9 +14,13 @@ class QNetworkAccessManager;
 
 namespace skyrix {
 
+class IProvider;
 class ISecretStore;
 class ProviderConnector;
 class ProviderRegistry;
+
+// The provider object for one of the user's own providers (OpenAI- or Anthropic-compatible).
+std::unique_ptr<IProvider> makeCustomProvider(QNetworkAccessManager *nam, const ProviderSpec &spec);
 
 // Settings → Providers. Owns connection state per provider; keys go only to the
 // secret store and are verified against the provider before they are saved.
@@ -39,7 +45,9 @@ public:
     Q_INVOKABLE void removeProvider(const QString &id);
     // The user's own OpenAI-compatible provider; connect it then with its URL (and key).
     // Returns its id. Removing it (removeProvider) deletes the definition too.
-    Q_INVOKABLE QString addCustomProvider(const QString &name, bool needsKey);
+    // api: "openai" (Chat Completions) or "anthropic" (Messages API).
+    Q_INVOKABLE QString addCustomProvider(const QString &name, bool needsKey,
+                                          const QString &api = QStringLiteral("openai"));
     Q_INVOKABLE void refresh(const QString &id);
     // Clears a failed check without touching a key that is already saved.
     Q_INVOKABLE void dismissError(const QString &id);

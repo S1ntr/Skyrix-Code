@@ -29,19 +29,19 @@ QNetworkRequest makeRequest(const QUrl &url, const QString &apiKey)
 
 // ---------------------------------------------------------------------------
 
-Provider::Provider(QNetworkAccessManager *nam, QUrl baseUrl) : m_nam(nam), m_baseUrl(std::move(baseUrl))
+Provider::Provider(QNetworkAccessManager *nam, QUrl baseUrl)
+    : m_nam(nam), m_baseUrl(std::move(baseUrl))
 {
 }
 
-QString Provider::kDefaultBaseUrlStr()
+Provider::Provider(QNetworkAccessManager *nam, QString id, QString name)
+    : m_id(std::move(id)), m_name(std::move(name)), m_nam(nam)
 {
-    return QString::fromLatin1(kDefaultBaseUrl);
 }
 
-QList<ModelInfo> Provider::models() const
-{
-    return m_models;
-}
+QString Provider::kDefaultBaseUrlStr() { return QString::fromLatin1(kDefaultBaseUrl); }
+
+QList<ModelInfo> Provider::models() const { return m_models; }
 
 ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
 {

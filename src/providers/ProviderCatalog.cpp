@@ -34,9 +34,17 @@ const ProviderSpec *customSpec(const QJsonObject &o)
     p.kind = ProviderKind::Model;
     p.id = id;
     p.name = o.value("name").toString();
-    p.modelsPath = QStringLiteral("/models");
-    p.chatPath = QStringLiteral("/chat/completions");
-    p.auth = o.value("needsKey").toBool() ? AuthStyle::Bearer : AuthStyle::None;
+    p.anthropicApi = o.value("api").toString() == QLatin1String("anthropic");
+    const bool key = o.value("needsKey").toBool();
+    if (p.anthropicApi) {
+        p.modelsPath = QStringLiteral("/v1/models");
+        p.chatPath.clear(); // own provider class, not Chat Completions
+        p.auth = key ? AuthStyle::AnthropicKey : AuthStyle::None;
+    } else {
+        p.modelsPath = QStringLiteral("/models");
+        p.chatPath = QStringLiteral("/chat/completions");
+        p.auth = key ? AuthStyle::Bearer : AuthStyle::None;
+    }
     p.urlConfigurable = true;
     return &p;
 }
@@ -58,11 +66,15 @@ void setCustomProviders(const QJsonArray &list)
     }
 }
 
-QString addCustomProvider(const QString &name, bool needsKey)
+QString addCustomProvider(const QString &name, bool needsKey, const QString &api)
 {
     const QString id =
         QStringLiteral("custom-") + QUuid::createUuid().toString(QUuid::Id128).left(8);
-    const QJsonObject o{{"id", id}, {"name", name.trimmed()}, {"needsKey", needsKey}};
+    const QJsonObject o{
+        {"id", id},
+        {"name", name.trimmed()},
+        {"needsKey", needsKey},
+        {"api", api == QLatin1String("anthropic") ? api : QStringLiteral("openai")}};
     custom().list.append(o);
     customSpec(o);
     return id;
@@ -83,6 +95,12 @@ bool isCustomProvider(const QString &id)
         if (v.toObject().value("id").toString() == id)
             return true;
     return false;
+}
+
+bool speaksAnthropic(const QString &id)
+{
+    const ProviderSpec *spec = findProviderSpec(id);
+    return spec && spec->anthropicApi;
 }
 
 QList<ProviderSpec> providerSpecs()
@@ -116,6 +134,7 @@ QList<ProviderSpec> builtinSpecs()
     s.append(model("anthropic", "Anthropic", "anthropic", "https://api.anthropic.com", "/v1/models",
                    "", "https://console.anthropic.com/settings/keys", "sk-ant-…",
                    AuthStyle::AnthropicKey));
+    s.last().anthropicApi = true;
     s.append(model("openai", "OpenAI", "", "https://api.openai.com", "/v1/models", "",
                    "https://platform.openai.com/api-keys", "sk-…", AuthStyle::Bearer));
     s.append(model("google", "Google Gemini", "googlegemini",
@@ -307,10 +326,12 @@ QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, 
     if (nextCursor)
         nextCursor->clear();
 
-    if (spec.id == "anthropic") {
+    if (spec.anthropicApi) {
         const QJsonArray data = page.value("data").toArray();
-        for (const auto &v : data)
+        for (const auto &v : data) {
             out.append(anthropic::parseModel(v.toObject()));
+            out.last().provider = spec.id;
+        }
         if (nextCursor && page.value("has_more").toBool())
             *nextCursor = page.value("last_id").toString();
         return out;
@@ -440,7 +461,7 @@ ModelInfo modelFromJson(const QJsonObject &o)
 QUrlQuery nextPageQuery(const ProviderSpec &spec, const QString &cursor)
 {
     QUrlQuery q;
-    if (spec.id == "anthropic") {
+    if (spec.anthropicApi) {
         q.addQueryItem("limit", "1000");
         if (!cursor.isEmpty())
             q.addQueryItem("after_id", cursor);

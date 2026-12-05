@@ -224,9 +224,14 @@ int main(int argc, char *argv[])
     // Completions. Registered first: the registry keeps the first provider of an id.
     if (const skyrix::ProviderSpec *openAi = skyrix::findProviderSpec(QStringLiteral("openai")))
         registry.add(std::make_unique<skyrix::openai::ResponsesProvider>(&nam, *openAi));
-    for (const skyrix::ProviderSpec &spec : skyrix::providerSpecs())
-        if (!spec.chatPath.isEmpty() && !registry.provider(spec.id))
+    for (const skyrix::ProviderSpec &spec : skyrix::providerSpecs()) {
+        if (registry.provider(spec.id))
+            continue;
+        if (skyrix::isCustomProvider(spec.id))
+            registry.add(skyrix::makeCustomProvider(&nam, spec));
+        else if (!spec.chatPath.isEmpty())
             registry.add(std::make_unique<skyrix::openai::CompatProvider>(&nam, spec));
+    }
     // Accounts exist before any provider asks for one (Claude plan runs as the active account).
     skyrix::AccountsController accounts(database.connectionName(), dataDir);
     accounts.setInfoEnabled(!devRun);

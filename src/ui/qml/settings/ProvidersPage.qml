@@ -124,11 +124,13 @@ ColumnLayout {
         readonly property string url: urlField.text.trim()
         readonly property bool urlOk: /^https?:\/\/[^\s]+$/.test(url)
         readonly property bool ready: nameField.text.trim().length > 0 && urlOk
-        function reset() { nameField.text = ""; urlField.text = ""; keyField.text = "" }
+        property string api: "openai" // or "anthropic"
+        readonly property string endpoint: api === "anthropic" ? "/v1/messages" : "/chat/completions"
+        function reset() { nameField.text = ""; urlField.text = ""; keyField.text = ""; api = "openai" }
         function create() {
             if (!ready) return
             const key = keyField.text.trim()
-            const id = Providers.addCustomProvider(nameField.text, key.length > 0)
+            const id = Providers.addCustomProvider(nameField.text, key.length > 0, api)
             if (id.length > 0) Providers.connectProvider(id, key, url)
             page.creating = false
         }
@@ -146,7 +148,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
                     SxLabel { text: qsTr("New provider"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
-                    SxLabel { text: qsTr("Connect any server that speaks the OpenAI API. Its models load from the server automatically."); secondary: true; font.pixelSize: Theme.fontSizeSm }
+                    SxLabel { width: parent.width; text: qsTr("Connect any server that speaks the OpenAI or Anthropic API. Its models load from the server automatically."); secondary: true; font.pixelSize: Theme.fontSizeSm; wrapMode: Text.Wrap; elide: Text.ElideNone }
                 }
                 SxButton { text: qsTr("Create provider"); iconName: "check"; variant: "primary"; enabled: form.ready; onClicked: form.create() }
             }
@@ -223,39 +225,58 @@ ColumnLayout {
                     }
                     Field {
                         label: qsTr("API")
-                        // The one interface there is today, shown as the chosen option.
-                        Rectangle {
+                        // Which interface the server speaks: two options, the chosen one highlighted.
+                        Column {
                             width: parent.width
-                            height: apiRow.implicitHeight + 2 * Theme.spaceMd
-                            radius: Theme.radiusMd
-                            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.07)
-                            border.width: 1
-                            border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55)
-                            RowLayout {
-                                id: apiRow
-                                x: Theme.spaceMd
-                                width: parent.width - 2 * Theme.spaceMd
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: Theme.spaceMd
-                                Rectangle {
-                                    width: 32; height: 32; radius: Theme.radiusMd
-                                    color: Theme.bgActive
-                                    SxIcon { anchors.centerIn: parent; name: "plug"; size: Theme.sizeIconMd; color: Theme.textPrimary }
-                                }
-                                Column {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    SxLabel { text: qsTr("OpenAI-compatible"); font.weight: Theme.fontWeightMedium }
-                                    SxLabel {
-                                        width: parent.width
-                                        text: qsTr("Chat Completions with a model list: vLLM, LiteLLM, Together, Fireworks and most local servers.")
-                                        secondary: true
-                                        font.pixelSize: Theme.fontSizeSm
-                                        wrapMode: Text.Wrap
-                                        elide: Text.ElideNone
+                            spacing: Theme.spaceSm
+                            Repeater {
+                                model: [
+                                    { id: "openai", icon: "plug", title: qsTr("OpenAI-compatible"),
+                                      text: qsTr("Chat Completions with a model list: vLLM, LiteLLM, Together, Fireworks and most local servers.") },
+                                    { id: "anthropic", icon: "sparkle", title: qsTr("Anthropic-compatible"),
+                                      text: qsTr("Messages API with a model list: gateways and proxies in front of Claude, and servers that copy its API.") }
+                                ]
+                                delegate: Rectangle {
+                                    id: opt
+                                    required property var modelData
+                                    readonly property bool chosen: form.api === modelData.id
+                                    width: parent.width
+                                    height: optRow.implicitHeight + 2 * Theme.spaceMd
+                                    radius: Theme.radiusMd
+                                    color: chosen ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.07)
+                                                  : optHover.hovered ? Theme.bgHover : "transparent"
+                                    border.width: 1
+                                    border.color: chosen ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55) : Theme.border
+                                    Behavior on color { ColorAnimation { duration: Theme.motionFast } }
+                                    HoverHandler { id: optHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: form.api = opt.modelData.id }
+                                    RowLayout {
+                                        id: optRow
+                                        x: Theme.spaceMd
+                                        width: parent.width - 2 * Theme.spaceMd
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: Theme.spaceMd
+                                        Rectangle {
+                                            width: 32; height: 32; radius: Theme.radiusMd
+                                            color: Theme.bgActive
+                                            SxIcon { anchors.centerIn: parent; name: opt.modelData.icon; size: Theme.sizeIconMd; color: Theme.textPrimary }
+                                        }
+                                        Column {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            SxLabel { text: opt.modelData.title; font.weight: Theme.fontWeightMedium }
+                                            SxLabel {
+                                                width: parent.width
+                                                text: opt.modelData.text
+                                                secondary: true
+                                                font.pixelSize: Theme.fontSizeSm
+                                                wrapMode: Text.Wrap
+                                                elide: Text.ElideNone
+                                            }
+                                        }
+                                        SxIcon { name: "check"; size: Theme.sizeIconMd; color: Theme.accent; opacity: opt.chosen ? 1 : 0 }
                                     }
                                 }
-                                SxIcon { name: "check"; size: Theme.sizeIconMd; color: Theme.accent }
                             }
                         }
                     }
@@ -267,13 +288,14 @@ ColumnLayout {
                         label: qsTr("Base URL")
                         error: form.url.length > 0 && !form.urlOk
                         hint: error ? qsTr("Starts with http:// or https://")
-                                    : form.urlOk ? qsTr("Requests go to %1/chat/completions").arg(form.url.replace(/\/+$/, ""))
-                                                 : qsTr("The address before /chat/completions, usually ending in /v1.")
+                                    : form.urlOk ? qsTr("Requests go to %1%2").arg(form.url.replace(/\/+$/, "")).arg(form.endpoint)
+                                    : form.api === "anthropic" ? qsTr("The address before /v1/messages, without /v1.")
+                                                               : qsTr("The address before /chat/completions, usually ending in /v1.")
                         SxTextField {
                             id: urlField
                             width: parent.width
                             iconName: "globe"
-                            placeholderText: "https://api.example.com/v1"
+                            placeholderText: form.api === "anthropic" ? "https://api.example.com" : "https://api.example.com/v1"
                             onAccepted: keyField.forceActiveFocus()
                         }
                     }

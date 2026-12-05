@@ -41,20 +41,25 @@ struct ProviderSpec {
     QByteArray checkMethod = "GET";
     QByteArray checkBody;         // JSON body for POST key checks
     bool urlConfigurable = false; // user supplies the base URL (SearXNG, Ollama)
+    bool anthropicApi = false;    // speaks the Anthropic Messages API (Anthropic, custom ones)
     bool needsKey() const { return auth != AuthStyle::None; }
 };
 
 QList<ProviderSpec> providerSpecs(); // built-in, then the user's own
 const ProviderSpec *findProviderSpec(const QString &id);
 
-// The user's own providers: any OpenAI-compatible server ([{id, name, needsKey}]). The base
-// URL (with its /v1 part, if any) and the key are set when connecting, like for Ollama.
+// The user's own providers ([{id, name, needsKey, api}]): a server that speaks the OpenAI API
+// (api "openai", the default) or the Anthropic Messages API (api "anthropic"). The base URL
+// (with its /v1 part for OpenAI, without it for Anthropic) and the key are set when connecting.
 QJsonArray customProviders();
 void setCustomProviders(const QJsonArray &list);
 // Adds one and returns its spec id ("custom-…").
-QString addCustomProvider(const QString &name, bool needsKey);
+QString addCustomProvider(const QString &name, bool needsKey,
+                          const QString &api = QStringLiteral("openai"));
 void removeCustomProvider(const QString &id);
 bool isCustomProvider(const QString &id);
+// Whether provider `id` speaks the Anthropic Messages API.
+bool speaksAnthropic(const QString &id);
 
 QNetworkRequest authorizedRequest(const ProviderSpec &spec, const QString &path, const QString &key,
                                   const QUrlQuery &query = {}, const QString &baseUrl = {});
