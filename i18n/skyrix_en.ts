@@ -47,13 +47,6 @@
             <numerusform>%n tools</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <source>%n changed files</source>
-        <translation>
-            <numerusform>%n changed file</numerusform>
-            <numerusform>%n changed files</numerusform>
-        </translation>
-    </message>
 </context>
 <context>
     <name>McpPage</name>
@@ -100,6 +93,30 @@
         <translation>
             <numerusform>%n problem</numerusform>
             <numerusform>%n problems</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ProjectDiffView</name>
+    <message numerus="yes">
+        <source>%n changed files</source>
+        <translation>
+            <numerusform>%n changed file</numerusform>
+            <numerusform>%n changed files</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unchanged lines</source>
+        <translation>
+            <numerusform>%n unchanged line</numerusform>
+            <numerusform>%n unchanged lines</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Show %n more lines</source>
+        <translation>
+            <numerusform>Show %n more line</numerusform>
+            <numerusform>Show %n more lines</numerusform>
         </translation>
     </message>
 </context>

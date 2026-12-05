@@ -30,6 +30,7 @@
 #include "app/AttachmentsController.h"
 #include "app/EditorController.h"
 #include "app/FileTreeModel.h"
+#include "app/ProjectDiffModel.h"
 #include "app/LanguageController.h"
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
@@ -417,6 +418,9 @@ int main(int argc, char *argv[])
                              files.refreshSoon();
                      });
     skyrix::qml::FilesSingleton::instance = &files;
+    skyrix::ProjectDiffModel projectDiff;
+    projectDiff.setDemo(parser.isSet(demoUsageOpt));
+    skyrix::qml::ProjectDiffSingleton::instance = &projectDiff;
     skyrix::EditorController editor;
     skyrix::qml::EditorSingleton::instance = &editor;
     skyrix::MarkdownService markdown;

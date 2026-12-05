@@ -544,106 +544,13 @@ Item {
         }
     }
 
-    // The changed files: back to the overview at the top; a click opens a file.
-    Item {
+    // The changed files as a diff, file under file; back to the overview at the top.
+    ProjectDiffView {
         anchors.fill: parent
         visible: root.page === "changes"
-        RowLayout {
-            id: pageHead
-            x: Theme.spaceSm
-            y: Theme.spaceSm
-            width: parent.width - 2 * Theme.spaceSm
-            spacing: Theme.spaceXs
-            SxIconButton {
-                iconName: "chevron-left"
-                size: Theme.sizeControlSm
-                iconSize: Theme.sizeIconSm
-                tooltip: qsTr("Back to Info")
-                onClicked: root.page = ""
-            }
-            SxLabel {
-                Layout.fillWidth: true
-                text: qsTr("%n changed files", "", root.files.length || 0)
-                font.weight: Theme.fontWeightMedium
-                elide: Text.ElideRight
-            }
-            SxLabel {
-                Layout.rightMargin: Theme.spaceSm
-                text: root.diffText(root.info.added || 0, root.info.removed || 0)
-                textFormat: Text.StyledText
-                font.pixelSize: Theme.fontSizeSm
-                font.features: { "tnum": 1 }
-            }
-        }
-        Flickable {
-            id: filesFlick
-            anchors.fill: parent
-            anchors.topMargin: pageHead.y + pageHead.height + Theme.spaceSm
-            contentHeight: filesCol.implicitHeight + Theme.spaceLg
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            T.ScrollBar.vertical: SxScrollBar {}
-            ColumnLayout {
-                id: filesCol
-                x: Theme.spaceLg
-                width: filesFlick.width - 2 * Theme.spaceLg
-                spacing: 0
-            Repeater {
-                model: root.files
-                delegate: T.AbstractButton {
-                    id: fileRow
-                    required property var modelData
-                    readonly property bool gone: modelData.status === "D"
-                    Layout.fillWidth: true
-                    implicitHeight: Theme.sizeControlSm + 2
-                    hoverEnabled: true
-                    enabled: !gone
-                    onClicked: Workspace.openFile(root.info.path + "/" + modelData.path)
-                    background: Rectangle {
-                        radius: Theme.radiusSm
-                        color: fileRow.hovered ? Theme.bgHover : "transparent"
-                    }
-                    contentItem: RowLayout {
-                        spacing: Theme.spaceSm
-                        SxLabel {
-                            Layout.leftMargin: Theme.spaceXs
-                            Layout.preferredWidth: Theme.sizeIconSm
-                            horizontalAlignment: Text.AlignHCenter
-                            text: fileRow.modelData.status === "?" ? "U" : fileRow.modelData.status
-                            mono: true
-                            font.pixelSize: Theme.fontSizeXs
-                            font.weight: Theme.fontWeightMedium
-                            color: root.statusColor(fileRow.modelData.status)
-                        }
-                        SxLabel {
-                            text: root.fileName(fileRow.modelData.path)
-                            font.pixelSize: Theme.fontSizeSm
-                            font.strikeout: fileRow.gone
-                            color: fileRow.hovered ? Theme.textPrimary : Theme.textSecondary
-                            elide: Text.ElideRight
-                            Layout.maximumWidth: fileRow.width * 0.55
-                        }
-                        SxLabel {
-                            Layout.fillWidth: true
-                            text: root.dirName(fileRow.modelData.path)
-                            muted: true
-                            font.pixelSize: Theme.fontSizeXs
-                            elide: Text.ElideMiddle
-                        }
-                        SxLabel {
-                            Layout.rightMargin: Theme.spaceXs
-                            text: root.diffText(Math.max(0, fileRow.modelData.added), Math.max(0, fileRow.modelData.removed))
-                            textFormat: Text.StyledText
-                            font.pixelSize: Theme.fontSizeXs
-                            font.features: { "tnum": 1 }
-                        }
-                    }
-                    SxToolTip { visible: fileRow.hovered; text: fileRow.modelData.path }
-                }
-            }
-            }
-        }
-        Keys.onEscapePressed: root.page = ""
+        projectPath: root.info.path || ""
+        changeKey: JSON.stringify(root.files) + (root.info.added || 0) + "/" + (root.info.removed || 0)
+        onBack: root.page = ""
     }
 
     Column {

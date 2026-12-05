@@ -1093,10 +1093,6 @@
         <translation>Zablokovat</translation>
     </message>
     <message>
-        <source>Back to Info</source>
-        <translation>Zpět na Info</translation>
-    </message>
-    <message>
         <source>Pick a project</source>
         <translation>Vyberte projekt</translation>
     </message>
@@ -1118,14 +1114,6 @@
             <numerusform>%n nástroj</numerusform>
             <numerusform>%n nástroje</numerusform>
             <numerusform>%n nástrojů</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n changed files</source>
-        <translation>
-            <numerusform>%n změněný soubor</numerusform>
-            <numerusform>%n změněné soubory</numerusform>
-            <numerusform>%n změněných souborů</numerusform>
         </translation>
     </message>
     <message>
@@ -1941,6 +1929,77 @@
     <message>
         <source>Shortcut hint, opens the palette</source>
         <translation>Nápověda klávesové zkratky, otevře paletu</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectDiffView</name>
+    <message>
+        <source>Open file</source>
+        <translation>Otevřít soubor</translation>
+    </message>
+    <message>
+        <source>Renamed from %1</source>
+        <translation>Přejmenováno z %1</translation>
+    </message>
+    <message>
+        <source>Back to Info</source>
+        <translation>Zpět na Info</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n changed files</source>
+        <translation>
+            <numerusform>%n změněný soubor</numerusform>
+            <numerusform>%n změněné soubory</numerusform>
+            <numerusform>%n změněných souborů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Expand all</source>
+        <translation>Rozbalit vše</translation>
+    </message>
+    <message>
+        <source>Collapse all</source>
+        <translation>Sbalit vše</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unchanged lines</source>
+        <translation>
+            <numerusform>%n nezměněný řádek</numerusform>
+            <numerusform>%n nezměněné řádky</numerusform>
+            <numerusform>%n nezměněných řádků</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Show more lines around the changes</source>
+        <translation>Ukázat víc řádků okolo změn</translation>
+    </message>
+    <message numerus="yes">
+        <source>Show %n more lines</source>
+        <translation>
+            <numerusform>Ukázat další %n řádek</numerusform>
+            <numerusform>Ukázat další %n řádky</numerusform>
+            <numerusform>Ukázat dalších %n řádků</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Binary or large file, not shown</source>
+        <translation>Binární nebo velký soubor, nezobrazuje se</translation>
+    </message>
+    <message>
+        <source>Renamed, contents unchanged</source>
+        <translation>Přejmenováno, obsah beze změny</translation>
+    </message>
+    <message>
+        <source>Only the file mode changed</source>
+        <translation>Změnila se jen práva souboru</translation>
+    </message>
+    <message>
+        <source>Reading changes…</source>
+        <translation>Načítám změny…</translation>
+    </message>
+    <message>
+        <source>No changes since the last commit</source>
+        <translation>Od posledního commitu žádné změny</translation>
     </message>
 </context>
 <context>
@@ -4837,7 +4896,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
     <message>
         <source>The server does not let apps register themselves. Add a client ID (&quot;oauth&quot;: {&quot;clientId&quot;: …}) to its configuration.</source>
-        <translation>Server nedovoluje aplikacím, aby se samy zaregistrovaly. Přidejte do jeho konfigurace ID klienta ("oauth": {"clientId": …}).</translation>
+        <translation>Server nedovoluje aplikacím, aby se samy zaregistrovaly. Přidejte do jeho konfigurace ID klienta (&quot;oauth&quot;: {&quot;clientId&quot;: …}).</translation>
     </message>
     <message>
         <source>Registering Skyrix with the server failed: %1</source>

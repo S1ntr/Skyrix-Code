@@ -97,11 +97,13 @@ add_library(skyrix_core STATIC
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h
   src/core/TextDiff.cpp src/core/TextDiff.h
+  src/core/GitDiff.cpp src/core/GitDiff.h
   src/core/CheckpointStore.cpp src/core/CheckpointStore.h
   src/core/AccountStore.cpp src/core/AccountStore.h
   src/core/FileIndex.cpp src/core/FileIndex.h
   src/core/FileOps.cpp src/core/FileOps.h
   src/app/FileTreeModel.cpp src/app/FileTreeModel.h
+  src/app/ProjectDiffModel.cpp src/app/ProjectDiffModel.h
   src/app/SkillsController.cpp src/app/SkillsController.h
   src/app/PluginsController.cpp src/app/PluginsController.h
   src/app/EditorController.cpp src/app/EditorController.h
@@ -254,6 +256,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/panels/FilesPanel.qml
     src/ui/qml/panels/InfoPanel.qml
     src/ui/qml/panels/ContextDetail.qml
+    src/ui/qml/panels/ProjectDiffView.qml
     src/ui/qml/panels/AgentRow.qml
     src/ui/qml/panels/SideChatPanel.qml
     src/ui/qml/panels/EditorPanel.qml

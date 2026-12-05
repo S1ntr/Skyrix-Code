@@ -50,6 +50,7 @@ skyrix_add_test(test_attachments)
 skyrix_add_test(test_toollabels)
 skyrix_add_test(test_agentdefs)
 skyrix_add_test(test_git)
+skyrix_add_test(test_gitdiff)
 skyrix_add_test(test_hooks)
 skyrix_add_test(test_apphome)
 # A UI helper with a real Qt Quick text edit (no QML engine needed).

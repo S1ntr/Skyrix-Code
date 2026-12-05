@@ -14,6 +14,7 @@
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
 #include "app/PluginsController.h"
+#include "app/ProjectDiffModel.h"
 #include "app/ProvidersController.h"
 #include "app/SessionManager.h"
 #include "app/SettingsSearchController.h"
@@ -185,6 +186,19 @@ struct FilesSingleton {
 public:
     static inline skyrix::FileTreeModel *instance = nullptr;
     static skyrix::FileTreeModel *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct ProjectDiffSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::ProjectDiffModel)
+    QML_NAMED_ELEMENT(ProjectDiff)
+    QML_SINGLETON
+public:
+    static inline skyrix::ProjectDiffModel *instance = nullptr;
+    static skyrix::ProjectDiffModel *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }
