@@ -44,7 +44,7 @@ def do_import(ts, indir):
     for p in sorted(glob.glob(os.path.join(indir, "chunk_*.json"))):
         with open(p, encoding="utf-8") as f:
             for x in json.load(f):
-                ids[x["id"]] = (x["context"], x["source"])
+                ids[x["id"]] = (x["context"], x["source"], x.get("comment", ""))
     tr = {}
     for p in sorted(glob.glob(os.path.join(indir, "cs_*.json"))):
         with open(p, encoding="utf-8") as f:
@@ -55,7 +55,11 @@ def do_import(ts, indir):
     root = tree.getroot()
     done = missing = kept = 0
     for name, i, m in messages(root):
-        key = (name, m.findtext("source"))
+        # The same text with its disambiguation, else without it.
+        source = m.findtext("source")
+        key = (name, source, m.findtext("comment") or "")
+        if key not in tr:
+            key = (name, source, "")
         t = m.find("translation")
         if t is None:
             t = ET.SubElement(m, "translation")

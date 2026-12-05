@@ -40,6 +40,21 @@ QtObject {
 
     function resetStatusItems() { setStatusItems(statusDefault) }
 
+    // Appearance (Settings → Appearance): applied to Theme at start and on change.
+    readonly property var fontScales: [0.92, 1.0, 1.08, 1.16]
+    readonly property var densities: [0.85, 1.0, 1.15]
+    property real fontScale: Number(LayoutState.globalValue("ui.fontScale", 1)) || 1
+    property real density: Number(LayoutState.globalValue("ui.density", 1)) || 1
+    property bool reduceMotion: LayoutState.globalValue("ui.reduceMotion", "false") === "true"
+    function applyAppearance() {
+        Theme.fontScale = fontScale
+        Theme.density = density
+        Theme.reduceMotion = reduceMotion
+    }
+    function setFontScale(v) { fontScale = v; LayoutState.setGlobalValue("ui.fontScale", String(v)); applyAppearance() }
+    function setDensity(v) { density = v; LayoutState.setGlobalValue("ui.density", String(v)); applyAppearance() }
+    function setReduceMotion(on) { reduceMotion = on; LayoutState.setGlobalValue("ui.reduceMotion", on ? "true" : "false"); applyAppearance() }
+
     // Terminal text size in pixels (Settings → Appearance).
     readonly property int terminalFontDefault: Theme.fontSizeMd
     property int terminalFontSize: Number(LayoutState.globalValue("terminal.fontSize", terminalFontDefault)) || terminalFontDefault

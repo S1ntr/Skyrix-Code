@@ -300,240 +300,299 @@ T.Dialog {
     // --- Appearance -------------------------------------------------------
     Component {
         id: appearancePage
-        Column {
-            spacing: Theme.spaceXl
-            PageTitle { title: qsTr("Appearance") }
-            // Mode (dark / light), then the theme in that mode; high contrast overrides both.
+        // Scrolls when the window is short (the page is longer than the dialog).
+        Flickable {
+            contentHeight: appearanceCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            T.ScrollBar.vertical: SxScrollBar {}
             Column {
-                id: themeSection
-                objectName: "settings:theme"
-                width: parent ? parent.width : 0
-                spacing: Theme.spaceMd
-                readonly property bool highContrast: Theme.mode === "highContrast"
-                readonly property real cardWidth: Math.min(200, (width - 3 * Theme.spaceMd) / 4)
-                readonly property real rowWidth: 4 * cardWidth + 3 * Theme.spaceMd
-                function apply(id) { Theme.mode = id; LayoutState.setGlobalValue("theme", id) }
-                // Theme names come from the design tokens; listed here for translation.
-                readonly property var names: [QT_TRANSLATE_NOOP("Theme", "Classic"), QT_TRANSLATE_NOOP("Theme", "Midnight"),
-                    QT_TRANSLATE_NOOP("Theme", "Ember"), QT_TRANSLATE_NOOP("Theme", "Forest"),
-                    QT_TRANSLATE_NOOP("Theme", "High contrast")]
-
-                RowLayout {
-                    width: themeSection.rowWidth
+                id: appearanceCol
+                width: parent.width
+                spacing: Theme.spaceXl
+                PageTitle { title: qsTr("Appearance") }
+                // Mode (dark / light), then the theme in that mode; high contrast overrides both.
+                Column {
+                    id: themeSection
+                    objectName: "settings:theme"
+                    width: parent ? parent.width : 0
                     spacing: Theme.spaceMd
-                    SxLabel { Layout.fillWidth: true; text: qsTr("Mode"); font.weight: Theme.fontWeightMedium }
-                    SxSegmented {
-                        options: [{ id: "dark", label: qsTr("Dark") }, { id: "light", label: qsTr("Light") }]
-                        currentId: Theme.isDark ? "dark" : "light"
-                        onPicked: id => themeSection.apply(Theme.themeId(
-                            themeSection.highContrast ? "classic" : Theme.motif, id === "dark"))
+                    readonly property bool highContrast: Theme.mode === "highContrast"
+                    readonly property real cardWidth: Math.min(200, (width - 3 * Theme.spaceMd) / 4)
+                    readonly property real rowWidth: 4 * cardWidth + 3 * Theme.spaceMd
+                    function apply(id) { Theme.mode = id; LayoutState.setGlobalValue("theme", id) }
+                    // Theme names come from the design tokens; listed here for translation.
+                    readonly property var names: [QT_TRANSLATE_NOOP("Theme", "Classic"), QT_TRANSLATE_NOOP("Theme", "Midnight"),
+                        QT_TRANSLATE_NOOP("Theme", "Ember"), QT_TRANSLATE_NOOP("Theme", "Forest"),
+                        QT_TRANSLATE_NOOP("Theme", "High contrast")]
+
+                    RowLayout {
+                        width: themeSection.rowWidth
+                        spacing: Theme.spaceMd
+                        SxLabel { Layout.fillWidth: true; text: qsTr("Mode"); font.weight: Theme.fontWeightMedium }
+                        SxSegmented {
+                            options: [{ id: "dark", label: qsTr("Dark") }, { id: "light", label: qsTr("Light") }]
+                            currentId: Theme.isDark ? "dark" : "light"
+                            onPicked: id => themeSection.apply(Theme.themeId(
+                                themeSection.highContrast ? "classic" : Theme.motif, id === "dark"))
+                        }
+                    }
+
+                    SxLabel { topPadding: Theme.spaceSm; text: qsTr("Theme"); font.weight: Theme.fontWeightMedium }
+                    Flow {
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        opacity: themeSection.highContrast ? 0.55 : 1
+                        Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
+                        Repeater {
+                            model: Theme.themes.filter(t => t.dark === Theme.isDark && t.motif !== "highContrast")
+                            delegate: T.AbstractButton {
+                                id: card
+                                required property var modelData
+                                readonly property bool selected: Theme.mode === modelData.id
+                                width: themeSection.cardWidth
+                                height: 118
+                                hoverEnabled: true
+                                Accessible.name: qsTranslate("Theme", card.modelData.label)
+                                onClicked: themeSection.apply(modelData.id)
+                                contentItem: Column {
+                                    spacing: Theme.spaceSm
+                                    Rectangle {
+                                        width: card.width
+                                        height: 88
+                                        radius: Theme.radiusLg
+                                        color: card.modelData.bg
+                                        border.width: card.selected ? 2 : 1
+                                        border.color: card.selected ? Theme.focusRing
+                                                                    : card.hovered ? Theme.textMuted : Theme.borderStrong
+                                        clip: true
+                                        Behavior on border.color { ColorAnimation { duration: Theme.motionFast } }
+                                        Rectangle {
+                                            readonly property int bw: parent.border.width
+                                            x: bw; y: bw; width: 34 - bw; height: parent.height - 2 * bw
+                                            radius: Theme.radiusLg - bw; color: card.modelData.side
+                                        }
+                                        Rectangle { x: 34; y: parent.border.width; width: 1; height: parent.height - 2 * parent.border.width; color: card.modelData.line }
+                                        Column {
+                                            x: 46; y: 16; spacing: 6
+                                            readonly property real w: card.width - 46 - 12
+                                            Rectangle { width: parent.w * 0.62; height: 6; radius: 3; color: card.modelData.text }
+                                            Rectangle { width: parent.w * 0.9; height: 4; radius: 2; color: card.modelData.text; opacity: 0.45 }
+                                            Rectangle { width: parent.w * 0.76; height: 4; radius: 2; color: card.modelData.text; opacity: 0.45 }
+                                        }
+                                        Rectangle {
+                                            x: 46; y: 56; width: card.width - 46 - 12; height: 18; radius: 6
+                                            color: "transparent"; border.width: 1; border.color: card.modelData.line
+                                            Rectangle {
+                                                x: 6; y: 0; width: parent.width - 12; height: 1.5
+                                                gradient: Gradient { orientation: Gradient.Horizontal
+                                                    GradientStop { position: 0; color: card.modelData.accent }
+                                                    GradientStop { position: 1; color: card.modelData.accentAlt } }
+                                            }
+                                        }
+                                    }
+                                    SxLabel {
+                                        width: card.width
+                                        text: qsTranslate("Theme", card.modelData.label)
+                                        font.weight: card.selected ? Theme.fontWeightMedium : Theme.fontWeightRegular
+                                        color: card.selected || card.hovered ? Theme.textPrimary : Theme.textSecondary
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        width: themeSection.rowWidth
+                        spacing: Theme.spaceMd
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            SxLabel { text: qsTr("High contrast"); font.weight: Theme.fontWeightMedium }
+                            SxLabel {
+                                width: parent.width
+                                text: qsTr("Pure black and white with the strongest borders. Replaces the theme.")
+                                secondary: true
+                                wrapMode: Text.Wrap
+                                elide: Text.ElideNone
+                            }
+                        }
+                        SxSwitch {
+                            checked: themeSection.highContrast
+                            onToggled: themeSection.apply(checked ? "highContrast" : "dark")
+                        }
                     }
                 }
 
-                SxLabel { topPadding: Theme.spaceSm; text: qsTr("Theme"); font.weight: Theme.fontWeightMedium }
-                Flow {
-                    width: parent.width
+                // Text size, spacing and motion: the whole app follows at once.
+                Column {
+                    objectName: "settings:text-size"
+                    width: themeSection.rowWidth
                     spacing: Theme.spaceMd
-                    opacity: themeSection.highContrast ? 0.55 : 1
-                    Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
-                    Repeater {
-                        model: Theme.themes.filter(t => t.dark === Theme.isDark && t.motif !== "highContrast")
-                        delegate: T.AbstractButton {
-                            id: card
-                            required property var modelData
-                            readonly property bool selected: Theme.mode === modelData.id
-                            width: themeSection.cardWidth
-                            height: 118
-                            hoverEnabled: true
-                            Accessible.name: qsTranslate("Theme", card.modelData.label)
-                            onClicked: themeSection.apply(modelData.id)
-                            contentItem: Column {
-                                spacing: Theme.spaceSm
-                                Rectangle {
-                                    width: card.width
-                                    height: 88
-                                    radius: Theme.radiusLg
-                                    color: card.modelData.bg
-                                    border.width: card.selected ? 2 : 1
-                                    border.color: card.selected ? Theme.focusRing
-                                                                : card.hovered ? Theme.textMuted : Theme.borderStrong
-                                    clip: true
-                                    Behavior on border.color { ColorAnimation { duration: Theme.motionFast } }
-                                    Rectangle {
-                                        readonly property int bw: parent.border.width
-                                        x: bw; y: bw; width: 34 - bw; height: parent.height - 2 * bw
-                                        radius: Theme.radiusLg - bw; color: card.modelData.side
-                                    }
-                                    Rectangle { x: 34; y: parent.border.width; width: 1; height: parent.height - 2 * parent.border.width; color: card.modelData.line }
-                                    Column {
-                                        x: 46; y: 16; spacing: 6
-                                        readonly property real w: card.width - 46 - 12
-                                        Rectangle { width: parent.w * 0.62; height: 6; radius: 3; color: card.modelData.text }
-                                        Rectangle { width: parent.w * 0.9; height: 4; radius: 2; color: card.modelData.text; opacity: 0.45 }
-                                        Rectangle { width: parent.w * 0.76; height: 4; radius: 2; color: card.modelData.text; opacity: 0.45 }
-                                    }
-                                    Rectangle {
-                                        x: 46; y: 56; width: card.width - 46 - 12; height: 18; radius: 6
-                                        color: "transparent"; border.width: 1; border.color: card.modelData.line
-                                        Rectangle {
-                                            x: 6; y: 0; width: parent.width - 12; height: 1.5
-                                            gradient: Gradient { orientation: Gradient.Horizontal
-                                                GradientStop { position: 0; color: card.modelData.accent }
-                                                GradientStop { position: 1; color: card.modelData.accentAlt } }
-                                        }
-                                    }
-                                }
-                                SxLabel {
-                                    width: card.width
-                                    text: qsTranslate("Theme", card.modelData.label)
-                                    font.weight: card.selected ? Theme.fontWeightMedium : Theme.fontWeightRegular
-                                    color: card.selected || card.hovered ? Theme.textPrimary : Theme.textSecondary
-                                }
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        SxLabel { Layout.fillWidth: true; text: qsTr("Text size"); font.weight: Theme.fontWeightMedium }
+                        SxSegmented {
+                            options: [{ id: "0.92", label: qsTr("Small", "text size") }, { id: "1", label: qsTr("Default", "text size") },
+                                      { id: "1.08", label: qsTr("Large", "text size") }, { id: "1.16", label: qsTr("Larger", "text size") }]
+                            currentId: String(Prefs.fontScale)
+                            onPicked: id => Prefs.setFontScale(Number(id))
+                        }
+                    }
+                    RowLayout {
+                        objectName: "settings:density"
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            SxLabel { text: qsTr("Density"); font.weight: Theme.fontWeightMedium }
+                            SxLabel { width: parent.width; text: qsTr("Spacing and the height of rows and controls."); secondary: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                        }
+                        SxSegmented {
+                            options: [{ id: "0.85", label: qsTr("Compact", "density") }, { id: "1", label: qsTr("Default", "density") },
+                                      { id: "1.15", label: qsTr("Comfortable", "density") }]
+                            currentId: String(Prefs.density)
+                            onPicked: id => Prefs.setDensity(Number(id))
+                        }
+                    }
+                    RowLayout {
+                        objectName: "settings:reduce-motion"
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            SxLabel { text: qsTr("Reduce motion"); font.weight: Theme.fontWeightMedium }
+                            SxLabel { width: parent.width; text: qsTr("No transitions or pulsing; changes appear at once."); secondary: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                        }
+                        SxSwitch {
+                            checked: Prefs.reduceMotion
+                            onToggled: Prefs.setReduceMotion(checked)
+                        }
+                    }
+                }
+
+                // Language of the interface; the change applies on the next start.
+                Column {
+                    objectName: "settings:language"
+                    width: themeSection.rowWidth
+                    spacing: Theme.spaceSm
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        SxLabel { Layout.fillWidth: true; text: qsTr("Language"); font.weight: Theme.fontWeightMedium }
+                        SxSegmented {
+                            options: Language.languages
+                            currentId: Language.language
+                            onPicked: id => Language.language = id
+                        }
+                    }
+                    RowLayout {
+                        id: restartRow
+                        // A restart stops agents at work: say so first.
+                        property int working: 0
+                        visible: Language.restartNeeded
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        SxLabel {
+                            Layout.fillWidth: true
+                            text: restartRow.working > 0
+                                  ? qsTr("An agent is working in %n session(s). Restarting stops it.", "", restartRow.working)
+                                  : qsTr("Restart Skyrix Code to switch the language.")
+                            color: restartRow.working > 0 ? Theme.warning : Theme.textSecondary
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                        }
+                        SxButton {
+                            text: restartRow.working > 0 ? qsTr("Restart anyway") : qsTr("Restart now")
+                            onClicked: {
+                                const n = Sessions.activeRunCount()
+                                if (n > 0 && restartRow.working === 0) restartRow.working = n
+                                else Language.restart()
                             }
                         }
                     }
                 }
 
+                // Privacy: addresses masked wherever accounts show (Subscriptions, status bar).
                 RowLayout {
+                    objectName: "settings:hide-emails"
                     width: themeSection.rowWidth
                     spacing: Theme.spaceMd
                     Column {
                         Layout.fillWidth: true
                         spacing: 2
-                        SxLabel { text: qsTr("High contrast"); font.weight: Theme.fontWeightMedium }
+                        SxLabel { text: qsTr("Hide email addresses"); font.weight: Theme.fontWeightMedium }
                         SxLabel {
                             width: parent.width
-                            text: qsTr("Pure black and white with the strongest borders. Replaces the theme.")
+                            text: qsTr("Accounts show as j*****@e*****.com, for screen sharing and recordings.")
                             secondary: true
                             wrapMode: Text.Wrap
                             elide: Text.ElideNone
                         }
                     }
                     SxSwitch {
-                        checked: themeSection.highContrast
-                        onToggled: themeSection.apply(checked ? "highContrast" : "dark")
+                        checked: Accounts.hideEmails
+                        onToggled: Accounts.hideEmails = checked
                     }
                 }
-            }
 
-            // Language of the interface; the change applies on the next start.
-            Column {
-                objectName: "settings:language"
-                width: themeSection.rowWidth
-                spacing: Theme.spaceSm
-                RowLayout {
-                    width: parent.width
-                    spacing: Theme.spaceMd
-                    SxLabel { Layout.fillWidth: true; text: qsTr("Language"); font.weight: Theme.fontWeightMedium }
-                    SxSegmented {
-                        options: Language.languages
-                        currentId: Language.language
-                        onPicked: id => Language.language = id
-                    }
-                }
-                RowLayout {
-                    id: restartRow
-                    // A restart stops agents at work: say so first.
-                    property int working: 0
-                    visible: Language.restartNeeded
-                    width: parent.width
-                    spacing: Theme.spaceMd
-                    SxLabel {
-                        Layout.fillWidth: true
-                        text: restartRow.working > 0
-                              ? qsTr("An agent is working in %n session(s). Restarting stops it.", "", restartRow.working)
-                              : qsTr("Restart Skyrix Code to switch the language.")
-                        color: restartRow.working > 0 ? Theme.warning : Theme.textSecondary
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
-                    }
-                    SxButton {
-                        text: restartRow.working > 0 ? qsTr("Restart anyway") : qsTr("Restart now")
-                        onClicked: {
-                            const n = Sessions.activeRunCount()
-                            if (n > 0 && restartRow.working === 0) restartRow.working = n
-                            else Language.restart()
+                // Terminal: text size, with a live sample.
+                Column {
+                    objectName: "settings:terminal-font"
+                    width: Math.min(parent ? parent.width : 520, 520)
+                    spacing: Theme.spaceSm
+                    SxLabel { text: qsTr("Terminal"); font.weight: Theme.fontWeightMedium }
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        SxLabel { Layout.fillWidth: true; text: qsTr("Text size"); secondary: true }
+                        SxIconButton {
+                            iconName: "minus"
+                            size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
+                            tooltip: qsTr("Smaller")
+                            enabled: Prefs.terminalFontSize > 9
+                            onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontSize - 1)
+                        }
+                        SxLabel {
+                            Layout.preferredWidth: 44
+                            horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("%1 px").arg(Prefs.terminalFontSize)
+                            font.features: { "tnum": 1 }
+                        }
+                        SxIconButton {
+                            iconName: "plus"
+                            size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
+                            tooltip: qsTr("Larger")
+                            enabled: Prefs.terminalFontSize < 24
+                            onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontSize + 1)
+                        }
+                        SxButton {
+                            text: qsTr("Default")
+                            variant: "ghost"
+                            visible: Prefs.terminalFontSize !== Prefs.terminalFontDefault
+                            onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontDefault)
                         }
                     }
-                }
-            }
-
-            // Privacy: addresses masked wherever accounts show (Subscriptions, status bar).
-            RowLayout {
-                objectName: "settings:hide-emails"
-                width: themeSection.rowWidth
-                spacing: Theme.spaceMd
-                Column {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    SxLabel { text: qsTr("Hide email addresses"); font.weight: Theme.fontWeightMedium }
-                    SxLabel {
+                    Rectangle {
                         width: parent.width
-                        text: qsTr("Accounts show as j*****@e*****.com, for screen sharing and recordings.")
-                        secondary: true
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
-                    }
-                }
-                SxSwitch {
-                    checked: Accounts.hideEmails
-                    onToggled: Accounts.hideEmails = checked
-                }
-            }
-
-            // Terminal: text size, with a live sample.
-            Column {
-                objectName: "settings:terminal-font"
-                width: Math.min(parent ? parent.width : 520, 520)
-                spacing: Theme.spaceSm
-                SxLabel { text: qsTr("Terminal"); font.weight: Theme.fontWeightMedium }
-                RowLayout {
-                    width: parent.width
-                    spacing: Theme.spaceMd
-                    SxLabel { Layout.fillWidth: true; text: qsTr("Text size"); secondary: true }
-                    SxIconButton {
-                        iconName: "minus"
-                        size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
-                        tooltip: qsTr("Smaller")
-                        enabled: Prefs.terminalFontSize > 9
-                        onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontSize - 1)
-                    }
-                    SxLabel {
-                        Layout.preferredWidth: 44
-                        horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("%1 px").arg(Prefs.terminalFontSize)
-                        font.features: { "tnum": 1 }
-                    }
-                    SxIconButton {
-                        iconName: "plus"
-                        size: Theme.sizeControlSm; iconSize: Theme.sizeIconSm
-                        tooltip: qsTr("Larger")
-                        enabled: Prefs.terminalFontSize < 24
-                        onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontSize + 1)
-                    }
-                    SxButton {
-                        text: qsTr("Default")
-                        variant: "ghost"
-                        visible: Prefs.terminalFontSize !== Prefs.terminalFontDefault
-                        onClicked: Prefs.setTerminalFontSize(Prefs.terminalFontDefault)
-                    }
-                }
-                Rectangle {
-                    width: parent.width
-                    height: sample.implicitHeight + 2 * Theme.spaceMd
-                    radius: Theme.radiusMd
-                    color: Theme.bgApp
-                    border.width: 1
-                    border.color: Theme.border
-                    SxLabel {
-                        id: sample
-                        x: Theme.spaceMd
-                        y: Theme.spaceMd
-                        width: parent.width - 2 * Theme.spaceMd
-                        text: "PS C:\\projects\\skyrix> ctest --preset dev\n100% tests passed out of 31"
-                        mono: true
-                        font.pixelSize: Prefs.terminalFontSize
-                        elide: Text.ElideRight
+                        height: sample.implicitHeight + 2 * Theme.spaceMd
+                        radius: Theme.radiusMd
+                        color: Theme.bgApp
+                        border.width: 1
+                        border.color: Theme.border
+                        SxLabel {
+                            id: sample
+                            x: Theme.spaceMd
+                            y: Theme.spaceMd
+                            width: parent.width - 2 * Theme.spaceMd
+                            text: "PS C:\\projects\\skyrix> ctest --preset dev\n100% tests passed out of 31"
+                            mono: true
+                            font.pixelSize: Prefs.terminalFontSize
+                            elide: Text.ElideRight
+                        }
                     }
                 }
             }

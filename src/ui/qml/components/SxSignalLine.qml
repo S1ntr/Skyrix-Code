@@ -31,7 +31,7 @@ Item {
             GradientStop { position: 1.0; color: "#00FFFFFF" }
         }
         NumberAnimation on x {
-            running: root.running && root.visible
+            running: root.running && root.visible && !Theme.reduceMotion
             from: -sweep.width
             to: root.width
             duration: Theme.motionShimmer

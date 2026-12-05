@@ -40,6 +40,10 @@ def main():
         f'    property string mode: "{themes[0]}"',
         "    // Optional user accent override; transparent = use token.",
         '    property color accentOverride: "transparent"',
+        "    // User preferences (Settings → Appearance): text size, spacing, motion.",
+        "    property real fontScale: 1.0",
+        "    property real density: 1.0",
+        "    property bool reduceMotion: false",
         "",
     ]
 
@@ -109,13 +113,26 @@ def main():
     )
     for k, v in font.items():
         if isinstance(v, (int, float)):
-            out.append(f"    readonly property int {camel('font', k)}: {v}")
+            # Sizes follow the user's text size; weights do not.
+            expr = f"Math.round({v} * fontScale)" if k.startswith("size") else str(v)
+            out.append(f"    readonly property int {camel('font', k)}: {expr}")
     out.append("")
 
+    # Density scales the spacing and the heights of controls and bars (not panel widths);
+    # reduced motion turns transitions off (looping effects check reduceMotion themselves).
+    dense_sizes = {"controlSm", "controlMd", "controlLg", "activityBar", "statusBar", "titleBar",
+                   "composerMin", "composerMinLarge"}
     for group in ("space", "radius", "size", "shadow", "motion", "breakpoint"):
         out.append(f"    // --- {group} ---")
         for k, v in tokens[group].items():
-            out.append(f"    readonly property int {camel(group, k)}: {v}")
+            expr = str(v)
+            if group == "space" and k != "unit":
+                expr = f"Math.round({v} * density)"
+            elif group == "size" and k in dense_sizes:
+                expr = f"Math.round({v} * density)"
+            elif group == "motion" and k != "shimmer":
+                expr = f"reduceMotion ? 0 : {v}"
+            out.append(f"    readonly property int {camel(group, k)}: {expr}")
         out.append("")
 
     out.append("}")

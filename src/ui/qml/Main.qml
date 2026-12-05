@@ -137,6 +137,7 @@ ApplicationWindow {
     Component.onCompleted: {
         const saved = startupTheme.length > 0 ? startupTheme : LayoutState.globalValue("theme", "dark")
         Theme.mode = Theme.themes.some(t => t.id === saved) ? saved : "dark"
+        Prefs.applyAppearance()
         leftVisible = LayoutState.boolValue("leftVisible", true)
         rightVisible = LayoutState.boolValue("rightVisible", true)
         const ps = LayoutState.value("panels")

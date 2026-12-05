@@ -2910,6 +2910,57 @@
         <source>Restart anyway</source>
         <translation>Přesto restartovat</translation>
     </message>
+    <message>
+        <source>Density</source>
+        <translation>Hustota</translation>
+    </message>
+    <message>
+        <source>Spacing and the height of rows and controls.</source>
+        <translation>Mezery a výška řádků a ovládacích prvků.</translation>
+    </message>
+    <message>
+        <source>Reduce motion</source>
+        <translation>Omezit animace</translation>
+    </message>
+    <message>
+        <source>No transitions or pulsing; changes appear at once.</source>
+        <translation>Bez přechodů a pulzování; změny se ukážou hned.</translation>
+    </message>
+    <message>
+        <source>Small</source>
+        <comment>text size</comment>
+        <translation>Malé</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <comment>text size</comment>
+        <translation>Výchozí</translation>
+    </message>
+    <message>
+        <source>Large</source>
+        <comment>text size</comment>
+        <translation>Velké</translation>
+    </message>
+    <message>
+        <source>Larger</source>
+        <comment>text size</comment>
+        <translation>Větší</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <comment>density</comment>
+        <translation>Kompaktní</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <comment>density</comment>
+        <translation>Výchozí</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <comment>density</comment>
+        <translation>Vzdušná</translation>
+    </message>
 </context>
 <context>
     <name>SideChatPanel</name>
@@ -5086,6 +5137,58 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>locale</source>
         <translation>národní prostředí</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>Velikost textu</translation>
+    </message>
+    <message>
+        <source>bigger</source>
+        <translation>větší</translation>
+    </message>
+    <message>
+        <source>smaller</source>
+        <translation>menší</translation>
+    </message>
+    <message>
+        <source>scale</source>
+        <translation>měřítko</translation>
+    </message>
+    <message>
+        <source>Density</source>
+        <translation>Hustota</translation>
+    </message>
+    <message>
+        <source>compact</source>
+        <translation>kompaktní</translation>
+    </message>
+    <message>
+        <source>comfortable</source>
+        <translation>vzdušná</translation>
+    </message>
+    <message>
+        <source>spacing</source>
+        <translation>mezery</translation>
+    </message>
+    <message>
+        <source>padding</source>
+        <translation>odsazení</translation>
+    </message>
+    <message>
+        <source>Reduce motion</source>
+        <translation>Omezit animace</translation>
+    </message>
+    <message>
+        <source>animations</source>
+        <translation>animace</translation>
+    </message>
+    <message>
+        <source>motion</source>
+        <translation>pohyb</translation>
+    </message>
+    <message>
+        <source>accessibility</source>
+        <translation>přístupnost</translation>
     </message>
 </context>
 <context>

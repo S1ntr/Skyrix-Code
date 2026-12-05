@@ -17,7 +17,7 @@ Rectangle {
     }
 
     SequentialAnimation on opacity {
-        running: root.running && root.visible
+        running: root.running && root.visible && !Theme.reduceMotion
         loops: Animation.Infinite
         NumberAnimation { to: 0.35; duration: Theme.motionShimmer / 2; easing.type: Easing.InOutSine }
         NumberAnimation { to: 1.0; duration: Theme.motionShimmer / 2; easing.type: Easing.InOutSine }

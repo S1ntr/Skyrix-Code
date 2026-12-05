@@ -284,7 +284,7 @@ Rectangle {
                         clip: true
                         // Still being read and scaled: a quiet pulse.
                         SequentialAnimation on opacity {
-                            running: tile.modelData.loading
+                            running: tile.modelData.loading && !Theme.reduceMotion
                             loops: Animation.Infinite
                             alwaysRunToEnd: true
                             NumberAnimation { from: 1; to: 0.55; duration: Theme.motionSlow * 3; easing.type: Easing.InOutSine }

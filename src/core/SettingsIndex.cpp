@@ -151,6 +151,12 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
     e << entry("appearance", "theme", tr("Theme"),
                {tr("dark"), tr("light"), tr("high contrast"), tr("mode"), tr("colors"),
                 tr("Classic"), tr("Midnight"), tr("Ember"), tr("Forest")});
+    e << entry("appearance", "text-size", tr("Text size"),
+               {tr("font"), tr("zoom"), tr("bigger"), tr("smaller"), tr("scale")});
+    e << entry("appearance", "density", tr("Density"),
+               {tr("compact"), tr("comfortable"), tr("spacing"), tr("padding")});
+    e << entry("appearance", "reduce-motion", tr("Reduce motion"),
+               {tr("animations"), tr("motion"), tr("accessibility")});
     e << entry("appearance", "language", tr("Language"),
                {tr("language"), tr("English"), tr("Czech"), tr("translation"), tr("locale")});
     e << entry("appearance", "hide-emails", tr("Hide email addresses"),
