@@ -3,7 +3,8 @@ import QtQuick.Templates as T
 import Skyrix
 
 // Compact chip showing the current choice; opens a popover listing options
-// with a one-line explanation each. options: [{ id, label, hint }]
+// with a one-line explanation each. options: [{ id, label, hint, icon? }]; an option's
+// icon replaces `iconName` on the chip while it is the choice, and leads its row.
 T.Button {
     id: root
     property string iconName: ""
@@ -19,6 +20,11 @@ T.Button {
         for (const o of options) if (o.id === currentId) return o.label
         return currentId
     }
+    readonly property string currentIcon: {
+        for (const o of options) if (o.id === currentId && o.icon) return o.icon
+        return iconName
+    }
+    readonly property bool optionIcons: options.some(o => !!o.icon)
 
     implicitHeight: Theme.sizeControlSm + 2
     implicitWidth: chipRow.implicitWidth + 2 * Theme.spaceSm
@@ -33,8 +39,8 @@ T.Button {
             anchors.centerIn: parent
             spacing: Theme.spaceXs + 1
             SxIcon {
-                visible: root.iconName.length > 0
-                name: root.iconName
+                visible: root.currentIcon.length > 0
+                name: root.currentIcon
                 size: Theme.sizeIconSm
                 color: root.hovered || pop.visible ? Theme.textPrimary : Theme.textMuted
                 anchors.verticalCenter: parent.verticalCenter
@@ -123,8 +129,18 @@ T.Button {
                     rightPadding: Theme.spaceSm + 2
                     onClicked: { root.picked(modelData.id); pop.close() }
                     contentItem: Item {
-                        Column {
+                        SxIcon {
+                            id: optIcon
+                            visible: root.optionIcons
                             anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: opt.modelData.icon || ""
+                            size: Theme.sizeIconSm
+                            color: opt.selected ? Theme.textPrimary : Theme.textMuted
+                        }
+                        Column {
+                            anchors.left: root.optionIcons ? optIcon.right : parent.left
+                            anchors.leftMargin: root.optionIcons ? Theme.spaceSm + 2 : 0
                             anchors.right: check.left
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 1

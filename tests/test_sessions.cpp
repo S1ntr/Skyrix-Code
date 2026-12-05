@@ -244,7 +244,9 @@ private slots:
         sm.renameSession(id, "  Sidebar   layout ");
         QCOMPARE(sm.projects()[0].toMap()["sessions"].toList()[0].toMap()["title"].toString(),
                  QString("Sidebar layout"));
-        sm.renameSession(id, "   "); // empty keeps the title
+        sm.renameSession(id, "   ");                // empty keeps the title
+        QVERIFY(sm.backgroundCommands().isEmpty()); // nothing runs in the background
+        sm.stopBackground("bg1");                   // unknown id: no effect
         QCOMPARE(SessionStore(env.db.connectionName()).session(id)->title,
                  QString("Sidebar layout"));
 

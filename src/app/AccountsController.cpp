@@ -1,5 +1,7 @@
 #include "app/AccountsController.h"
 
+#include <QElapsedTimer>
+
 #include "providers/claude_cli/CliInfo.h"
 
 #include <QDir>
@@ -88,8 +90,17 @@ QString AccountsController::executable(const QString &service) const
 {
     if (m_overrides.contains(service))
         return m_overrides.value(service);
+    // Searching PATH costs milliseconds and the UI asks often: once a minute is enough
+    // (a CLI installed meanwhile shows up then).
+    const auto cached = m_exeCache.constFind(service);
+    if (cached != m_exeCache.cend() && cached->second.isValid() && cached->second.elapsed() < 60000)
+        return cached->first;
     const auto s = spec(service);
-    return s ? QStandardPaths::findExecutable(s->binary) : QString();
+    const QString path = s ? QStandardPaths::findExecutable(s->binary) : QString();
+    QElapsedTimer t;
+    t.start();
+    m_exeCache.insert(service, {path, t});
+    return path;
 }
 
 QProcessEnvironment AccountsController::environmentFor(const AgentAccount &a) const

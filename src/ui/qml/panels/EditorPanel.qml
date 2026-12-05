@@ -201,13 +201,16 @@ Item {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 bottomMargin: Theme.spaceXl
+                // The find bar sits above the first line instead of over it.
+                topMargin: finder.visible ? finder.height + Theme.spaceXs : 0
                 T.ScrollBar.vertical: SxScrollBar {}
                 // Keeps the cursor in view while typing or moving.
                 function ensureVisible(r) {
                     if (contentX >= r.x - Theme.spaceSm) contentX = Math.max(0, r.x - Theme.spaceXl)
                     else if (contentX + width <= r.x + r.width + Theme.spaceSm) contentX = r.x + r.width - width + Theme.spaceXl
-                    if (contentY >= r.y - area.topPadding) contentY = Math.max(0, r.y - area.topPadding)
-                    else if (contentY + height <= r.y + r.height + Theme.spaceXl) contentY = Math.min(contentHeight - height, r.y + r.height + Theme.spaceXl - height)
+                    if (contentY >= r.y - area.topPadding) contentY = Math.max(-topMargin, r.y - area.topPadding)
+                    else if (contentY + height <= r.y + r.height + Theme.spaceXl)
+                        contentY = Math.max(-topMargin, Math.min(contentHeight + bottomMargin - height, r.y + r.height + Theme.spaceXl - height))
                 }
 
                 T.TextArea.flickable: T.TextArea {
@@ -232,7 +235,7 @@ Item {
                     // Code reads as typed (no != → ≠), and shaping without ligatures is cheaper.
                     font.features: { "calt": 0, "liga": 0 }
                     color: Theme.textPrimary
-                    selectionColor: Theme.bgActive
+                    selectionColor: finder.visible ? Theme.accentMuted : Theme.bgActive
                     selectedTextColor: Theme.textPrimary
                     tabStopDistance: fontMetrics.averageCharacterWidth * 4
                     background: null
@@ -244,6 +247,10 @@ Item {
                     CodeHighlighter {
                         document: area.textDocument
                         language: Editor.language
+                        // Every match of the find bar (the current one is the selection).
+                        marks: finder.visible && finder.mode !== "line" ? finder.hits : []
+                        markLength: finder.query.length
+                        markColor: Theme.bgActive
                         colors: ({
                             text: "" + Theme.synText, keyword: "" + Theme.synKeyword, type: "" + Theme.synType,
                             string: "" + Theme.synString, number: "" + Theme.synNumber, comment: "" + Theme.synComment,
@@ -252,14 +259,208 @@ Item {
                         })
                     }
                     Keys.onPressed: (event) => {
-                        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_S) {
-                            Editor.save()
-                            event.accepted = true
+                        if (!(event.modifiers & Qt.ControlModifier)) {
+                            if (event.key === Qt.Key_F3 && finder.query.length > 0) {
+                                finder.step(event.modifiers & Qt.ShiftModifier ? -1 : 1)
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Escape && finder.visible) {
+                                finder.close()
+                                event.accepted = true
+                            }
+                            return
                         }
+                        if (event.key === Qt.Key_S) Editor.save()
+                        else if (event.key === Qt.Key_F) finder.show("find")
+                        else if (event.key === Qt.Key_H && !Editor.readOnly) finder.show("replace")
+                        else if (event.key === Qt.Key_G) finder.show("line")
+                        else return
+                        event.accepted = true
                     }
                 }
             }
             TextViewport { id: viewport; text: area; flickable: flick }
+
+            // Find (Ctrl+F), replace (Ctrl+H) and go to line (Ctrl+G), over the text's top
+            // right. Enter / F3 next, Shift+Enter / Shift+F3 previous, Esc closes.
+            Rectangle {
+                id: finder
+                property string mode: "find" // find | replace | line
+                property string query: ""
+                property bool matchCase: false
+                property var hits: [] // start offsets
+                property int current: -1
+                visible: false
+                z: 5
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.rightMargin: Theme.spaceLg
+                anchors.topMargin: Theme.spaceXs
+                width: Math.min(parent.width - 2 * Theme.spaceSm, 360)
+                height: finderCol.implicitHeight + 2 * Theme.spaceXs
+                radius: Theme.radiusMd
+                color: Theme.bgElevated
+                border.width: 1
+                border.color: Theme.borderStrong
+
+                function show(m) {
+                    if (!flick.visible) return
+                    mode = m
+                    visible = true
+                    if (m !== "line" && area.selectedText.length > 0 && area.selectedText.indexOf("\n") < 0)
+                        findField.text = area.selectedText
+                    findField.forceActiveFocus()
+                    findField.selectAll()
+                    if (m !== "line") search(false)
+                }
+                function close() { visible = false; area.forceActiveFocus() }
+                // All matches; the current one is the first at or after the cursor.
+                function search(keepCurrent) {
+                    query = mode === "line" ? "" : findField.text
+                    const out = []
+                    if (query.length > 0) {
+                        const hay = matchCase ? area.text : area.text.toLowerCase()
+                        const needle = matchCase ? query : query.toLowerCase()
+                        for (let i = hay.indexOf(needle); i >= 0 && out.length < 10000; i = hay.indexOf(needle, i + needle.length))
+                            out.push(i)
+                    }
+                    hits = out
+                    if (out.length === 0) { current = -1; return }
+                    const from = keepCurrent && current >= 0 ? out[Math.min(current, out.length - 1)] : area.selectionStart
+                    let c = out.findIndex(p => p >= from)
+                    current = c < 0 ? 0 : c
+                    reveal()
+                }
+                function reveal() {
+                    if (current < 0) return
+                    const at = hits[current]
+                    area.select(at, at + query.length)
+                    flick.ensureVisible(area.positionToRectangle(at))
+                }
+                function step(d) {
+                    if (hits.length === 0) { search(false); return }
+                    current = (current + d + hits.length) % hits.length
+                    reveal()
+                }
+                function replaceOne() {
+                    if (current < 0 || Editor.readOnly) return
+                    const at = hits[current]
+                    area.remove(at, at + query.length)
+                    area.insert(at, replaceField.text)
+                    area.cursorPosition = at + replaceField.text.length
+                    search(false)
+                }
+                function replaceAll() {
+                    if (hits.length === 0 || Editor.readOnly) return
+                    for (let i = hits.length - 1; i >= 0; --i) {
+                        area.remove(hits[i], hits[i] + query.length)
+                        area.insert(hits[i], replaceField.text)
+                    }
+                    search(false)
+                }
+                Timer { id: refind; interval: 80; onTriggered: finder.search(true) }
+                Connections {
+                    target: area
+                    function onTextChanged() { if (finder.visible && finder.mode !== "line") refind.restart() }
+                }
+                Connections {
+                    target: Editor
+                    function onCurrentChanged() { finder.visible = false }
+                }
+
+                Column {
+                    id: finderCol
+                    x: Theme.spaceXs
+                    y: Theme.spaceXs
+                    width: parent.width - 2 * Theme.spaceXs
+                    spacing: Theme.spaceXs
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.spaceXxs
+                        SxTextField {
+                            id: findField
+                            Layout.fillWidth: true
+                            implicitHeight: Theme.sizeControlSm + 2
+                            font.pixelSize: Theme.fontSizeSm
+                            placeholderText: finder.mode === "line" ? qsTr("Go to line (1–%1)").arg(viewport.lineCount) : qsTr("Find")
+                            inputMethodHints: finder.mode === "line" ? Qt.ImhDigitsOnly : Qt.ImhNone
+                            onTextChanged: if (finder.mode !== "line") refind.restart()
+                            Keys.onReturnPressed: (event) => {
+                                if (finder.mode === "line") {
+                                    const n = parseInt(text)
+                                    if (n > 0) { root.goToLine(n); finder.visible = false }
+                                } else {
+                                    finder.step(event.modifiers & Qt.ShiftModifier ? -1 : 1)
+                                }
+                            }
+                            Keys.onEnterPressed: (event) => Keys.returnPressed(event)
+                            Keys.onEscapePressed: finder.close()
+                            Keys.onPressed: (event) => {
+                                if (event.key === Qt.Key_F3) { finder.step(event.modifiers & Qt.ShiftModifier ? -1 : 1); event.accepted = true }
+                                else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_H && !Editor.readOnly) { finder.mode = "replace"; event.accepted = true }
+                            }
+                        }
+                        SxLabel {
+                            visible: finder.mode !== "line"
+                            Layout.leftMargin: Theme.spaceXs
+                            Layout.rightMargin: Theme.spaceXxs
+                            Layout.minimumWidth: implicitWidth
+                            text: finder.query.length === 0 ? "" : finder.hits.length === 0 ? qsTr("No results")
+                                : qsTr("%1 of %2").arg(finder.current + 1).arg(finder.hits.length)
+                            color: finder.query.length > 0 && finder.hits.length === 0 ? Theme.danger : Theme.textMuted
+                            font.pixelSize: Theme.fontSizeXs
+                        }
+                        SxIconButton {
+                            visible: finder.mode !== "line"
+                            iconName: "case"
+                            size: Theme.sizeControlSm
+                            iconSize: Theme.sizeIconSm
+                            active: finder.matchCase
+                            tooltip: qsTr("Match case")
+                            onClicked: { finder.matchCase = !finder.matchCase; finder.search(false) }
+                        }
+                        SxIconButton {
+                            visible: finder.mode !== "line"
+                            iconName: "chevron-up"
+                            size: Theme.sizeControlSm
+                            iconSize: Theme.sizeIconSm
+                            tooltip: qsTr("Previous (Shift+Enter)")
+                            onClicked: finder.step(-1)
+                        }
+                        SxIconButton {
+                            visible: finder.mode !== "line"
+                            iconName: "chevron-down"
+                            size: Theme.sizeControlSm
+                            iconSize: Theme.sizeIconSm
+                            tooltip: qsTr("Next (Enter)")
+                            onClicked: finder.step(1)
+                        }
+                        SxIconButton {
+                            iconName: "x"
+                            size: Theme.sizeControlSm
+                            iconSize: Theme.sizeIconSm
+                            tooltip: qsTr("Close (Esc)")
+                            onClicked: finder.close()
+                        }
+                    }
+                    RowLayout {
+                        visible: finder.mode === "replace"
+                        width: parent.width
+                        spacing: Theme.spaceXxs
+                        SxTextField {
+                            id: replaceField
+                            Layout.fillWidth: true
+                            implicitHeight: Theme.sizeControlSm + 2
+                            font.pixelSize: Theme.fontSizeSm
+                            placeholderText: qsTr("Replace")
+                            Keys.onReturnPressed: finder.replaceOne()
+                            Keys.onEnterPressed: finder.replaceOne()
+                            Keys.onEscapePressed: finder.close()
+                        }
+                        SxButton { variant: "ghost"; implicitHeight: Theme.sizeControlSm; text: qsTr("Replace"); enabled: finder.current >= 0; onClicked: finder.replaceOne() }
+                        SxButton { variant: "ghost"; implicitHeight: Theme.sizeControlSm; text: qsTr("All"); enabled: finder.hits.length > 0; onClicked: finder.replaceAll() }
+                    }
+                }
+            }
             // Line numbers: only the lines in view, in a fixed column that follows the text.
             Item {
                 id: gutter

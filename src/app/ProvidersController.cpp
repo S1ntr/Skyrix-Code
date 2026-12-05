@@ -383,6 +383,7 @@ QVariantList ProvidersController::models() const
                 {"hint", m.displayName != m.id ? m.displayName : QString()},
                 {"note", m.note},
                 {"efforts", m.supportsEffort ? m.effortLevels : QStringList()},
+                {"thinking", thinkingOf(m, spec.id)},
             });
         }
     }
@@ -406,11 +407,27 @@ QVariantList ProvidersController::models() const
                     {"note", m.note},
                     {"efforts", m.supportsEffort ? m.effortLevels : QStringList()},
                     {"noEffort", !m.supportsEffort},
+                    {"thinking", thinkingOf(m, p->id())},
                 });
             }
         }
     }
     return out;
+}
+
+QVariantMap ProvidersController::thinkingOf(const ModelInfo &m, const QString &provider)
+{
+    // Only the Anthropic request sends "thinking: disabled" (models whose API says so).
+    const bool off =
+        provider == QLatin1String("anthropic") && m.thinking == ThinkingMode::AdaptiveOrOff;
+    QString kind = QStringLiteral("none");
+    if (m.supportsEffort && !m.effortLevels.isEmpty())
+        kind = QStringLiteral("levels");
+    else if (off)
+        kind = QStringLiteral("toggle");
+    else if (m.thinking == ThinkingMode::AdaptiveOnly || m.thinking == ThinkingMode::AdaptiveOrOff)
+        kind = QStringLiteral("fixed");
+    return {{"kind", kind}, {"off", off}};
 }
 
 } // namespace skyrix

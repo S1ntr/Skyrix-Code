@@ -43,6 +43,10 @@ public:
     Q_INVOKABLE QString providerName(const QString &id) const;
     // Connected web search providers with their keys, for the web_search tool.
     QList<SearchEndpoint> searchEndpoints() const;
+    // How the composer offers thinking for a model of `provider`: {kind, off} with kind =
+    // levels (effort levels) | toggle (on/off) | fixed (always on) | none; off = it can
+    // be switched off (only where the request honours it).
+    static QVariantMap thinkingOf(const ModelInfo &m, const QString &provider);
 
 signals:
     void changed();

@@ -11,7 +11,7 @@ namespace skyrix {
 
 namespace {
 
-constexpr qint64 kMaxBytes = 64 * 1024;
+constexpr qint64 kMaxBytes = qint64(64) * 1024;
 
 std::optional<SlashCommand> readCommand(const QString &path, const QString &scope)
 {

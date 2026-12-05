@@ -49,7 +49,7 @@ T.ItemDelegate {
             height: Theme.sizeControlSm
             SxLabel {
                 anchors.centerIn: parent
-                visible: !root.hovered && !root.project.expanded
+                visible: !root.hovered && !root.project.expanded && root.project.sessions.length > 0
                 text: root.project.sessions.length
                 muted: true
                 font.pixelSize: Theme.fontSizeXs

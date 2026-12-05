@@ -271,14 +271,48 @@ Rectangle {
                 currentId: Workspace.model
                 onPicked: (id) => Sessions.model = id
             }
+            // Thinking as the model has it: its levels (the gauge fills up to the level), On/Off,
+            // or only a mark when it always thinks; nothing when it does not.
             SxChoiceChip {
-                visible: !Workspace.modelInfo || Workspace.modelInfo.noEffort !== true
+                visible: Workspace.efforts.length > 1
                 compact: root.width < 520
                 title: qsTr("Thinking")
                 iconName: "gauge"
                 options: Workspace.efforts
                 currentId: Workspace.effort
                 onPicked: (id) => Sessions.effort = id
+            }
+            // Nothing to choose: only whether the model thinks (lit) or not (dim).
+            Item {
+                id: thinkMark
+                readonly property bool on: Workspace.thinking.kind !== "none"
+                visible: Workspace.efforts.length <= 1
+                implicitWidth: fixedRow.implicitWidth + 2 * Theme.spaceSm
+                implicitHeight: Theme.sizeControlSm + 2
+                Row {
+                    id: fixedRow
+                    anchors.centerIn: parent
+                    spacing: Theme.spaceXs + 1
+                    SxIcon {
+                        name: thinkMark.on ? "gauge-high" : "gauge-off"
+                        size: Theme.sizeIconSm
+                        color: thinkMark.on ? Theme.textPrimary : Theme.textMuted
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    SxLabel {
+                        visible: root.width >= 520
+                        text: thinkMark.on ? qsTr("Thinking") : qsTr("No thinking")
+                        font.pixelSize: Theme.fontSizeSm
+                        color: thinkMark.on ? Theme.textPrimary : Theme.textMuted
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+                HoverHandler { id: fixedHover }
+                SxToolTip {
+                    visible: fixedHover.hovered
+                    text: thinkMark.on ? qsTr("This model always thinks before it answers")
+                                       : qsTr("This model answers without thinking")
+                }
             }
             SxChoiceChip {
                 compact: root.narrow

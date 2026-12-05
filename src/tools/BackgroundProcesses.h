@@ -26,6 +26,7 @@ public:
         QString sessionId;
         QString command;
         bool running = false;
+        bool stopped = false; // ended by shell_kill, the user or its session
         int exitCode = 0;
         QDateTime startedAt;
     };
@@ -38,6 +39,7 @@ public:
     virtual std::optional<QString> read(const QString &id, const QString &sessionId) = 0;
     virtual bool kill(const QString &id, const QString &sessionId) = 0;
     virtual void killSession(const QString &sessionId) = 0;
+    // In the order they started.
     virtual QList<Info> list(const QString &sessionId = {}) const = 0;
 };
 
@@ -45,7 +47,7 @@ class BackgroundProcesses : public QObject, public IBackgroundProcesses {
     Q_OBJECT
 public:
     static constexpr int kMaxPerSession = 8;
-    static constexpr qsizetype kMaxBuffer = 1024 * 1024; // older output is dropped
+    static constexpr qsizetype kMaxBuffer = qsizetype(1024) * 1024; // older output is dropped
 
     explicit BackgroundProcesses(QObject *parent = nullptr);
     ~BackgroundProcesses() override;

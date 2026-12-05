@@ -26,9 +26,9 @@ QList<MemoryFile> loadProjectMemory(const QString &root, const MemoryLimits &lim
         if (cut) {
             bytes.truncate(cap);
             // Never end inside a UTF-8 sequence.
-            while (!bytes.isEmpty() && (uchar(bytes.back()) & 0xC0) == 0x80)
+            while (!bytes.isEmpty() && (uchar(bytes.back()) & 0xC0U) == 0x80U)
                 bytes.chop(1);
-            if (!bytes.isEmpty() && uchar(bytes.back()) >= 0xC0)
+            if (!bytes.isEmpty() && uchar(bytes.back()) >= 0xC0U)
                 bytes.chop(1);
         }
         const QString content = QString::fromUtf8(bytes).trimmed();

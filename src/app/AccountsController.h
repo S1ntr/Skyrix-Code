@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QObject>
 #include <QProcessEnvironment>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QVariantList>
 
@@ -103,6 +104,7 @@ private:
     bool m_infoEnabled = true;
     QHash<QString, QDateTime> m_infoAt; // account id → last asked
     QTimer m_infoTimer;
+    mutable QHash<QString, std::pair<QString, QElapsedTimer>> m_exeCache; // service → path, age
 };
 
 } // namespace skyrix
