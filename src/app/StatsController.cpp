@@ -2,8 +2,12 @@
 
 #include "core/ModelNames.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QLocale>
 #include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QSqlDatabase>
 
 #include <algorithm>
@@ -11,8 +15,66 @@
 namespace skyrix {
 
 StatsController::StatsController(QString dbConnection, QObject *parent)
-    : QObject(parent), m_conn(dbConnection), m_store(std::move(dbConnection))
+    : QObject(parent), m_settings(dbConnection), m_conn(dbConnection),
+      m_store(std::move(dbConnection))
 {
+}
+
+namespace {
+const QString kBudgetKey = QStringLiteral("usage.budget");
+const QString kWarnedKey = QStringLiteral("usage.budget.warned"); // "yyyy-MM:<level>"
+QDateTime monthStart()
+{
+    const QDate today = QDate::currentDate();
+    return QDateTime(QDate(today.year(), today.month(), 1), QTime(0, 0));
+}
+} // namespace
+
+double StatsController::budget() const
+{
+    return qMax(0.0, m_settings.setting(kBudgetKey).toDouble());
+}
+
+void StatsController::setBudget(double usd)
+{
+    usd = qMax(0.0, usd);
+    if (qFuzzyCompare(usd + 1, budget() + 1))
+        return;
+    m_settings.setSetting(kBudgetKey, usd > 0 ? QString::number(usd, 'f', 2) : QString());
+    // A new budget warns again from the level it starts at (no toast for the change itself).
+    const QVariantMap s = budgetState();
+    m_settings.setSetting(kWarnedKey, QDate::currentDate().toString(QStringLiteral("yyyy-MM")) +
+                                          QLatin1Char(':') +
+                                          QString::number(s.value("level").toInt()));
+    emit budgetChanged();
+}
+
+QVariantMap StatsController::budgetState() const
+{
+    const double b = budget();
+    const auto [spent, complete] = m_store.apiSpend(monthStart());
+    const double fraction = b > 0 ? spent / b : 0.0;
+    return {{"budget", b},
+            {"spent", spent},
+            {"fraction", fraction},
+            {"complete", complete},
+            {"level", b > 0 ? budgetLevel(fraction) : 0},
+            {"month", QLocale(QLocale::English).standaloneMonthName(QDate::currentDate().month())}};
+}
+
+void StatsController::checkBudget()
+{
+    const QVariantMap s = budgetState();
+    const int level = s.value("level").toInt();
+    if (level == 0)
+        return;
+    const QString month = QDate::currentDate().toString(QStringLiteral("yyyy-MM"));
+    const QStringList warned = m_settings.setting(kWarnedKey).split(QLatin1Char(':'));
+    const int done = warned.size() == 2 && warned[0] == month ? warned[1].toInt() : 0;
+    if (level <= done)
+        return;
+    m_settings.setSetting(kWarnedKey, month + QLatin1Char(':') + QString::number(level));
+    emit budgetWarning(level, s.value("spent").toDouble(), s.value("budget").toDouble());
 }
 
 QDateTime StatsController::since(int days) const
@@ -29,6 +91,8 @@ void StatsController::record(const UsageRecord &r)
     if (m_store.record(r)) {
         ++m_revision;
         emit revisionChanged();
+        if (r.costUsd > 0 && !UsageStore::isPlanSource(r.provider) && budget() > 0)
+            checkBudget();
     }
 }
 
@@ -70,9 +134,116 @@ QVariantMap groupMap(const UsageGroup &g, qint64 grandTotal, const QVariantMap &
             {"cacheRead", g.totals.usage.cacheReadTokens},
             {"cacheWrite", g.totals.usage.cacheWriteTokens},
             {"tokens", t},
+            {"cost", g.totals.costUsd},
+            {"costComplete", g.totals.costComplete},
             {"share", grandTotal > 0 ? double(t) / double(grandTotal) : 0.0}};
 }
+
+// Same initials as the sidebar's project tiles (Workspace.monogram): "skyrix-code" → "SC".
+QString projectMonogram(const QString &name)
+{
+    static const QRegularExpression sep(QStringLiteral("[\\s\\-_]+"));
+    const QStringList words = name.split(sep, Qt::SkipEmptyParts);
+    if (words.isEmpty())
+        return QStringLiteral("?");
+    if (words.size() == 1)
+        return words[0].left(2).toUpper();
+    return (words[0].left(1) + words[1].left(1)).toUpper();
+}
 } // namespace
+
+QVariantList StatsController::projects(int days) const
+{
+    const qint64 total = m_store.totals(since(days)).totalTokens();
+    QVariantList out;
+    for (const UsageGroup &g : m_store.byProject(since(days))) {
+        QString name = QFileInfo(g.key).fileName();
+        if (name.isEmpty())
+            name = g.key.isEmpty() ? tr("No project") : g.key;
+        QVariantMap row =
+            groupMap(g, total,
+                     {{"name", name},
+                      {"logo", QString()},
+                      {"monogram", g.key.isEmpty() ? QStringLiteral("–") : projectMonogram(name)},
+                      {"vendor", QString()}});
+        row.insert("providerName", QDir::toNativeSeparators(g.key)); // the folder, under the name
+        out.append(row);
+    }
+    return out;
+}
+
+QVariantList StatsController::daily(int days) const
+{
+    const QDate today = QDate::currentDate();
+    QDate from = today.addDays(-(qMax(days, 1) - 1));
+    if (days <= 0) {
+        const QDate first = m_store.firstDay();
+        from = first.isValid() && first < today ? first : today.addDays(-29);
+    }
+    const qint64 span = from.daysTo(today) + 1;
+    enum { Day, Week, Month } unit = span <= 90 ? Day : span <= 730 ? Week : Month;
+    const QLocale loc(QLocale::English);
+    const auto rows = m_store.daily(from, today);
+
+    QVariantList out;
+    DailyUsage acc;
+    QDate bucketStart;
+    auto flush = [&](const QDate &last) {
+        QString label, tick;
+        if (unit == Day) {
+            label = loc.toString(bucketStart, QStringLiteral("ddd, MMM d"));
+            tick = loc.toString(bucketStart, QStringLiteral("MMM d"));
+        } else if (unit == Week) {
+            label = loc.toString(bucketStart, QStringLiteral("MMM d")) + QStringLiteral(" – ") +
+                    loc.toString(last, QStringLiteral("MMM d"));
+            tick = loc.toString(bucketStart, QStringLiteral("MMM d"));
+        } else {
+            label = loc.toString(bucketStart, QStringLiteral("MMMM yyyy"));
+            tick = loc.toString(bucketStart, QStringLiteral("MMM yy"));
+        }
+        out.append(QVariantMap{{"unit", unit == Day    ? QStringLiteral("day")
+                                        : unit == Week ? QStringLiteral("week")
+                                                       : QStringLiteral("month")},
+                               {"label", label},
+                               {"tick", tick},
+                               {"input", acc.input},
+                               {"output", acc.output},
+                               {"tokens", acc.tokens},
+                               {"requests", acc.requests},
+                               {"cost", acc.costUsd}});
+        acc = {};
+    };
+    for (const DailyUsage &d : rows) {
+        const bool starts = !bucketStart.isValid() || unit == Day ||
+                            (unit == Week && d.day.dayOfWeek() == 1) ||
+                            (unit == Month && d.day.day() == 1);
+        if (starts) {
+            if (bucketStart.isValid())
+                flush(d.day.addDays(-1));
+            bucketStart = d.day;
+        }
+        acc.input += d.input;
+        acc.output += d.output;
+        acc.tokens += d.tokens;
+        acc.requests += d.requests;
+        acc.costUsd += d.costUsd;
+    }
+    if (bucketStart.isValid())
+        flush(today);
+    return out;
+}
+
+bool StatsController::exportCsv(int days, const QUrl &file) const
+{
+    const QString path = file.isLocalFile() ? file.toLocalFile() : file.toString();
+    if (path.isEmpty())
+        return false;
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly))
+        return false;
+    out.write(m_store.csv(since(days)));
+    return out.commit();
+}
 
 QVariantMap StatsController::summary(int days) const
 {
@@ -216,6 +387,9 @@ void StatsController::seedDemo()
                                                    {"openrouter", "deepseek/deepseek-chat-v3"},
                                                    {"google", "gemini-2.5-pro"}};
     const QList<int> weights = {50, 25, 12, 8, 5};
+    const QStringList projects = {QStringLiteral("C:/dev/skyrix-code"),
+                                  QStringLiteral("C:/dev/website"),
+                                  QStringLiteral("C:/dev/notes-api"), QString()};
     const QDate today = QDate::currentDate();
     QSqlDatabase::database(m_conn).transaction();
     for (int back = 300; back >= 0; --back) {
@@ -240,10 +414,17 @@ void StatsController::seedDemo()
             r.usage.outputTokens = 300 + rng->bounded(6000);
             r.usage.cacheReadTokens = rng->bounded(80000);
             r.usage.cacheWriteTokens = rng->bounded(4000);
+            r.project = projects[qMin(rng->bounded(10) / 3, 3)];
+            if (!UsageStore::isPlanSource(r.provider)) // sample prices, API sources only
+                r.costUsd = (r.usage.inputTokens * 1.0 + r.usage.outputTokens * 5.0 +
+                             r.usage.cacheReadTokens * 0.1) /
+                            1e6;
             m_store.record(r);
         }
     }
     QSqlDatabase::database(m_conn).commit();
+    if (budget() == 0)
+        m_settings.setSetting(kBudgetKey, QStringLiteral("60.00"));
     ++m_revision;
     emit revisionChanged();
 }

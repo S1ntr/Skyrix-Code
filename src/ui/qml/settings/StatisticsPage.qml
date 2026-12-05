@@ -1,8 +1,9 @@
 import QtQuick
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Skyrix
 
-// Settings → Statistics. Every model response is counted (tokens straight from
+// Settings → Usage. Every model response is counted (tokens straight from
 // the provider's usage report).
 Flickable {
     id: page
@@ -11,13 +12,23 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
 
     property int days: 30
+    property string breakdown: "model" // model | source | project
     readonly property int rev: Stats.revision
     readonly property var summary: { rev; return Stats.summary(days) }
-    readonly property var byModel: { rev; return Stats.models(days) }
-    readonly property var byProvider: { rev; return Stats.providers(days) }
+    readonly property var bars: { rev; return Stats.daily(days) }
+    readonly property var rows: {
+        rev
+        return breakdown === "source" ? Stats.providers(days)
+             : breakdown === "project" ? Stats.projects(days) : Stats.models(days)
+    }
     readonly property var cells: { rev; return Stats.heatmap() }
     readonly property var months: { rev; return Stats.monthLabels() }
+    readonly property var budget: { rev; Stats.budget; return Stats.budgetState() }
     readonly property bool empty: summary.requests === 0
+    readonly property string periodUnit: {
+        const unit = bars.length > 0 ? bars[0].unit : "day"
+        return unit === "month" ? qsTr("Tokens per month") : unit === "week" ? qsTr("Tokens per week") : qsTr("Tokens per day")
+    }
 
     function fmt(n) {
         if (n >= 1e9) return (n / 1e9).toFixed(1) + "B"
@@ -26,6 +37,7 @@ Flickable {
         return Number(n).toLocaleString(Qt.locale(), "f", 0)
     }
     function pct(x) { return Math.round(x * 100) + "%" }
+    function money(x) { return "$" + Number(x).toFixed(2) }
 
     ColumnLayout {
         id: col
@@ -34,10 +46,15 @@ Flickable {
 
         RowLayout {
             Layout.fillWidth: true
-            Column {
-                Layout.fillWidth: true
-                spacing: Theme.spaceXs
-                SxLabel { text: qsTr("Usage"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
+            spacing: Theme.spaceSm
+            SxLabel { text: qsTr("Usage"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold; Layout.fillWidth: true }
+            SxButton {
+                objectName: "settings:export"
+                text: qsTr("Export CSV")
+                iconName: "download"
+                variant: "ghost"
+                enabled: !page.empty
+                onClicked: { exportDialog.active = true; exportDialog.item.open() }
             }
             SxSegmented {
                 objectName: "settings:period"
@@ -59,14 +76,12 @@ Flickable {
                 label: qsTr("Tokens")
                 value: page.fmt(page.summary.tokens)
                 detail: page.empty ? qsTr("No requests yet")
-                                   : qsTr("%1 in, %2 out
-%3 from cache").arg(page.fmt(page.summary.input)).arg(page.fmt(page.summary.output)).arg(page.fmt(page.summary.cacheRead + page.summary.cacheWrite))
+                                   : qsTr("%1 in, %2 out\n%3 from cache").arg(page.fmt(page.summary.input)).arg(page.fmt(page.summary.output)).arg(page.fmt(page.summary.cacheRead + page.summary.cacheWrite))
             }
             Tile {
                 label: qsTr("Requests")
                 value: page.fmt(page.summary.requests)
-                detail: (page.summary.activeDays === 1 ? qsTr("1 active day this year") : qsTr("%1 active days this year").arg(page.summary.activeDays)) + (page.summary.streak > 1 ? "
-" + qsTr("%1-day streak").arg(page.summary.streak) : "")
+                detail: (page.summary.activeDays === 1 ? qsTr("1 active day this year") : qsTr("%1 active days this year").arg(page.summary.activeDays)) + (page.summary.streak > 1 ? "\n" + qsTr("%1-day streak").arg(page.summary.streak) : "")
             }
             Tile {
                 label: qsTr("Most used model")
@@ -86,19 +101,114 @@ Flickable {
             }
         }
 
+        // Tokens over the period
+        Card {
+            objectName: "settings:chart"
+            ColumnLayout {
+                width: parent.width
+                spacing: Theme.spaceMd
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceMd
+                    SxLabel { text: page.periodUnit; font.weight: Theme.fontWeightMedium; Layout.fillWidth: true }
+                    Legend { label: qsTr("Input"); faded: true }
+                    Legend { label: qsTr("Output") }
+                }
+                UsageChart {
+                    Layout.fillWidth: true
+                    bars: page.bars
+                }
+            }
+        }
+
+        // Monthly API budget
+        Card {
+            objectName: "settings:budget"
+            readonly property color tone: page.budget.level >= 100 ? Theme.danger
+                                        : page.budget.level >= 80 ? Theme.warning : Theme.textSecondary
+            id: budgetCard
+            ColumnLayout {
+                width: parent.width
+                spacing: Theme.spaceMd
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceSm
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        SxLabel { text: qsTr("Monthly API budget"); font.weight: Theme.fontWeightMedium }
+                        SxLabel {
+                            text: qsTr("API keys only, plans don't count")
+                            muted: true
+                            font.pixelSize: Theme.fontSizeXs
+                        }
+                    }
+                    SxLabel { text: "$"; secondary: true }
+                    SxTextField {
+                        id: budgetField
+                        objectName: "settings:budget-field"
+                        implicitWidth: 104
+                        placeholderText: qsTr("No limit")
+                        horizontalAlignment: TextInput.AlignRight
+                        inputMethodHints: Qt.ImhFormattedNumbersOnly
+                        validator: RegularExpressionValidator { regularExpression: /^\d{0,7}([.,]\d{0,2})?$/ }
+                        text: Stats.budget > 0 ? Stats.budget.toFixed(2) : ""
+                        onEditingFinished: {
+                            const v = parseFloat(text.replace(",", "."))
+                            Stats.budget = isNaN(v) ? 0 : v
+                            text = Qt.binding(() => Stats.budget > 0 ? Stats.budget.toFixed(2) : "")
+                        }
+                    }
+                }
+                ColumnLayout {
+                    visible: page.budget.budget > 0
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceSm
+                    RowLayout {
+                        Layout.fillWidth: true
+                        SxLabel {
+                            Layout.fillWidth: true
+                            text: qsTr("%1 of %2 in %3").arg(page.money(page.budget.spent)).arg(page.money(page.budget.budget)).arg(page.budget.month)
+                                  + (page.budget.complete ? "" : " · " + qsTr("some requests had no price"))
+                            font.pixelSize: Theme.fontSizeSm
+                            font.features: { "tnum": 1 }
+                        }
+                        SxLabel {
+                            text: page.pct(page.budget.fraction)
+                            color: budgetCard.tone
+                            font.pixelSize: Theme.fontSizeSm
+                            font.weight: Theme.fontWeightMedium
+                            font.features: { "tnum": 1 }
+                        }
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 6
+                        Rectangle { anchors.fill: parent; radius: 3; color: Theme.bgActive }
+                        Rectangle {
+                            width: parent.width * Math.min(1, page.budget.fraction)
+                            height: parent.height
+                            radius: 3
+                            color: budgetCard.tone
+                            Behavior on width { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
+                        }
+                        Rectangle { // 80 % mark
+                            x: parent.width * 0.8
+                            width: 1
+                            height: parent.height
+                            color: Theme.bgApp
+                        }
+                    }
+                }
+            }
+        }
+
         // Activity
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: actCol.implicitHeight + 2 * Theme.spaceLg
-            radius: Theme.radiusLg
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.border
+        Card {
             objectName: "settings:activity"
             ColumnLayout {
                 id: actCol
-                anchors.fill: parent
-                anchors.margins: Theme.spaceLg
+                width: parent.width
                 spacing: Theme.spaceMd
                 RowLayout {
                     Layout.fillWidth: true
@@ -115,81 +225,137 @@ Flickable {
         }
 
         // Breakdown
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: bdCol.implicitHeight + 2 * Theme.spaceLg
-            radius: Theme.radiusLg
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.border
+        Card {
             objectName: "settings:by-model"
             ColumnLayout {
-                id: bdCol
-                anchors.fill: parent
-                anchors.margins: Theme.spaceLg
+                width: parent.width
                 spacing: Theme.spaceXs
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.bottomMargin: Theme.spaceXs
-                    SxLabel { text: qsTr("By model"); font.weight: Theme.fontWeightMedium; Layout.fillWidth: true }
+                    Layout.bottomMargin: Theme.spaceSm
+                    SxSegmented {
+                        objectName: "settings:breakdown"
+                        options: [{ id: "model", label: qsTr("Model") }, { id: "source", label: qsTr("Source") },
+                                  { id: "project", label: qsTr("Project") }]
+                        currentId: page.breakdown
+                        onPicked: (id) => page.breakdown = id
+                    }
+                    Item { Layout.fillWidth: true }
                     SxLabel { text: qsTr("Requests"); muted: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight }
+                    SxLabel { text: qsTr("Cost"); muted: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight }
                     SxLabel { text: qsTr("Tokens"); muted: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight }
-                    Item { Layout.preferredWidth: 140 }
+                    Item { Layout.preferredWidth: page.width < 700 ? 72 : 140 }
                 }
                 SxLabel {
-                    visible: page.byModel.length === 0
+                    visible: page.rows.length === 0
                     Layout.fillWidth: true
                     Layout.topMargin: Theme.spaceSm
                     Layout.bottomMargin: Theme.spaceSm
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                     muted: true
-                    text: qsTr("Nothing counted in this period. Every message you send to a model shows up here with its input, output and cached tokens.")
+                    text: qsTr("Nothing counted in this period.")
                 }
                 Repeater {
-                    model: page.byModel
+                    model: page.rows
                     delegate: RowLayout {
+                        id: row
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
                         spacing: Theme.spaceSm
                         ProviderLogo {
                             size: 20
-                            logo: modelData.logo
-                            monogram: modelData.monogram
+                            logo: row.modelData.logo || ""
+                            monogram: row.modelData.monogram || ""
                         }
-                        // Name, then the source it ran on (the same model can come from several).
+                        // Name, then what it ran on (a model) or where it lives (a project).
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spaceSm
                             SxLabel {
-                                text: modelData.name
+                                text: row.modelData.name
                                 font.pixelSize: Theme.fontSizeSm
-                                Layout.maximumWidth: implicitWidth
-                                Layout.fillWidth: true
+                                // Full name first; it shrinks (elided) only once the detail is gone.
+                                Layout.preferredWidth: implicitWidth
+                                Layout.minimumWidth: Math.min(implicitWidth, 64)
                                 HoverHandler { id: nameHover }
-                                SxToolTip { visible: nameHover.hovered; text: modelData.key }
+                                SxToolTip { visible: nameHover.hovered && page.breakdown === "model"; text: row.modelData.key }
                             }
                             SxLabel {
-                                text: modelData.providerName
+                                text: row.modelData.providerName || ""
                                 muted: true
                                 font.pixelSize: Theme.fontSizeXs
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 0
                             }
                         }
-                        SxLabel { text: page.fmt(modelData.requests); secondary: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 } }
-                        SxLabel { text: page.fmt(modelData.tokens); font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 } }
+                        SxLabel { text: page.fmt(row.modelData.requests); secondary: true; font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 } }
+                        SxLabel {
+                            // Plans through official CLIs aren't billed per request.
+                            text: row.modelData.cost > 0 ? page.money(row.modelData.cost) : "–"
+                            secondary: true
+                            font.pixelSize: Theme.fontSizeSm
+                            Layout.preferredWidth: 72
+                            horizontalAlignment: Text.AlignRight
+                            font.features: { "tnum": 1 }
+                        }
+                        SxLabel { text: page.fmt(row.modelData.tokens); font.pixelSize: Theme.fontSizeSm; Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 } }
                         Item {
-                            Layout.preferredWidth: 140
+                            Layout.preferredWidth: page.width < 700 ? 72 : 140
                             Layout.preferredHeight: 6
                             Rectangle { anchors.fill: parent; radius: 3; color: Theme.bgActive }
-                            Rectangle { width: parent.width * modelData.share; height: parent.height; radius: 3; color: Theme.textSecondary }
+                            Rectangle { width: parent.width * row.modelData.share; height: parent.height; radius: 3; color: Theme.textSecondary }
                         }
                     }
                 }
             }
         }
+    }
 
+    // Native save dialog, created on first use (headless runs never instantiate one).
+    Loader {
+        id: exportDialog
+        active: false
+        sourceComponent: Component {
+            FileDialog {
+                title: qsTr("Export usage")
+                fileMode: FileDialog.SaveFile
+                defaultSuffix: "csv"
+                nameFilters: [qsTr("CSV files (*.csv)")]
+                currentFile: "file:///skyrix-usage-" + Qt.formatDate(new Date(), "yyyy-MM-dd") + ".csv"
+                onAccepted: {
+                    if (Stats.exportCsv(page.days, selectedFile))
+                        Workspace.toastRequested(qsTr("Usage exported"), "success")
+                    else
+                        Workspace.toastRequested(qsTr("Couldn't write the file"), "danger")
+                }
+            }
+        }
+    }
+
+    component Card: Rectangle {
+        default property alias content: inner.data
+        Layout.fillWidth: true
+        implicitHeight: inner.childrenRect.height + 2 * Theme.spaceLg
+        radius: Theme.radiusLg
+        color: "transparent"
+        border.width: 1
+        border.color: Theme.border
+        Item {
+            id: inner
+            anchors.fill: parent
+            anchors.margins: Theme.spaceLg
+        }
+    }
+
+    component Legend: Row {
+        property string label
+        property bool faded: false
+        spacing: Theme.spaceXs + 2
+        Rectangle { width: 8; height: 8; radius: 2; color: Theme.accent; opacity: parent.faded ? 0.35 : 1; anchors.verticalCenter: parent.verticalCenter }
+        SxLabel { text: parent.label; secondary: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
     }
 
     component Tile: Rectangle {

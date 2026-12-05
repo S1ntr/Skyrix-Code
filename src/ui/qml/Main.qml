@@ -354,6 +354,15 @@ ApplicationWindow {
         target: Accounts
         function onLimitWarning(service, window, percent, resets) { win.limitToast(service, window, percent, resets) }
     }
+    // Monthly API budget (Settings → Usage): a toast at 80 % and when it is used up.
+    Connections {
+        target: Stats
+        function onBudgetWarning(percent, spent, budget) {
+            toasts.show(percent >= 100 ? qsTr("API budget used up: $%1 of $%2 this month").arg(spent.toFixed(2)).arg(budget.toFixed(2))
+                                       : qsTr("%1% of the monthly API budget used: $%2 of $%3").arg(percent).arg(spent.toFixed(2)).arg(budget.toFixed(2)),
+                        percent >= 100 ? "danger" : "warning", 8000)
+        }
+    }
     function limitToast(service, window, percent, resets) {
         const name = service.charAt(0).toUpperCase() + service.slice(1)
         const which = window === "weekly" ? qsTr("weekly limit") : qsTr("5-hour limit")

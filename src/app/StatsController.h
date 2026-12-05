@@ -4,7 +4,10 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include "core/SessionStore.h"
 #include "core/UsageStore.h"
+
+#include <QUrl>
 
 #include <functional>
 
@@ -16,12 +19,16 @@ class StatsController : public QObject {
     // Bumped on every recorded response so QML bindings re-query.
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(qint64 tokensToday READ tokensToday NOTIFY revisionChanged)
+    // Monthly budget for API sources in USD (0 = none). Plans through official CLIs don't count.
+    Q_PROPERTY(double budget READ budget WRITE setBudget NOTIFY budgetChanged)
 
 public:
     StatsController(QString dbConnection, QObject *parent = nullptr);
 
     int revision() const { return m_revision; }
     qint64 tokensToday() const;
+    double budget() const;
+    void setBudget(double usd);
 
     void record(const UsageRecord &r);
 
@@ -44,15 +51,34 @@ public:
     // Each cell: { date, label, tokens, requests, level 0..4, future }.
     Q_INVOKABLE QVariantList heatmap() const;
     Q_INVOKABLE QVariantList monthLabels() const; // { column, label }
+    // Usage by project folder: rows like models(), key = the folder ("" = no project).
+    Q_INVOKABLE QVariantList projects(int days) const;
+    // Bars for the usage chart: one per day, per week when the period is longer than 90 days,
+    // per month past two years. Each: { unit, label, tick, input, output, tokens, requests, cost }.
+    Q_INVOKABLE QVariantList daily(int days) const;
+    // Writes every record of the period as CSV. Returns false when the file can't be written.
+    Q_INVOKABLE bool exportCsv(int days, const QUrl &file) const;
+    // This month's API spend against the budget:
+    // { budget, spent, fraction, complete, level 0|80|100, month }.
+    Q_INVOKABLE QVariantMap budgetState() const;
 
     // Dev only (--demo-usage): fills a *separate* database with sample rows for screenshots.
     void seedDemo();
 
 signals:
     void revisionChanged();
+    void budgetChanged();
+    // The month's API spend passed 80 % or 100 % of the budget (once per level and month).
+    void budgetWarning(int percent, double spent, double budget);
 
 private:
     QDateTime since(int days) const;
+    int budgetLevel(double fraction) const
+    {
+        return fraction >= 1 ? 100 : fraction >= 0.8 ? 80 : 0;
+    }
+    void checkBudget();
+    SessionStore m_settings;
     // {name, logo, monogram, vendor} of a model (or of a source when `model` is empty).
     QVariantMap identity(const QString &provider, const QString &model) const;
     std::function<QString(const QString &, const QString &)> m_modelName;

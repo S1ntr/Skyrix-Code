@@ -206,6 +206,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/ProviderRow.qml
     src/ui/qml/settings/ProvidersPage.qml
     src/ui/qml/settings/ActivityHeatmap.qml
+    src/ui/qml/settings/UsageChart.qml
     src/ui/qml/settings/StatisticsPage.qml
     src/ui/qml/settings/AccountsPage.qml
     src/ui/qml/settings/SkillsPage.qml

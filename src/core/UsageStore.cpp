@@ -145,6 +145,14 @@ QByteArray UsageStore::csv(const QDateTime &since) const
     return out;
 }
 
+QDate UsageStore::firstDay() const
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    if (!q.exec(QStringLiteral("SELECT MIN(day) FROM usage")) || !q.next())
+        return {};
+    return QDate::fromString(q.value(0).toString(), Qt::ISODate);
+}
+
 QList<DailyUsage> UsageStore::daily(const QDate &from, const QDate &to) const
 {
     QHash<QString, DailyUsage> found;

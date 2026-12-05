@@ -66,6 +66,8 @@ public:
     static bool isPlanSource(const QString &provider);
     // One entry per calendar day from `from` to `to` inclusive (zeros included).
     QList<DailyUsage> daily(const QDate &from, const QDate &to) const;
+    // The first day with a record (invalid when there is none).
+    QDate firstDay() const;
 
 private:
     QList<UsageGroup> grouped(const QString &column, const QDateTime &since) const;
