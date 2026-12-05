@@ -489,8 +489,10 @@ bool Provider::isConfigured() const
 
 bool Provider::usesBridge(const QString &mode)
 {
-    // Like the native agent: Ask asks for edits and commands, Auto-edit for commands.
-    return mode == QLatin1String("ask") || mode == QLatin1String("auto");
+    // Like the native agent: Ask asks for edits and commands, Auto-edit for commands; in
+    // Plan mode the plan (ExitPlanMode) comes to the user for approval.
+    return mode == QLatin1String("ask") || mode == QLatin1String("auto") ||
+           mode == QLatin1String("plan");
 }
 
 QString Provider::permissionModeFor(const QString &mode)

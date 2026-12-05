@@ -126,7 +126,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(&m_waitingCheck, &QTimer::timeout, this, [this] {
         QSet<QString> waiting;
         for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
-            if (it->awaitingApproval || it->awaitingAnswer)
+            if (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan)
                 waiting.insert(it.key());
         if (m_runs.isEmpty())
             m_waitingCheck.stop();
@@ -135,6 +135,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     });
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::sideChanged);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::planChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::backgroundChanged);
     connect(&m_background, &BackgroundProcesses::changed, this, &SessionManager::backgroundChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
@@ -145,6 +146,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
             .array()));
     installTodoTool();
     installSideTools();
+    installPlanTool();
     installBrowserTools();
     connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
     connect(this, &SessionManager::runSettingsChanged, this, &SessionManager::contextChanged);
@@ -524,14 +526,15 @@ std::optional<ProjectRecord> SessionManager::project(const QString &id) const
 bool SessionManager::waitingFor(const QString &sessionId) const
 {
     const auto it = m_runs.constFind(sessionId);
-    return it != m_runs.constEnd() && (it->awaitingApproval || it->awaitingAnswer);
+    return it != m_runs.constEnd() &&
+           (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan);
 }
 
 void SessionManager::rebuildProjects()
 {
     m_waiting.clear();
     for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
-        if (it->awaitingApproval || it->awaitingAnswer)
+        if (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan)
             m_waiting.insert(it.key());
     if (!m_runs.isEmpty() && !m_waitingCheck.isActive())
         m_waitingCheck.start();
@@ -833,7 +836,8 @@ QString SessionManager::systemPrompt(const ProjectRecord &p, const QString &mode
     if (mode == QLatin1String("plan"))
         modeText = QStringLiteral(
             "Permission mode: Plan. You can only read (read_file, list_dir, glob, grep). Do not "
-            "change anything: investigate, then present a concrete plan for the user to approve.");
+            "change anything: investigate, then hand a concrete plan to the user with submit_plan. "
+            "When the user approves it, the mode changes and you carry it out in the same turn.");
     else if (mode == QLatin1String("full"))
         modeText = QStringLiteral("Permission mode: Full auto. Tool calls run without asking.");
     else if (mode == QLatin1String("auto"))
@@ -1276,7 +1280,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         for (const ToolSpec &t : m_tools->specs(true))
             if (const ITool *tool = m_tools->find(t.name);
                 tool && tool->kind() == ToolKind::Read && t.name != QLatin1String("ask_user") &&
-                t.name != QLatin1String("todo") && !isRelayTool(t.name))
+                t.name != QLatin1String("todo") && !isRelayTool(t.name) && !isPlanTool(t.name))
                 req.tools.append(t);
         if (const ITool *toMain = m_tools->find(QStringLiteral("send_to_main")))
             req.tools.append(toMain->spec());
@@ -1462,11 +1466,25 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                     run.stream->answerPermission(e.toolId, true, {});
                 break;
             }
+            // Claude Code leaving Plan mode: its plan, reviewed like Skyrix's own (a side
+            // chat has no plans to approve).
+            if (e.toolName == QLatin1String("ExitPlanMode")) {
+                if (const auto s = m_store.session(sessionId); s && !s->parentId.isEmpty()) {
+                    if (run.stream)
+                        run.stream->answerPermission(e.toolId, false,
+                                                     tr("The side chat only answers questions."));
+                    break;
+                }
+            }
             run.cliApprovals.append({e.toolId, e.toolName, e.input});
             run.awaitingApproval = true;
-            run.status = tr("Waiting for your approval");
-            if (sessionId == m_currentSession)
+            run.status = e.toolName == QLatin1String("ExitPlanMode")
+                             ? tr("Waiting for your review of the plan")
+                             : tr("Waiting for your approval");
+            if (sessionId == m_currentSession) {
                 emit permissionChanged();
+                emit planChanged();
+            }
             break;
         }
         addNotice(sessionId,
@@ -1633,6 +1651,16 @@ void SessionManager::nextTool(const QString &sessionId)
         finishTool(sessionId, {tr("Unknown tool: %1").arg(call.name), true, tr("unknown tool")});
         return;
     }
+    // Plan mode: the plan waits for the user's review.
+    if (isPlanTool(call.name)) {
+        run.awaitingPlan = true;
+        run.status = tr("Waiting for your review of the plan");
+        if (sessionId == m_currentSession) {
+            emit planChanged();
+            emit runningChanged();
+        }
+        return;
+    }
     if (call.name == QLatin1String("ask_user")) {
         if (AskUserTool::options(call.input).size() < 2 && !AskUserTool::allowsCustom(call.input)) {
             finishTool(sessionId, {tr("ask_user needs at least two options."), true, tr("error")});
@@ -1792,6 +1820,9 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
 QVariantMap SessionManager::permissionRequest() const
 {
     const auto it = m_runs.constFind(m_currentSession);
+    if (it != m_runs.constEnd() && !it->cliApprovals.isEmpty() &&
+        it->cliApprovals.first().tool == QLatin1String("ExitPlanMode"))
+        return {}; // the plan card shows it
     if (it != m_runs.constEnd() && !it->cliApprovals.isEmpty()) {
         const Run::CliApproval &a = it->cliApprovals.first();
         const QString n = a.tool.toLower();
@@ -2564,6 +2595,47 @@ void SessionManager::seedDemo()
                           QJsonObject{{"command", "cmake --build --preset dev"}}, tt->append(row)}};
         pending.callIndex = 0;
         m_runs.insert(tools, pending);
+    }
+
+    // Plan mode: a plan waiting for the user's review.
+    {
+        const QString planning = QStringLiteral("s-blog");
+        add(planning, "user",
+            textContent(
+                QStringLiteral("Plan the MDX pipeline for the blog before changing anything.")));
+        transcriptFor(planning);
+        const QJsonObject plan{
+            {"title", QStringLiteral("MDX blog pipeline")},
+            {"plan",
+             QStringLiteral(
+                 "**Goal:** posts in `content/blog/*.mdx`, built at deploy time.\n\n"
+                 "1. Add `@next/mdx` and `remark-gfm`; wire them in `next.config.mjs`.\n"
+                 "2. `lib/posts.ts`: read front matter (title, date, tags), sort by date.\n"
+                 "3. `app/blog/[slug]/page.tsx`: render a post; `generateStaticParams` for all.\n"
+                 "4. `app/blog/page.tsx`: the list, newest first.\n\n"
+                 "**Verify:** `npm run build`, open two posts, check the RSS feed.\n\n"
+                 "**Risk:** existing `/blog` links change slug format.")}};
+        add(planning, "assistant",
+            QJsonArray{QJsonObject{
+                {"type", "tool_use"}, {"id", "p1"}, {"name", "submit_plan"}, {"input", plan}}},
+            QStringLiteral("tool_use"));
+        TranscriptModel *pt = transcriptFor(planning);
+        TranscriptModel::Item row{QStringLiteral("tool")};
+        row.title = QStringLiteral("MDX blog pipeline");
+        row.icon = QStringLiteral("plan");
+        row.streaming = true;
+        Run pending;
+        pending.model = QStringLiteral("claude-haiku-5-5");
+        pending.provider = QStringLiteral("anthropic");
+        pending.status = tr("Waiting for your review of the plan");
+        pending.inTools = true;
+        pending.awaitingPlan = true;
+        pending.mode = QStringLiteral("plan");
+        pending.ctx = {QStringLiteral("/demo/web"), planning};
+        pending.calls = {
+            {QStringLiteral("p1"), QStringLiteral("submit_plan"), plan, pt->append(row)}};
+        pending.callIndex = 0;
+        m_runs.insert(planning, pending);
     }
 
     // A question from the agent waiting for an answer.

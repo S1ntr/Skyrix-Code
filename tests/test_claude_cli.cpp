@@ -551,12 +551,16 @@ private slots:
         QCOMPARE(autoArgs.mid(autoArgs.indexOf("--permission-mode"), 2),
                  QStringList({"--permission-mode", "acceptEdits"}));
         QVERIFY(autoArgs.contains("--permission-prompt-tool"));
-        // Plan and Full auto never use it.
-        for (const char *m : {"plan", "full"}) {
-            r.permissionMode = m;
-            QVERIFY(!Provider::arguments(r, "u", false, "cfg.json")
-                         .contains("--permission-prompt-tool"));
-        }
+        // Plan: the plan (ExitPlanMode) comes to the user; the CLI stays in plan mode.
+        r.permissionMode = "plan";
+        const QStringList planArgs = Provider::arguments(r, "u", false, "cfg.json");
+        QVERIFY(planArgs.contains("--permission-prompt-tool"));
+        QCOMPARE(planArgs.mid(planArgs.indexOf("--permission-mode"), 2),
+                 QStringList({"--permission-mode", "plan"}));
+        // Full auto never uses it.
+        r.permissionMode = "full";
+        QVERIFY(
+            !Provider::arguments(r, "u", false, "cfg.json").contains("--permission-prompt-tool"));
     }
 
     void demoNeverRunsTurns()

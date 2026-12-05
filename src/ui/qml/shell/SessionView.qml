@@ -34,6 +34,18 @@ Item {
             onAnswer: (text) => Sessions.answerQuestion(-1, text)
         }
 
+        PlanCard {
+            Layout.fillWidth: true
+            Layout.maximumWidth: Theme.sizeChatMaxWidth
+            Layout.alignment: Qt.AlignHCenter
+            Layout.leftMargin: Theme.spaceXl
+            Layout.rightMargin: Theme.spaceXl
+            Layout.bottomMargin: visible ? Theme.spaceSm : 0
+            plan: Sessions.planRequest
+            onApprove: (mode) => Sessions.approvePlan(mode)
+            onRevise: (feedback) => Sessions.revisePlan(feedback)
+        }
+
         PermissionCard {
             Layout.fillWidth: true
             Layout.maximumWidth: Theme.sizeChatMaxWidth

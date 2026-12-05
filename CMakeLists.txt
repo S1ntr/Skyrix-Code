@@ -75,6 +75,7 @@ add_library(skyrix_core STATIC
   src/app/SessionCompact.cpp
   src/app/SessionSide.cpp
   src/app/SessionRules.cpp
+  src/app/SessionPlan.cpp
   src/app/SessionTodos.cpp
   src/app/SessionBrowser.cpp
   src/app/SessionMcp.cpp
@@ -234,6 +235,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/chat/QueueTray.qml
     src/ui/qml/chat/TodoTray.qml
     src/ui/qml/chat/PermissionCard.qml
+    src/ui/qml/chat/PlanCard.qml
     src/ui/qml/chat/QuestionCard.qml
     src/ui/qml/chat/ChangesCard.qml
   RESOURCES

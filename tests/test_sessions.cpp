@@ -669,6 +669,44 @@ private slots:
         return QJsonDocument::fromJson(server.requests().last().body).object();
     }
 
+    void planModeWaitsForApprovalThenBuilds()
+    {
+        Env env;
+        // The model hands in a plan: submit_plan {"plan": "src/main.cpp"}.
+        FakeHttpServer::Response planTurn = sse("anthropic_tool_turn.sse");
+        planTurn.body.replace("\"read_file\"", "\"submit_plan\"")
+            .replace("\\\"path\\\"", "\\\"plan\\\"");
+        env.server.enqueue(planTurn);
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        sm.setPermission("plan");
+        QSignalSpy plans(&sm, &SessionManager::planChanged);
+        QVERIFY(sm.send("plan the refactor"));
+        QTRY_VERIFY(!sm.planRequest().isEmpty());
+        QCOMPARE(sm.planRequest()["plan"].toString(), QString("src/main.cpp"));
+        QVERIFY(sm.running()); // the turn waits
+        QCOMPARE(env.server.requests().size(), 1);
+        QStringList tools;
+        for (const auto &t :
+             QJsonDocument::fromJson(env.server.requests()[0].body).object()["tools"].toArray())
+            tools << t.toObject()["name"].toString();
+        QVERIFY(tools.contains("submit_plan"));
+        QVERIFY(!tools.contains("write_file"));
+
+        sm.approvePlan("auto");
+        QVERIFY(waitIdle(sm));
+        QVERIFY(sm.planRequest().isEmpty());
+        QCOMPARE(sm.permission(), QString("auto")); // builds in the chosen mode
+        QCOMPARE(env.server.requests().size(), 2);
+        const QJsonArray msgs =
+            QJsonDocument::fromJson(env.server.requests()[1].body).object()["messages"].toArray();
+        const QString result = QJsonDocument(msgs.last().toObject()).toJson();
+        QVERIFY2(result.contains("approved the plan"), qPrintable(result.left(300)));
+        QVERIFY(plans.count() >= 2);
+    }
+
     void toolLoopRunsAndContinues()
     {
         Env env;
@@ -996,7 +1034,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 9); // read tools, web, ask_user, shell_output and todo
+                 10); // read tools, web, ask_user, shell_output, todo and submit_plan
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(

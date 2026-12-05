@@ -58,6 +58,8 @@ class SessionManager : public QObject {
     // A question from the agent (ask_user) in the current session, or empty:
     // {id, question, options: [{key, label, description, tag}], allowCustom}.
     Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged)
+    // Plan mode: the plan waiting for approval {title, plan (Markdown), cli} or {}.
+    Q_PROPERTY(QVariantMap planRequest READ planRequest NOTIFY planChanged)
     // The agent's to-do list in the current session (`todo` tool, Claude Code's TodoWrite):
     // [{id, text, status: pending | in_progress | completed, activeText}].
     Q_PROPERTY(QVariantList todos READ todos NOTIFY todosChanged)
@@ -103,6 +105,7 @@ public:
     QVariantList backgroundCommands() const;
     QVariantMap permissionRequest() const;
     QVariantMap question() const;
+    QVariantMap planRequest() const;
     QVariantList todos() const;
     BrowserBridge *browser() const { return m_browser; }
     qint64 contextTokens() const;
@@ -154,6 +157,9 @@ public:
     Q_INVOKABLE void deny();
     // Answers the pending question with option `index`, or with `text` when index < 0.
     Q_INVOKABLE void answerQuestion(int index, const QString &text = {});
+    // The plan is approved: the session builds it in `buildMode` (ask | auto | full).
+    Q_INVOKABLE void approvePlan(const QString &buildMode);
+    Q_INVOKABLE void revisePlan(const QString &feedback);
 
     // Files the agent changed in a turn of the current session (turn = seq of the
     // user message that started it), compared with their state before the turn:
@@ -243,6 +249,7 @@ signals:
     void runSettingsChanged();
     void permissionChanged();
     void questionChanged();
+    void planChanged();
     void todosChanged();
     void contextChanged();
     void changesRevisionChanged();
@@ -274,6 +281,7 @@ private:
         QPointer<ToolJob> job;
         bool awaitingApproval = false;
         bool awaitingAnswer = false;
+        bool awaitingPlan = false; // submit_plan: the user reviews the plan
         bool inTools = false;
         int steps = 0;
         int turnSeq = 0; // seq of the user message that started this agent turn
@@ -383,6 +391,8 @@ private:
     TodoList &todoList(const QString &sessionId) const;
     void installTodoTool();
     void installSideTools(); // send_to_side_chat / send_to_main
+    void installPlanTool();  // submit_plan
+    static bool isPlanTool(const QString &name);
     // An agent's message to the other chat of the pair; the reply for the sending agent.
     ToolResult relay(const QString &fromSession, const QString &message);
     // Agent-to-agent messages since the user last wrote in the pair (by main session id).
