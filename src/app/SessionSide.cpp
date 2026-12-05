@@ -85,7 +85,7 @@ ToolResult SessionManager::relay(const QString &fromSession, const QString &mess
     const auto from = m_store.session(fromSession);
     if (!from)
         return {tr("This session no longer exists."), true, tr("error")};
-    const bool fromSide = !from->parentId.isEmpty();
+    const bool fromSide = from->isSide();
     const QString mainId = fromSide ? from->parentId : from->id;
     const QString target = fromSide ? from->parentId : sideIdOf(from->id);
     if (target.isEmpty())
@@ -144,7 +144,8 @@ void SessionManager::noteSide(const QString &sessionId)
 {
     if (sessionId.isEmpty() || m_currentSession.isEmpty())
         return;
-    if (const auto s = m_store.session(sessionId); s && s->parentId == m_currentSession)
+    if (const auto s = m_store.session(sessionId);
+        s && s->isSide() && s->parentId == m_currentSession)
         emit sideChanged();
 }
 

@@ -2,6 +2,7 @@
 
 #include <QAbstractItemModel>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QPointer>
@@ -188,6 +189,8 @@ public:
     // Side chat (SessionSide.cpp). openSide() creates it for the current session if needed.
     QVariantMap side() const;
     QAbstractItemModel *sideTranscript();
+    // Subagents the current project can use: [{name, description, scope, model, tools, path}].
+    Q_INVOKABLE QVariantList agentList() const;
     Q_INVOKABLE bool openSide();
     Q_INVOKABLE bool sendSide(const QString &text);
     Q_INVOKABLE void stopSide();
@@ -392,6 +395,38 @@ private:
     void installTodoTool();
     void installSideTools(); // send_to_side_chat / send_to_main
     void installPlanTool();  // submit_plan
+    // Subagents (SessionAgents.cpp): the `agent` tool runs a task in a session under this one.
+    class AgentJob;
+    struct AgentRun {
+        QString parentId;
+        QString callId;
+        QString def;       // the agent's name
+        QString prompt;    // the definition's system prompt
+        QStringList tools; // native names allowed; empty = all
+        QPointer<AgentJob> job;
+        QElapsedTimer started;
+    };
+    QHash<QString, AgentRun> m_agentRuns; // subagent session id -> its run
+    // Calls started together with their response, before the loop reaches them:
+    // call id -> (main session id, job).
+    QHash<QString, std::pair<QString, QPointer<AgentJob>>> m_agentJobs;
+    static constexpr int kMaxParallelAgents = 4;
+    void installAgentTool();
+    static bool isAgentTool(const QString &name);
+    QString agentsDir() const;
+    QString agentsPrompt(const QString &root) const;
+    std::pair<QString, QString> agentModel(const QString &wanted,
+                                           const SessionRecord &parent) const; // model, provider
+    AgentJob *startAgent(const QString &parentId, const QString &callId, const QJsonObject &input);
+    void adaptAgentRequest(const QString &sessionId, ChatRequest &req) const;
+    void prestartAgents(const QString &sessionId);
+    ToolJob *agentJob(const QString &sessionId, const QString &callId, const QJsonObject &input);
+    void agentProgress(const QString &childId, const QString &line);
+    void agentTurnEnded(const QString &childId);
+    void stopAgentsOf(const QString &parentId);
+    void runEnded(const QString &sessionId);        // a run was removed: a subagent's ends its job
+    QString approvalSession() const;                // the session whose approval the card shows
+    bool shownHere(const QString &sessionId) const; // current session or its subagent
     static bool isPlanTool(const QString &name);
     // An agent's message to the other chat of the pair; the reply for the sending agent.
     ToolResult relay(const QString &fromSession, const QString &message);

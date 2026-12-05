@@ -579,6 +579,7 @@ Flickable {
                 WorkDetail {
                     id: out
                     visible: t.open && t.hasOutput
+                    code: !(t.d && t.d.icon === "bot") // a subagent's report is prose
                     x: Theme.sizeControlSm + Theme.spaceXs
                     y: head.height + Theme.spaceXs
                     width: parent.width - x

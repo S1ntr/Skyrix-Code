@@ -707,6 +707,50 @@ private slots:
         QVERIFY(plans.count() >= 2);
     }
 
+    void subagentRunsAndReportsBack()
+    {
+        Env env;
+        // Main agent: agent {explore}; the subagent answers; the main agent finishes.
+        env.server.enqueue(toolTurn("toolu_a", "agent",
+                                    {{"agent", "explore"},
+                                     {"description", "Find main"},
+                                     {"prompt", "Where is main()? Answer with the path."}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse")); // the subagent: "Hello there."
+        env.server.enqueue(sse("anthropic_text_turn.sse")); // the main agent again
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("find main"));
+        QVERIFY(QTest::qWaitFor([&] { return env.server.requests().size() >= 3 && !sm.running(); },
+                                10000));
+        const auto body = [&](int i) {
+            return QJsonDocument::fromJson(env.server.requests()[i].body).object();
+        };
+        auto toolNames = [](const QJsonObject &req) {
+            QStringList out;
+            for (const auto &t : req["tools"].toArray())
+                out << t.toObject()["name"].toString();
+            return out;
+        };
+        // The main agent knows its agents; the subagent gets its role and only its tools.
+        QVERIFY(toolNames(body(0)).contains("agent"));
+        QVERIFY(QJsonDocument(body(0)).toJson().contains("- explore: "));
+        QStringList sub = toolNames(body(1));
+        sub.sort();
+        QCOMPARE(sub, QStringList({"glob", "grep", "list_dir", "read_file"}));
+        QVERIFY(QJsonDocument(body(1)).toJson().contains("You are a subagent"));
+        QVERIFY(!QJsonDocument(body(1)).toJson().contains("- explore: ")); // no nesting
+        QVERIFY(QJsonDocument(body(1)["messages"].toArray()).toJson().contains("Where is main()?"));
+        // Its report is the tool's result for the main agent.
+        const QJsonArray msgs = body(2)["messages"].toArray();
+        const QString result = QJsonDocument(msgs.last().toObject()).toJson();
+        QVERIFY2(result.contains("Hello there."), qPrintable(result.left(300)));
+        // The subagent's session hangs under the main one, hidden from the sidebar.
+        SessionStore store(env.db.connectionName());
+        QCOMPARE(store.sessions(store.projects().first().id).size(), 1);
+        QVERIFY(!store.childSession(sm.currentSessionId())); // not a side chat
+    }
+
     void toolLoopRunsAndContinues()
     {
         Env env;
@@ -727,7 +771,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 13); // + shell_output, shell_kill and todo
+                 14); // + shell_output, shell_kill, todo and agent
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
@@ -1033,7 +1077,7 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 10); // read tools, web, ask_user, shell_output, todo and submit_plan
+                 11); // read tools, web, ask_user, shell_output, todo, submit_plan, agent
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(

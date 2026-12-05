@@ -74,6 +74,7 @@ add_library(skyrix_core STATIC
   src/app/SessionManager.cpp src/app/SessionManager.h
   src/app/SessionCompact.cpp
   src/app/SessionSide.cpp
+  src/app/SessionAgents.cpp
   src/app/SessionRules.cpp
   src/app/SessionPlan.cpp
   src/app/SessionTodos.cpp
@@ -84,6 +85,7 @@ add_library(skyrix_core STATIC
   src/core/BrowserBridge.cpp src/core/BrowserBridge.h
   src/tools/BrowserTools.cpp src/tools/BrowserTools.h
   src/core/AgentTodos.cpp src/core/AgentTodos.h
+  src/core/AgentDefs.cpp src/core/AgentDefs.h
   src/tools/TodoTool.cpp src/tools/TodoTool.h
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h

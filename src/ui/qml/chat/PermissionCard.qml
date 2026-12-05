@@ -4,7 +4,7 @@ import Skyrix
 
 // A tool call waiting for the user's decision. Docked above the composer, where
 // the user's attention already is, so it never covers the transcript it refers to.
-// request: {id, tool, title, preview, kind: read|edit|execute, outside}
+// request: {id, tool, title, preview, kind: read|edit|execute, outside, agent}
 Rectangle {
     id: root
     property var request: ({})
@@ -63,6 +63,13 @@ Rectangle {
                     : root.kind === "network" ? qsTr("Open this web page?")
                     : qsTr("Read outside the project?")
                 font.weight: Theme.fontWeightMedium
+            }
+            // A subagent of this session is asking.
+            SxLabel {
+                visible: root.active && (root.request.agent || "").length > 0
+                text: visible ? qsTr("from %1").arg(root.request.agent) : ""
+                muted: true
+                font.pixelSize: Theme.fontSizeSm
             }
             SxLabel {
                 Layout.fillWidth: true

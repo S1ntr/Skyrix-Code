@@ -28,7 +28,10 @@ struct SessionRecord {
     QString permission;
     QDateTime createdAt;
     QDateTime updatedAt;
-    QString parentId; // a side chat's main session; empty for a session of its own
+    QString parentId; // the session it belongs to (side chat, subagent); "" for its own
+    QString kind;     // under a parent: "" = side chat, "agent" = a subagent's run
+    bool isSide() const { return !parentId.isEmpty() && kind.isEmpty(); }
+    bool isAgent() const { return kind == QLatin1String("agent"); }
 };
 
 // One provider-native turn. `content` is stored exactly as sent/received
@@ -59,7 +62,7 @@ public:
 
     QList<SessionRecord>
     sessions(const QString &projectId) const; // most recent first, no side chats
-    // The side chat of a session (the latest one), if it has one.
+    // The side chat of a session (the latest one), if it has one (never a subagent).
     std::optional<SessionRecord> childSession(const QString &parentId) const;
     std::optional<SessionRecord> session(const QString &id) const;
     bool addSession(const SessionRecord &s);

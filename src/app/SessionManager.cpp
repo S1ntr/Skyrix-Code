@@ -149,6 +149,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     installTodoTool();
     installSideTools();
     installPlanTool();
+    installAgentTool();
     installBrowserTools();
     connect(this, &SessionManager::currentChanged, this, &SessionManager::contextChanged);
     connect(this, &SessionManager::runSettingsChanged, this, &SessionManager::contextChanged);
@@ -512,6 +513,8 @@ TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJs
         t.icon = QStringLiteral("check");
     else if (n == QLatin1String("toolsearch"))
         t.icon = QStringLiteral("plug");
+    else if (n == QLatin1String("task") || n == QLatin1String("agent"))
+        t.icon = QStringLiteral("bot");
     else if (n == QLatin1String("exitplanmode"))
         t.icon = QStringLiteral("plan");
     else if (n.startsWith(QLatin1String("mcp__")))
@@ -540,8 +543,11 @@ void SessionManager::rebuildProjects()
 {
     m_waiting.clear();
     for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
-        if (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan)
+        if (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan) {
             m_waiting.insert(it.key());
+            if (const auto a = m_agentRuns.constFind(it.key()); a != m_agentRuns.constEnd())
+                m_waiting.insert(a->parentId); // its subagent waits for the user
+        }
     if (!m_runs.isEmpty() && !m_waitingCheck.isActive())
         m_waitingCheck.start();
     const QDateTime now = QDateTime::currentDateTime();
@@ -1211,6 +1217,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     const auto proj = session ? project(session->projectId) : std::nullopt;
     if (!session || !proj) {
         m_runs.remove(sessionId);
+        runEnded(sessionId);
         return;
     }
 
@@ -1227,6 +1234,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     auto fail = [&](const QString &title, const QString &text) {
         const bool wasRunning = m_runs.remove(sessionId) > 0;
         addError(sessionId, title, text);
+        runEnded(sessionId);
         if (wasRunning) {
             rebuildProjects();
             if (sessionId == m_currentSession)
@@ -1247,7 +1255,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         return;
     }
 
-    const bool side = !session->parentId.isEmpty();
+    const bool side = session->isSide();
     const QString mode = side                            ? QStringLiteral("plan")
                          : session->permission.isEmpty() ? m_permission
                                                          : session->permission;
@@ -1309,7 +1317,12 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
             if (const QString skills = m_skills->promptSection(QDir::cleanPath(proj->path));
                 !skills.isEmpty())
                 req.system += QStringLiteral("\n\n") + skills;
+        // Subagents it can delegate to (a subagent itself does not delegate).
+        if (!session->isAgent())
+            req.system += agentsPrompt(QDir::cleanPath(proj->path));
     }
+    if (session->isAgent())
+        adaptAgentRequest(sessionId, req);
     // An official CLI gets the user's rules and the side chat's message tool (MCP bridge).
     if (cliTools) {
         req.allowedTools = cliRules(m_permissions.rules(), QStringLiteral("allow"));
@@ -1478,7 +1491,7 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
             // Claude Code leaving Plan mode: its plan, reviewed like Skyrix's own (a side
             // chat has no plans to approve).
             if (e.toolName == QLatin1String("ExitPlanMode")) {
-                if (const auto s = m_store.session(sessionId); s && !s->parentId.isEmpty()) {
+                if (const auto s = m_store.session(sessionId); s && s->isSide()) {
                     if (run.stream)
                         run.stream->answerPermission(e.toolId, false,
                                                      tr("The side chat only answers questions."));
@@ -1611,6 +1624,7 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     if (sessionId == m_currentSession)
         emit runningChanged();
     noteSide(sessionId);
+    runEnded(sessionId);
 
     // A completed turn hands over to the next queued message; a stopped or failed
     // one pauses the queue until the user acts.
@@ -1635,6 +1649,7 @@ void SessionManager::startTools(const QString &sessionId, const QJsonArray &cont
             run.calls.append({b.value("id").toString(), b.value("name").toString(),
                               b.value("input").toObject()});
     }
+    prestartAgents(sessionId); // subagents of one response run at the same time
     nextTool(sessionId);
 }
 
@@ -1657,6 +1672,11 @@ void SessionManager::nextTool(const QString &sessionId)
     item.command = shellCommandOf(call.name, call.input);
     item.streaming = true;
     call.row = transcriptFor(sessionId)->append(item);
+    if (m_agentRuns.contains(sessionId)) { // the main agent's row shows the subagent's steps
+        const QString label = toolLabel(call.name).done;
+        agentProgress(sessionId,
+                      label.isEmpty() ? item.title : label + QLatin1Char(' ') + item.title);
+    }
     if (!tool) {
         finishTool(sessionId, {tr("Unknown tool: %1").arg(call.name), true, tr("unknown tool")});
         return;
@@ -1706,9 +1726,13 @@ void SessionManager::nextTool(const QString &sessionId)
     case PermissionService::Decision::Ask:
         run.awaitingApproval = true;
         run.status = tr("Waiting for your approval");
-        if (sessionId == m_currentSession) {
+        if (shownHere(sessionId)) { // a subagent asks in the main session's window
             emit permissionChanged();
             emit runningChanged();
+        }
+        if (const auto a = m_agentRuns.constFind(sessionId); a != m_agentRuns.constEnd()) {
+            m_runs[a->parentId].status = tr("%1 waits for your approval").arg(a->def);
+            rebuildProjects(); // "needs you" on the main session
         }
         return;
     }
@@ -1723,7 +1747,7 @@ void SessionManager::runTool(const QString &sessionId)
     run.status = toolLabel(call.name).live;
     if (run.status.isEmpty())
         run.status = tr("Working");
-    if (sessionId == m_currentSession) {
+    if (shownHere(sessionId)) {
         emit permissionChanged();
         emit runningChanged();
     }
@@ -1734,7 +1758,8 @@ void SessionManager::runTool(const QString &sessionId)
         for (const QString &p : tool->paths(call.input, run.ctx))
             m_checkpoints.snapshot(sessionId, run.turnSeq, p);
     }
-    ToolJob *job = tool->start(call.input, run.ctx, this);
+    ToolJob *job = isAgentTool(call.name) ? agentJob(sessionId, call.id, call.input)
+                                          : tool->start(call.input, run.ctx, this);
     run.job = job;
     connect(job, &ToolJob::finished, this, [this, sessionId, job](const ToolResult &r) {
         job->deleteLater();
@@ -1773,6 +1798,7 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
     Run &run = *it;
     TranscriptModel *t = transcriptFor(sessionId);
     if (interrupted) {
+        stopAgentsOf(sessionId); // its subagents stop with it
         // Answer every remaining call so the stored history stays valid.
         for (qsizetype i = run.results.size(); i < run.calls.size(); ++i) {
             run.results.append(QJsonObject{{"type", "tool_result"},
@@ -1808,6 +1834,7 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
     if (interrupted) {
         const int turnSeq = run.turnSeq;
         m_runs.erase(it);
+        runEnded(sessionId);
         addChangesCard(sessionId, turnSeq);
         touch(sessionId);
         if (sessionId == m_currentSession)
@@ -1817,6 +1844,7 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
     if (++run.steps >= kMaxSteps) {
         const int turnSeq = run.turnSeq;
         m_runs.erase(it);
+        runEnded(sessionId);
         addChangesCard(sessionId, turnSeq);
         addNotice(sessionId,
                   tr("Paused after %1 tool steps. Send a message to continue.").arg(kMaxSteps));
@@ -1831,7 +1859,9 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
 
 QVariantMap SessionManager::permissionRequest() const
 {
-    const auto it = m_runs.constFind(m_currentSession);
+    // A subagent of this session may be the one asking.
+    const QString target = approvalSession();
+    const auto it = m_runs.constFind(target);
     if (it != m_runs.constEnd() && !it->cliApprovals.isEmpty() &&
         it->cliApprovals.first().tool == QLatin1String("ExitPlanMode"))
         return {}; // the plan card shows it
@@ -1859,11 +1889,11 @@ QVariantMap SessionManager::permissionRequest() const
                 {"kind", QString::fromLatin1(kind)},
                 {"outside", outside}};
     }
-    if (m_currentSession.isEmpty() || it == m_runs.constEnd() || !it->awaitingApproval ||
-        it->callIndex < 0 || it->callIndex >= it->calls.size())
+    if (target.isEmpty() || it == m_runs.constEnd() || !it->awaitingApproval || it->callIndex < 0 ||
+        it->callIndex >= it->calls.size())
         return {};
     const Run::Call &call = it->calls[it->callIndex];
-    const ITool *tool = toolFor(m_currentSession, call.name);
+    const ITool *tool = toolFor(target, call.name);
     if (!tool)
         return {};
     bool outside = false;
@@ -1878,7 +1908,8 @@ QVariantMap SessionManager::permissionRequest() const
             {"title", tool->title(call.input)},
             {"preview", tool->preview(call.input, it->ctx)},
             {"kind", QString::fromLatin1(kind)},
-            {"outside", outside}};
+            {"outside", outside},
+            {"agent", m_agentRuns.value(target).def}}; // a subagent asks: its name
 }
 
 qint64 SessionManager::contextTokens() const
@@ -1957,38 +1988,42 @@ void SessionManager::answerQuestion(int index, const QString &text)
 
 void SessionManager::approve(const QString &scope)
 {
-    auto it = m_runs.find(m_currentSession);
+    // A subagent of this session may be the one asking.
+    const QString target = approvalSession();
+    auto it = m_runs.find(target);
     if (it == m_runs.end() || !it->awaitingApproval)
         return;
     if (!it->cliApprovals.isEmpty()) {
         const Run::CliApproval a = it->cliApprovals.first();
         if (scope == QLatin1String("session"))
-            m_cliAllowed[m_currentSession].insert(cliAllowKey(a.tool, a.input));
-        cliCheckpoint(m_currentSession, *it, a.tool, a.input);
-        answerCli(m_currentSession, true, {});
+            m_cliAllowed[target].insert(cliAllowKey(a.tool, a.input));
+        cliCheckpoint(target, *it, a.tool, a.input);
+        answerCli(target, true, {});
         return;
     }
     const Run::Call &call = it->calls[it->callIndex];
     if (scope == QLatin1String("session"))
-        if (const ITool *tool = toolFor(m_currentSession, call.name))
-            m_permissions.allowForSession(m_currentSession, *tool, call.input);
-    runTool(m_currentSession);
+        if (const ITool *tool = toolFor(target, call.name))
+            m_permissions.allowForSession(target, *tool, call.input);
+    runTool(target);
 }
 
 void SessionManager::deny()
 {
-    auto it = m_runs.find(m_currentSession);
+    // A subagent of this session may be the one asking.
+    const QString target = approvalSession();
+    auto it = m_runs.find(target);
     if (it == m_runs.end() || !it->awaitingApproval)
         return;
     if (!it->cliApprovals.isEmpty()) {
-        answerCli(m_currentSession, false,
+        answerCli(target, false,
                   tr("The user denied this tool call. Do not retry it unchanged; ask or propose "
                      "another approach."));
         return;
     }
     it->awaitingApproval = false;
     emit permissionChanged();
-    finishTool(m_currentSession,
+    finishTool(target,
                {tr("The user denied this tool call. Do not retry it unchanged; ask or propose "
                    "another approach."),
                 true, tr("denied")});
@@ -2581,6 +2616,36 @@ void SessionManager::seedDemo()
                                {"tool_use_id", "d3"},
                                {"content", "Edited src/platform/Pty.cpp."},
                                {"skyrix_meta", "+12 −3"}}});
+    // Two subagents started in one response (they ran at the same time).
+    add(tools, "assistant",
+        QJsonArray{
+            QJsonObject{{"type", "tool_use"},
+                        {"id", "a1"},
+                        {"name", "agent"},
+                        {"input", QJsonObject{{"agent", "explore"},
+                                              {"description", "Find every PTY resize caller"},
+                                              {"prompt", "Find the callers of Pty::resize."}}}},
+            QJsonObject{
+                {"type", "tool_use"},
+                {"id", "a2"},
+                {"name", "agent"},
+                {"input", QJsonObject{{"description", "Check the ConPTY docs"},
+                                      {"prompt", "How does ResizePseudoConsole behave?"}}}}},
+        QStringLiteral("tool_use"));
+    add(tools, "user",
+        QJsonArray{
+            QJsonObject{{"type", "tool_result"},
+                        {"tool_use_id", "a1"},
+                        {"content", QStringLiteral("Two callers: TerminalView::geometryChange "
+                                                   "(src/ui/TerminalView.cpp:212) and "
+                                                   "TerminalPanel's font change "
+                                                   "(src/ui/qml/panels/TerminalPanel.qml:88).")},
+                        {"skyrix_meta", "6 tool calls · 14 s"}},
+            QJsonObject{{"type", "tool_result"},
+                        {"tool_use_id", "a2"},
+                        {"content", QStringLiteral("ResizePseudoConsole is synchronous; output "
+                                                   "written before it returns uses the old size.")},
+                        {"skyrix_meta", "3 tool calls · 21 s"}}});
     // Calls an official CLI ran itself (Claude Code), with thinking between them.
     auto cliCall = [](const char *name, const QJsonObject &input, const char *result,
                       bool error = false) {

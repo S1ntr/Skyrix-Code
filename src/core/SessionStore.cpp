@@ -24,11 +24,13 @@ SessionRecord readSession(const QSqlQuery &q)
     s.createdAt = fromMs(q.value(7));
     s.updatedAt = fromMs(q.value(8));
     s.parentId = q.value(9).toString();
+    s.kind = q.value(10).toString();
     return s;
 }
 
 const char *kSessionColumns =
-    "id, project_id, title, model, provider, effort, permission, created_at, updated_at, parent_id";
+    "id, project_id, title, model, provider, effort, permission, created_at, updated_at, parent_id,"
+    " kind";
 
 } // namespace
 
@@ -127,8 +129,8 @@ std::optional<SessionRecord> SessionStore::childSession(const QString &parentId)
     if (parentId.isEmpty())
         return std::nullopt;
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(QStringLiteral("SELECT %1 FROM sessions WHERE parent_id = ? ORDER BY created_at DESC"
-                             " LIMIT 1")
+    q.prepare(QStringLiteral("SELECT %1 FROM sessions WHERE parent_id = ? AND kind = ''"
+                             " ORDER BY created_at DESC LIMIT 1")
                   .arg(QLatin1String(kSessionColumns)));
     q.addBindValue(parentId);
     if (q.exec() && q.next())
@@ -139,7 +141,7 @@ std::optional<SessionRecord> SessionStore::childSession(const QString &parentId)
 bool SessionStore::addSession(const SessionRecord &s)
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(QStringLiteral("INSERT INTO sessions(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    q.prepare(QStringLiteral("INSERT INTO sessions(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                   .arg(QLatin1String(kSessionColumns)));
     q.addBindValue(s.id);
     q.addBindValue(s.projectId);
@@ -151,6 +153,7 @@ bool SessionStore::addSession(const SessionRecord &s)
     q.addBindValue(s.createdAt.toMSecsSinceEpoch());
     q.addBindValue(s.updatedAt.toMSecsSinceEpoch());
     q.addBindValue(s.parentId.isNull() ? QStringLiteral("") : s.parentId); // NOT NULL column
+    q.addBindValue(s.kind.isNull() ? QStringLiteral("") : s.kind);
     return q.exec();
 }
 
@@ -180,7 +183,8 @@ QStringList SessionStore::sessionsContaining(const QString &text) const
         .replace(QLatin1Char('_'), QLatin1String("!_"));
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare(QStringLiteral("SELECT DISTINCT session_id FROM messages"
-                             " WHERE content_json LIKE ? ESCAPE '!'"));
+                             " WHERE content_json LIKE ? ESCAPE '!' AND session_id IN"
+                             " (SELECT id FROM sessions WHERE parent_id = '')"));
     q.addBindValue(QLatin1Char('%') + pattern + QLatin1Char('%'));
     if (q.exec())
         while (q.next())

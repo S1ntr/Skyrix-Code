@@ -303,6 +303,7 @@ void SessionManager::finishCompaction(const QString &sessionId, bool ok, const Q
         return;
     }
     m_runs.erase(it);
+    runEnded(sessionId);
     if (!good && !cancelled)
         addError(sessionId, tr("Compaction failed"),
                  tr("The conversation was not changed. Try again, or continue as it is."));

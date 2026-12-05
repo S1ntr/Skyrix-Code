@@ -162,6 +162,7 @@ WorkSummary summarizeWork(const QList<WorkStep> &steps)
         EditK,
         WriteK,
         RunK,
+        AgentK,
         WebK,
         FetchK,
         BrowserK,
@@ -201,6 +202,8 @@ WorkSummary summarizeWork(const QList<WorkStep> &steps)
             k = WebK;
         else if (n == "web_fetch" || n == "webfetch")
             k = FetchK;
+        else if (n == "agent" || n == "task")
+            k = AgentK;
         else if (n.startsWith("browser_"))
             k = BrowserK;
         else if (n == "skill")
@@ -224,6 +227,8 @@ WorkSummary summarizeWork(const QList<WorkStep> &steps)
         parts << counted(distinct(WriteK), "wrote 1 file", "wrote %1 files");
     if (calls[RunK])
         parts << counted(calls[RunK], "ran 1 command", "ran %1 commands");
+    if (calls[AgentK])
+        parts << counted(calls[AgentK], "delegated 1 task", "delegated %1 tasks");
     if (calls[ReadK])
         parts << counted(distinct(ReadK), "read 1 file", "read %1 files");
     if (calls[SearchK])

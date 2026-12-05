@@ -101,6 +101,10 @@ bool Database::migrate()
         {
             "ALTER TABLE sessions ADD COLUMN parent_id TEXT NOT NULL DEFAULT ''",
         },
+        // 6: what a session under another one is: "" = side chat, "agent" = a subagent.
+        {
+            "ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT ''",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;
