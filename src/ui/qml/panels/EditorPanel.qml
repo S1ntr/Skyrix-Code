@@ -24,8 +24,7 @@ Item {
     function goToLine(line) {
         if (Editor.image || Editor.problem.length > 0) return
         root.preview = false
-        const lines = area.text.split("
-")
+        const lines = area.text.split("\n")
         let pos = 0
         for (let i = 0; i < Math.min(line - 1, lines.length - 1); ++i) pos += lines[i].length + 1
         area.cursorPosition = pos
@@ -178,52 +177,34 @@ Item {
                 text: Editor.problem
             }
 
-            // Editor
+            // Editor. The text area is the flickable's own (TextArea.flickable): Qt then sizes
+            // the content, scrolls with the wheel and keys, and draws whatever comes into view.
             Flickable {
                 id: flick
                 anchors.fill: parent
+                anchors.leftMargin: gutter.width
                 visible: Editor.problem.length === 0 && !root.showPreview && !Editor.image
                 clip: true
-                T.ScrollBar.vertical: SxScrollBar {}
                 boundsBehavior: Flickable.StopAtBounds
-                contentWidth: gutter.width + area.implicitWidth
-                contentHeight: Math.max(area.implicitHeight, height)
+                bottomMargin: Theme.spaceXl
+                T.ScrollBar.vertical: SxScrollBar {}
                 // Keeps the cursor in view while typing or moving.
                 function ensureVisible(r) {
-                    if (contentX >= r.x + gutter.width - Theme.spaceSm) contentX = Math.max(0, r.x + gutter.width - Theme.spaceXl)
-                    else if (contentX + width <= r.x + gutter.width + r.width + Theme.spaceSm) contentX = r.x + gutter.width + r.width - width + Theme.spaceXl
-                    if (contentY >= r.y) contentY = r.y
-                    else if (contentY + height <= r.y + r.height) contentY = r.y + r.height - height
+                    if (contentX >= r.x - Theme.spaceSm) contentX = Math.max(0, r.x - Theme.spaceXl)
+                    else if (contentX + width <= r.x + r.width + Theme.spaceSm) contentX = r.x + r.width - width + Theme.spaceXl
+                    if (contentY >= r.y - area.topPadding) contentY = Math.max(0, r.y - area.topPadding)
+                    else if (contentY + height <= r.y + r.height + Theme.spaceXl) contentY = Math.min(contentHeight - height, r.y + r.height + Theme.spaceXl - height)
                 }
 
-                Rectangle {
-                    id: gutter
-                    width: numbers.implicitWidth + Theme.spaceMd + Theme.spaceSm
-                    height: flick.contentHeight
-                    color: Theme.bgApp
-                    Text {
-                        id: numbers
-                        anchors.right: parent.right
-                        anchors.rightMargin: Theme.spaceSm
-                        y: area.topPadding
-                        horizontalAlignment: Text.AlignRight
-                        font: area.font
-                        color: Theme.textMuted
-                        text: {
-                            const n = Math.max(1, area.lineCount)
-                            let s = ""
-                            for (let i = 1; i <= n; ++i) s += (i > 1 ? "\n" : "") + i
-                            return s
-                        }
-                    }
-                }
-                T.TextArea {
+                T.TextArea.flickable: T.TextArea {
                     id: area
-                    x: gutter.width
-                    width: Math.max(implicitWidth, flick.width - gutter.width)
-                    height: Math.max(implicitHeight, flick.height)
+                    // Templates give no size of their own: the text's size is what scrolls.
+                    implicitWidth: contentWidth + leftPadding + rightPadding
+                    implicitHeight: contentHeight + topPadding + bottomPadding
                     topPadding: Theme.spaceSm
-                    bottomPadding: Theme.spaceXl
+                    // Room below the last line is the flickable's (a text edit cuts its drawn
+                    // area short by its own padding).
+                    bottomPadding: 0
                     leftPadding: Theme.spaceSm
                     rightPadding: Theme.spaceXl
                     readOnly: Editor.readOnly
@@ -236,10 +217,11 @@ Item {
                     selectionColor: Theme.bgActive
                     selectedTextColor: Theme.textPrimary
                     tabStopDistance: fontMetrics.averageCharacterWidth * 4
+                    background: null
                     // Only typing in the file that is shown counts (a tab switch or a
                     // repaint by the highlighter also reports textChanged).
                     onTextChanged: if (!root.loading && root.loadedPath === Editor.path) Editor.edit(text)
-                    onCursorRectangleChanged: flick.ensureVisible(cursorRectangle)
+                    onCursorRectangleChanged: if (activeFocus) flick.ensureVisible(cursorRectangle)
                     FontMetrics { id: fontMetrics; font: area.font }
                     CodeHighlighter {
                         document: area.textDocument
@@ -256,6 +238,30 @@ Item {
                             Editor.save()
                             event.accepted = true
                         }
+                    }
+                }
+            }
+            TextViewport { text: area; flickable: flick }
+            // Line numbers: a fixed column that follows the text vertically.
+            Item {
+                id: gutter
+                visible: flick.visible
+                width: numbers.implicitWidth + Theme.spaceMd + Theme.spaceSm
+                height: parent.height
+                clip: true
+                Text {
+                    id: numbers
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.spaceSm
+                    y: area.topPadding - flick.contentY
+                    horizontalAlignment: Text.AlignRight
+                    font: area.font
+                    color: Theme.textMuted
+                    text: {
+                        const n = Math.max(1, area.lineCount)
+                        let s = ""
+                        for (let i = 1; i <= n; ++i) s += (i > 1 ? "\n" : "") + i
+                        return s
                     }
                 }
             }

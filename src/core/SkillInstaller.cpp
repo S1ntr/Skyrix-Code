@@ -1,5 +1,7 @@
 #include "core/SkillInstaller.h"
 
+#include <QSet>
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -270,7 +272,7 @@ void SkillInstaller::pickFolder(const std::shared_ptr<Job> &job)
         if (!job->skillDirs.contains(src.path))
             return finish(job, tr("There is no SKILL.md in %1.")
                                    .arg(src.path.isEmpty() ? QStringLiteral("/") : src.path));
-        return download(job, -1);
+        return readSkillMd(job);
     }
     if (src.skill.isEmpty()) {
         // Several skills, none named: the user picks one.
@@ -282,7 +284,7 @@ void SkillInstaller::pickFolder(const std::shared_ptr<Job> &job)
     for (const QString &d : std::as_const(job->skillDirs))
         if (normalized(d.section(QLatin1Char('/'), -1)) == normalized(src.skill)) {
             src.path = d;
-            return download(job, -1);
+            return readSkillMd(job);
         }
     matchByName(job, 0);
 }
@@ -305,66 +307,118 @@ void SkillInstaller::matchByName(const std::shared_ptr<Job> &job, int index)
             if (normalized(doc.meta.value(QStringLiteral("name"))) ==
                 normalized(job->pkg.source.skill)) {
                 job->pkg.source.path = dir;
-                return download(job, -1);
+                return readSkillMd(job);
             }
         }
         matchByName(job, index + 1);
     });
 }
 
-void SkillInstaller::download(const std::shared_ptr<Job> &job, int index)
+void SkillInstaller::readSkillMd(const std::shared_ptr<Job> &job)
 {
+    // Everything inside the skill's folder (a root skill: the files next to it).
     const SkillSource &src = job->pkg.source;
-    if (index < 0) {
-        // Everything inside the skill's folder (a root skill: the files next to it).
-        const QString prefix = src.path.isEmpty() ? QString() : src.path + QLatin1Char('/');
-        qint64 total = 0;
-        for (auto it = job->blobs.cbegin(); it != job->blobs.cend(); ++it) {
-            if (!it.key().startsWith(prefix))
-                continue;
-            const QString rel = it.key().mid(prefix.size());
-            // A root skill takes only its own files, not every other folder of the repo.
-            if (src.path.isEmpty() && rel.contains(QLatin1Char('/')) &&
-                !rel.startsWith(QLatin1String("scripts/")) &&
-                !rel.startsWith(QLatin1String("references/")) &&
-                !rel.startsWith(QLatin1String("assets/")))
-                continue;
-            job->folderFiles.append({rel, it.value()});
-            total += it.value();
-        }
-        std::sort(job->folderFiles.begin(), job->folderFiles.end());
-        if (job->folderFiles.size() > kMaxFiles)
-            return finish(job, tr("The skill has more than %1 files.").arg(kMaxFiles));
-        if (total > kMaxBytes)
-            return finish(job,
-                          tr("The skill is larger than %1 MB.").arg(kMaxBytes / (1024 * 1024)));
-        job->pkg.size = total;
-        index = 0;
+    const QString prefix = src.path.isEmpty() ? QString() : src.path + QLatin1Char('/');
+    qint64 total = 0;
+    QList<QPair<QString, qint64>> listing;
+    for (auto it = job->blobs.cbegin(); it != job->blobs.cend(); ++it) {
+        if (!it.key().startsWith(prefix))
+            continue;
+        const QString rel = it.key().mid(prefix.size());
+        // A root skill takes only its own files, not every other folder of the repo.
+        if (src.path.isEmpty() && rel.contains(QLatin1Char('/')) &&
+            !rel.startsWith(QLatin1String("scripts/")) &&
+            !rel.startsWith(QLatin1String("references/")) &&
+            !rel.startsWith(QLatin1String("assets/")))
+            continue;
+        listing.append({rel, it.value()});
+        total += it.value();
     }
-    if (index >= job->folderFiles.size()) {
-        // All here: read SKILL.md.
-        for (const auto &f : std::as_const(job->pkg.files))
-            if (f.first == QLatin1String("SKILL.md"))
-                job->pkg.skillMd = QString::fromUtf8(f.second);
+    std::sort(listing.begin(), listing.end());
+    if (listing.size() > kMaxFiles)
+        return finish(job, tr("The skill has more than %1 files.").arg(kMaxFiles));
+    if (total > kMaxBytes)
+        return finish(job, tr("The skill is larger than %1 MB.").arg(kMaxBytes / (1024 * 1024)));
+    job->pkg.listing = listing;
+    job->pkg.size = total;
+    // The preview needs only SKILL.md; the rest comes with Install.
+    QUrl url = m_raw;
+    url.setPath(QStringLiteral("/%1/%2/%3/%4")
+                    .arg(src.owner, src.repo, src.ref, prefix + QStringLiteral("SKILL.md")));
+    get(url, [this, job](int status, const QByteArray &body, bool) {
+        if (status != 200)
+            return finish(job, tr("SKILL.md could not be downloaded (HTTP %1).").arg(status));
+        job->pkg.files.append({QStringLiteral("SKILL.md"), body});
+        job->pkg.skillMd = QString::fromUtf8(body);
         const SkillDoc doc = parseSkillMd(job->pkg.skillMd);
         if (!doc.error.isEmpty())
             return finish(job, doc.error);
         job->pkg.name = doc.meta.value(QStringLiteral("name")).trimmed();
         job->pkg.description = doc.meta.value(QStringLiteral("description")).simplified();
         job->pkg.license = doc.meta.value(QStringLiteral("license"));
-        return finish(job);
-    }
-    const QString rel = job->folderFiles[index].first;
-    QUrl url = m_raw;
-    url.setPath(QStringLiteral("/%1/%2/%3/%4")
-                    .arg(src.owner, src.repo, src.ref,
-                         src.path.isEmpty() ? rel : src.path + QLatin1Char('/') + rel));
-    get(url, [this, job, index, rel](int status, const QByteArray &body, bool) {
-        if (status != 200)
-            return finish(job, tr("“%1” could not be downloaded (HTTP %2).").arg(rel).arg(status));
-        job->pkg.files.append({rel, body});
-        download(job, index + 1);
+        finish(job);
     });
+}
+
+void SkillInstaller::fetch(const SkillPackage &package, std::function<void(int, int)> progress,
+                           std::function<void(const SkillPackage &)> done)
+{
+    struct Fetch {
+        SkillPackage pkg;
+        QList<QPair<QString, qint64>> queue;
+        std::function<void(int, int)> progress;
+        std::function<void(const SkillPackage &)> done;
+        int running = 0;
+        bool over = false;
+    };
+    auto f = std::make_shared<Fetch>();
+    f->pkg = package;
+    f->progress = std::move(progress);
+    f->done = std::move(done);
+    QSet<QString> have;
+    for (const auto &file : std::as_const(package.files))
+        have.insert(file.first);
+    for (const auto &entry : package.listing)
+        if (!have.contains(entry.first))
+            f->queue.append(entry);
+    const int total = int(package.listing.size());
+    auto next = std::make_shared<std::function<void()>>();
+    // The function holds itself only weakly; pending downloads keep it alive.
+    *next = [this, f, weak = std::weak_ptr<std::function<void()>>(next), total] {
+        if (f->over)
+            return;
+        if (f->queue.isEmpty() && f->running == 0) {
+            f->over = true;
+            f->done(f->pkg);
+            return;
+        }
+        while (!f->queue.isEmpty() && f->running < kParallel) {
+            const QString rel = f->queue.takeFirst().first;
+            const SkillSource &src = f->pkg.source;
+            QUrl url = m_raw;
+            url.setPath(QStringLiteral("/%1/%2/%3/%4")
+                            .arg(src.owner, src.repo, src.ref,
+                                 src.path.isEmpty() ? rel : src.path + QLatin1Char('/') + rel));
+            ++f->running;
+            get(url, [f, next = weak.lock(), rel, total](int status, const QByteArray &body, bool) {
+                --f->running;
+                if (f->over)
+                    return;
+                if (status != 200) {
+                    f->over = true;
+                    f->pkg.error =
+                        QObject::tr("“%1” could not be downloaded (HTTP %2).").arg(rel).arg(status);
+                    f->done(f->pkg);
+                    return;
+                }
+                f->pkg.files.append({rel, body});
+                if (f->progress)
+                    f->progress(int(f->pkg.files.size()), total);
+                (*next)();
+            });
+        }
+    };
+    (*next)();
 }
 
 // --- Installing ----------------------------------------------------------------------

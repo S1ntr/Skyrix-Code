@@ -1843,6 +1843,20 @@ void SessionManager::seedDemo()
                                     "    return app.exec();\n}\n");
         CheckpointStore::writeState(root + QStringLiteral("/src/app/SessionManager.cpp"), true,
                                     "// demo\n");
+        // Long enough to scroll: a long file and many notes.
+        {
+            QByteArray longFile;
+            for (int i = 1; i <= 400; ++i)
+                longFile += "int value" + QByteArray::number(i) + " = " +
+                            QByteArray::number(i * 7) + "; // line " + QByteArray::number(i) + "\n";
+            CheckpointStore::writeState(root + QStringLiteral("/src/values.cpp"), true, longFile);
+            CheckpointStore::writeState(root + QStringLiteral("/docs/values.txt"), true, longFile);
+            QDir().mkpath(root + QStringLiteral("/docs"));
+            for (int i = 1; i <= 40; ++i)
+                CheckpointStore::writeState(
+                    root + QStringLiteral("/docs/note-%1.md").arg(i, 2, 10, QLatin1Char('0')), true,
+                    "# Note\n");
+        }
         // A real repository when git is installed, so the Files panel shows git status.
         const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
         auto runGit = [&](const QStringList &args) {

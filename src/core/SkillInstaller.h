@@ -30,16 +30,19 @@ struct SkillSource {
     static SkillSource parse(const QString &text);
 };
 
-// A skill fetched for the preview, ready to install.
+// A skill found for the preview: SKILL.md read, every file of its folder listed. The other
+// files are downloaded when it is installed (fetch()).
 struct SkillPackage {
     QString name, description, license;
-    QString skillMd;                         // SKILL.md as published
-    QList<QPair<QString, QByteArray>> files; // relative path → content (SKILL.md included)
-    qint64 size = 0;
+    QString skillMd;                          // SKILL.md as published
+    QList<QPair<QString, qint64>> listing;    // every file of the skill: relative path, size
+    QList<QPair<QString, QByteArray>> files;  // downloaded so far (SKILL.md after the preview)
+    qint64 size = 0;                          // of all files
     SkillSource source;                     // with ref and path resolved
     QList<QPair<QString, QString>> choices; // several skills in the repository: (name, path)
     QString error;
-    bool ok() const { return error.isEmpty() && choices.isEmpty() && !files.isEmpty(); }
+    bool ok() const { return error.isEmpty() && choices.isEmpty() && !skillMd.isEmpty(); }
+    bool complete() const { return files.size() == listing.size(); }
 };
 
 class ISkillInstaller {
@@ -47,6 +50,11 @@ public:
     virtual ~ISkillInstaller() = default;
     // Asynchronous; `done` runs once on the caller's thread.
     virtual void preview(const QString &link, std::function<void(const SkillPackage &)> done) = 0;
+    // Downloads the files of a previewed package that are not there yet, several at a time.
+    // `progress(done, total)` after each file; `done` once with the package (error set on
+    // failure).
+    virtual void fetch(const SkillPackage &package, std::function<void(int, int)> progress,
+                       std::function<void(const SkillPackage &)> done) = 0;
     // Writes the package to the skills folder (replacing a skill of the same name).
     // Returns the installed folder, or empty with `error` set.
     virtual QString install(const SkillPackage &package, QString *error) = 0;
@@ -61,10 +69,14 @@ public:
                    QObject *parent = nullptr);
 
     void preview(const QString &link, std::function<void(const SkillPackage &)> done) override;
+    void fetch(const SkillPackage &package, std::function<void(int, int)> progress,
+               std::function<void(const SkillPackage &)> done) override;
     QString install(const SkillPackage &package, QString *error) override;
 
-    static constexpr int kMaxFiles = 200;
-    static constexpr qint64 kMaxBytes = 8 * 1024 * 1024;
+    // Generous: real skills ship component libraries and assets (thousands of files).
+    static constexpr int kMaxFiles = 5000;
+    static constexpr qint64 kMaxBytes = 100 * 1024 * 1024;
+    static constexpr int kParallel = 8;
     // Folder name for a skill: its name when valid, else a cleaned-up version.
     static QString folderName(const QString &name);
 
@@ -75,7 +87,7 @@ private:
     void fetchTree(const std::shared_ptr<Job> &job);
     void pickFolder(const std::shared_ptr<Job> &job);
     void matchByName(const std::shared_ptr<Job> &job, int index);
-    void download(const std::shared_ptr<Job> &job, int index);
+    void readSkillMd(const std::shared_ptr<Job> &job);
     void finish(const std::shared_ptr<Job> &job, const QString &error = {});
 
     QNetworkAccessManager *m_nam;

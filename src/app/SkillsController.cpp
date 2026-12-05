@@ -76,8 +76,8 @@ void SkillsController::setPreview(const SkillPackage &pkg)
 {
     m_package = pkg;
     QVariantList files, choices;
-    for (const auto &f : pkg.files)
-        files.append(QVariantMap{{"path", f.first}, {"size", f.second.size()}});
+    for (const auto &f : pkg.listing)
+        files.append(QVariantMap{{"path", f.first}, {"size", f.second}});
     for (const auto &c : pkg.choices)
         choices.append(QVariantMap{{"name", c.first}, {"path", c.second}});
     bool update = false;
@@ -96,6 +96,7 @@ void SkillsController::setPreview(const SkillPackage &pkg)
         {"source",
          repo + (pkg.source.path.isEmpty() ? QString() : QLatin1Char('/') + pkg.source.path)},
         {"files", files},
+        {"size", pkg.size},
         {"skillMd", pkg.skillMd},
         {"update", update},
         {"choices", choices},
@@ -137,18 +138,44 @@ void SkillsController::clearPreview()
     emit previewChanged();
 }
 
-bool SkillsController::install()
+void SkillsController::install()
 {
-    QString error;
-    if (!m_installer || m_installer->install(m_package, &error).isEmpty()) {
-        emit failed(error.isEmpty() ? tr("The skill could not be installed.") : error);
-        return false;
-    }
-    const QString name = m_package.name;
-    clearPreview();
-    refresh();
-    emit installed(name);
-    return true;
+    if (!m_installer || m_state == QLatin1String("installing") || !m_package.ok())
+        return;
+    const int generation = ++m_generation;
+    m_state = QStringLiteral("installing");
+    m_previewMap.insert(QStringLiteral("done"), int(m_package.files.size()));
+    m_previewMap.insert(QStringLiteral("total"), int(m_package.listing.size()));
+    emit previewChanged();
+    QPointer<SkillsController> self(this);
+    m_installer->fetch(
+        m_package,
+        [self, generation](int done, int total) {
+            if (!self || generation != self->m_generation)
+                return;
+            self->m_previewMap.insert(QStringLiteral("done"), done);
+            self->m_previewMap.insert(QStringLiteral("total"), total);
+            emit self->previewChanged();
+        },
+        [self, generation](const SkillPackage &pkg) {
+            if (!self || generation != self->m_generation)
+                return; // cancelled
+            QString error = pkg.error;
+            if (error.isEmpty() && self->m_installer->install(pkg, &error).isEmpty() &&
+                error.isEmpty())
+                error = tr("The skill could not be installed.");
+            if (!error.isEmpty()) {
+                self->m_state = QStringLiteral("ready");
+                self->m_previewMap.remove(QStringLiteral("done"));
+                emit self->previewChanged();
+                emit self->failed(error);
+                return;
+            }
+            const QString name = pkg.name;
+            self->clearPreview();
+            self->refresh();
+            emit self->installed(name);
+        });
 }
 
 void SkillsController::setEnabled(const QString &name, bool enabled)
@@ -209,6 +236,9 @@ void SkillsController::showDemoPreview()
                        "# Frontend design\n\nPick one bold direction and execute it precisely.\n");
     p.files = {{QStringLiteral("SKILL.md"), p.skillMd.toUtf8()},
                {QStringLiteral("references/type.md"), "x"}};
+    p.listing = {{QStringLiteral("SKILL.md"), p.skillMd.size()},
+                 {QStringLiteral("references/type.md"), 1}};
+    p.size = p.skillMd.size() + 1;
     p.source.owner = QStringLiteral("example");
     p.source.repo = QStringLiteral("skills");
     p.source.path = QStringLiteral("skills/frontend-design");

@@ -133,6 +133,7 @@ qt_add_qml_module(skyrix_code
     src/ui/TerminalView.cpp src/ui/TerminalView.h
     src/ui/MentionHighlighter.cpp src/ui/MentionHighlighter.h
     src/ui/SvgIcon.cpp src/ui/SvgIcon.h
+    src/ui/TextViewport.cpp src/ui/TextViewport.h
   QML_FILES
     src/ui/qml/Main.qml
     ${SKYRIX_THEME_QML}
@@ -216,6 +217,8 @@ qt_add_resources(skyrix_code "fonts" PREFIX "/fonts" FILES ${SKYRIX_FONTS})
 # qmltyperegistrations includes QmlSingletons.h by bare name.
 target_include_directories(skyrix_code PRIVATE src/ui)
 target_link_libraries(skyrix_code PRIVATE skyrix_core Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+# TextViewport reaches into Qt Quick's text edit (no public API for its viewport refresh).
+target_link_libraries(skyrix_code PRIVATE Qt6::QuickPrivate)
 # Built-in Agent Skills (our own, MIT): a real folder next to the executable, so skill
 # files and scripts have paths the agent can use.
 add_custom_command(TARGET skyrix_code POST_BUILD

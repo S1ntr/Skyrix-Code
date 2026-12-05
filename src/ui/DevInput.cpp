@@ -104,7 +104,8 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
             });
         } else if (verb == QLatin1String("type")) {
             for (const QChar c : rest)
-                add([=] { sendKey(w, c.toUpper().unicode(), Qt::NoModifier, QString(c)); });
+                // Text only (no key code): plain letters must not trigger shortcuts.
+                add([=] { sendKey(w, Qt::Key_unknown, Qt::NoModifier, QString(c)); }, 10);
         } else if (verb == QLatin1String("key")) {
             const QKeySequence seq(rest);
             if (!seq.isEmpty())

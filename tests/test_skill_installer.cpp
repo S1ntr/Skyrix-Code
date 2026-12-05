@@ -78,19 +78,36 @@ private slots:
                                  QJsonObject{{"path", "skills/pdf/sub"}, {"type", "commit"}}}}}));
         // Files of the folder, sorted.
         server.enqueue(text("---\nname: pdf\ndescription: PDFs.\n---\nUse it.\n"));
-        server.enqueue(text("Reference."));
-        const SkillPackage p = run(inst, "https://skills.sh/o/r/pdf");
+        // The preview reads SKILL.md only; fetch() brings the rest.
+        SkillPackage p = run(inst, "https://skills.sh/o/r/pdf");
         QVERIFY2(p.ok(), qPrintable(p.error));
         QCOMPARE(p.name, QString("pdf"));
         QCOMPARE(p.description, QString("PDFs."));
         QCOMPARE(p.source.path, QString("skills/pdf"));
-        QCOMPARE(p.files.size(), 2); // no symlink, no traversal, no submodule
-        const auto &reqs = server.requests();
-        QCOMPARE(reqs[0].path, QByteArray("/repos/o/r"));
-        QCOMPARE(reqs[1].path, QByteArray("/repos/o/r/git/trees/main?recursive=1"));
-        QCOMPARE(reqs[2].path, QByteArray("/o/r/main/skills/pdf/SKILL.md"));
-        QCOMPARE(reqs[3].path, QByteArray("/o/r/main/skills/pdf/references/a.md"));
-        QCOMPARE(reqs[0].headers.value("user-agent"), QByteArray("SkyrixCode"));
+        QCOMPARE(p.listing.size(), 2); // no symlink, no traversal, no submodule
+        QCOMPARE(p.files.size(), 1);
+        QVERIFY(!p.complete());
+        QCOMPARE(p.size, 20);
+        QCOMPARE(server.requests().size(), 3);
+        QCOMPARE(server.requests()[0].path, QByteArray("/repos/o/r"));
+        QCOMPARE(server.requests()[1].path, QByteArray("/repos/o/r/git/trees/main?recursive=1"));
+        QCOMPARE(server.requests()[2].path, QByteArray("/o/r/main/skills/pdf/SKILL.md"));
+        QCOMPARE(server.requests()[0].headers.value("user-agent"), QByteArray("SkyrixCode"));
+
+        server.enqueue(text("Reference."));
+        QList<int> progress;
+        bool fetched = false;
+        inst.fetch(
+            p, [&](int done, int total) { progress << done << total; },
+            [&](const SkillPackage &full) {
+                p = full;
+                fetched = true;
+            });
+        QVERIFY(QTest::qWaitFor([&] { return fetched; }, 10000));
+        QVERIFY2(p.error.isEmpty(), qPrintable(p.error));
+        QVERIFY(p.complete());
+        QCOMPARE(progress, QList<int>({2, 2}));
+        QCOMPARE(server.requests()[3].path, QByteArray("/o/r/main/skills/pdf/references/a.md"));
 
         QString err;
         const QString installed = inst.install(p, &err);
@@ -119,7 +136,7 @@ private slots:
             json({{"tree", QJsonArray{blob("skills/a/SKILL.md"), blob("skills/b/SKILL.md")}}}));
         server.enqueue(text("---\nname: alpha\ndescription: A.\n---\n"));
         server.enqueue(text("---\nname: grill-me\ndescription: G.\n---\n"));
-        server.enqueue(text("---\nname: grill-me\ndescription: G.\n---\n")); // download
+        server.enqueue(text("---\nname: grill-me\ndescription: G.\n---\n")); // the preview
         SkillPackage p = run(inst, "https://github.com/o/r/tree/main --skill Grill_Me");
         QVERIFY2(p.ok(), qPrintable(p.error));
         QCOMPARE(p.source.path, QString("skills/b"));
@@ -147,6 +164,15 @@ private slots:
         server.enqueue(
             json({{"tree", QJsonArray{blob("SKILL.md", SkillInstaller::kMaxBytes + 1)}}}));
         QVERIFY(run(inst, "https://github.com/o/r/tree/main").error.contains("MB"));
+        // Many files are fine (real skills ship asset libraries), beyond the limit they are not.
+        QJsonArray many{blob("SKILL.md")};
+        for (int i = 0; i < 1700; ++i)
+            many.append(blob(QStringLiteral("assets/c%1.css").arg(i), 1));
+        server.enqueue(json({{"tree", many}}));
+        server.enqueue(text("---\nname: big\ndescription: B.\n---\n"));
+        const SkillPackage big = run(inst, "https://github.com/o/r/tree/main");
+        QVERIFY2(big.ok(), qPrintable(big.error));
+        QCOMPARE(big.listing.size(), 1701);
     }
 };
 

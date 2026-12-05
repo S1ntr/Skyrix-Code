@@ -18,10 +18,10 @@ class SkillsController : public QObject {
     // [{name, description, scope, dir, enabled, shadowed, problem, license, source}]
     Q_PROPERTY(QVariantList skills READ skills NOTIFY changed)
     Q_PROPERTY(QString userDir READ userDir CONSTANT)
-    // Install flow: "" | "loading" | "ready" | "choose" | "error"
+    // Install flow: "" | "loading" | "ready" | "choose" | "error" | "installing"
     Q_PROPERTY(QString previewState READ previewState NOTIFY previewChanged)
-    // {name, description, license, source, files: [{path, size}], skillMd, update, choices: [{name,
-    // path}], error}
+    // {name, description, license, source, files: [{path, size}], size, skillMd, update,
+    // choices: [{name, path}], error, done, total (while installing)}
     Q_PROPERTY(QVariantMap preview READ preview NOTIFY previewChanged)
 
 public:
@@ -40,8 +40,9 @@ public:
     // One of several skills of a repository (preview.choices).
     Q_INVOKABLE void choose(const QString &path);
     Q_INVOKABLE void clearPreview();
-    // Installs the previewed skill; true on success (failed() says why otherwise).
-    Q_INVOKABLE bool install();
+    // Installs the previewed skill: downloads its files (previewState "installing", progress
+    // in preview.done/total), then writes it. Ends with installed() or failed().
+    Q_INVOKABLE void install();
     Q_INVOKABLE void setEnabled(const QString &name, bool enabled);
     // Installed (user) skills only; built-ins can only be switched off.
     Q_INVOKABLE bool remove(const QString &dir);

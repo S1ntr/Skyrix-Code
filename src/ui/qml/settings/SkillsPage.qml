@@ -94,7 +94,7 @@ Item {
                 }
                 // Ready to install.
                 ColumnLayout {
-                    visible: Skills.previewState === "ready"
+                    visible: Skills.previewState === "ready" || Skills.previewState === "installing"
                     Layout.fillWidth: true
                     spacing: Theme.spaceSm
                     RowLayout {
@@ -106,9 +106,13 @@ Item {
                         Item { Layout.fillWidth: true }
                         SxButton { text: qsTr("Cancel"); variant: "ghost"; onClicked: { Skills.clearPreview(); link.text = "" } }
                         SxButton {
-                            text: Skills.preview.update ? qsTr("Update") : qsTr("Install")
+                            readonly property bool busy: Skills.previewState === "installing"
+                            text: busy ? qsTr("Installing %1 / %2").arg(Skills.preview.done || 0).arg(Skills.preview.total || 0)
+                                 : Skills.preview.update ? qsTr("Update") : qsTr("Install")
                             variant: "primary"
-                            onClicked: if (Skills.install()) link.text = ""
+                            enabled: !busy
+                            font.features: { "tnum": 1 }
+                            onClicked: Skills.install()
                         }
                     }
                     SxLabel {
@@ -121,6 +125,7 @@ Item {
                     SxLabel {
                         Layout.fillWidth: true
                         text: (Skills.preview.source || "") + "  ·  " + qsTr("%n file(s)", "", (Skills.preview.files || []).length)
+                              + "  ·  " + page.sizeText(Skills.preview.size || 0)
                         muted: true
                         mono: true
                         font.pixelSize: Theme.fontSizeXs
@@ -340,6 +345,12 @@ Item {
     }
 
     // Dev hooks (--open skills:preview / skills:open; the timer passes "preview" / "open").
+    function sizeText(bytes) {
+        return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB"
+             : bytes >= 1024 ? Math.round(bytes / 1024) + " KB" : bytes + " B"
+    }
+    // Installed: the link has done its job.
+    Connections { target: Skills; function onInstalled(name) { link.text = "" } }
     Connections {
         target: Workspace
         function onDevOpen(what) {

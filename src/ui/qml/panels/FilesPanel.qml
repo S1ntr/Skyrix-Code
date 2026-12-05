@@ -343,6 +343,7 @@ Item {
         delegate: T.TreeViewDelegate {
             id: d
             required property var model
+            required property int row
             implicitWidth: tree.width
             implicitHeight: Theme.sizeControlMd
             indentation: Theme.spaceMd + 2
