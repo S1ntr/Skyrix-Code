@@ -28,6 +28,7 @@ struct SessionRecord {
     QString permission;
     QDateTime createdAt;
     QDateTime updatedAt;
+    QString parentId; // a side chat's main session; empty for a session of its own
 };
 
 // One provider-native turn. `content` is stored exactly as sent/received
@@ -56,11 +57,14 @@ public:
     bool removeProject(const QString &id); // cascades to sessions + messages
     bool setExpanded(const QString &id, bool expanded);
 
-    QList<SessionRecord> sessions(const QString &projectId) const; // most recent first
+    QList<SessionRecord>
+    sessions(const QString &projectId) const; // most recent first, no side chats
+    // The side chat of a session (the latest one), if it has one.
+    std::optional<SessionRecord> childSession(const QString &parentId) const;
     std::optional<SessionRecord> session(const QString &id) const;
     bool addSession(const SessionRecord &s);
     bool updateSession(const SessionRecord &s); // title, run settings, updated_at
-    bool removeSession(const QString &id);
+    bool removeSession(const QString &id);      // with its side chats
     // Sessions with a message containing `text` (case-insensitive for ASCII).
     QStringList sessionsContaining(const QString &text) const;
 

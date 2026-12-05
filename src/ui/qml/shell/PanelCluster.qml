@@ -31,7 +31,8 @@ Row {
                 { panel: "files",    icon: "folder",   tip: qsTr("Files") },
                 { panel: "terminal", icon: "terminal", tip: qsTr("Terminal") },
                 { panel: "browser",  icon: "globe",    tip: qsTr("Browser") },
-                { panel: "session",  icon: "activity", tip: qsTr("Session") }
+                { panel: "session",  icon: "activity", tip: qsTr("Session") },
+                { panel: "sidechat", icon: "message",  tip: qsTr("Side chat") }
             ]
             delegate: SxIconButton {
                 id: button

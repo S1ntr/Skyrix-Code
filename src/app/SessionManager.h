@@ -73,6 +73,10 @@ class SessionManager : public QObject {
     // model does not report it), autoCompactAt (tokens; 0 = no automatic compaction),
     // canCompact, ownContext (an official CLI keeps it), running, model}.
     Q_PROPERTY(QVariantMap contextInfo READ contextInfo NOTIFY contextChanged)
+    // The side chat of the current session (/sidechat): {exists, id, model, running, status}.
+    // Its own model; it knows the main conversation and only reads.
+    Q_PROPERTY(QVariantMap side READ side NOTIFY sideChanged)
+    Q_PROPERTY(QAbstractItemModel *sideTranscript READ sideTranscript NOTIFY sideChanged)
     // Bumped when files are reverted, so change cards re-read turnChanges().
     Q_PROPERTY(int changesRevision READ changesRevision NOTIFY changesRevisionChanged)
     // Run settings of the current session (a new session takes the last used ones).
@@ -166,6 +170,17 @@ public:
     // Asks the session's source what fills its context (contextInfo.detail); cheap to call
     // often: only when something changed since the last answer and none is pending.
     Q_INVOKABLE void refreshContextDetail();
+
+    // Side chat (SessionSide.cpp). openSide() creates it for the current session if needed.
+    QVariantMap side() const;
+    QAbstractItemModel *sideTranscript();
+    Q_INVOKABLE bool openSide();
+    Q_INVOKABLE bool sendSide(const QString &text);
+    Q_INVOKABLE void stopSide();
+    Q_INVOKABLE void setSideModel(const QString &modelId);
+    Q_INVOKABLE void clearSide(); // starts the side chat over
+    // "/sidechat [question]".
+    static bool sideCommand(const QString &text);
     // Automatic compaction (not a user setting): a request compacts first when what is
     // sent would leave less than this room in the model's context window for the answer.
     static qint64 compactReserve(qint64 window, qint64 maxOutputTokens);
@@ -223,6 +238,8 @@ signals:
     void todosChanged();
     void contextChanged();
     void changesRevisionChanged();
+    void sideChanged();
+    void sideRequested(); // /sidechat: the UI shows the side chat
 
 private:
     struct Run {
@@ -310,6 +327,10 @@ private:
     void persistRunSettings();
     void rebuildProjects();
     bool waitingFor(const QString &sessionId) const;
+    QString sideIdOf(const QString &sessionId) const; // "" when it has none
+    void noteSide(const QString &sessionId); // sideChanged when it is the current side chat
+    QString sidePrompt(const QString &parentId) const;
+    static QString conversationText(const QList<MessageRecord> &messages, qsizetype maxChars);
     QString systemPrompt(const ProjectRecord &p, const QString &mode) const;
     std::optional<ProjectRecord> project(const QString &id) const;
 
@@ -332,6 +353,7 @@ private:
     qint64 reportedContext(const QString &sessionId) const;
     qint64 reportedWindow(const QString &model) const;
     TranscriptModel m_draft;
+    TranscriptModel m_sideEmpty; // the side chat's transcript before it exists
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;
     QHash<QString, QList<Queued>> m_queues; // session id → queued messages (saved)

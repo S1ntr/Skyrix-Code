@@ -134,6 +134,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
             rebuildProjects(); // reads m_runs again
     });
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
+    connect(this, &SessionManager::currentChanged, this, &SessionManager::sideChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::backgroundChanged);
     connect(&m_background, &BackgroundProcesses::changed, this, &SessionManager::backgroundChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
@@ -647,6 +648,14 @@ void SessionManager::openSession(const QString &id)
 
 void SessionManager::deleteSession(const QString &id)
 {
+    // Its side chat goes with it (the store removes the record).
+    if (const QString side = sideIdOf(id); !side.isEmpty()) {
+        interrupt(side);
+        m_runs.remove(side);
+        m_queues.remove(side);
+        if (TranscriptModel *t = m_transcripts.take(side))
+            t->deleteLater();
+    }
     interrupt(id);
     m_background.killSession(id);
     m_runs.remove(id);
@@ -841,6 +850,15 @@ bool SessionManager::send(const QString &rawText, const QVariantList &attachment
         return false;
     if (compactCommand(text) && m_currentSession.isEmpty())
         return false; // nothing to compact yet
+    // "/sidechat [question]": the side chat, never a message to the main agent (nor queued).
+    if (sideCommand(text)) {
+        if (!openSide())
+            return false;
+        emit sideRequested();
+        if (const QString question = text.mid(9).trimmed(); !question.isEmpty())
+            sendSide(question);
+        return true;
+    }
     if (running()) {
         m_queues[m_currentSession].append({newId(), text, attachments});
         saveQueues();
@@ -1180,6 +1198,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
             rebuildProjects();
             if (sessionId == m_currentSession)
                 emit runningChanged();
+            noteSide(sessionId);
         }
     };
     if (model.isEmpty()) {
@@ -1195,10 +1214,21 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         return;
     }
 
-    const QString mode = session->permission.isEmpty() ? m_permission : session->permission;
+    const bool side = !session->parentId.isEmpty();
+    const QString mode = side                            ? QStringLiteral("plan")
+                         : session->permission.isEmpty() ? m_permission
+                                                         : session->permission;
     ChatRequest req;
     req.model = model;
-    req.system = systemPrompt(*proj, mode);
+    if (side) { // a side chat: the main conversation, read-only, no plan-mode duties
+        req.system = sidePrompt(session->parentId) +
+                     QStringLiteral("\n\nProject: %1\nProject root: %2\nToday's date: %3")
+                         .arg(proj->name, QDir::toNativeSeparators(proj->path),
+                              QDate::currentDate().toString(Qt::ISODate));
+        req.appendSystem = req.system;
+    } else {
+        req.system = systemPrompt(*proj, mode);
+    }
     req.messages = buildHistory(m_store.messages(sessionId), provider->id());
     // A model that cannot see pictures (as its provider reports, or DeepSeek's API, which
     // takes none) gets a note instead: the request would be refused every turn.
@@ -1218,7 +1248,14 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     }
     req.effort = session->effort.isEmpty() ? m_effort : session->effort;
     const bool cliTools = provider->runsOwnTools();
-    if (!cliTools) {
+    if (!cliTools && side) {
+        // Reading tools only: nothing in a side chat waits for an approval or an answer.
+        for (const ToolSpec &t : m_tools->specs(true))
+            if (const ITool *tool = m_tools->find(t.name); tool && tool->kind() == ToolKind::Read &&
+                                                           t.name != QLatin1String("ask_user") &&
+                                                           t.name != QLatin1String("todo"))
+                req.tools.append(t);
+    } else if (!cliTools) {
         req.system += mcpPrompt(proj->path); // reads the MCP configuration again
         req.tools = toolSpecs(proj->path, mode);
         // Skills: names and descriptions; the agent loads one with the `skill` tool.
@@ -1482,6 +1519,7 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     touch(sessionId);
     if (sessionId == m_currentSession)
         emit runningChanged();
+    noteSide(sessionId);
 
     // A completed turn hands over to the next queued message; a stopped or failed
     // one pauses the queue until the user acts.
@@ -2091,6 +2129,28 @@ void SessionManager::seedDemo()
         m_store.appendMessage(m);
     };
     const QString s = QStringLiteral("s-tokens");
+    // A side chat on another model, asked while the main agent worked.
+    {
+        SessionRecord side;
+        side.id = QStringLiteral("s-tokens-side");
+        side.projectId = QStringLiteral("skyrix");
+        side.parentId = s;
+        side.title = tr("Side chat");
+        side.model = QStringLiteral("claude-haiku-5-5");
+        side.permission = QStringLiteral("plan");
+        side.createdAt = QDateTime::currentDateTime().addSecs(-90);
+        side.updatedAt = side.createdAt;
+        m_store.addSession(side);
+        add(side.id, "user",
+            textContent(
+                QStringLiteral("Which file does the theme generator read the tokens from?")));
+        add(side.id, "assistant",
+            textContent(QStringLiteral(
+                "`tools/gen_theme.py` reads **`design/tokens.json`** and writes `Theme.qml` at "
+                "configure time. The main agent is changing `textMuted` there right now, so the "
+                "light theme picks it up on the next configure.")),
+            QStringLiteral("end_turn"));
+    }
     // The context meter with real figures: a 200k window, most of it used.
     m_store.setSetting(QStringLiteral("window.claude-opus-5-5"), QStringLiteral("200000"));
     m_store.setSetting(QStringLiteral("context.s-pty"), QStringLiteral("168400"));

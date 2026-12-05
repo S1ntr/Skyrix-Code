@@ -65,6 +65,8 @@ struct ChatRequest {
     QString sessionKey;
     QString workingDirectory;
     QString permissionMode;
+    // For CLI model sources: added to the CLI's own system prompt (it ignores `system`).
+    QString appendSystem;
 };
 
 } // namespace skyrix

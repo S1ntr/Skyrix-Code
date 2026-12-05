@@ -3,10 +3,12 @@
 #include "providers/claude_cli/CliInfo.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QTemporaryFile>
 #include <QTimer>
 #include <QUuid>
 
@@ -617,8 +619,22 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     if (m_pluginDir)
         if (const QString dir = m_pluginDir(request.workingDirectory); !dir.isEmpty())
             args << QStringLiteral("--plugin-dir") << dir;
+    // Extra instructions (a side chat's main conversation): from a file, the command line
+    // has a length limit.
+    QTemporaryFile *appendFile = nullptr;
+    if (!request.appendSystem.isEmpty()) {
+        appendFile =
+            new QTemporaryFile(QDir::tempPath() + QStringLiteral("/skyrix-system-XXXXXX.md"));
+        if (appendFile->open()) {
+            appendFile->write(request.appendSystem.toUtf8());
+            appendFile->flush();
+            args << QStringLiteral("--append-system-prompt-file") << appendFile->fileName();
+        }
+    }
     auto *s = new Stream(acc, args, promptFor(request, !resume), request.workingDirectory,
                          m_limitSink, onOutcome, parent);
+    if (appendFile)
+        appendFile->setParent(s); // removed with the turn
     if (bridge)
         s->setBridge(bridge);
     QTimer::singleShot(0, s, &Stream::start);

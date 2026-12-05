@@ -73,6 +73,7 @@ add_library(skyrix_core STATIC
   src/app/TranscriptModel.cpp src/app/TranscriptModel.h
   src/app/SessionManager.cpp src/app/SessionManager.h
   src/app/SessionCompact.cpp
+  src/app/SessionSide.cpp
   src/app/SessionTodos.cpp
   src/app/SessionBrowser.cpp
   src/app/SessionMcp.cpp
@@ -213,6 +214,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/panels/FilesPanel.qml
     src/ui/qml/panels/SessionPanel.qml
     src/ui/qml/panels/ContextDetail.qml
+    src/ui/qml/panels/SideChatPanel.qml
     src/ui/qml/panels/EditorPanel.qml
     src/ui/qml/panels/BrowserPanel.qml
     src/ui/qml/panels/TerminalPanel.qml

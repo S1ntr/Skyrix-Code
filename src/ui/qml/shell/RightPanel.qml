@@ -154,6 +154,15 @@ Rectangle {
             panel: "session"; title: qsTr("Session"); icon: "activity"
             SessionPanel { anchors.fill: parent }
         }
+        Frame {
+            panel: "sidechat"; title: qsTr("Side chat"); icon: "message"
+            actionsItem: sideChat.actions
+            SideChatPanel { id: sideChat; anchors.fill: parent }
+            Connections {
+                target: Sessions
+                function onSideRequested() { Qt.callLater(sideChat.focusInput) }
+            }
+        }
 
         // Lines between panels, with a wider grab area. The model is a count: moving a
         // line must not recreate the one under the pointer.

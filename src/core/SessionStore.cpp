@@ -23,11 +23,12 @@ SessionRecord readSession(const QSqlQuery &q)
     s.permission = q.value(6).toString();
     s.createdAt = fromMs(q.value(7));
     s.updatedAt = fromMs(q.value(8));
+    s.parentId = q.value(9).toString();
     return s;
 }
 
 const char *kSessionColumns =
-    "id, project_id, title, model, provider, effort, permission, created_at, updated_at";
+    "id, project_id, title, model, provider, effort, permission, created_at, updated_at, parent_id";
 
 } // namespace
 
@@ -100,9 +101,9 @@ QList<SessionRecord> SessionStore::sessions(const QString &projectId) const
 {
     QList<SessionRecord> out;
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(
-        QStringLiteral("SELECT %1 FROM sessions WHERE project_id = ? ORDER BY updated_at DESC")
-            .arg(QLatin1String(kSessionColumns)));
+    q.prepare(QStringLiteral("SELECT %1 FROM sessions WHERE project_id = ? AND parent_id = ''"
+                             " ORDER BY updated_at DESC")
+                  .arg(QLatin1String(kSessionColumns)));
     q.addBindValue(projectId);
     q.exec();
     while (q.next())
@@ -121,10 +122,24 @@ std::optional<SessionRecord> SessionStore::session(const QString &id) const
     return std::nullopt;
 }
 
+std::optional<SessionRecord> SessionStore::childSession(const QString &parentId) const
+{
+    if (parentId.isEmpty())
+        return std::nullopt;
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("SELECT %1 FROM sessions WHERE parent_id = ? ORDER BY created_at DESC"
+                             " LIMIT 1")
+                  .arg(QLatin1String(kSessionColumns)));
+    q.addBindValue(parentId);
+    if (q.exec() && q.next())
+        return readSession(q);
+    return std::nullopt;
+}
+
 bool SessionStore::addSession(const SessionRecord &s)
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(QStringLiteral("INSERT INTO sessions(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    q.prepare(QStringLiteral("INSERT INTO sessions(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                   .arg(QLatin1String(kSessionColumns)));
     q.addBindValue(s.id);
     q.addBindValue(s.projectId);
@@ -135,6 +150,7 @@ bool SessionStore::addSession(const SessionRecord &s)
     q.addBindValue(s.permission);
     q.addBindValue(s.createdAt.toMSecsSinceEpoch());
     q.addBindValue(s.updatedAt.toMSecsSinceEpoch());
+    q.addBindValue(s.parentId.isNull() ? QStringLiteral("") : s.parentId); // NOT NULL column
     return q.exec();
 }
 
@@ -177,9 +193,14 @@ bool SessionStore::removeSession(const QString &id)
     QSqlDatabase db = QSqlDatabase::database(m_conn);
     db.transaction();
     QSqlQuery q(db);
-    q.prepare(QStringLiteral("DELETE FROM messages WHERE session_id = ?"));
+    q.prepare(QStringLiteral("DELETE FROM messages WHERE session_id = ? OR session_id IN"
+                             " (SELECT id FROM sessions WHERE parent_id = ?)"));
+    q.addBindValue(id);
     q.addBindValue(id);
     bool ok = q.exec();
+    q.prepare(QStringLiteral("DELETE FROM sessions WHERE parent_id = ?"));
+    q.addBindValue(id);
+    ok = ok && q.exec();
     q.prepare(QStringLiteral("DELETE FROM sessions WHERE id = ?"));
     q.addBindValue(id);
     ok = ok && q.exec();

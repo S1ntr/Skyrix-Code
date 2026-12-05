@@ -97,6 +97,10 @@ bool Database::migrate()
         {
             "ALTER TABLE agent_accounts ADD COLUMN models TEXT",
         },
+        // 5: side chats are sessions under another session (hidden from the sidebar).
+        {
+            "ALTER TABLE sessions ADD COLUMN parent_id TEXT NOT NULL DEFAULT ''",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;

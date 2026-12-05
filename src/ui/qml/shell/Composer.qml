@@ -145,7 +145,8 @@ Rectangle {
     }
     function commandResults(query) {
         const q = query.toLowerCase()
-        const all = [{ label: "/compact", detail: qsTr("Summarise the conversation to free context"), icon: "layers", value: "compact" }]
+        const all = [{ label: "/compact", detail: qsTr("Summarise the conversation to free context"), icon: "layers", value: "compact" },
+                     { label: "/sidechat", detail: qsTr("Ask on the side, with a model of your choice"), icon: "message", value: "sidechat" }]
         const skills = Skills.skills.filter(s => s.enabled && !s.shadowed && s.problem.length === 0)
                                     .sort((a, b) => a.name.localeCompare(b.name))
         for (const c of Sessions.slashCommandList())

@@ -161,6 +161,52 @@ private slots:
         }
     }
 
+    void sideChatKnowsTheMainSessionAndOnlyReads()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        QVERIFY(!sm.openSide()); // no session yet
+        QVERIFY(sm.send("Rename the config loader"));
+        QVERIFY(waitIdle(sm));
+        const QString main = sm.currentSessionId();
+
+        QSignalSpy shown(&sm, &SessionManager::sideRequested);
+        QVERIFY(sm.send("/sidechat what does it load?"));
+        QCOMPARE(shown.count(), 1);
+        QTRY_VERIFY(!sm.side()["running"].toBool() && env.server.requests().size() == 2);
+        QCOMPARE(sm.currentSessionId(), main); // the main session stays open
+        QVERIFY(sm.side()["exists"].toBool());
+        QCOMPARE(sm.sideTranscript()->rowCount(), 3); // question, thinking, answer
+
+        // The side request: the main conversation in its system prompt, reading tools only.
+        const QJsonObject body = QJsonDocument::fromJson(env.server.requests()[1].body).object();
+        const QString system =
+            QJsonDocument(body["system"].toArray()).toJson() + body["system"].toString();
+        QVERIFY2(system.contains("Rename the config loader"), qPrintable(system.left(400)));
+        QVERIFY(system.contains("Hello there."));
+        QStringList tools;
+        for (const auto &t : body["tools"].toArray())
+            tools << t.toObject()["name"].toString();
+        QVERIFY(tools.contains("read_file"));
+        QVERIFY(!tools.contains("write_file") && !tools.contains("shell") &&
+                !tools.contains("ask_user"));
+
+        // Hidden from the sidebar; its own model; gone with the main session.
+        const QVariantList sessions = sm.projects().first().toMap()["sessions"].toList();
+        QCOMPARE(sessions.size(), 1);
+        sm.setSideModel("claude-sonnet-5-5");
+        QCOMPARE(sm.side()["model"].toString(), QStringLiteral("claude-sonnet-5-5"));
+        QCOMPARE(sm.model(), QStringLiteral("claude-opus-5-5"));
+        const QString side = sm.side()["id"].toString();
+        sm.deleteSession(main);
+        SessionStore store(env.db.connectionName());
+        QVERIFY(!store.session(side));
+    }
+
     void sendStreamsPersistsAndResendsHistory()
     {
         Env env;

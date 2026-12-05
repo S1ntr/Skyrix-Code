@@ -55,6 +55,11 @@ ApplicationWindow {
         Panels.open(panel === "editor" ? "files" : panel)
         setRight(true)
     }
+    // /sidechat: the side chat panel comes up.
+    Connections {
+        target: Sessions
+        function onSideRequested() { win.showPanel("sidechat") }
+    }
     // A panel's icon in the top bar: shows the panel, or folds it away when it is shown.
     // Its content lives on while minimized (the agent keeps driving the browser).
     function togglePanel(panel) {
