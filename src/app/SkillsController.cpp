@@ -76,8 +76,11 @@ void SkillsController::setPreview(const SkillPackage &pkg)
 {
     m_package = pkg;
     QVariantList files, choices;
-    for (const auto &f : pkg.listing)
+    bool sizeKnown = true; // a site that lists files gives no sizes until they are downloaded
+    for (const auto &f : pkg.listing) {
         files.append(QVariantMap{{"path", f.first}, {"size", f.second}});
+        sizeKnown = sizeKnown && (f.second > 0 || pkg.source.site.isEmpty());
+    }
     for (const auto &c : pkg.choices)
         choices.append(QVariantMap{{"name", c.first}, {"path", c.second}});
     bool update = false;
@@ -86,17 +89,24 @@ void SkillsController::setPreview(const SkillPackage &pkg)
         if (s.value("scope") == QLatin1String("user") && s.value("name").toString() == pkg.name)
             update = true;
     }
-    const QString repo = pkg.source.owner.isEmpty()
-                             ? QString()
-                             : pkg.source.owner + QLatin1Char('/') + pkg.source.repo;
+    // Where it comes from: owner/repo[/folder] on GitHub, host[/skill] for a site.
+    const QString repo =
+        !pkg.source.site.isEmpty()   ? QUrl(pkg.source.site).host() + QUrl(pkg.source.site).path()
+        : pkg.source.owner.isEmpty() ? QString()
+                                     : pkg.source.owner + QLatin1Char('/') + pkg.source.repo;
     m_previewMap = {
         {"name", pkg.name},
         {"description", pkg.description},
         {"license", pkg.license},
-        {"source",
-         repo + (pkg.source.path.isEmpty() ? QString() : QLatin1Char('/') + pkg.source.path)},
+        {"source", repo + (!pkg.source.site.isEmpty()
+                               ? (pkg.source.skill.isEmpty() ? QString()
+                                                             : QLatin1Char('/') + pkg.source.skill)
+                           : pkg.source.path.isEmpty() ? QString()
+                                                       : QLatin1Char('/') + pkg.source.path)},
         {"files", files},
         {"size", pkg.size},
+        {"sizeKnown", sizeKnown},
+        {"site", !pkg.source.site.isEmpty()},
         {"skillMd", pkg.skillMd},
         {"update", update},
         {"choices", choices},
@@ -125,6 +135,8 @@ void SkillsController::previewLink(const QString &link)
 void SkillsController::choose(const QString &path)
 {
     const SkillSource &s = m_package.source;
+    if (!s.site.isEmpty()) // a site's skill is picked by name
+        return previewLink(s.site + QStringLiteral(" --skill ") + path);
     previewLink(
         QStringLiteral("https://github.com/%1/%2/tree/%3/%4").arg(s.owner, s.repo, s.ref, path));
 }

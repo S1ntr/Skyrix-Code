@@ -4,7 +4,7 @@ import QtQuick.Templates as T
 import Skyrix
 
 // Settings → Skills: what the agent can load for the open project, installing from a
-// skills.sh or GitHub link (with a preview first), switching skills on and off, and
+// skills.sh, GitHub or well-known site link (with a preview first), switching skills on and off, and
 // browsing a skill's files.
 Item {
     id: page
@@ -47,7 +47,7 @@ Item {
                 id: link
                 Layout.fillWidth: true
                 iconName: "plug"
-                placeholderText: qsTr("Paste a skills.sh or GitHub link")
+                placeholderText: qsTr("Paste a link from skills.sh, GitHub or a site with skills")
                 onAccepted: Skills.previewLink(text)
                 Keys.onEscapePressed: { text = ""; Skills.clearPreview() }
             }
@@ -89,7 +89,7 @@ Item {
                     elide: Text.ElideNone
                 }
                 // Several skills in the repository.
-                SxLabel { visible: Skills.previewState === "choose"; text: qsTr("This repository has several skills"); font.weight: Theme.fontWeightMedium }
+                SxLabel { visible: Skills.previewState === "choose"; text: Skills.preview.site ? qsTr("This site has several skills") : qsTr("This repository has several skills"); font.weight: Theme.fontWeightMedium }
                 // At most six rows; the rest scrolls. Each shows the folder it comes from.
                 ListView {
                     id: choiceList
@@ -114,6 +114,7 @@ Item {
                             anchors.rightMargin: Theme.spaceMd
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, parent.width / 2)
+                            visible: !Skills.preview.site // a site's skills have no folder to show
                             text: modelData.path.length > 0 ? modelData.path : "/"
                             mono: true
                             muted: true
@@ -156,7 +157,7 @@ Item {
                     SxLabel {
                         Layout.fillWidth: true
                         text: (Skills.preview.source || "") + "  ·  " + qsTr("%n file(s)", "", (Skills.preview.files || []).length)
-                              + "  ·  " + page.sizeText(Skills.preview.size || 0)
+                              + (Skills.preview.sizeKnown === false ? "" : "  ·  " + page.sizeText(Skills.preview.size || 0))
                         muted: true
                         mono: true
                         font.pixelSize: Theme.fontSizeXs

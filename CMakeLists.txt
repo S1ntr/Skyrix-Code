@@ -110,6 +110,7 @@ add_library(skyrix_core STATIC
   src/core/Mentions.cpp src/core/Mentions.h
   src/core/ProjectMemory.cpp src/core/ProjectMemory.h
   src/core/AppHome.cpp src/core/AppHome.h
+  src/core/Archive.cpp src/core/Archive.h
   src/core/SlashCommands.cpp src/core/SlashCommands.h
   src/core/ModelNames.cpp src/core/ModelNames.h
   src/core/ToolLabels.cpp src/core/ToolLabels.h
@@ -143,6 +144,14 @@ add_library(skyrix_core STATIC
 )
 target_include_directories(skyrix_core PUBLIC src)
 target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql PRIVATE md4c)
+# Skill archives (.tar.gz, .zip): the zlib Qt itself uses, else the system's.
+find_package(Qt6 QUIET COMPONENTS ZlibPrivate)
+if(TARGET Qt6::ZlibPrivate)
+  target_link_libraries(skyrix_core PRIVATE Qt6::ZlibPrivate)
+else()
+  find_package(ZLIB REQUIRED)
+  target_link_libraries(skyrix_core PRIVATE ZLIB::ZLIB)
+endif()
 if(APPLE)
   # SecretStore: the login Keychain.
   target_link_libraries(skyrix_core PRIVATE "-framework Security" "-framework CoreFoundation")

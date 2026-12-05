@@ -14,16 +14,23 @@ class QNetworkAccessManager;
 
 namespace skyrix {
 
-// Where a skill lives on GitHub. Parsed from what the user pastes:
+// Where a skill lives: a GitHub repository or a site that publishes skills at a well-known
+// address (/.well-known/agent-skills/index.json, the older /.well-known/skills/index.json).
+// Parsed from what the user pastes:
 //   https://skills.sh/{owner}/{repo}/{skill}
+//   https://skills.sh/site/{host}/{skill}       (a site's skill listed on skills.sh)
+//   https://skills.sh/p/{pack}                  (a skills.sh pack)
+//   https://{any other site}[/{path}] [--skill {skill}]
 //   https://github.com/{owner}/{repo}[/tree|blob/{ref}/{path}]
 //   https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}/SKILL.md
 //   npx skills add https://github.com/{owner}/{repo} --skill {skill}
 //   {owner}/{repo} [--skill {skill}]
 struct SkillSource {
     QString owner, repo;
+    QString site;  // a well-known source instead of GitHub: "https://host[/path]"
     QString ref;   // branch/tag; empty = the repository's default branch
-    QString path;  // folder of the skill in the repository (empty = search)
+    QString path;  // folder of the skill in the repository (empty = search); for a site: the URL
+                   // of the skill's folder when its files are listed one by one
     QString skill; // name to look for when the folder is not known
     QString error; // the link cannot be used
     QString url;   // what was pasted
@@ -79,6 +86,18 @@ public:
     static QString writePackage(const QString &skillsDir, const SkillPackage &package,
                                 QString *error);
 
+    // A site's index.json: the skills it lists, in the old (files) or 0.2.0 (artifact) format.
+    struct SiteSkill {
+        QString name, description;
+        QStringList files; // 0.1.0: every file of the skill, fetched from `folder`
+        QString folder;
+        QString type, url, digest; // 0.2.0: "skill-md" | "archive", its URL, "sha256:…"
+    };
+    // Parses index.json fetched from `indexUrl`; empty when it is not a valid index (sites
+    // answer unknown paths with an HTML page).
+    static QList<SiteSkill> parseSiteIndex(const QByteArray &json, const QUrl &indexUrl,
+                                           const QString &wellKnownPath);
+
     // Generous: real skills ship component libraries and assets (thousands of files).
     static constexpr int kMaxFiles = 5000;
     static constexpr qint64 kMaxBytes = 100 * 1024 * 1024;
@@ -99,6 +118,10 @@ private:
     void pickFolder(const std::shared_ptr<Job> &job);
     void matchByName(const std::shared_ptr<Job> &job, int index);
     void readSkillMd(const std::shared_ptr<Job> &job);
+    void fetchSiteIndex(const std::shared_ptr<Job> &job, int candidate);
+    void pickSiteSkill(const std::shared_ptr<Job> &job);
+    void loadSiteArtifact(const std::shared_ptr<Job> &job, int entry);
+    void siteSkillReady(const std::shared_ptr<Job> &job);
     void finish(const std::shared_ptr<Job> &job, const QString &error = {});
 
     QNetworkAccessManager *m_nam;
