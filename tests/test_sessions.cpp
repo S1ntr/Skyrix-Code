@@ -938,7 +938,8 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 21); // + shell_output, shell_kill, todo, agent, agent_control, 6 git
+                 23); // + multi_edit, notebook_edit, shell_output, shell_kill, todo, agent,
+                      // agent_control, 6 git
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());

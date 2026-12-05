@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSaveFile>
 
@@ -378,6 +379,187 @@ ToolResult EditFileTool::run(const QJsonObject &input, const ToolContext &ctx)
         return error(err);
     return {QObject::tr("Edited %1.").arg(relative(ctx, abs)), false,
             diffMeta(diffLines(before, after, 0))};
+}
+
+// --- multi_edit ----------------------------------------------------------------
+
+QString MultiEditTool::description() const
+{
+    return QStringLiteral(
+        "Make several exact replacements in one file in one step. Each edit is like edit_file "
+        "(old_string unique unless replace_all) and applies to the text after the edits before "
+        "it; if any edit fails, nothing is changed. Read the file first.");
+}
+
+QJsonObject MultiEditTool::inputSchema() const
+{
+    QJsonObject item = schema({{"old_string", prop("string", "Exact text to replace.")},
+                               {"new_string", prop("string", "Replacement text.")},
+                               {"replace_all", prop("boolean", "Replace every occurrence.")}},
+                              {"old_string", "new_string"});
+    return schema({{"path", prop("string", "File path, relative to the project root.")},
+                   {"edits", QJsonObject{{"type", "array"},
+                                         {"description", "The replacements, in order."},
+                                         {"items", item}}}},
+                  {"path", "edits"});
+}
+
+QString MultiEditTool::title(const QJsonObject &input) const
+{
+    return input.value("path").toString();
+}
+
+QStringList MultiEditTool::paths(const QJsonObject &input, const ToolContext &ctx) const
+{
+    return {resolvePath(ctx, input.value("path").toString())};
+}
+
+QString MultiEditTool::apply(QString &text, const QJsonObject &input)
+{
+    const QJsonArray edits = input.value("edits").toArray();
+    if (edits.isEmpty())
+        return QObject::tr("edits is empty.");
+    QString work = text;
+    for (qsizetype i = 0; i < edits.size(); ++i)
+        if (const QString e = EditFileTool::apply(work, edits[i].toObject()); !e.isEmpty())
+            return QObject::tr("Edit %1: %2").arg(i + 1).arg(e);
+    text = work;
+    return {};
+}
+
+QString MultiEditTool::preview(const QJsonObject &input, const ToolContext &ctx) const
+{
+    QString err;
+    const QString before = readText(resolvePath(ctx, input.value("path").toString()), &err);
+    if (!err.isEmpty())
+        return err;
+    QString after = before;
+    const QString e = apply(after, input);
+    return e.isEmpty() ? diffLines(before, after).preview : e;
+}
+
+ToolJob *MultiEditTool::start(const QJsonObject &input, const ToolContext &ctx, QObject *parent)
+{
+    const QString abs = resolvePath(ctx, input.value("path").toString());
+    QString err;
+    const QString before = readText(abs, &err);
+    if (!err.isEmpty())
+        return new ImmediateJob(error(err), parent);
+    QString after = before;
+    if (const QString e = apply(after, input); !e.isEmpty())
+        return new ImmediateJob(error(e), parent);
+    if (!writeText(abs, after, &err))
+        return new ImmediateJob(error(err), parent);
+    return new ImmediateJob({QObject::tr("Edited %1.").arg(relative(ctx, abs)), false,
+                             diffMeta(diffLines(before, after, 0))},
+                            parent);
+}
+
+// --- notebook_edit -------------------------------------------------------------
+
+QString NotebookEditTool::description() const
+{
+    return QStringLiteral(
+        "Edit one cell of a Jupyter notebook (.ipynb): replace its source, insert a new cell "
+        "before cell_index (or at the end when cell_index equals the cell count), or delete "
+        "it. Cells are counted from 0. Read the notebook first.");
+}
+
+QJsonObject NotebookEditTool::inputSchema() const
+{
+    QJsonObject mode = prop("string", "replace (default), insert or delete.");
+    mode.insert("enum", QJsonArray{"replace", "insert", "delete"});
+    QJsonObject type = prop("string", "code or markdown (for insert; replace keeps the type).");
+    type.insert("enum", QJsonArray{"code", "markdown"});
+    return schema({{"path", prop("string", "Notebook path, relative to the project root.")},
+                   {"cell_index", prop("integer", "The cell, counted from 0.")},
+                   {"new_source", prop("string", "The cell's new source.")},
+                   {"cell_type", type},
+                   {"edit_mode", mode}},
+                  {"path", "cell_index"});
+}
+
+QString NotebookEditTool::title(const QJsonObject &input) const
+{
+    return input.value("path").toString();
+}
+
+QStringList NotebookEditTool::paths(const QJsonObject &input, const ToolContext &ctx) const
+{
+    return {resolvePath(ctx, input.value("path").toString())};
+}
+
+QString NotebookEditTool::apply(const QString &notebook, const QJsonObject &input, QString *err)
+{
+    QJsonParseError pe;
+    QJsonObject nb = QJsonDocument::fromJson(notebook.toUtf8(), &pe).object();
+    if (pe.error != QJsonParseError::NoError || !nb.value("cells").isArray()) {
+        *err = QObject::tr("Not a notebook: %1").arg(pe.errorString());
+        return {};
+    }
+    QJsonArray cells = nb.value("cells").toArray();
+    const int index = input.value("cell_index").toInt(-1);
+    const QString mode = input.value("edit_mode").toString(QStringLiteral("replace"));
+    // A cell's source as notebooks keep it: lines, each but the last ending with \n.
+    auto lines = [](const QString &source) {
+        QJsonArray out;
+        const QStringList parts = source.split(QLatin1Char('\n'));
+        for (qsizetype i = 0; i < parts.size(); ++i)
+            if (i + 1 < parts.size())
+                out.append(parts[i] + QLatin1Char('\n'));
+            else if (!parts[i].isEmpty())
+                out.append(parts[i]);
+        return out;
+    };
+    if (mode == QLatin1String("insert")) {
+        if (index < 0 || index > cells.size()) {
+            *err = QObject::tr("cell_index %1 is outside 0–%2.").arg(index).arg(cells.size());
+            return {};
+        }
+        const QString type = input.value("cell_type").toString(QStringLiteral("code"));
+        QJsonObject cell{{"cell_type", type},
+                         {"metadata", QJsonObject()},
+                         {"source", lines(input.value("new_source").toString())}};
+        if (type == QLatin1String("code")) {
+            cell.insert("execution_count", QJsonValue::Null);
+            cell.insert("outputs", QJsonArray());
+        }
+        cells.insert(index, cell);
+    } else {
+        if (index < 0 || index >= cells.size()) {
+            *err = QObject::tr("cell_index %1 is outside 0–%2.").arg(index).arg(cells.size() - 1);
+            return {};
+        }
+        if (mode == QLatin1String("delete")) {
+            cells.removeAt(index);
+        } else {
+            QJsonObject cell = cells[index].toObject();
+            cell.insert("source", lines(input.value("new_source").toString()));
+            if (cell.value("cell_type").toString() == QLatin1String("code")) {
+                cell.insert("outputs", QJsonArray()); // old outputs belong to the old code
+                cell.insert("execution_count", QJsonValue::Null);
+            }
+            cells[index] = cell;
+        }
+    }
+    nb.insert("cells", cells);
+    return QString::fromUtf8(QJsonDocument(nb).toJson(QJsonDocument::Indented));
+}
+
+ToolJob *NotebookEditTool::start(const QJsonObject &input, const ToolContext &ctx, QObject *parent)
+{
+    const QString abs = resolvePath(ctx, input.value("path").toString());
+    QString err;
+    const QString before = readText(abs, &err);
+    if (!err.isEmpty())
+        return new ImmediateJob(error(err), parent);
+    const QString after = apply(before, input, &err);
+    if (!err.isEmpty())
+        return new ImmediateJob(error(err), parent);
+    if (!writeText(abs, after, &err))
+        return new ImmediateJob(error(err), parent);
+    return new ImmediateJob({QObject::tr("Edited %1.").arg(relative(ctx, abs)), false, QString()},
+                            parent);
 }
 
 // --- list_dir ------------------------------------------------------------------

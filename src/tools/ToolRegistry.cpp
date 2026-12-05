@@ -48,6 +48,8 @@ std::unique_ptr<ToolRegistry> ToolRegistry::createDefault(IBackgroundProcesses *
     r->add(std::make_unique<GlobTool>());
     r->add(std::make_unique<GrepTool>());
     r->add(std::make_unique<EditFileTool>());
+    r->add(std::make_unique<MultiEditTool>());
+    r->add(std::make_unique<NotebookEditTool>());
     r->add(std::make_unique<WriteFileTool>());
     r->add(std::make_unique<ShellTool>(background));
     if (background) {

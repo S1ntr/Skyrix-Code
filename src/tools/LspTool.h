@@ -32,4 +32,27 @@ private:
     QPointer<LspHost> m_host;
 };
 
+// `lsp_rename`: renames a symbol everywhere the language server knows it is used (its
+// WorkspaceEdit, applied to the files inside the project).
+class LspRenameTool : public ITool {
+public:
+    explicit LspRenameTool(LspHost *host) : m_host(host) {}
+    QString name() const override { return QStringLiteral("lsp_rename"); }
+    QString description() const override;
+    QJsonObject inputSchema() const override;
+    ToolKind kind() const override { return ToolKind::Edit; }
+    QString title(const QJsonObject &input) const override;
+    QString icon() const override { return QStringLiteral("pencil"); }
+    QStringList paths(const QJsonObject &input, const ToolContext &ctx) const override;
+    ToolJob *start(const QJsonObject &input, const ToolContext &ctx, QObject *parent) override;
+
+    // Applies a WorkspaceEdit (changes or documentChanges) to files inside `root`; returns
+    // the changed files relative to it, or an error.
+    static QStringList applyWorkspaceEdit(const QJsonObject &edit, const QString &root,
+                                          QString *error, int *count = nullptr);
+
+private:
+    QPointer<LspHost> m_host;
+};
+
 } // namespace skyrix

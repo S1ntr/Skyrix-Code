@@ -197,9 +197,12 @@ void LspClient::launch(const QString &program, const QStringList &args)
               QJsonObject{{"relatedInformation", false}, {"versionSupport", true}}},
              {"definition", QJsonObject{{"linkSupport", true}}},
              {"references", QJsonObject{}},
+             {"rename", QJsonObject{{"prepareSupport", false}}},
              {"hover", QJsonObject{{"contentFormat", QJsonArray{"markdown", "plaintext"}}}},
              {"documentSymbol", QJsonObject{{"hierarchicalDocumentSymbolSupport", true}}}}},
-        {"workspace", QJsonObject{{"configuration", true}, {"workspaceFolders", true}}},
+        {"workspace", QJsonObject{{"configuration", true},
+                                  {"workspaceFolders", true},
+                                  {"workspaceEdit", QJsonObject{{"documentChanges", true}}}}},
         {"window", QJsonObject{{"workDoneProgress", false}}},
         {"general", QJsonObject{{"positionEncodings", QJsonArray{"utf-16"}}}}};
     QJsonObject params{

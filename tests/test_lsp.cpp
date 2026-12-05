@@ -22,7 +22,7 @@ void write(const QString &path, const QByteArray &data)
     f.write(data);
 }
 
-ToolResult run(LspTool &tool, const QJsonObject &input, const ToolContext &ctx, int ms = 60000)
+ToolResult run(ITool &tool, const QJsonObject &input, const ToolContext &ctx, int ms = 60000)
 {
     ToolResult out;
     bool done = false;
@@ -129,6 +129,18 @@ private slots:
         QVERIFY(r.isError);
         r = run(tool, {{"operation", "symbols"}, {"path", "notes.txt"}}, ctx);
         QVERIFY(r.isError);
+
+        // Rename everywhere the server knows the symbol: the definition and its uses.
+        LspRenameTool rename(&host);
+        r = run(rename,
+                {{"path", "lib.py"}, {"line", 1}, {"character", 5}, {"new_name", "welcome"}}, ctx);
+        QVERIFY2(!r.isError, qPrintable(r.content));
+        QFile lib(root + "/lib.py"), main(root + "/main.py");
+        QVERIFY(lib.open(QIODevice::ReadOnly) && main.open(QIODevice::ReadOnly));
+        QVERIFY(lib.readAll().startsWith("def welcome("));
+        const QByteArray m = main.readAll();
+        QVERIFY2(m.contains("from lib import welcome") && m.contains("welcome('a')"),
+                 m.constData());
         host.stopAll();
     }
 

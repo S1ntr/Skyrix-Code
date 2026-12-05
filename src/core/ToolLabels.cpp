@@ -36,7 +36,8 @@ const QHash<QString, Entry> &table()
             {QT_TRANSLATE_NOOP("skyrix", "Read"), QT_TRANSLATE_NOOP("skyrix", "Reading"), false});
         add({"write_file", "write"},
             {QT_TRANSLATE_NOOP("skyrix", "Wrote"), QT_TRANSLATE_NOOP("skyrix", "Writing"), false});
-        add({"edit_file", "edit", "multiedit", "notebookedit", "apply_patch"},
+        add({"edit_file", "edit", "multiedit", "notebookedit", "apply_patch", "multi_edit",
+             "notebook_edit", "lsp_rename"},
             {QT_TRANSLATE_NOOP("skyrix", "Edited"), QT_TRANSLATE_NOOP("skyrix", "Editing"), false});
         add({"list_dir", "ls"},
             {QT_TRANSLATE_NOOP("skyrix", "Listed"), QT_TRANSLATE_NOOP("skyrix", "Listing"), false});

@@ -488,7 +488,7 @@ private slots:
 
         QCOMPARE(reg->specs(true).size(),
                  7); // + web_search, web_fetch // plan mode: read tools only
-        QCOMPARE(reg->specs(false).size(), 10);
+        QCOMPARE(reg->specs(false).size(), 12); // + multi_edit, notebook_edit
     }
 };
 

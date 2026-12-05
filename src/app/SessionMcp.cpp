@@ -38,6 +38,8 @@ void SessionManager::setLspHost(LspHost *host)
     m_lsp = host;
     if (host && !m_tools->find(QStringLiteral("lsp")))
         m_tools->add(std::make_unique<LspTool>(host));
+    if (host && !m_tools->find(QStringLiteral("lsp_rename")))
+        m_tools->add(std::make_unique<LspRenameTool>(host));
 }
 
 QString SessionManager::currentProjectPath() const

@@ -57,6 +57,36 @@ public:
     static QString apply(QString &text, const QJsonObject &input);
 };
 
+// Several exact replacements in one file, in order, all or none.
+class MultiEditTool : public ITool {
+public:
+    QString name() const override { return QStringLiteral("multi_edit"); }
+    QString description() const override;
+    QJsonObject inputSchema() const override;
+    ToolKind kind() const override { return ToolKind::Edit; }
+    QString title(const QJsonObject &input) const override;
+    QString icon() const override { return QStringLiteral("file-diff"); }
+    QString preview(const QJsonObject &input, const ToolContext &ctx) const override;
+    QStringList paths(const QJsonObject &input, const ToolContext &ctx) const override;
+    ToolJob *start(const QJsonObject &input, const ToolContext &ctx, QObject *parent) override;
+    static QString apply(QString &text, const QJsonObject &input);
+};
+
+// One cell of a Jupyter notebook (.ipynb): replaced, inserted or deleted.
+class NotebookEditTool : public ITool {
+public:
+    QString name() const override { return QStringLiteral("notebook_edit"); }
+    QString description() const override;
+    QJsonObject inputSchema() const override;
+    ToolKind kind() const override { return ToolKind::Edit; }
+    QString title(const QJsonObject &input) const override;
+    QString icon() const override { return QStringLiteral("file-code"); }
+    QStringList paths(const QJsonObject &input, const ToolContext &ctx) const override;
+    ToolJob *start(const QJsonObject &input, const ToolContext &ctx, QObject *parent) override;
+    // The notebook's JSON text with the edit applied; an error message in `error`.
+    static QString apply(const QString &notebook, const QJsonObject &input, QString *error);
+};
+
 class ListDirTool : public ITool {
 public:
     QString name() const override { return QStringLiteral("list_dir"); }

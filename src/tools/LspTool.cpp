@@ -6,9 +6,12 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTextStream>
 
 #include "lsp/LspHost.h"
+
+#include <algorithm>
 
 namespace skyrix {
 
@@ -323,6 +326,169 @@ ToolJob *LspTool::start(const QJsonObject &input, const ToolContext &ctx, QObjec
         }
         j->finish(r);
     });
+    return job;
+}
+
+// --- lsp_rename ------------------------------------------------------------------
+
+QString LspRenameTool::description() const
+{
+    return QStringLiteral(
+        "Rename a symbol (variable, function, class, …) everywhere it is used, as the project's "
+        "language server knows it: give the file and the 1-based line and character of the "
+        "symbol, and the new name. Safer than search and replace.");
+}
+
+QJsonObject LspRenameTool::inputSchema() const
+{
+    return QJsonObject{
+        {"type", "object"},
+        {"properties",
+         QJsonObject{
+             {"path", QJsonObject{{"type", "string"},
+                                  {"description", "File, relative to the project root"}}},
+             {"line", QJsonObject{{"type", "integer"}, {"description", "1-based line"}}},
+             {"character", QJsonObject{{"type", "integer"}, {"description", "1-based character"}}},
+             {"new_name", QJsonObject{{"type", "string"}, {"description", "The new name"}}}}},
+        {"required", QJsonArray{"path", "line", "character", "new_name"}}};
+}
+
+QString LspRenameTool::title(const QJsonObject &input) const
+{
+    return QStringLiteral("%1 → %2").arg(input.value("path").toString(),
+                                         input.value("new_name").toString());
+}
+
+QStringList LspRenameTool::paths(const QJsonObject &input, const ToolContext &ctx) const
+{
+    return {resolvePath(ctx, input.value("path").toString())};
+}
+
+QStringList LspRenameTool::applyWorkspaceEdit(const QJsonObject &edit, const QString &root,
+                                              QString *err, int *count)
+{
+    // Edits per file, from either form of the WorkspaceEdit.
+    QHash<QString, QJsonArray> perFile;
+    const QJsonObject changes = edit.value("changes").toObject();
+    for (auto it = changes.begin(); it != changes.end(); ++it)
+        perFile[LspClient::pathFor(it.key())] = it.value().toArray();
+    for (const auto &v : edit.value("documentChanges").toArray()) {
+        const QJsonObject d = v.toObject();
+        if (!d.contains("edits")) {
+            *err = QStringLiteral("The rename would create, move or delete files: not applied.");
+            return {};
+        }
+        const QString path =
+            LspClient::pathFor(d.value("textDocument").toObject().value("uri").toString());
+        for (const auto &e : d.value("edits").toArray())
+            perFile[path].append(e);
+    }
+    const QDir dir(root);
+    QHash<QString, QString> results;
+    int edits = 0;
+    for (auto it = perFile.cbegin(); it != perFile.cend(); ++it) {
+        const QString path = QDir::cleanPath(it.key());
+        const QString rel = dir.relativeFilePath(path);
+        if (rel.startsWith(QLatin1String("..")) || QDir::isAbsolutePath(rel)) {
+            *err = QStringLiteral("The rename reaches outside the project (%1): not applied.")
+                       .arg(QDir::toNativeSeparators(path));
+            return {};
+        }
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) {
+            *err = QStringLiteral("Cannot read %1.").arg(rel);
+            return {};
+        }
+        QString text = QString::fromUtf8(f.readAll());
+        // Line starts, to turn (line, character) into offsets.
+        QList<qsizetype> starts{0};
+        for (qsizetype i = 0; i < text.size(); ++i)
+            if (text.at(i) == QLatin1Char('\n'))
+                starts << i + 1;
+        auto offset = [&](const QJsonObject &pos) {
+            const int line = pos.value("line").toInt();
+            const qsizetype base = line < starts.size() ? starts[line] : text.size();
+            return std::min<qsizetype>(base + pos.value("character").toInt(), text.size());
+        };
+        QList<std::tuple<qsizetype, qsizetype, QString>> list;
+        for (const auto &e : it.value()) {
+            const QJsonObject o = e.toObject();
+            const QJsonObject range = o.value("range").toObject();
+            list.append({offset(range.value("start").toObject()),
+                         offset(range.value("end").toObject()), o.value("newText").toString()});
+        }
+        // From the end, so earlier offsets stay right.
+        std::sort(list.begin(), list.end(),
+                  [](const auto &a, const auto &b) { return std::get<0>(a) > std::get<0>(b); });
+        for (const auto &[a, b, t] : list)
+            text.replace(a, b - a, t);
+        edits += int(list.size());
+        results.insert(path, text);
+    }
+    QStringList changed;
+    for (auto it = results.cbegin(); it != results.cend(); ++it) {
+        QSaveFile f(it.key());
+        if (!f.open(QIODevice::WriteOnly) || f.write(it.value().toUtf8()) < 0 || !f.commit()) {
+            *err = QStringLiteral("Cannot write %1.").arg(dir.relativeFilePath(it.key()));
+            return changed;
+        }
+        changed << dir.relativeFilePath(it.key());
+    }
+    if (count)
+        *count = edits;
+    changed.sort();
+    return changed;
+}
+
+ToolJob *LspRenameTool::start(const QJsonObject &input, const ToolContext &ctx, QObject *parent)
+{
+    const QString path = resolvePath(ctx, input.value("path").toString());
+    const QString newName = input.value("new_name").toString().trimmed();
+    if (!m_host)
+        return new ImmediateJob(error(QStringLiteral("Language servers are not available.")),
+                                parent);
+    if (!isInsideProject(ctx, path) || !QFileInfo(path).isFile())
+        return new ImmediateJob(error(QStringLiteral("No such file in the project.")), parent);
+    if (newName.isEmpty() || input.value("line").toInt() < 1 ||
+        input.value("character").toInt() < 1)
+        return new ImmediateJob(
+            error(QStringLiteral("Give line and character (1-based) and new_name.")), parent);
+    QString why;
+    LspClient *client = m_host->client(ctx.projectRoot, path, &why);
+    if (!client)
+        return new ImmediateJob(error(why), parent);
+    client->sync(path);
+    auto *job = new LspJob(parent);
+    QPointer<LspJob> j(job);
+    const QString root = ctx.projectRoot;
+    client->request(
+        QStringLiteral("textDocument/rename"),
+        {{"textDocument", QJsonObject{{"uri", LspClient::uriFor(path)}}},
+         {"position", QJsonObject{{"line", input.value("line").toInt() - 1},
+                                  {"character", input.value("character").toInt() - 1}}},
+         {"newName", newName}},
+        [j, root, newName](const QJsonValue &result, const QString &err) {
+            if (!j)
+                return;
+            if (!err.isEmpty())
+                return j->finish(error(err));
+            if (!result.isObject())
+                return j->finish(error(QStringLiteral("Nothing to rename at that position.")));
+            QString applyError;
+            int count = 0;
+            const QStringList changed =
+                applyWorkspaceEdit(result.toObject(), root, &applyError, &count);
+            if (!applyError.isEmpty())
+                return j->finish(error(applyError));
+            ToolResult r;
+            r.content = QStringLiteral("Renamed to %1: %2 places in %3")
+                            .arg(newName)
+                            .arg(count)
+                            .arg(changed.join(QStringLiteral(", ")));
+            r.meta = QStringLiteral("%1 files").arg(changed.size());
+            j->finish(r);
+        },
+        30000);
     return job;
 }
 
