@@ -23,11 +23,13 @@ Rectangle {
         const text = input.text
         if (text.trim().length === 0) return
         input.text = "" // before emitting: the handler may replace this view
+        Workspace.rememberPrompt(text)
         root.submitted(text)
     }
     function submitNow() {
         const text = input.text
         input.text = ""
+        if (text.trim().length > 0) Workspace.rememberPrompt(text)
         root.submitNowRequested(text)
     }
     function handleReturn(event) {
@@ -43,6 +45,25 @@ Rectangle {
         else root.submit()
     }
     function focusInput() { input.forceActiveFocus() }
+
+    // Up on the first line brings back earlier messages (Down goes forward again), like a
+    // terminal; typing something new leaves the history.
+    property int recall: -1 // index into Workspace.sentPrompts from the end, -1 = own text
+    property string draft: ""
+    function recallStep(step) {
+        const list = Workspace.sentPrompts
+        const next = recall + step
+        if (next < -1 || next >= list.length) return false
+        if (recall === -1) draft = input.text
+        recall = next
+        recalling = true
+        setText(next === -1 ? draft : list[list.length - 1 - next])
+        recalling = false
+        return true
+    }
+    property bool recalling: false
+    function onFirstLine() { return input.positionToRectangle(input.cursorPosition).y < input.positionToRectangle(0).y + 1 }
+    function onLastLine() { return input.positionToRectangle(input.cursorPosition).y >= input.positionToRectangle(input.length).y - 1 }
 
     // --- "@" mentions and "/" commands ---------------------------------------------
     // The token being typed at the cursor ({start, query, kind: "@" | "/"}) or null.
@@ -65,8 +86,11 @@ Rectangle {
         const all = [{ label: "/compact", detail: qsTr("Summarise the conversation to free context"), icon: "layers", value: "compact" }]
         const skills = Skills.skills.filter(s => s.enabled && !s.shadowed && s.problem.length === 0)
                                     .sort((a, b) => a.name.localeCompare(b.name))
+        for (const c of Sessions.slashCommandList())
+            all.push({ label: "/" + c.name, detail: c.description, icon: "command", value: c.name })
         for (const s of skills)
-            all.push({ label: "/" + s.name, detail: s.description, icon: "sparkle", value: s.name })
+            if (!all.some(r => r.value === s.name))
+                all.push({ label: "/" + s.name, detail: s.description, icon: "sparkle", value: s.name })
         const starts = all.filter(r => r.value.startsWith(q))
         const contains = all.filter(r => !r.value.startsWith(q) && (r.value.indexOf(q) >= 0 || r.detail.toLowerCase().indexOf(q) >= 0))
         return starts.concat(contains).slice(0, 8)
@@ -153,11 +177,34 @@ Rectangle {
         anchors.leftMargin: Theme.spaceMd + 2
         spacing: Theme.spaceSm
 
+        // Grows with the text up to a maximum, then scrolls (wheel, keys, the cursor stays
+        // in view). Shift+Enter starts a new line.
+        Flickable {
+            id: inputFlick
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(Math.max(input.implicitHeight, root.large ? Theme.sizeComposerMinLarge : Theme.sizeComposerMin),
+                                             Theme.sizeComposerMax)
+            contentWidth: width
+            contentHeight: input.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            interactive: contentHeight > height
+            T.ScrollBar.vertical: SxScrollBar {}
+
+            // Keeps the cursor in view while typing or moving through long text.
+            function ensureVisible(r) {
+                if (contentY >= r.y) contentY = r.y
+                else if (contentY + height <= r.y + r.height) contentY = r.y + r.height - height
+            }
+
         T.TextArea {
             id: input
-            Layout.fillWidth: true
-            Layout.minimumHeight: root.large ? 72 : 44
-            Layout.maximumHeight: 240
+            width: inputFlick.width
+            // Templates set no implicit size: the text's own height (the composer grows).
+            implicitHeight: contentHeight + topPadding + bottomPadding
+            height: Math.max(implicitHeight, inputFlick.height)
+            onCursorRectangleChanged: inputFlick.ensureVisible(cursorRectangle)
             leftPadding: Theme.spaceXxs
             wrapMode: TextEdit.Wrap
             color: Theme.textPrimary
@@ -169,7 +216,18 @@ Rectangle {
             font.pixelSize: Theme.fontSizeLg
             topPadding: Theme.spaceXs
             Keys.onPressed: (event) => {
-                if (!root.mentionOpen) return
+                if (!root.mentionOpen) {
+                    if (event.key === Qt.Key_Up && !(event.modifiers & Qt.ShiftModifier) && root.onFirstLine()
+                            && (input.length === 0 || root.recall >= 0))
+                        event.accepted = root.recallStep(1)
+                    else if (event.key === Qt.Key_Down && !(event.modifiers & Qt.ShiftModifier) && root.recall >= 0 && root.onLastLine())
+                        event.accepted = root.recallStep(-1)
+                    else if (event.key === Qt.Key_Escape && root.busy && input.length === 0) {
+                        root.stopRequested() // like other agents: Esc stops the run
+                        event.accepted = true
+                    }
+                    return
+                }
                 const n = root.mentionResults.length
                 if (event.key === Qt.Key_Down) root.mentionIndex = (root.mentionIndex + 1) % n
                 else if (event.key === Qt.Key_Up) root.mentionIndex = (root.mentionIndex + n - 1) % n
@@ -181,7 +239,7 @@ Rectangle {
             }
             Keys.onReturnPressed: (event) => root.handleReturn(event)
             Keys.onEnterPressed: (event) => root.handleReturn(event)
-            onTextChanged: root.updateMention()
+            onTextChanged: { root.updateMention(); if (!root.recalling) root.recall = -1 }
             onCursorPositionChanged: root.updateMention()
             MentionHighlighter {
                 document: input.textDocument
@@ -196,6 +254,7 @@ Rectangle {
                 font: input.font
                 visible: !input.length && !input.preeditText
             }
+        }
         }
 
         RowLayout {

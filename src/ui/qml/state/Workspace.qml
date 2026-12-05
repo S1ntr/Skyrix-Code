@@ -93,6 +93,16 @@ QtObject {
         { id: "full", label: qsTr("Full auto"),        hint: qsTr("No prompts. Use in a worktree") }
     ]
 
+    // Messages sent from the composer (newest last), for Up in an empty composer.
+    property var sentPrompts: []
+    function rememberPrompt(text) {
+        const t = text.trim()
+        if (t.length === 0) return
+        const list = sentPrompts.filter(p => p !== t)
+        list.push(t)
+        sentPrompts = list.slice(-100)
+    }
+
     function labelOf(list, id) {
         for (const o of list) if (o.id === id) return o.label
         return id
