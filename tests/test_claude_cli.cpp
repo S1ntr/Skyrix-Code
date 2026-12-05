@@ -195,6 +195,38 @@ private slots:
         QCOMPARE(l.fiveHourResets.toSecsSinceEpoch(), 1800000000);
     }
 
+    void reportsContextOfTheLatestCallAndTheWindow()
+    {
+        LineDecoder d;
+        // Two model calls in one turn: the context is the latest call's input + cache, not
+        // the turn's totals; the window comes from the per-model usage of the result.
+        d.consume(R"({"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5",)"
+                  R"("content":[],"usage":{"input_tokens":10,"cache_read_input_tokens":20000,)"
+                  R"("cache_creation_input_tokens":500,"output_tokens":1}}})");
+        d.consume(R"({"type":"assistant","message":{"id":"m2","model":"claude-opus-5-5",)"
+                  R"("content":[],"usage":{"input_tokens":30,"cache_read_input_tokens":20500,)"
+                  R"("cache_creation_input_tokens":900,"output_tokens":1}}})");
+        const QList<AgentEvent> ev = d.consume(
+            R"({"type":"result","subtype":"success","is_error":false,)"
+            R"("usage":{"input_tokens":40,"cache_read_input_tokens":40500,"output_tokens":800},)"
+            R"("modelUsage":{"claude-opus-5-5":{"inputTokens":40,"contextWindow":200000,)"
+            R"("maxOutputTokens":64000}}})");
+        QCOMPARE(ev.size(), 2);
+        QCOMPARE(ev[0].type, AgentEvent::Type::ContextUpdate);
+        QCOMPARE(ev[0].usage.inputTokens, 30 + 20500 + 900);
+        QCOMPARE(ev[0].contextWindow, 200000);
+        QCOMPARE(ev[0].model, QStringLiteral("claude-opus-5-5"));
+        QCOMPARE(ev[1].type, AgentEvent::Type::MessageStop);
+        QCOMPARE(ev[1].usage.cacheReadTokens, 40500); // totals stay for usage statistics
+
+        // No per-model usage and no assistant usage: nothing to report.
+        LineDecoder e;
+        const QList<AgentEvent> none =
+            e.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QCOMPARE(none.size(), 1);
+        QCOMPARE(none[0].type, AgentEvent::Type::MessageStop);
+    }
+
     void reportsDenialsAndErrors()
     {
         LineDecoder d;

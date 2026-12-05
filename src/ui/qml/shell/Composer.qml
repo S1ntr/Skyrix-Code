@@ -325,6 +325,12 @@ Rectangle {
 
             Item { Layout.fillWidth: true }
 
+            // How full the context is; a click shows the numbers.
+            ContextMeter {
+                compactLabel: root.width >= 480
+                Layout.rightMargin: Theme.spaceXs
+            }
+
             SxButton {
                 variant: "primary"
                 round: true
