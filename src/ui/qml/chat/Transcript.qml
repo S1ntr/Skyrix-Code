@@ -38,8 +38,14 @@ Flickable {
     onMovementEnded: pinned = atYEnd
     onFlickEnded: pinned = atYEnd
     onModelChanged: { pinned = true; Qt.callLater(scrollToEnd) }
-    // Autoscroll with the wheel button (no scroll bar here to bring it); it lets go of the end
-    // while it runs and sticks again if it stops there.
+    // A bar to grab and drag; while held it lets go of the end, and sticks again if let go there.
+    T.ScrollBar.vertical: SxScrollBar {
+        objectName: "transcriptScrollBar"
+        autoScroll: false // the transcript's own below, which also keeps `pinned` right
+        onPressedChanged: root.pinned = pressed ? false : root.atYEnd
+    }
+    // Autoscroll with the wheel button; it lets go of the end while it runs and sticks again
+    // if it stops there.
     readonly property SxAutoScroll autoScroller: SxAutoScroll {
         parent: root
         flickable: root
