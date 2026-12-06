@@ -175,8 +175,8 @@ QList<SkillInfo> SkillCatalog::skills(const QString &projectRoot) const
 {
     QList<SkillInfo> out;
     if (!projectRoot.isEmpty()) {
+        // Only Skyrix's own skills (the user's rule): never other tools' folders.
         scan(projectRoot + QStringLiteral("/.skyrix/skills"), QStringLiteral("project"), out);
-        scan(projectRoot + QStringLiteral("/.claude/skills"), QStringLiteral("project"), out);
     }
     scan(m_userDir, QStringLiteral("user"), out);
     // Skills of enabled plugins (a skill root may also be one skill itself).

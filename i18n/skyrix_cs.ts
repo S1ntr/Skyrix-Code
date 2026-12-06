@@ -1923,10 +1923,6 @@
         <translation>Limity aktivního účtu Claude</translation>
     </message>
     <message>
-        <source>Codex usage</source>
-        <translation>Využití Codex</translation>
-    </message>
-    <message>
         <source>Limits of the active ChatGPT account</source>
         <translation>Limity aktivního účtu ChatGPT</translation>
     </message>
@@ -1945,6 +1941,34 @@
     <message>
         <source>Shortcut hint, opens the palette</source>
         <translation>Nápověda klávesové zkratky, otevře paletu</translation>
+    </message>
+    <message>
+        <source>Plan usage (current model)</source>
+        <translation>Využití plánu (aktuální model)</translation>
+    </message>
+    <message>
+        <source>Limits of the active account of the plan the current model runs on</source>
+        <translation>Limity aktivního účtu plánu, na kterém běží aktuální model</translation>
+    </message>
+    <message>
+        <source>ChatGPT usage</source>
+        <translation>Využití ChatGPT</translation>
+    </message>
+    <message>
+        <source>Gemini usage</source>
+        <translation>Využití Gemini</translation>
+    </message>
+    <message>
+        <source>Limits of the active Gemini account</source>
+        <translation>Limity aktivního účtu Gemini</translation>
+    </message>
+    <message>
+        <source>OpenCode usage</source>
+        <translation>Využití OpenCode</translation>
+    </message>
+    <message>
+        <source>Limits of the active OpenCode account</source>
+        <translation>Limity aktivního účtu OpenCode</translation>
     </message>
 </context>
 <context>
@@ -3178,6 +3202,30 @@
         <source>The model declined to answer.</source>
         <translation>Model odmítl odpovědět.</translation>
     </message>
+    <message>
+        <source>Read the console</source>
+        <translation>Přečetl konzoli</translation>
+    </message>
+    <message>
+        <source>Read the network requests</source>
+        <translation>Přečetl síťové požadavky</translation>
+    </message>
+    <message>
+        <source>edits is empty.</source>
+        <translation>edits je prázdné.</translation>
+    </message>
+    <message>
+        <source>Edit %1: %2</source>
+        <translation>Úprava %1: %2</translation>
+    </message>
+    <message>
+        <source>Not a notebook: %1</source>
+        <translation>Není to notebook: %1</translation>
+    </message>
+    <message>
+        <source>cell_index %1 is outside 0–%2.</source>
+        <translation>cell_index %1 je mimo 0–%2.</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -3887,6 +3935,10 @@
     <message>
         <source>Command palette</source>
         <translation>Paleta příkazů</translation>
+    </message>
+    <message>
+        <source>%1: %2 does not report plan limits</source>
+        <translation>%1: %2 limity plánu nehlásí</translation>
     </message>
 </context>
 <context>
@@ -4640,6 +4692,22 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>Asking the language server</source>
         <translation>Ptá se language serveru</translation>
+    </message>
+    <message>
+        <source>Read the console</source>
+        <translation>Přečetl konzoli</translation>
+    </message>
+    <message>
+        <source>Reading the console</source>
+        <translation>Čte konzoli</translation>
+    </message>
+    <message>
+        <source>Read the requests</source>
+        <translation>Přečetl požadavky</translation>
+    </message>
+    <message>
+        <source>Reading the requests</source>
+        <translation>Čte požadavky</translation>
     </message>
 </context>
 <context>
@@ -5928,14 +5996,6 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <translation>týdenní</translation>
     </message>
     <message>
-        <source>Codex usage</source>
-        <translation>Využití Codex</translation>
-    </message>
-    <message>
-        <source>ChatGPT</source>
-        <translation>ChatGPT</translation>
-    </message>
-    <message>
         <source>Tokens today</source>
         <translation>Tokeny dnes</translation>
     </message>
@@ -6122,6 +6182,26 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Claude Code</source>
         <translation>Claude Code</translation>
+    </message>
+    <message>
+        <source>Plan usage (current model)</source>
+        <translation>Využití plánu (aktuální model)</translation>
+    </message>
+    <message>
+        <source>ChatGPT usage</source>
+        <translation>Využití ChatGPT</translation>
+    </message>
+    <message>
+        <source>Codex</source>
+        <translation>Codex</translation>
+    </message>
+    <message>
+        <source>Gemini usage</source>
+        <translation>Využití Gemini</translation>
+    </message>
+    <message>
+        <source>OpenCode usage</source>
+        <translation>Využití OpenCode</translation>
     </message>
 </context>
 <context>
@@ -6364,6 +6444,10 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>No signed-in %1 account. Add one in Settings → Subscriptions.</source>
         <translation>Žádný přihlášený účet %1. Přidejte ho v Nastavení → Předplatná.</translation>
     </message>
+    <message>
+        <source>Not available now.</source>
+        <translation>Teď není k dispozici.</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::claudecli::PermissionBridge</name>
@@ -6420,6 +6504,10 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Codex did not open the conversation.</source>
         <translation>Codex konverzaci neotevřel.</translation>
+    </message>
+    <message>
+        <source>Not available now.</source>
+        <translation>Teď není k dispozici.</translation>
     </message>
 </context>
 </TS>

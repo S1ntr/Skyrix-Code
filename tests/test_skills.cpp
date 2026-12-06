@@ -82,7 +82,7 @@ private slots:
         QVERIFY(get("review", "user").shadowed);
         QVERIFY(!get("commit", "user").shadowed);
         QVERIFY(get("commit", "builtin").shadowed);
-        QVERIFY(!get("deploy", "project").name.isEmpty());
+        QVERIFY(get("deploy", "project").name.isEmpty()); // other tools' folders: not Skyrix's
         QCOMPARE(cat.find("review", project)->description, QString("Project review rules."));
 
         // The prompt lists usable skills by name, sorted; broken and shadowed ones are left out.
@@ -92,7 +92,7 @@ private slots:
         QVERIFY(prompt.contains("- review: Project review rules."));
         QVERIFY(!prompt.contains("Built-in commits"));
         QVERIFY(!prompt.contains("- tests:"));
-        QVERIFY(prompt.indexOf("- commit") < prompt.indexOf("- deploy"));
+        QVERIFY(!prompt.contains("- deploy"));
         QVERIFY(prompt.indexOf("- deploy") < prompt.indexOf("- review"));
         QVERIFY(
             SkillCatalog(dir.filePath("none"), dir.filePath("none")).promptSection({}).isEmpty());
