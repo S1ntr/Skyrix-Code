@@ -99,6 +99,26 @@ QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec)
         m.id = spec.prefix + value;
         m.provider = spec.providerId;
         m.displayName = o.value("name").toString(value);
+        // OpenCode: which plan a model comes with, said next to its name (its own provider
+        // prefix stays off the name).
+        if (spec.service == QLatin1String("opencode")) {
+            const QString slug = value.section(QLatin1Char('/'), 0, 0);
+            QString name = m.displayName;
+            const bool own =
+                slug == QLatin1String("opencode") || slug == QLatin1String("opencode-go");
+            if (own && name.startsWith(slug + QLatin1Char('/')))
+                name = name.mid(slug.size() + 1);
+            if (slug == QLatin1String("opencode-go")) {
+                m.note = QStringLiteral("Go");
+            } else if (slug == QLatin1String("opencode")) {
+                const bool free =
+                    value.endsWith(QLatin1String("-free")) || name.endsWith(QLatin1String(" Free"));
+                m.note = free ? QStringLiteral("Free") : QStringLiteral("Zen");
+                if (name.endsWith(QLatin1String(" Free")))
+                    name.chop(5);
+            }
+            m.displayName = name;
+        }
         out << m;
     }
     return out;

@@ -503,28 +503,35 @@ void Stream::onMessage(const QJsonObject &m)
             if (!error.isEmpty())
                 return fail(QStringLiteral("cli_error"), error);
             send({{"method", "initialized"}});
-            if (!m_setup.skillsRoot.isEmpty()) // Skyrix's skills next to Codex's own
+            if (!m_setup.skillsRoot.isEmpty()) {
+                // Skyrix's skills only (the user's rule): its folder as an extra root, then
+                // every other skill Codex finds (its own, the project's) switched off.
                 request(QStringLiteral("skills/extraRoots/set"),
                         {{"extraRoots", QJsonArray{QDir::toNativeSeparators(m_setup.skillsRoot)}}});
-            QJsonObject params{{"cwd", QDir::toNativeSeparators(m_setup.workingDir)},
-                               {"approvalPolicy", approvalPolicyFor(m_setup.mode)},
-                               {"sandbox", sandboxFor(m_setup.mode)},
-                               {"model", m_setup.model}};
-            if (!m_setup.instructions.isEmpty())
-                params.insert("developerInstructions", m_setup.instructions);
-            // Skyrix's tools as an MCP server of this thread (a call may wait for the user).
-            if (m_bridge)
-                params.insert(
-                    "config",
-                    QJsonObject{
-                        {"mcp_servers",
-                         QJsonObject{{"skyrix", QJsonObject{{"url", m_bridge->url()},
-                                                            {"tool_timeout_sec", 86400}}}}}});
-            if (!m_setup.threadId.isEmpty())
-                params.insert("threadId", m_setup.threadId);
-            m_threadReq = request(m_setup.threadId.isEmpty() ? QStringLiteral("thread/start")
-                                                             : QStringLiteral("thread/resume"),
-                                  params);
+                m_skillsReq =
+                    request(QStringLiteral("skills/list"),
+                            {{"cwds", QJsonArray{QDir::toNativeSeparators(m_setup.workingDir)}},
+                             {"forceReload", true}});
+                return;
+            }
+            openThread();
+        } else if (id == m_skillsReq) {
+            const QString ours = QDir::cleanPath(m_setup.skillsRoot) + QLatin1Char('/');
+            for (const auto &e : result.value("data").toArray())
+                for (const auto &v : e.toObject().value("skills").toArray()) {
+                    const QJsonObject sk = v.toObject();
+                    const QString path =
+                        QDir::cleanPath(QDir::fromNativeSeparators(sk.value("path").toString()));
+                    if (!sk.value("enabled").toBool() || path.startsWith(ours, Qt::CaseInsensitive))
+                        continue;
+                    m_skillWrites.insert(request(QStringLiteral("skills/config/write"),
+                                                 {{"path", sk.value("path")}, {"enabled", false}}));
+                }
+            if (m_skillWrites.isEmpty())
+                openThread();
+        } else if (m_skillWrites.remove(id)) {
+            if (m_skillWrites.isEmpty())
+                openThread();
         } else if (id == m_threadReq) {
             if (!error.isEmpty() ||
                 result.value("thread").toObject().value("id").toString().isEmpty())
@@ -545,6 +552,28 @@ void Stream::onMessage(const QJsonObject &m)
         emit event(e);
     if (m_decoder.finished())
         finishOnce(!m_decoder.failed());
+}
+
+void Stream::openThread()
+{
+    QJsonObject params{{"cwd", QDir::toNativeSeparators(m_setup.workingDir)},
+                       {"approvalPolicy", approvalPolicyFor(m_setup.mode)},
+                       {"sandbox", sandboxFor(m_setup.mode)},
+                       {"model", m_setup.model}};
+    if (!m_setup.instructions.isEmpty())
+        params.insert("developerInstructions", m_setup.instructions);
+    // Skyrix's tools as an MCP server of this thread (a call may wait for the user).
+    if (m_bridge)
+        params.insert(
+            "config",
+            QJsonObject{{"mcp_servers",
+                         QJsonObject{{"skyrix", QJsonObject{{"url", m_bridge->url()},
+                                                            {"tool_timeout_sec", 86400}}}}}});
+    if (!m_setup.threadId.isEmpty())
+        params.insert("threadId", m_setup.threadId);
+    m_threadReq = request(m_setup.threadId.isEmpty() ? QStringLiteral("thread/start")
+                                                     : QStringLiteral("thread/resume"),
+                          params);
 }
 
 void Stream::startTurn()

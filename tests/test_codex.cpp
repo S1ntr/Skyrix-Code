@@ -47,6 +47,24 @@ int fakeAppServer()
         const QJsonValue id = m.value("id");
         if (method == QLatin1String("initialize")) {
             say({{"id", id}, {"result", QJsonObject{{"userAgent", "fake"}}}});
+        } else if (method == QLatin1String("skills/list")) {
+            // One skill of Codex's own, one from Skyrix's root (SKYRIX_FAKE_SKILLS).
+            const QString ours = qEnvironmentVariable("SKYRIX_FAKE_SKILLS") + "/review/SKILL.md";
+            say({{"id", id},
+                 {"result",
+                  QJsonObject{
+                      {"data", QJsonArray{QJsonObject{
+                                   {"cwd", "/p"},
+                                   {"skills",
+                                    QJsonArray{QJsonObject{{"name", "codex-own"},
+                                                           {"path", "C:/codex/skills/own/SKILL.md"},
+                                                           {"enabled", true}},
+                                               QJsonObject{{"name", "review"},
+                                                           {"path", ours},
+                                                           {"enabled", true}}}}}}}}}});
+        } else if (method == QLatin1String("skills/config/write") ||
+                   method == QLatin1String("skills/extraRoots/set")) {
+            say({{"id", id}, {"result", QJsonObject()}});
         } else if (method == QLatin1String("thread/start") ||
                    method == QLatin1String("thread/resume")) {
             say({{"id", id}, {"result", QJsonObject{{"thread", QJsonObject{{"id", "th-1"}}}}}});
@@ -238,6 +256,7 @@ private slots:
             "[{\"reasoningEffort\":\"low\"},{\"reasoningEffort\":\"high\"}]}]";
         acc.env = QProcessEnvironment::systemEnvironment();
         acc.env.insert("SKYRIX_FAKE_LOG", log);
+        acc.env.insert("SKYRIX_FAKE_SKILLS", QDir::cleanPath(tmp.path()));
         QHash<QString, QString> sessions;
         Provider p;
         p.setAccountSource([&] { return acc; });
@@ -296,6 +315,10 @@ private slots:
         QVERIFY2(sent.contains("\"mcp_servers\":{\"skyrix\":{"), sent.constData());
         QVERIFY(sent.contains("http://127.0.0.1:"));
         QVERIFY(sent.contains("\"method\":\"skills/extraRoots/set\""));
+        // Codex's own skill is switched off, Skyrix's stays.
+        QVERIFY(sent.contains("\"method\":\"skills/config/write\""));
+        QVERIFY(sent.contains("codex/skills/own"));
+        QVERIFY(!sent.contains("\"path\":\"" + QDir::cleanPath(tmp.path()).toUtf8() + "/review"));
         // Skyrix's tools called over the bridge show as Skyrix's own.
         QCOMPARE(toolLabel("mcp__skyrix__lsp").done, toolLabel("lsp").done);
         QCOMPARE(cliToolTarget("mcp__skyrix__lsp", {{"path", "a.py"}}), QString("a.py"));

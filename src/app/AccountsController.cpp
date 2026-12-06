@@ -162,6 +162,11 @@ QProcessEnvironment AccountsController::environmentFor(const AgentAccount &a) co
                        QDir::toNativeSeparators(
                            s->configSub.isEmpty() ? a.configDir
                                                   : a.configDir + QLatin1Char('/') + s->configSub));
+        // OpenCode's config (its skills, plugins, agents) is the account's own as well: from
+        // it only the models come (the user's rule), the rest is Skyrix's.
+        if (a.service == QLatin1String("opencode"))
+            env.insert(QStringLiteral("XDG_CONFIG_HOME"),
+                       QDir::toNativeSeparators(a.configDir + QStringLiteral("/config")));
     }
     return env;
 }
@@ -689,7 +694,10 @@ void AccountsController::seedDemo()
         o.createdAt = now.addSecs(5);
         o.models = QStringLiteral(
             "[{\"value\":\"opencode/big-pickle\",\"name\":\"opencode/Big Pickle\"},"
-            "{\"value\":\"opencode/grok-code\",\"name\":\"opencode/Grok Code Fast\"}]");
+            "{\"value\":\"opencode/grok-code\",\"name\":\"opencode/Grok Code Fast\"},"
+            "{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"opencode/DeepSeek V4.1 "
+            "Flash Free\"},"
+            "{\"value\":\"opencode-go/kimi-k3\",\"name\":\"opencode-go/Kimi K3\"}]");
         m_store.add(o);
     }
     emit changed();

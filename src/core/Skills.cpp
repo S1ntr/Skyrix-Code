@@ -271,6 +271,48 @@ bool SkillCatalog::syncInto(const QString &projectRoot, const QString &skillsDir
     return true;
 }
 
+QStringList SkillCatalog::namesIn(const QStringList &roots)
+{
+    QStringList out;
+    for (const QString &root : roots) {
+        const QDir dir(root);
+        for (const QString &d : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            QFile f(dir.filePath(d + QStringLiteral("/SKILL.md")));
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            QString name = d;
+            // "name:" in the frontmatter, when there is one.
+            const QString text = QString::fromUtf8(f.read(8192));
+            if (text.startsWith(QLatin1String("---")))
+                for (const QString &line : text.split(QLatin1Char('\n')).mid(1)) {
+                    if (line.trimmed() == QLatin1String("---"))
+                        break;
+                    if (line.startsWith(QLatin1String("name:"))) {
+                        const QString n = line.mid(5)
+                                              .trimmed()
+                                              .remove(QLatin1Char('"'))
+                                              .remove(QLatin1Char('\''));
+                        if (!n.isEmpty())
+                            name = n;
+                        break;
+                    }
+                }
+            if (!out.contains(name))
+                out << name;
+        }
+    }
+    return out;
+}
+
+QStringList SkillCatalog::ownNames(const QString &projectRoot) const
+{
+    QStringList out;
+    for (const SkillInfo &s : skills(projectRoot))
+        if (s.usable() && !out.contains(s.name))
+            out << s.name;
+    return out;
+}
+
 QStringList SkillCatalog::filesOf(const QString &dir)
 {
     QStringList out;

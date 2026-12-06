@@ -74,6 +74,11 @@ public:
     bool syncInto(const QString &projectRoot, const QString &skillsDir) const;
     // Files of a skill relative to its folder (for the UI and the tool), sorted.
     static QStringList filesOf(const QString &dir);
+    // Names of the skills in these folders (each a folder with SKILL.md; the frontmatter
+    // name, else the folder's): what another tool would find there.
+    static QStringList namesIn(const QStringList &roots);
+    // The names of Skyrix's own skills that are offered (usable, enabled) for a project.
+    QStringList ownNames(const QString &projectRoot) const;
     // ~/.skyrix-code/skills
     static QString defaultUserDir();
 

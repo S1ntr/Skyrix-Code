@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
+#include <QSaveFile>
 
 #include "app/AccountsController.h"
 #include "app/AttachmentsController.h"
@@ -465,13 +466,80 @@ int main(int argc, char *argv[])
         });
     if (auto *gemini = dynamic_cast<skyrix::acp::Provider *>(
             registry.provider(QStringLiteral("gemini-subscription"))))
-        gemini->setSkillsSync([&skillCatalog](const skyrix::acp::AccountRef &a,
-                                              const QString &workingDir) {
-            if (!a.configDir.isEmpty())
+        gemini->setSkillsSync(
+            [&skillCatalog](const skyrix::acp::AccountRef &a, const QString &workingDir) {
+                if (a.configDir.isEmpty())
+                    return;
                 skillCatalog.syncInto(workingDir, a.configDir + QStringLiteral("/.gemini/skills"));
-        });
+                // Skyrix's skills only: every other one Gemini would find (its built-in ones, the
+                // project's) goes into its own list of disabled skills.
+                QStringList other = skyrix::SkillCatalog::namesIn(
+                    {QFileInfo(a.executable).absolutePath() +
+                         QStringLiteral("/node_modules/@google/gemini-cli/bundle/builtin"),
+                     workingDir + QStringLiteral("/.gemini/skills"),
+                     workingDir + QStringLiteral("/.agents/skills"),
+                     workingDir + QStringLiteral("/.claude/skills")});
+                for (const QString &own : skillCatalog.ownNames(workingDir))
+                    other.removeAll(own);
+                const QString path = a.configDir + QStringLiteral("/.gemini/settings.json");
+                QFile f(path);
+                QJsonObject settings;
+                if (f.open(QIODevice::ReadOnly))
+                    settings = QJsonDocument::fromJson(f.readAll()).object();
+                f.close();
+                QJsonObject skills = settings.value(QStringLiteral("skills")).toObject();
+                skills.insert(QStringLiteral("disabled"), QJsonArray::fromStringList(other));
+                settings.insert(QStringLiteral("skills"), skills);
+                QDir().mkpath(QFileInfo(path).absolutePath());
+                QSaveFile out(path);
+                if (out.open(QIODevice::WriteOnly)) {
+                    out.write(QJsonDocument(settings).toJson());
+                    out.commit();
+                }
+            });
+    // OpenCode runs with the account's own config folder: Skyrix's skills go there, and a
+    // rule lets only those run (it also finds ~/.claude/skills, ~/.agents/skills and the
+    // project's, which it has no switch for).
+    if (auto *opencode = dynamic_cast<skyrix::acp::Provider *>(
+            registry.provider(QStringLiteral("opencode-subscription"))))
+        opencode->setSkillsSync(
+            [&skillCatalog](const skyrix::acp::AccountRef &a, const QString &workingDir) {
+                if (a.configDir.isEmpty())
+                    return;
+                const QString base = a.configDir + QStringLiteral("/config/opencode");
+                skillCatalog.syncInto(workingDir, base + QStringLiteral("/skills"));
+                QJsonArray rules{
+                    QJsonObject{{"action", "skill"}, {"resource", "*"}, {"effect", "deny"}}};
+                for (const QString &own : skillCatalog.ownNames(workingDir))
+                    rules.append(
+                        QJsonObject{{"action", "skill"}, {"resource", own}, {"effect", "allow"}});
+                const QString path = base + QStringLiteral("/opencode.json");
+                QFile f(path);
+                QJsonObject config;
+                if (f.open(QIODevice::ReadOnly))
+                    config = QJsonDocument::fromJson(f.readAll()).object();
+                f.close();
+                config.insert(QStringLiteral("permissions"), rules);
+                QDir().mkpath(base);
+                QSaveFile out(path);
+                if (out.open(QIODevice::WriteOnly)) {
+                    out.write(QJsonDocument(config).toJson());
+                    out.commit();
+                }
+            });
     // The Claude plan source gets the same skills as a plugin (--plugin-dir), rebuilt
     // for each turn so installs and switches apply at once.
+    if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(
+            registry.provider(QStringLiteral("claude-subscription"))))
+        plan->setForeignSkillsSource(
+            [&skillCatalog](const QString &workingDir, const QString &configDir) {
+                QStringList other = skyrix::SkillCatalog::namesIn(
+                    {workingDir + QStringLiteral("/.claude/skills"),
+                     configDir.isEmpty() ? QString() : configDir + QStringLiteral("/skills")});
+                for (const QString &own : skillCatalog.ownNames(workingDir))
+                    other.removeAll(own);
+                return other;
+            });
     if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(
             registry.provider(QStringLiteral("claude-subscription"))))
         plan->setPluginDirSource([&skillCatalog, dataDir](const QString &workingDir) {

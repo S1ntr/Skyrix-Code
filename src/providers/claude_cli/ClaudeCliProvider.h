@@ -189,6 +189,13 @@ public:
     {
         m_pluginDir = std::move(source);
     }
+    // Skills Claude Code would find on its own (the project's, the account's) that are not
+    // Skyrix's: refused, so only Skyrix's skills are used (the user's rule).
+    void setForeignSkillsSource(
+        std::function<QStringList(const QString &workingDir, const QString &configDir)> source)
+    {
+        m_foreignSkills = std::move(source);
+    }
 
 private:
     AccountSource m_account;
@@ -198,6 +205,7 @@ private:
     bool m_turnsDisabled = false;
     bool m_bridgeEnabled = true;
     std::function<QString(const QString &)> m_pluginDir;
+    std::function<QStringList(const QString &, const QString &)> m_foreignSkills;
     mutable QString m_modelsKey; // plan + JSON that m_models was read from
     mutable QList<ModelInfo> m_models;
 };

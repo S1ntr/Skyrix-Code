@@ -174,6 +174,17 @@ private slots:
         const QList<ModelInfo> m = modelsFrom(options, AgentSpec::opencode());
         QCOMPARE(m[0].id, QString("sub:opencode:opencode/a"));
         QCOMPARE(m[1].displayName, QString("venice/B"));
+        // OpenCode's own plans say which one a model comes with.
+        const QList<ModelInfo> plan = modelsFrom(
+            QJsonDocument::fromJson(
+                "[{\"value\":\"opencode-go/kimi\",\"name\":\"opencode-go/Kimi\"},"
+                "{\"value\":\"opencode/pickle-free\",\"name\":\"opencode/Pickle Free\"}]")
+                .array(),
+            AgentSpec::opencode());
+        QCOMPARE(plan[0].displayName, QString("Kimi"));
+        QCOMPARE(plan[0].note, QString("Go"));
+        QCOMPARE(plan[1].displayName, QString("Pickle"));
+        QCOMPARE(plan[1].note, QString("Free"));
         QCOMPARE(m[1].provider, QString("opencode-subscription"));
     }
 

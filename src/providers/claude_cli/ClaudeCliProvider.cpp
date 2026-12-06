@@ -644,9 +644,13 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             allowed << PermissionBridge::hostToolName(t.name);
     if (!allowed.isEmpty())
         args << QStringLiteral("--allowedTools") << allowed.join(QLatin1Char(','));
-    if (!request.disallowedTools.isEmpty())
-        args << QStringLiteral("--disallowedTools")
-             << request.disallowedTools.join(QLatin1Char(','));
+    QStringList disallowed = request.disallowedTools;
+    if (m_foreignSkills)
+        for (const QString &name : m_foreignSkills(
+                 request.workingDirectory, acc.env.value(QStringLiteral("CLAUDE_CONFIG_DIR"))))
+            disallowed << QStringLiteral("Skill(%1)").arg(name);
+    if (!disallowed.isEmpty())
+        args << QStringLiteral("--disallowedTools") << disallowed.join(QLatin1Char(','));
     // Skyrix's skills as a plugin (official --plugin-dir; Claude Code reads the
     // project's own .claude/skills itself).
     if (m_pluginDir)

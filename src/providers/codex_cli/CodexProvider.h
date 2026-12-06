@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSet>
 
 #include <functional>
 
@@ -128,7 +129,9 @@ private:
     QByteArray m_stderr;
     EventDecoder m_decoder;
     qint64 m_nextId = 1;
-    qint64 m_initId = -1, m_threadReq = -1, m_turnReq = -1;
+    qint64 m_initId = -1, m_threadReq = -1, m_turnReq = -1, m_skillsReq = -1;
+    QSet<qint64> m_skillWrites; // switching other skills off before the thread starts
+    void openThread();
     QString m_threadId;
     // Approval requests waiting for the user: Skyrix's id → {JSON-RPC id, method}.
     QHash<QString, QJsonObject> m_pending;
