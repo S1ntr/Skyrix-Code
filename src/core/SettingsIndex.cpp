@@ -190,11 +190,15 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
       << entry("statusbar", "status:agent", tr("Model in the status bar"), {tr("status bar")})
       << entry("statusbar", "status:context", tr("Context window"),
                {tr("status bar"), tr("context"), tr("tokens")})
+      << entry("statusbar", "status:plan", tr("Plan usage (current model)"),
+               {tr("status bar"), tr("5h"), tr("5-hour"), tr("weekly"), tr("limits"), tr("plan")})
       << entry("statusbar", "status:claude", tr("Claude usage"),
                {tr("status bar"), tr("5h"), tr("5-hour"), tr("weekly"), tr("limits")})
-      << entry(
-             "statusbar", "status:codex", tr("Codex usage"),
-             {tr("status bar"), tr("5h"), tr("5-hour"), tr("weekly"), tr("limits"), tr("ChatGPT")})
+      << entry("statusbar", "status:codex", tr("ChatGPT usage"),
+               {tr("status bar"), tr("5h"), tr("5-hour"), tr("weekly"), tr("limits"), tr("Codex")})
+      << entry("statusbar", "status:gemini", tr("Gemini usage"), {tr("status bar"), tr("limits")})
+      << entry("statusbar", "status:opencode", tr("OpenCode usage"),
+               {tr("status bar"), tr("limits")})
       << entry("statusbar", "status:spend", tr("Tokens today"), {tr("status bar"), tr("spend")})
       << entry("statusbar", "status:palette", tr("Command palette shortcut"),
                {tr("status bar"), tr("Ctrl+K"), tr("keyboard")})

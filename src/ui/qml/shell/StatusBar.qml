@@ -14,6 +14,24 @@ Rectangle {
     // Width that shows every enabled item (the preview scales down to it when space is short).
     readonly property real contentWidth: bar.implicitWidth + bar.anchors.leftMargin + bar.anchors.rightMargin
     property var items: Prefs.statusItems
+    // The plan whose limits show: the one the current model runs on; with a model from an
+    // API key, the plan used last.
+    readonly property string modelService: {
+        const m = Sessions.model || ""
+        for (const s of ["claude", "codex", "gemini", "opencode"])
+            if (m.startsWith("sub:" + s + ":")) return s
+        return ""
+    }
+    property string planService: LayoutState.globalValue("statusBar.plan", "claude")
+    onModelServiceChanged: if (modelService.length > 0 && modelService !== planService) {
+        planService = modelService
+        LayoutState.setGlobalValue("statusBar.plan", modelService)
+    }
+    Component.onCompleted: if (modelService.length > 0) planService = modelService
+    function planName(service) {
+        return service === "codex" ? "ChatGPT" : service === "gemini" ? "Gemini"
+             : service === "opencode" ? "OpenCode" : "Claude"
+    }
     signal paletteRequested()
     signal customizeRequested()
     signal moveRequested(int from, int to) // preview drag, indexes into `items`
@@ -28,7 +46,7 @@ Rectangle {
             if (what !== "drag" || !root.preview) return
             let from = -1, to = -1
             for (let i = 0; i < root.items.length; ++i) {
-                if (root.items[i].id === "claude") from = i
+                if (root.items[i].id === "plan") from = i
                 if (root.items[i].id === "spend") to = i
             }
             root.devDragIndex = from
@@ -111,8 +129,11 @@ Rectangle {
                     case "branch": return branchItem
                     case "agent": return agentItem
                     case "context": return contextItem
+                    case "plan": return planItem
                     case "claude": return claudeItem
                     case "codex": return codexItem
+                    case "gemini": return geminiItem
+                    case "opencode": return opencodeItem
                     case "spend": return spendItem
                     case "palette": return paletteItem
                     }
@@ -198,6 +219,8 @@ Rectangle {
         readonly property string who: account ? (account.label || account.email || name) : ""
         function hint(value, resets) {
             if (!account) return qsTr("No %1 account. Add one in Settings → Subscriptions.").arg(name)
+            if (value < 0 && (service === "gemini" || service === "opencode"))
+                return qsTr("%1: %2 does not report plan limits").arg(who).arg(name)
             if (value < 0) return qsTr("%1: not reported yet").arg(who)
             return resets ? qsTr("%1 · resets %2").arg(who).arg(new Date(resets).toLocaleString(Qt.locale(), Locale.ShortFormat)) : who
         }
@@ -275,8 +298,11 @@ Rectangle {
             }
         }
     }
+    Component { id: planItem; PlanUsage { service: root.planService; name: root.planName(root.planService); options: parent ? parent.modelData : null } }
     Component { id: claudeItem; PlanUsage { service: "claude"; name: "Claude"; options: parent ? parent.modelData : null } }
-    Component { id: codexItem; PlanUsage { service: "codex"; name: "Codex"; options: parent ? parent.modelData : null } }
+    Component { id: codexItem; PlanUsage { service: "codex"; name: "ChatGPT"; options: parent ? parent.modelData : null } }
+    Component { id: geminiItem; PlanUsage { service: "gemini"; name: "Gemini"; options: parent ? parent.modelData : null } }
+    Component { id: opencodeItem; PlanUsage { service: "opencode"; name: "OpenCode"; options: parent ? parent.modelData : null } }
     Component {
         id: spendItem
         Seg {

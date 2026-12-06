@@ -11,15 +11,21 @@ QtObject {
         { id: "branch",  label: qsTr("Git branch"),        hint: qsTr("Branch of the current project") },
         { id: "agent",   label: qsTr("Model"),             hint: qsTr("Model of the current session") },
         { id: "context", label: qsTr("Context window"),    hint: qsTr("How full the session context is") },
+        { id: "plan",    label: qsTr("Plan usage (current model)"), hint: qsTr("Limits of the active account of the plan the current model runs on"), windows: true },
         { id: "claude",  label: qsTr("Claude usage"),      hint: qsTr("Limits of the active Claude account"), windows: true },
-        { id: "codex",   label: qsTr("Codex usage"),       hint: qsTr("Limits of the active ChatGPT account"), windows: true },
+        { id: "codex",   label: qsTr("ChatGPT usage"),     hint: qsTr("Limits of the active ChatGPT account"), windows: true },
+        { id: "gemini",  label: qsTr("Gemini usage"),      hint: qsTr("Limits of the active Gemini account"), windows: true },
+        { id: "opencode", label: qsTr("OpenCode usage"),   hint: qsTr("Limits of the active OpenCode account"), windows: true },
         { id: "spend",   label: qsTr("Tokens today"),      hint: qsTr("Tokens used by all requests today") },
         { id: "palette", label: qsTr("Command palette"),   hint: qsTr("Shortcut hint, opens the palette") }
     ]
     readonly property var statusDefault: [
         { id: "branch", visible: true }, { id: "context", visible: true },
-        { id: "claude", visible: true, fiveHour: true, weekly: true },
-        { id: "codex", visible: true, fiveHour: true, weekly: true },
+        { id: "plan", visible: true, fiveHour: true, weekly: true },
+        { id: "claude", visible: false, fiveHour: true, weekly: true },
+        { id: "codex", visible: false, fiveHour: true, weekly: true },
+        { id: "gemini", visible: false, fiveHour: true, weekly: true },
+        { id: "opencode", visible: false, fiveHour: true, weekly: true },
         { id: "spend", visible: true }, { id: "agent", visible: false },
         { id: "palette", visible: true }
     ]
@@ -67,7 +73,15 @@ QtObject {
         const raw = LayoutState.globalValue("statusBar", "")
         if (!raw) return
         try {
-            const saved = JSON.parse(raw).filter(i => catalogEntry(i.id) !== null)
+            // Before the item that follows the current model: it takes the place (and the
+            // windows) of the first per-service one, which then hides (the user can show it).
+            let list = JSON.parse(raw)
+            const old = list.find(i => i.id === "claude") || list.find(i => i.id === "codex")
+            if (old && !list.some(i => i.id === "plan")) {
+                list.splice(list.indexOf(old), 0, { id: "plan", visible: old.visible, fiveHour: old.fiveHour, weekly: old.weekly })
+                for (const i of list) if (i.id === "claude" || i.id === "codex") i.visible = false
+            }
+            const saved = list.filter(i => catalogEntry(i.id) !== null)
             // Items added to the catalog later appear hidden at the end.
             for (const c of statusCatalog)
                 if (!saved.some(i => i.id === c.id)) saved.push({ id: c.id, visible: false })
