@@ -32,8 +32,11 @@ public:
     // counted), and every TodoWrite Claude Code ran.
     static TodoList replay(const QList<QJsonArray> &messages);
 
-    // The list as the tool answers it to the model.
+    // The list as the tool answers it to the model, with what to do next while steps are open.
     QString summary() const;
+    // For the agent's prompt while steps are open (empty otherwise): the list as it stands and
+    // that it has to be kept current.
+    QString openReminder() const;
     // [{ id, text, status, activeText }] for QML.
     QVariantList toVariant() const;
 

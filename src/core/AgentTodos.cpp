@@ -2,6 +2,7 @@
 
 #include <QSet>
 #include <QVariantMap>
+#include <algorithm>
 
 namespace skyrix {
 
@@ -210,10 +211,33 @@ QString TodoList::summary() const
                                                                       : "[ ]";
         lines << QStringLiteral("%1 %2. %3").arg(QLatin1String(mark)).arg(t.id).arg(t.text);
     }
-    return QStringLiteral("To-do list, %1 of %2 done:\n%3")
-        .arg(done)
-        .arg(m_items.size())
-        .arg(lines.join(QLatin1Char('\n')));
+    QString out = QStringLiteral("To-do list, %1 of %2 done:\n%3")
+                      .arg(done)
+                      .arg(m_items.size())
+                      .arg(lines.join(QLatin1Char('\n')));
+    if (done < m_items.size()) {
+        const bool running = std::any_of(m_items.cbegin(), m_items.cend(), [](const TodoItem &t) {
+            return t.status == QLatin1String("in_progress");
+        });
+        out += running ? QStringLiteral("\nWhen the step in progress is done, check it off and "
+                                        "mark the next one in progress right away.")
+                       : QStringLiteral("\nMark the step you start now as in_progress.");
+    }
+    return out;
+}
+
+QString TodoList::openReminder() const
+{
+    const bool open = std::any_of(m_items.cbegin(), m_items.cend(), [](const TodoItem &t) {
+        return t.status != QLatin1String("completed");
+    });
+    if (!open)
+        return {};
+    return QStringLiteral("Your to-do list from earlier still has open steps (the user sees it "
+                          "beside the chat):\n%1\nBring it up to date first: check off what is "
+                          "already done, mark what you work on now as in progress, and remove "
+                          "steps that no longer apply.")
+        .arg(summary());
 }
 
 QVariantList TodoList::toVariant() const

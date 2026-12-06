@@ -1000,8 +1000,12 @@ QString SessionManager::todoPrompt(const QString &tool)
                "The user follows your work in the to-do list shown beside the chat. Whenever you "
                "start working on a request (changing code, investigating, building, testing), "
                "first write the steps with %1, keep exactly one step in progress and check each "
-               "one off as soon as it is done, adding steps you discover on the way. Skip it only "
-               "for a plain answer or a one-line change.")
+               "one off as soon as it is done, adding steps you discover on the way. Update it "
+               "after every step, not in a batch at the end: when you finish a step, mark it "
+               "completed and the next one in progress before you start that one. Before your "
+               "final answer every step is completed or removed; a step left open makes the "
+               "user think the work is still going. Skip it only for a plain answer or a "
+               "one-line change.")
         .arg(tool);
 }
 
@@ -1637,10 +1641,15 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
                                              ? QStringLiteral("the mcp__skyrix__todo tool")
                                              : QStringLiteral("your to-do tool (TodoWrite, or your "
                                                               "plan tool)"));
-        req.system += QStringLiteral("\n\n") + todos;
+        QString state = todos;
+        // Its list as it stands, every turn: an agent whose context was summarized still
+        // knows which steps it left open.
+        if (const QString open = todoList(sessionId).openReminder(); !open.isEmpty())
+            state += QStringLiteral("\n\n") + open;
+        req.system += QStringLiteral("\n\n") + state;
         if (cliTools)
             req.appendSystem +=
-                (req.appendSystem.isEmpty() ? QString() : QStringLiteral("\n\n")) + todos;
+                (req.appendSystem.isEmpty() ? QString() : QStringLiteral("\n\n")) + state;
     }
     // An official CLI gets the user's rules, Skyrix's hooks and MCP servers, and Skyrix's own
     // tools over the MCP bridge (side chat messages, browser, subagents).

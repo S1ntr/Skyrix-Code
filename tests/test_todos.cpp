@@ -67,9 +67,17 @@ private slots:
         QCOMPARE(l.items().first().status, QStringLiteral("pending"));
         QVERIFY(l.summary().contains("1 of 3 done"));
         QVERIFY(l.summary().contains("[>] 2. Fix the null check"));
+        // While steps are open the answer says what to do next, and the prompt carries the list.
+        QVERIFY(l.summary().contains("mark the next one in progress"));
+        QVERIFY(l.openReminder().contains("[>] 2. Fix the null check"));
         // set starts over.
         QVERIFY(l.apply(set({"Only step"})).isEmpty());
         QCOMPARE(texts(l), QStringList({"1:Only step:pending"}));
+        QVERIFY(l.summary().contains("Mark the step you start now as in_progress"));
+        // All done: nothing more to remind of.
+        QVERIFY(l.apply({{"action", "update"}, {"id", 1}, {"status", "completed"}}).isEmpty());
+        QVERIFY(!l.summary().contains("in_progress"));
+        QVERIFY(l.openReminder().isEmpty());
     }
 
     void errorsLeaveTheListAlone()
