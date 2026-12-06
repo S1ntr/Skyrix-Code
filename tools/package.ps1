@@ -1,10 +1,12 @@
 # Builds the Windows installer: a Release build, its Qt files (windeployqt), then Inno Setup.
-# Output: build\release\SkyrixCode-<version>-setup.exe (unsigned by choice).
+# Output: build\installer\SkyrixCode-<version>-setup.exe (unsigned by choice).
 # Usage: powershell -File tools\package.ps1 [-Jobs 4] [-SkipBuild]
 param([int]$Jobs = 4, [switch]$SkipBuild)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$build = Join-Path $root "build\release"
+# Not build\release: rc.exe (Windows SDK) fails on a resource line of one exact length, which
+# the Vulkan shader tool's manifest path hits from this checkout ("missing '=' in EXSTYLE").
+$build = Join-Path $root "build\installer"
 $deploy = Join-Path $build "deploy"
 
 # The version is the project's (CMakeLists.txt: project(SkyrixCode VERSION x.y.z)).

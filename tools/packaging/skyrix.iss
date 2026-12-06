@@ -9,7 +9,7 @@
   #define SourceDir "..\..\build\release\deploy"
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\..\build\release"
+  #define OutputDir "..\..\build\installer"
 #endif
 
 [Setup]
