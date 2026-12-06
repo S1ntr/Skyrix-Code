@@ -545,6 +545,23 @@ private:
     ToolJob *agentJob(const QString &sessionId, const QString &callId, const QJsonObject &input);
     void agentProgress(const QString &childId, const QString &line);
     void agentTurnEnded(const QString &childId);
+    // Reports of background subagents on their way to the main agent: never through the
+    // user's queue. A waiting `agent_control wait` takes them at once; otherwise they come
+    // with the main agent's next tool results, with the result of a Skyrix tool Claude Code
+    // calls, or as a message right when its turn ends (before the user's queue).
+    class ReportWaitJob;
+    struct AgentReport {
+        QString childId;
+        QString text;
+    };
+    QHash<QString, QList<AgentReport>> m_agentReports;              // by main session id
+    QHash<QString, QList<QPointer<ReportWaitJob>>> m_reportWaiters; // by main session id
+    ToolJob *waitForAgents(const QString &parentId, const QJsonObject &input, QObject *parent);
+    void handOverReports(const QString &parentId); // to waiters, or a new turn when idle
+    QStringList takeAgentReports(const QString &parentId, const QString &childId = {});
+    void deliverAgentReports(const QString &parentId); // as a message, when idle
+    // Each report as a text block for the model ("skyrix_relay": "agent"), and its row.
+    QJsonArray reportBlocks(const QString &sessionId, const QStringList &reports);
     void stopAgentsOf(const QString &parentId);
     void runEnded(const QString &sessionId);        // a run was removed: a subagent's ends its job
     QString approvalSession() const;                // the session whose approval the card shows

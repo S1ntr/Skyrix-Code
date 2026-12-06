@@ -5,6 +5,9 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 
+#include <functional>
+#include <optional>
+
 // Minimal HTTP/1.1 server for transport tests: serves queued canned responses
 // in order and records each request. Never touches the network beyond loopback.
 class FakeHttpServer : public QObject {
@@ -31,13 +34,21 @@ public:
                     buf->append(s->readAll());
                     tryServe(s, *buf);
                 });
-                connect(s, &QTcpSocket::disconnected, s, [s, buf] { delete buf; s->deleteLater(); });
+                connect(s, &QTcpSocket::disconnected, s, [s, buf] {
+                    delete buf;
+                    s->deleteLater();
+                });
             }
         });
     }
 
-    QString baseUrl() const { return QStringLiteral("http://127.0.0.1:%1").arg(m_server.serverPort()); }
+    QString baseUrl() const
+    {
+        return QStringLiteral("http://127.0.0.1:%1").arg(m_server.serverPort());
+    }
     void enqueue(Response r) { m_queue.append(std::move(r)); }
+    // Answers by what was asked (requests that race each other); empty: the queue's next.
+    std::function<std::optional<Response>(const Request &)> route;
     const QList<Request> &requests() const { return m_requests; }
 
 private:
@@ -69,7 +80,10 @@ private:
         buf.clear();
         m_requests.append(r);
 
-        const Response resp = m_queue.isEmpty() ? Response{404, {}, "{}"} : m_queue.takeFirst();
+        std::optional<Response> routed = route ? route(r) : std::nullopt;
+        const Response resp = routed              ? *routed
+                              : m_queue.isEmpty() ? Response{404, {}, "{}"}
+                                                  : m_queue.takeFirst();
         QByteArray out = "HTTP/1.1 " + QByteArray::number(resp.status) + " X\r\n";
         for (const auto &h : resp.headers)
             out += h.first + ": " + h.second + "\r\n";
@@ -79,7 +93,8 @@ private:
             s->write(out);
             return;
         }
-        out += "Content-Length: " + QByteArray::number(resp.body.size()) + "\r\nConnection: close\r\n\r\n";
+        out += "Content-Length: " + QByteArray::number(resp.body.size()) +
+               "\r\nConnection: close\r\n\r\n";
         out += resp.body;
         s->write(out);
         s->disconnectFromHost();

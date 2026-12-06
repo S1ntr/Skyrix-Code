@@ -94,7 +94,7 @@ Flickable {
                                : kind === "error" ? errorBox
                                : kind === "changes" ? changesCard
                                : kind === "compact" ? compactRow
-                               : kind === "relay" ? relayMsg
+                               : kind === "relay" ? (icon === "agent" ? reportMsg : relayMsg)
                                : noticeRow
             }
         }
@@ -339,20 +339,24 @@ Flickable {
     // Output of a call / text of a thought, opened below its row, on the thread.
     component WorkDetail: Rectangle {
         id: detail
-        property alias text: detailText.text
+        property string text
         property bool code: true
+        property bool markdown: false // a subagent's finished report: headings, bold, lists
+        readonly property real bodyHeight: markdown ? detailMd.implicitHeight : detailText.implicitHeight
         radius: Theme.radiusSm
         color: code ? Theme.codeBg : "transparent"
-        height: Math.min(detailText.implicitHeight + (code ? 2 * Theme.spaceSm : 0), 280)
+        height: Math.min(bodyHeight + (code ? 2 * Theme.spaceSm : 0), 280)
         Flickable {
             anchors.fill: parent
             anchors.margins: parent.code ? Theme.spaceSm : 0
-            contentHeight: detailText.implicitHeight
+            contentHeight: detail.bodyHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             SxLabel {
                 id: detailText
+                visible: !detail.markdown
                 width: parent.width
+                text: detail.markdown ? "" : detail.text
                 textFormat: Text.PlainText
                 mono: detail.code
                 font.pixelSize: detail.code ? Theme.fontSizeSm : Theme.fontSizeMd
@@ -361,6 +365,14 @@ Flickable {
                 lineHeight: detail.code ? 1.0 : 1.45
                 muted: !detail.code
                 secondary: detail.code
+            }
+            MarkdownView {
+                id: detailMd
+                visible: detail.markdown
+                width: parent.width
+                markdown: detail.markdown ? detail.text : ""
+                fontSize: Theme.fontSizeMd
+                textColor: Theme.textSecondary
             }
         }
     }
@@ -599,6 +611,7 @@ Flickable {
                     id: out
                     visible: t.open && t.hasOutput
                     code: !(t.d && t.d.icon === "bot") // a subagent's report is prose
+                    markdown: !code && !t.live // its steps while it works, then the report
                     x: Theme.sizeControlSm + Theme.spaceXs
                     y: head.height + Theme.spaceXs
                     width: parent.width - x
@@ -667,6 +680,99 @@ Flickable {
                 text: parent.d ? parent.d.text : ""
                 muted: true
                 font.pixelSize: Theme.fontSizeSm
+            }
+        }
+    }
+
+    // A background subagent's report as the main agent got it: one quiet line (who, the
+    // task, how it ended); the report opens below as Markdown.
+    Component {
+        id: reportMsg
+        Column {
+            id: rp
+            readonly property var d: parent
+            // "Subagent a1 (explore, "Task") finished:" and the report, as the model reads it.
+            readonly property var parts: {
+                const t = rp.d ? rp.d.text : ""
+                const m = /^Subagent (\S+) \((.+?), "(.*)"\) (\w+):\n\n([\s\S]*)$/.exec(t)
+                return m ? { handle: m[1], agent: m[2], title: m[3], state: m[4], body: m[5] }
+                         : { handle: "", agent: "", title: qsTr("Subagent report"), state: "", body: t }
+            }
+            readonly property bool good: parts.state === "finished" || parts.state === ""
+            property bool open: false
+            spacing: Theme.spaceXs
+            MouseArea {
+                id: rpHead
+                width: parent.width
+                height: Theme.sizeControlMd
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: rp.open = !rp.open
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Theme.radiusSm
+                    color: rpHead.containsMouse ? Theme.bgHover : "transparent"
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.spaceXs
+                    anchors.rightMargin: Theme.spaceSm
+                    spacing: Theme.spaceSm
+                    SxIcon {
+                        Layout.alignment: Qt.AlignVCenter
+                        name: rp.good ? "bot" : "x"
+                        size: Theme.sizeIconSm
+                        color: rp.good ? Theme.textMuted : Theme.danger
+                    }
+                    SxLabel {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: rp.good ? qsTr("Report") : rp.parts.state === "stopped" ? qsTr("Stopped") : qsTr("Ended early")
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.fontSizeSm
+                        font.weight: Theme.fontWeightMedium
+                    }
+                    SxLabel {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.fillWidth: true
+                        text: rp.parts.title
+                        color: Theme.textPrimary
+                        font.pixelSize: Theme.fontSizeSm
+                        elide: Text.ElideRight
+                    }
+                    SxLabel {
+                        Layout.alignment: Qt.AlignVCenter
+                        visible: rp.parts.handle.length > 0
+                        text: rp.parts.handle + " · " + rp.parts.agent
+                        muted: true
+                        font.pixelSize: Theme.fontSizeSm
+                    }
+                    SxIcon {
+                        Layout.alignment: Qt.AlignVCenter
+                        name: rp.open ? "chevron-down" : "chevron-right"
+                        size: Theme.sizeIconSm
+                        color: Theme.textMuted
+                    }
+                }
+            }
+            Item {
+                visible: rp.open
+                width: parent.width
+                height: rpBody.implicitHeight + Theme.spaceSm
+                Rectangle {
+                    x: Math.floor(Theme.spaceXs + Theme.sizeIconSm / 2)
+                    width: 1
+                    height: parent.height - Theme.spaceSm
+                    color: Theme.borderStrong
+                }
+                MarkdownView {
+                    id: rpBody
+                    x: Theme.spaceXs + Theme.sizeIconSm + Theme.spaceSm
+                    width: parent.width - x
+                    markdown: rp.open ? rp.parts.body : ""
+                    compact: true
+                    fontSize: Theme.fontSizeMd
+                    textColor: Theme.textSecondary
+                }
             }
         }
     }

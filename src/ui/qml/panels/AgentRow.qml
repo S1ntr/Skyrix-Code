@@ -135,18 +135,17 @@ ColumnLayout {
             }
         }
     }
-    // Its report, as it came back to the main agent.
-    SxLabel {
+    // Its report, as it came back to the main agent: Markdown (headings, bold, lists, code).
+    MarkdownView {
         visible: root.open
         Layout.fillWidth: true
         Layout.leftMargin: Theme.spaceXs + Theme.sizeIconSm + Theme.spaceSm
+        Layout.rightMargin: Theme.spaceXs
         Layout.bottomMargin: Theme.spaceSm
-        text: root.agent.report || ""
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        elide: Text.ElideNone
-        secondary: true
-        font.pixelSize: Theme.fontSizeSm
-        lineHeight: 1.4
+        markdown: root.open ? (root.agent.report || "") : ""
+        fontSize: Theme.fontSizeSm
+        textColor: Theme.textSecondary
+        spacing: Theme.spaceSm
+        compact: true
     }
 }

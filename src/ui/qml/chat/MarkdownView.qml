@@ -11,6 +11,8 @@ Column {
     property var blocks: parsedBlocks
     property real fontSize: Theme.fontSizeLg
     property color textColor: Theme.textPrimary
+    // Narrow places (a panel, a report): headings only a step above the text.
+    property bool compact: false
 
     readonly property var inlineStyle: ({
         codeFg: "" + Theme.textPrimary,
@@ -89,7 +91,9 @@ Column {
                 width: parent.width
                 y: parent.b.level <= 2 ? Theme.spaceXs : 0
                 html: parent.b.html || ""
-                font.pixelSize: parent.b.level === 1 ? Theme.fontSize2xl : parent.b.level === 2 ? Theme.fontSizeXl + 1 : parent.b.level === 3 ? Theme.fontSizeXl - 1 : root.fontSize
+                font.pixelSize: root.compact
+                                ? (parent.b.level === 1 ? root.fontSize + 3 : parent.b.level === 2 ? root.fontSize + 2 : parent.b.level === 3 ? root.fontSize + 1 : root.fontSize)
+                                : parent.b.level === 1 ? Theme.fontSize2xl : parent.b.level === 2 ? Theme.fontSizeXl + 1 : parent.b.level === 3 ? Theme.fontSizeXl - 1 : root.fontSize
                 font.weight: Theme.fontWeightSemibold
             }
         }

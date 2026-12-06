@@ -159,9 +159,17 @@ void SessionManager::startHostTool(const QString &sessionId, const QString &name
             ? agentJob(sessionId,
                        QStringLiteral("host-") + QUuid::createUuid().toString(QUuid::Id128), input)
             : tool->start(input, it->ctx, this);
-    connect(job, &ToolJob::finished, this, [job, reply](const ToolResult &r) {
+    connect(job, &ToolJob::finished, this, [this, sessionId, job, reply](const ToolResult &r) {
         job->deleteLater();
-        reply(r.content.isEmpty() ? tr("(no output)") : r.content, r.isError);
+        QString text = r.content.isEmpty() ? tr("(no output)") : r.content;
+        // Reports of background subagents that ended meanwhile come with the result: the
+        // CLI's turn takes no message until it ends.
+        if (m_runs.contains(sessionId))
+            if (const QStringList reports = takeAgentReports(sessionId); !reports.isEmpty()) {
+                reportBlocks(sessionId, reports); // their rows
+                text += QStringLiteral("\n\n") + reports.join(QStringLiteral("\n\n---\n\n"));
+            }
+        reply(text, r.isError);
     });
 }
 

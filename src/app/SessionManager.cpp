@@ -425,6 +425,8 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
         }
         if (m.role == QLatin1String("user")) {
             QStringList parts;
+            QStringList reports; // of subagents, each its own row
+            bool results = false;
             for (const auto &b : m.content) {
                 const QJsonObject o = b.toObject();
                 const QString type = o.value("type").toString();
@@ -432,8 +434,13 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                     if (o.contains("skyrix_mention") || o.contains("skyrix_skill") ||
                         o.contains("skyrix_hook"))
                         continue; // attached file: shown as a chip under the message
+                    if (o.value("skyrix_relay").toString() == QLatin1String("agent")) {
+                        reports << o.value("text").toString();
+                        continue;
+                    }
                     parts << o.value("text").toString();
                 } else if (type == QLatin1String("tool_result")) {
+                    results = true;
                     const int row = toolRows.value(o.value("tool_use_id").toString(), -1);
                     if (row < 0)
                         continue;
@@ -451,6 +458,21 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 }
             }
             const QString chips = mentionChips(m.content);
+            if (!reports.isEmpty()) {
+                // With tool results: they came during the turn; alone: they started one.
+                if (!results && parts.isEmpty() && chips.isEmpty()) {
+                    closeTurn();
+                    turn = m.seq;
+                }
+                for (const QString &r : reports) {
+                    TranscriptModel::Item a{QStringLiteral("relay"), r};
+                    a.icon = QStringLiteral("agent");
+                    a.title = QString::number(m.seq);
+                    items.append(a);
+                }
+                if (parts.isEmpty() && chips.isEmpty())
+                    continue;
+            }
             const QString relay =
                 m.content.isEmpty() ? QString()
                                     : m.content.first().toObject().value("skyrix_relay").toString();
@@ -1208,12 +1230,22 @@ bool SessionManager::deliverNow(const QString &sessionId, const QString &typed,
         first.insert("skyrix_relay", relayFrom);
         m.content[0] = first;
     }
+    // Reports still waiting (the last turn was stopped): before the message, in its turn.
+    if (const QStringList reports = takeAgentReports(sessionId); !reports.isEmpty()) {
+        MessageRecord r;
+        r.sessionId = sessionId;
+        r.role = QStringLiteral("user");
+        r.content = reportBlocks(sessionId, reports);
+        m_store.appendMessage(r);
+    }
     if (!m_store.appendMessage(m))
         return false;
     TranscriptModel::Item item{
         relayFrom.isEmpty() ? QStringLiteral("user") : QStringLiteral("relay"), text};
     item.icon = relayFrom;
-    if (!relayFrom.isEmpty()) // the heading line is for the model; the row says who wrote
+    // The heading line is for the model; the row says who wrote. A subagent's row shows
+    // its heading itself.
+    if (!relayFrom.isEmpty() && relayFrom != QLatin1String("agent"))
         item.text = text.mid(text.indexOf(QLatin1String("\n\n")) + 2);
     item.meta = mentionChips(m.content);
     item.title = QString::number(m.seq);
@@ -1939,6 +1971,10 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
                      }
                  });
 
+    // Reports of subagents that ended during the turn: the main agent gets them right
+    // away, before the user's queue (which follows once that turn is done).
+    if (ok && m_agentReports.contains(sessionId))
+        QTimer::singleShot(0, this, [this, sessionId] { deliverAgentReports(sessionId); });
     // A completed turn hands over to the next queued message; a stopped or failed
     // one pauses the queue until the user acts.
     if (ok && !m_queues.value(sessionId).isEmpty())
@@ -2236,6 +2272,11 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
             }
         }
     }
+    // Reports of background subagents that ended meanwhile: with the results, so the model
+    // has them at its very next step.
+    if (!interrupted && !run.results.isEmpty())
+        for (const auto &b : reportBlocks(sessionId, takeAgentReports(sessionId)))
+            run.results.append(b);
     if (!run.results.isEmpty()) {
         MessageRecord m;
         m.sessionId = sessionId;
@@ -3116,7 +3157,17 @@ void SessionManager::seedDemo()
                         {"tool_use_id", "a2"},
                         {"content", QStringLiteral("ResizePseudoConsole is synchronous; output "
                                                    "written before it returns uses the old size.")},
-                        {"skyrix_meta", "3 tool calls · 21 s"}}});
+                        {"skyrix_meta", "3 tool calls · 21 s"}},
+            // A subagent in the background ended meanwhile: its report came with the results.
+            QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QStringLiteral(
+                     "Subagent a3 (reviewer, \"Review the resize patch\") finished:\n\n"
+                     "## Review\n\n**Safe to merge** after one fix:\n\n"
+                     "- `Pty::resize` runs before the first read: guard it with `m_started`.\n"
+                     "- The test covers one size only; add a shrink case.")},
+                {"skyrix_relay", "agent"}}});
     // Calls an official CLI ran itself (Claude Code), with thinking between them.
     auto cliCall = [](const char *name, const QJsonObject &input, const char *result,
                       bool error = false) {
@@ -3306,8 +3357,9 @@ void SessionManager::seedDemo()
             m_agentRuns.insert(QString::fromLatin1(id), a);
         };
         demoAgent("demo-a1", "a1", "explore", "Find every PTY resize caller", "done", "",
-                  "Two callers: TerminalView::geometryChange (src/ui/TerminalView.cpp:212) and "
-                  "TerminalPanel's font change (src/ui/qml/panels/TerminalPanel.qml:88).",
+                  "## Callers\n\n**Two** places resize the PTY:\n\n"
+                  "- `TerminalView::geometryChange` (src/ui/TerminalView.cpp:212)\n"
+                  "- TerminalPanel's font change (src/ui/qml/panels/TerminalPanel.qml:88)",
                   "6 tool calls · 14 s");
         demoAgent("demo-a2", "a2", "general-purpose", "Write the resize regression test", "running",
                   "Edited tests/test_pty_resize.cpp", "", "");

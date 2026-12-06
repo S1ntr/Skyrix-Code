@@ -952,6 +952,103 @@ private slots:
         QVERIFY(!sm.agentAction(a["id"].toString(), "stop"));
     }
 
+    // A subagent's first request (its task alone) gets `reply`; the main agent's go in order.
+    static void routeSubagent(FakeHttpServer &server, const FakeHttpServer::Response &reply)
+    {
+        server.route =
+            [reply](const FakeHttpServer::Request &r) -> std::optional<FakeHttpServer::Response> {
+            const QJsonArray msgs = QJsonDocument::fromJson(r.body).object()["messages"].toArray();
+            if (msgs.size() == 1 && QJsonDocument(msgs).toJson().contains("SUBTASK"))
+                return reply;
+            return std::nullopt;
+        };
+    }
+
+    // A background subagent that ends while the main agent works: its report comes with the
+    // main agent's next tool results (no queue, no extra turn), and stays in the history.
+    void backgroundReportComesWithToolResults()
+    {
+        Env env;
+        routeSubagent(env.server, sse("anthropic_text_turn.sse"));
+        env.server.enqueue(toolTurn("toolu_b", "agent",
+                                    {{"description", "Look around"},
+                                     {"prompt", "SUBTASK: summarise the project."},
+                                     {"background", true}}));
+        env.server.enqueue(toolTurn("toolu_s", "shell", {{"command", "echo hi"}})); // asks
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("look around in the background"));
+        const QString sid = sm.currentSessionId();
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.permissionRequest().isEmpty(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(sm.agents().value(0).toMap()["state"].toString(),
+                                  QStringLiteral("done"), 5000);
+        QVERIFY(sm.queue().isEmpty()); // never the user's queue
+        sm.approve("once");
+        QVERIFY(waitIdle(sm));
+        QTest::qWait(200);                         // no extra turn for the report
+        QCOMPARE(env.server.requests().size(), 4); // main ×3, subagent ×1
+
+        // With the shell's result, in the same message.
+        const QJsonArray sent = lastRequest(env.server)["messages"].toArray();
+        const QJsonArray results = sent.last().toObject()["content"].toArray();
+        QCOMPARE(results[0].toObject()["type"].toString(), QStringLiteral("tool_result"));
+        QCOMPARE(results.last().toObject()["type"].toString(), QStringLiteral("text"));
+        const QString report = results.last().toObject()["text"].toString();
+        QVERIFY2(report.startsWith("Subagent a1 (general-purpose, \"Look around\") finished:") &&
+                     report.endsWith("Hello there."),
+                 qPrintable(report));
+        QVERIFY(!results.last().toObject().contains("skyrix_relay"));
+
+        // Its row in the chat, live and reopened, inside the turn.
+        auto rows = [](QAbstractItemModel *t) {
+            QStringList kinds;
+            for (int r = 0; r < t->rowCount(); ++r) {
+                const QModelIndex i = t->index(r, 0);
+                kinds << t->data(i, TranscriptModel::KindRole).toString() +
+                             (t->data(i, TranscriptModel::IconRole).toString() == "agent"
+                                  ? QStringLiteral(":agent")
+                                  : QString());
+            }
+            return kinds;
+        };
+        QVERIFY(rows(sm.transcript()).contains("relay:agent"));
+        SessionManager again(env.db.connectionName(), &env.registry, &env.stats);
+        again.openSession(sid);
+        const QStringList reopened = rows(again.transcript());
+        QCOMPARE(reopened.count("relay:agent"), 1);
+        QCOMPARE(reopened.count("user"), 1); // the report did not start a turn of its own
+    }
+
+    // agent_control wait: the report is the result the moment the subagent ends.
+    void waitingForASubagentReturnsItsReport()
+    {
+        Env env;
+        routeSubagent(env.server, sse("anthropic_text_turn.sse"));
+        env.server.enqueue(toolTurn("toolu_b", "agent",
+                                    {{"description", "Look around"},
+                                     {"prompt", "SUBTASK: summarise the project."},
+                                     {"background", true}}));
+        env.server.enqueue(toolTurn("toolu_w", "agent_control", {{"action", "wait"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("look around, then wait"));
+        QVERIFY(waitIdle(sm));
+        QTest::qWait(200);
+        QCOMPARE(env.server.requests().size(), 4);
+        QVERIFY(sm.queue().isEmpty());
+        const QJsonArray sent = lastRequest(env.server)["messages"].toArray();
+        const QJsonArray last = sent.last().toObject()["content"].toArray();
+        QCOMPARE(last.size(), 1); // the report is the wait's result, not given twice
+        const QJsonObject result = last[0].toObject();
+        QCOMPARE(result["tool_use_id"].toString(), QStringLiteral("toolu_w"));
+        const QString text = result["content"].toString();
+        QVERIFY2(text.contains("Subagent a1") && text.contains("Hello there."), qPrintable(text));
+    }
+
     void toolLoopRunsAndContinues()
     {
         Env env;

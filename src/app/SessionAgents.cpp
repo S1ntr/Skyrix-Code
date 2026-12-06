@@ -61,8 +61,9 @@ public:
                   QJsonObject{{"type", "boolean"},
                               {"description",
                                "Run it in the background: you get its id at once and keep "
-                               "working; its report arrives as a message when it ends. "
-                               "Manage it with agent_control."}}}}},
+                               "working. Its report reaches you as soon as it ends: with the "
+                               "results of your next tool calls, or as a message if you have "
+                               "ended your turn. agent_control wait waits for it."}}}}},
             {"required", QJsonArray{"description", "prompt"}}};
     }
     // Starting one asks nothing: the subagent's own calls are approved one by one.
@@ -89,7 +90,8 @@ public:
 class AgentControlTool : public ITool {
 public:
     using Run = std::function<ToolResult(const ToolContext &, const QJsonObject &)>;
-    explicit AgentControlTool(Run run) : m_run(std::move(run)) {}
+    using Wait = std::function<ToolJob *(const ToolContext &, const QJsonObject &, QObject *)>;
+    AgentControlTool(Run run, Wait wait) : m_run(std::move(run)), m_wait(std::move(wait)) {}
     QString name() const override { return QStringLiteral("agent_control"); }
     QString description() const override
     {
@@ -97,19 +99,21 @@ public:
             "Manages the subagents you started (ids like a1): list (all, with state), status "
             "(one: state, last step, report), pause (after its current step), resume, stop "
             "(ends it; its report so far comes back), rename (title), message (text: a "
-            "follow-up; a finished agent continues with it and reports again).");
+            "follow-up; a finished agent continues with it and reports again), wait (until "
+            "the one with id, or any of yours in the background, ends: its report is the "
+            "result; use it when you cannot go on without the report).");
     }
     QJsonObject inputSchema() const override
     {
         return {{"type", "object"},
                 {"properties",
-                 QJsonObject{
-                     {"action", QJsonObject{{"type", "string"},
-                                            {"enum", QJsonArray{"list", "status", "pause", "resume",
-                                                                "stop", "rename", "message"}}}},
-                     {"id", QJsonObject{{"type", "string"}}},
-                     {"title", QJsonObject{{"type", "string"}}},
-                     {"text", QJsonObject{{"type", "string"}}}}},
+                 QJsonObject{{"action", QJsonObject{{"type", "string"},
+                                                    {"enum", QJsonArray{"list", "status", "pause",
+                                                                        "resume", "stop", "rename",
+                                                                        "message", "wait"}}}},
+                             {"id", QJsonObject{{"type", "string"}}},
+                             {"title", QJsonObject{{"type", "string"}}},
+                             {"text", QJsonObject{{"type", "string"}}}}},
                 {"required", QJsonArray{"action"}}};
     }
     ToolKind kind() const override { return ToolKind::Read; } // its own subagents only
@@ -122,11 +126,14 @@ public:
     QString icon() const override { return QStringLiteral("bot"); }
     ToolJob *start(const QJsonObject &input, const ToolContext &ctx, QObject *parent) override
     {
+        if (input.value("action").toString() == QLatin1String("wait"))
+            return m_wait(ctx, input, parent);
         return new ImmediateJob(m_run(ctx, input), parent);
     }
 
 private:
     Run m_run;
+    Wait m_wait;
 };
 
 } // namespace
@@ -167,6 +174,30 @@ private:
     bool m_attached = false;
 };
 
+// agent_control wait: done when a subagent hands over its report (or none is left to).
+class SessionManager::ReportWaitJob : public ToolJob {
+public:
+    ReportWaitJob(QString childId, QObject *parent) : ToolJob(parent), childId(std::move(childId))
+    {
+    }
+    const QString childId; // empty: any subagent of the session
+    std::function<void()> onCancel;
+    void complete(const ToolResult &r)
+    {
+        if (std::exchange(m_done, true))
+            return;
+        QTimer::singleShot(0, this, [this, r] { emit finished(r); });
+    }
+    void cancel() override
+    {
+        if (!std::exchange(m_done, true) && onCancel)
+            onCancel();
+    }
+
+private:
+    bool m_done = false;
+};
+
 bool SessionManager::isAgentTool(const QString &name) { return name == QLatin1String(kAgentTool); }
 
 void SessionManager::installAgentTool()
@@ -177,6 +208,9 @@ void SessionManager::installAgentTool()
     m_tools->add(std::make_unique<AgentControlTool>(
         [this](const ToolContext &ctx, const QJsonObject &input) {
             return agentControl(ctx.sessionId, input);
+        },
+        [this](const ToolContext &ctx, const QJsonObject &input, QObject *parent) {
+            return waitForAgents(ctx.sessionId, input, parent);
         }));
 }
 
@@ -485,31 +519,157 @@ void SessionManager::agentTurnEnded(const QString &childId)
         return;
     }
     // Stopped on purpose (by the user, the main agent, or with the main agent): nothing
-    // to hand over, and no new turn for the main agent.
-    if (!run.stoppedBy.isEmpty())
+    // to hand over, and no new turn for the main agent. Only who waits for it hears.
+    if (!run.stoppedBy.isEmpty()) {
+        m_agentReports[run.parentId].append({childId, QString()});
+        handOverReports(run.parentId);
         return;
-    // In the background: the report comes to the main agent as a message, after its
-    // current step (never into a running turn).
-    const QString message =
-        tr("Subagent %1 (%2, \"%3\") %4:")
-            .arg(run.handle, run.def, run.title, finished ? tr("finished") : run.state) +
-        QStringLiteral("\n\n") + text;
-    const QString parentId = run.parentId;
-    if (m_runs.contains(parentId)) {
-        m_queues[parentId].append({newId(), message, {}, QStringLiteral("agent")});
-        saveQueues();
-        if (parentId == m_currentSession)
-            emit queueChanged();
-    } else {
-        QTimer::singleShot(0, this, [this, parentId, message] {
-            if (m_runs.contains(parentId)) {
-                m_queues[parentId].append({newId(), message, {}, QStringLiteral("agent")});
-                saveQueues();
-            } else {
-                deliver(parentId, message, {}, QStringLiteral("agent"));
-            }
-        });
     }
+    // In the background: the report goes to the main agent at once, on its own channel
+    // (the user's queue is the user's). For the model, in English.
+    const QString heading =
+        QStringLiteral("Subagent %1 (%2, \"%3\") %4:")
+            .arg(run.handle, run.def, run.title, finished ? QStringLiteral("finished") : run.state);
+    m_agentReports[run.parentId].append({childId, heading + QStringLiteral("\n\n") + text});
+    handOverReports(run.parentId);
+}
+
+QStringList SessionManager::takeAgentReports(const QString &parentId, const QString &childId)
+{
+    const auto it = m_agentReports.find(parentId);
+    if (it == m_agentReports.end())
+        return {};
+    QStringList out;
+    for (qsizetype i = 0; i < it->size();) {
+        if (childId.isEmpty() || it->at(i).childId == childId) {
+            const AgentReport r = it->takeAt(i);
+            if (!r.text.isEmpty())
+                out << r.text;
+        } else {
+            ++i;
+        }
+    }
+    if (it->isEmpty())
+        m_agentReports.erase(it);
+    return out;
+}
+
+void SessionManager::handOverReports(const QString &parentId)
+{
+    // Who waits for a subagent gets its report (or hears it ended without one).
+    QList<QPointer<ReportWaitJob>> &waiters = m_reportWaiters[parentId];
+    for (qsizetype i = 0; i < waiters.size();) {
+        ReportWaitJob *w = waiters.at(i);
+        if (!w) {
+            waiters.removeAt(i);
+            continue;
+        }
+        bool ended = false; // the awaited one is over, with or without a report
+        for (const AgentReport &r : m_agentReports.value(parentId))
+            if (w->childId.isEmpty() || r.childId == w->childId)
+                ended = true;
+        if (!ended) {
+            ++i;
+            continue;
+        }
+        waiters.removeAt(i);
+        const QStringList reports = takeAgentReports(parentId, w->childId);
+        if (!reports.isEmpty()) {
+            w->complete({reports.join(QStringLiteral("\n\n---\n\n")), false,
+                         tr("%n reports", "", int(reports.size()))});
+        } else {
+            const QString line = w->childId.isEmpty() ? QString() : agentLine(w->childId);
+            w->complete(
+                {tr("Stopped before it reported. %1").arg(line).trimmed(), false, tr("stopped")});
+        }
+    }
+    if (waiters.isEmpty())
+        m_reportWaiters.remove(parentId);
+    // Stops nobody waited for: nothing to tell.
+    if (const auto it = m_agentReports.find(parentId); it != m_agentReports.end()) {
+        it->removeIf([](const AgentReport &r) { return r.text.isEmpty(); });
+        if (it->isEmpty())
+            m_agentReports.erase(it);
+    }
+    if (!m_agentReports.contains(parentId))
+        return;
+    // The main agent is idle: a turn of its own right away. While it works, its next tool
+    // results take them (or the end of its turn).
+    if (!m_runs.contains(parentId))
+        QTimer::singleShot(0, this, [this, parentId] { deliverAgentReports(parentId); });
+}
+
+ToolJob *SessionManager::waitForAgents(const QString &parentId, const QJsonObject &input,
+                                       QObject *parent)
+{
+    const QString id = input.value("id").toString().trimmed();
+    QString child;
+    if (!id.isEmpty()) {
+        child = agentByHandle(parentId, id);
+        if (child.isEmpty())
+            return new ImmediateJob(
+                {tr("No subagent \"%1\" in this session. Use action list.").arg(id), true,
+                 tr("error")},
+                parent);
+    }
+    if (const QStringList ready = takeAgentReports(parentId, child); !ready.isEmpty())
+        return new ImmediateJob({ready.join(QStringLiteral("\n\n---\n\n")), false,
+                                 tr("%n reports", "", int(ready.size()))},
+                                parent);
+    bool running = false;
+    for (auto it = m_agentRuns.cbegin(); it != m_agentRuns.cend(); ++it)
+        if (it->parentId == parentId && (child.isEmpty() || it.key() == child) &&
+            (it->state == QLatin1String("running") || it->state == QLatin1String("paused")))
+            running = true;
+    if (!running) {
+        if (child.isEmpty())
+            return new ImmediateJob({tr("None of your subagents is running."), false, {}}, parent);
+        const AgentRun r = m_agentRuns.value(child);
+        return new ImmediateJob(
+            {agentLine(child) +
+                 (r.report.isEmpty() ? QString() : QStringLiteral("\n\n") + r.report),
+             false, r.state},
+            parent);
+    }
+    auto *job = new ReportWaitJob(child, parent);
+    QPointer<ReportWaitJob> guard(job);
+    job->onCancel = [this, parentId, guard] {
+        if (auto it = m_reportWaiters.find(parentId); it != m_reportWaiters.end())
+            it->removeAll(guard);
+    };
+    m_reportWaiters[parentId].append(job);
+    return job;
+}
+
+QJsonArray SessionManager::reportBlocks(const QString &sessionId, const QStringList &reports)
+{
+    QJsonArray blocks;
+    TranscriptModel *t = transcriptFor(sessionId);
+    for (const QString &r : reports) {
+        blocks.append(QJsonObject{{"type", "text"}, {"text", r}, {"skyrix_relay", "agent"}});
+        TranscriptModel::Item item{QStringLiteral("relay"), r};
+        item.icon = QStringLiteral("agent");
+        t->append(item);
+    }
+    return blocks;
+}
+
+void SessionManager::deliverAgentReports(const QString &parentId)
+{
+    if (m_runs.contains(parentId) || !m_store.session(parentId))
+        return; // busy: its next tool results or the end of its turn take them
+    const QStringList reports = takeAgentReports(parentId);
+    if (reports.isEmpty())
+        return;
+    MessageRecord m;
+    m.sessionId = parentId;
+    m.role = QStringLiteral("user");
+    m.content = reportBlocks(parentId, reports);
+    if (!m_store.appendMessage(m))
+        return;
+    touch(parentId);
+    m_runs[parentId].turnSeq = m.seq; // startTurn keeps it
+    startTurn(parentId);
 }
 
 QString SessionManager::agentByHandle(const QString &parentId, const QString &handle) const
