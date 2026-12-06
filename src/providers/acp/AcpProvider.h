@@ -171,7 +171,7 @@ private:
     AgentSpec m_spec;
     QString m_executable;
     QString m_cwd;
-    QProcess m_process;
+    QProcess *m_process = new QProcess; // no parent: freed by releaseProcess()
     QTimer m_timeout;
     QByteArray m_buffer;
     QJsonObject m_caps;

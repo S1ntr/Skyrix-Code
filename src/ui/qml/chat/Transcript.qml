@@ -6,9 +6,10 @@ import Skyrix
 // Session transcript: user bubbles, assistant Markdown, collapsible thinking,
 // tool rows, errors with Retry, notices. Sticks to the bottom while streaming
 // unless the user scrolls up.
-Flickable {
+// Only the rows in view (and a little around it) exist: opening a long session builds a
+// screenful, not the whole conversation, so switching sessions stays instant.
+ListView {
     id: root
-    property var model: null
     property bool running: false
     property string status: ""
     property bool canRetry: false
@@ -19,11 +20,30 @@ Flickable {
     signal rewound(var message) // {text, attachments}
 
     property bool pinned: true
-    contentHeight: msgs.implicitHeight + 2 * Theme.spaceXl
+    readonly property real chatWidth: Math.min(width - 2 * Theme.spaceXl, Theme.sizeChatMaxWidth)
+    readonly property real rowGap: Theme.spaceMd
+    // Rows the user opened (thinking, output, a report): a row scrolled out of view is
+    // destroyed and comes back with the state it had.
+    property var openRows: ({})
+    function wasOpen(index) { return openRows[index] === true }
+    function remember(index, open) {
+        if (open) openRows[index] = true
+        else delete openRows[index]
+    }
+
     clip: true
     boundsBehavior: Flickable.StopAtBounds
+    currentIndex: -1
+    keyNavigationEnabled: false
+    highlightFollowsCurrentItem: false
 
-    function scrollToEnd() { contentY = Math.max(0, contentHeight - height) }
+    property bool sticking: false
+    function scrollToEnd() {
+        if (sticking) return
+        sticking = true
+        positionViewAtEnd()
+        sticking = false
+    }
     // Lines an edit added and removed, "+12" in green and "−3" in red; "" for other text.
     function diffText(added, removed) {
         let out = []
@@ -39,7 +59,17 @@ Flickable {
     onHeightChanged: if (pinned) scrollToEnd()
     onMovementEnded: pinned = atYEnd
     onFlickEnded: pinned = atYEnd
-    onModelChanged: { pinned = true; Qt.callLater(scrollToEnd) }
+    onModelChanged: { openRows = ({}); pinned = true; scrollToEnd(); appear.restart() }
+    // Another conversation fades in instead of replacing the last one in a single frame.
+    NumberAnimation {
+        id: appear
+        target: root
+        property: "opacity"
+        from: 0
+        to: 1
+        duration: Theme.motionFast
+        easing.type: Easing.OutCubic
+    }
     // A bar to grab and drag; while held it lets go of the end, and sticks again if let go there.
     T.ScrollBar.vertical: SxScrollBar {
         objectName: "transcriptScrollBar"
@@ -55,65 +85,77 @@ Flickable {
         onFinished: root.pinned = root.atYEnd
     }
 
-    Column {
-        id: msgs
-        y: Theme.spaceXl
-        x: (root.width - width) / 2
-        width: Math.min(root.width - 2 * Theme.spaceXl, Theme.sizeChatMaxWidth)
-        spacing: Theme.spaceMd
+    header: Item { width: root.width; height: Theme.spaceXl }
 
-        Repeater {
-            id: rep
-            model: root.model
-            delegate: Loader {
-                required property int index
-                required property string kind
-                required property string text
-                required property bool streaming
-                required property string title
-                required property string meta
-                required property string icon
-                required property string command
-                required property string label
-                required property bool code
-                required property bool failed
-                required property bool joinPrev
-                required property bool joinNext
-                required property bool groupFirst
-                required property bool groupHidden
-                required property bool groupOpen
-                required property string summary
-                required property int added
-                required property int removed
-                required property int groupFailed
-                required property string link
-                readonly property bool isLast: index === rep.count - 1
-                width: msgs.width
-                // A row of a folded run of work; a watched subagent's changes are its session's.
-                visible: !groupHidden && !(root.readOnly && kind === "changes")
-                sourceComponent: kind === "user" ? userMsg
-                               : kind === "assistant" ? agentMsg
-                               : kind === "thinking" ? thinkingMsg
-                               : kind === "tool" ? toolRow
-                               : kind === "error" ? errorBox
-                               : kind === "changes" ? changesCard
-                               : kind === "compact" ? compactRow
-                               : kind === "relay" ? (icon === "agent" ? reportMsg : relayMsg)
-                               : noticeRow
-            }
-        }
-
-        // Live state of the running agent.
+    // Live state of the running agent, then the bottom margin.
+    footer: Item {
+        width: root.width
+        height: (root.running ? root.rowGap + Theme.sizeControlSm : 0) + Theme.spaceXl
         Row {
+            x: (root.width - root.chatWidth) / 2
+            y: root.rowGap
             visible: root.running
             spacing: Theme.spaceSm
             height: Theme.sizeControlSm
             SxSignalDot { running: parent.visible; anchors.verticalCenter: parent.verticalCenter }
             SxLabel {
                 anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, root.chatWidth - x)
                 text: root.status
+                maximumLineCount: 1
                 secondary: true
             }
+        }
+    }
+
+    delegate: Item {
+        id: row
+        required property int index
+        required property string kind
+        required property string text
+        required property bool streaming
+        required property string title
+        required property string meta
+        required property string icon
+        required property string command
+        required property string label
+        required property bool code
+        required property bool failed
+        required property bool joinPrev
+        required property bool joinNext
+        required property bool groupFirst
+        required property bool groupHidden
+        required property bool groupOpen
+        required property string summary
+        required property int added
+        required property int removed
+        required property int groupFailed
+        required property string link
+        readonly property bool isLast: index === root.count - 1
+        // A row of a folded run of work; a watched subagent's changes are its session's.
+        readonly property bool shown: !groupHidden && !(root.readOnly && kind === "changes")
+        // The gap above, as between the children of a column (a hidden row takes none).
+        readonly property real gap: index > 0 ? root.rowGap : 0
+        x: (root.width - width) / 2
+        width: root.chatWidth
+        height: shown ? gap + body.height : 0
+        visible: shown
+        Loader {
+            id: body
+            // The row's data for the loaded item (`parent.row`).
+            readonly property var row: row
+            y: row.gap
+            width: parent.width
+            active: row.shown // a folded row costs nothing until its run opens
+            sourceComponent: row.kind === "user" ? userMsg
+                           : row.kind === "assistant" ? agentMsg
+                           : row.kind === "thinking" ? thinkingMsg
+                           : row.kind === "tool" ? toolRow
+                           : row.kind === "error" ? errorBox
+                           : row.kind === "changes" ? changesCard
+                           : row.kind === "compact" ? compactRow
+                           : row.kind === "relay" ? (row.icon === "agent" ? reportMsg : relayMsg)
+                           : noticeRow
         }
     }
 
@@ -121,7 +163,7 @@ Flickable {
         id: userMsg
         Item {
             id: u
-            readonly property var d: parent
+            readonly property var d: parent ? parent.row : null
             // Attached @mentions: "path<TAB>lines<TAB>kind<TAB>note" per line.
             // Attached pictures and files: "path<TAB><TAB>image|attachment<TAB><TAB>name".
             readonly property var all: u.d && u.d.meta.length > 0
@@ -282,13 +324,13 @@ Flickable {
 
     Component {
         id: changesCard
-        ChangesCard { turnSeq: parent ? Number(parent.title) : 0 }
+        ChangesCard { turnSeq: parent && parent.row ? Number(parent.row.title) : 0 }
     }
 
     Component {
         id: agentMsg
         MarkdownView {
-            markdown: parent ? parent.text : ""
+            markdown: parent && parent.row ? parent.row.text : ""
         }
     }
 
@@ -440,17 +482,19 @@ Flickable {
         id: thinkingMsg
         Item {
             id: th
-            readonly property var d: parent
+            readonly property var d: parent ? parent.row : null
             readonly property bool live: d ? d.streaming : false
             readonly property bool hasText: d ? d.text.length > 0 : false
             property bool open: false
+            Component.onCompleted: if (th.d) th.open = root.wasOpen(th.d.index)
+            onOpenChanged: if (th.d) root.remember(th.d.index, th.open)
             readonly property real bodyHeight: thHead.height + (open && hasText ? thDetail.height + Theme.spaceXs : 0)
             readonly property bool hasHead: d ? d.groupFirst : false
             readonly property bool collapsed: hasHead && !d.groupOpen
             readonly property real headH: hasHead ? Theme.sizeControlMd : 0
             readonly property real fullHeight: headH + (collapsed ? 0 : bodyHeight)
             // Joined to the next row of work: no gap, the thread runs on.
-            implicitHeight: fullHeight - (d && d.joinNext && !collapsed ? msgs.spacing : 0)
+            implicitHeight: fullHeight - (d && d.joinNext && !collapsed ? root.rowGap : 0)
 
             // Folded run: its summary on top, the rows below it while open.
             RunHead { d: th.d; visible: th.hasHead; width: parent.width }
@@ -515,7 +559,7 @@ Flickable {
         // says something (+12 −3, 184 lines, exit 1); click opens its output.
         Item {
             id: t
-            readonly property var d: parent
+            readonly property var d: parent ? parent.row : null
             readonly property bool live: d ? d.streaming : false
             readonly property bool hasOutput: d ? d.text.length > 0 : false
             readonly property bool failed: d ? d.failed || (d.meta.indexOf("exit ") === 0 && d.meta !== "exit 0") : false
@@ -523,12 +567,14 @@ Flickable {
             readonly property string status: d && d.meta !== "done" && d.meta !== "exit 0" ? d.meta : ""
             readonly property bool sentence: d ? d.label.length === 0 : false
             property bool open: false
+            Component.onCompleted: if (t.d) t.open = root.wasOpen(t.d.index)
+            onOpenChanged: if (t.d) root.remember(t.d.index, t.open)
             readonly property real bodyHeight: head.height + (open && hasOutput ? out.height + Theme.spaceXs : 0)
             readonly property bool hasHead: d ? d.groupFirst : false
             readonly property bool collapsed: hasHead && !d.groupOpen
             readonly property real headH: hasHead ? Theme.sizeControlMd : 0
             readonly property real fullHeight: headH + (collapsed ? 0 : bodyHeight)
-            implicitHeight: fullHeight - (d && d.joinNext && !collapsed ? msgs.spacing : 0)
+            implicitHeight: fullHeight - (d && d.joinNext && !collapsed ? root.rowGap : 0)
 
             // Folded run: its summary on top, the rows below it while open.
             RunHead { d: t.d; visible: t.hasHead; width: parent.width }
@@ -641,7 +687,7 @@ Flickable {
         id: errorBox
         Rectangle {
             id: e
-            readonly property var d: parent
+            readonly property var d: parent ? parent.row : null
             readonly property bool canRetry: d ? d.isLast && root.canRetry : false
             implicitHeight: row.implicitHeight + 2 * Theme.spaceMd
             radius: Theme.radiusMd
@@ -689,14 +735,60 @@ Flickable {
     Component {
         id: noticeRow
         Item {
-            readonly property var d: parent
+            id: nr
+            readonly property var d: parent ? parent.row : null
+            readonly property string full: nr.d ? nr.d.text : ""
+            // A background task that ended: its icon, what happened, the task in one line.
+            readonly property bool task: nr.d ? nr.d.icon === "background" : false
+            readonly property bool failed: nr.d ? nr.d.failed : false
             implicitHeight: Theme.sizeControlSm
-            SxLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                text: parent.d ? parent.d.text : ""
-                muted: true
-                font.pixelSize: Theme.fontSizeSm
+            // Always one line in its row height: a longer notice is cut and shown whole on hover.
+            // A task's icon sits in the column of the work thread's nodes, its text where a
+            // tool row's starts.
+            Item {
+                visible: nr.task
+                width: Theme.sizeControlSm
+                height: parent.height
+                SxIcon {
+                    anchors.centerIn: parent
+                    name: nr.failed ? "alert" : "activity"
+                    size: Theme.sizeIconSm
+                    color: nr.failed ? Theme.danger : Theme.textMuted
+                }
             }
+            Row {
+                id: noticeLine
+                x: nr.task ? Theme.sizeControlSm + Theme.spaceXs : 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: nr.width - x
+                spacing: Theme.spaceSm
+                SxLabel {
+                    id: noticeLabel
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, noticeLine.width)
+                    text: nr.task ? nr.d.title : nr.full.split("\n")[0]
+                    maximumLineCount: 1
+                    color: nr.task ? (nr.failed ? Theme.danger : Theme.textSecondary) : Theme.textMuted
+                    font.pixelSize: Theme.fontSizeSm
+                }
+                SxLabel {
+                    id: noticeTask
+                    visible: nr.task && text.length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(0, Math.min(implicitWidth, noticeLine.width - x))
+                    text: nr.task ? nr.d.meta : ""
+                    maximumLineCount: 1
+                    mono: true
+                    muted: true
+                    font.pixelSize: Theme.fontSizeSm
+                    elide: Text.ElideMiddle
+                }
+            }
+            HoverHandler {
+                id: noticeHover
+                enabled: noticeLabel.truncated || noticeTask.truncated || nr.full.includes("\n")
+            }
+            SxToolTip { visible: noticeHover.hovered; text: nr.full.length > 600 ? nr.full.slice(0, 600) + "…" : nr.full }
         }
     }
 
@@ -706,7 +798,7 @@ Flickable {
         id: reportMsg
         Column {
             id: rp
-            readonly property var d: parent
+            readonly property var d: parent ? parent.row : null
             // "Subagent a1 (explore, "Task") finished:" and the report, as the model reads it.
             readonly property var parts: {
                 const t = rp.d ? rp.d.text : ""
@@ -716,6 +808,8 @@ Flickable {
             }
             readonly property bool good: parts.state === "finished" || parts.state === ""
             property bool open: false
+            Component.onCompleted: if (rp.d) rp.open = root.wasOpen(rp.d.index)
+            onOpenChanged: if (rp.d) root.remember(rp.d.index, rp.open)
             spacing: Theme.spaceXs
             MouseArea {
                 id: rpHead
@@ -799,7 +893,7 @@ Flickable {
         id: relayMsg
         Item {
             id: rl
-            readonly property var d: parent
+            readonly property var d: parent ? parent.row : null
             implicitHeight: rlBody.implicitHeight + 2 * Theme.spaceXs
             Rectangle {
                 width: 2
@@ -844,8 +938,10 @@ Flickable {
         id: compactRow
         Column {
             id: cp
-            readonly property var d: parent
+            readonly property var d: parent ? parent.row : null
             property bool open: false
+            Component.onCompleted: if (cp.d) cp.open = root.wasOpen(cp.d.index)
+            onOpenChanged: if (cp.d) root.remember(cp.d.index, cp.open)
             spacing: Theme.spaceSm
             // Dev hook (--open session:s-tokens:compact): the summary open.
             Connections {

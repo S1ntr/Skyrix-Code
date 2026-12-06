@@ -45,7 +45,7 @@ private:
     void done(bool ok);
 
     AccountRef m_account;
-    QProcess m_process;
+    QProcess *m_process = new QProcess; // no parent: freed by releaseProcess()
     QTimer m_timeout;
     QByteArray m_buffer;
     AccountInfo m_info;
@@ -80,7 +80,7 @@ private:
 
     AccountRef m_account;
     QStringList m_args;
-    QProcess m_process;
+    QProcess *m_process = new QProcess; // no parent: freed by releaseProcess()
     QTimer m_timeout;
     QByteArray m_buffer;
     bool m_done = false;

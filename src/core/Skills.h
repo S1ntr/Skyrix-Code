@@ -66,7 +66,8 @@ public:
     // Claude Code plugin with the usable skills (for `claude --plugin-dir`): writes
     // `<pluginDir>/.claude-plugin/plugin.json` and copies the skills to `<pluginDir>/skills`.
     // Skills of the project's own .claude/skills are left out (Claude Code reads them).
-    // Returns false when nothing could be written.
+    // Returns false when nothing could be written. Rewrites the folder only when the skills
+    // changed.
     bool writePlugin(const QString &projectRoot, const QString &pluginDir) const;
     // Copies Skyrix's skills into `skillsDir` (one folder per skill, each marked as Skyrix's):
     // folders Skyrix put there before are replaced, others are left alone. For CLIs that read
@@ -89,6 +90,9 @@ private:
     QString m_userDir;
     QString m_builtinDir;
     QSet<QString> m_disabled;
+    // What each plugin folder last got (its skills' files, sizes and times): unchanged
+    // skills are not copied again on every turn.
+    mutable QHash<QString, QString> m_written;
 };
 
 } // namespace skyrix

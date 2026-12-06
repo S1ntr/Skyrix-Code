@@ -24,4 +24,9 @@ private:
 #endif
 };
 
+// Lets go of a process without waiting for it: a process still running is killed after
+// `graceMs` and freed once it has ended, so no caller (the UI thread) ever blocks on it.
+// Takes ownership; `process` must have no parent.
+void releaseProcess(QProcess *process, int graceMs = 0);
+
 } // namespace skyrix

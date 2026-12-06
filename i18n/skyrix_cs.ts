@@ -6638,12 +6638,12 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <translation>Spuštěno na pozadí: %1</translation>
     </message>
     <message>
-        <source>Background task did not finish: %1</source>
-        <translation>Úloha na pozadí nedoběhla: %1</translation>
+        <source>Background task did not finish</source>
+        <translation>Úloha na pozadí nedoběhla</translation>
     </message>
     <message>
-        <source>Background task finished: %1</source>
-        <translation>Úloha na pozadí doběhla: %1</translation>
+        <source>Background task finished</source>
+        <translation>Úloha na pozadí doběhla</translation>
     </message>
 </context>
 <context>

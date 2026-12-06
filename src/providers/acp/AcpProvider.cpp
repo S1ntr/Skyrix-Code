@@ -1,5 +1,6 @@
 #include "providers/acp/AcpProvider.h"
 
+#include "platform/ProcessTree.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -709,32 +710,28 @@ InfoRequest::InfoRequest(AgentSpec spec, QString executable, QProcessEnvironment
     : QObject(parent), m_spec(std::move(spec)), m_executable(std::move(executable)),
       m_cwd(std::move(cwd))
 {
-    m_process.setProcessEnvironment(env);
-    m_process.setWorkingDirectory(m_cwd);
+    m_process->setProcessEnvironment(env);
+    m_process->setWorkingDirectory(m_cwd);
     m_timeout.setSingleShot(true);
     m_timeout.setInterval(45000);
     connect(&m_timeout, &QTimer::timeout, this, [this] { done(false, tr("No answer in time.")); });
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, &InfoRequest::onReadyRead);
-    connect(&m_process, &QProcess::finished, this, [this] { done(!m_models.isEmpty()); });
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    connect(m_process, &QProcess::readyReadStandardOutput, this, &InfoRequest::onReadyRead);
+    connect(m_process, &QProcess::finished, this, [this] { done(!m_models.isEmpty()); });
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
-            done(false, m_process.errorString());
+            done(false, m_process->errorString());
     });
 }
 
 InfoRequest::~InfoRequest()
 {
-    m_process.disconnect(this);
-    if (m_process.state() != QProcess::NotRunning) {
-        m_process.kill();
-        m_process.waitForFinished(2000);
-    }
+    releaseProcess(m_process); // never waits on the UI thread
 }
 
 void InfoRequest::start()
 {
     m_timeout.start();
-    m_process.start(m_executable, m_spec.args);
+    m_process->start(m_executable, m_spec.args);
     send({{"id", 1}, {"method", "initialize"}, {"params", initializeParams()}});
 }
 
@@ -742,12 +739,12 @@ void InfoRequest::send(const QJsonObject &message)
 {
     QJsonObject m = message;
     m.insert("jsonrpc", "2.0");
-    m_process.write(QJsonDocument(m).toJson(QJsonDocument::Compact) + '\n');
+    m_process->write(QJsonDocument(m).toJson(QJsonDocument::Compact) + '\n');
 }
 
 void InfoRequest::onReadyRead()
 {
-    m_buffer += m_process.readAllStandardOutput();
+    m_buffer += m_process->readAllStandardOutput();
     qsizetype nl;
     while ((nl = m_buffer.indexOf('\n')) >= 0 && !m_done) {
         const QJsonObject m = QJsonDocument::fromJson(m_buffer.left(nl)).object();
@@ -800,7 +797,7 @@ void InfoRequest::done(bool ok, const QString &error)
         return;
     m_done = true;
     m_timeout.stop();
-    m_process.closeWriteChannel();
+    m_process->closeWriteChannel();
     emit finished(ok, m_models, error);
 }
 

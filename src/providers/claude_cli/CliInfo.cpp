@@ -1,5 +1,6 @@
 #include "providers/claude_cli/CliInfo.h"
 
+#include "platform/ProcessTree.h"
 #include <QJsonDocument>
 #include <QRegularExpression>
 
@@ -34,15 +35,15 @@ int versionOf(const QString &name)
 InfoRequest::InfoRequest(const AccountRef &account, const QString &workingDir, QObject *parent)
     : QObject(parent), m_account(account)
 {
-    m_process.setProcessEnvironment(account.env);
-    m_process.setWorkingDirectory(workingDir);
-    m_process.setStandardErrorFile(QProcess::nullDevice());
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, &InfoRequest::onReadyRead);
-    connect(&m_process, &QProcess::finished, this, [this] {
+    m_process->setProcessEnvironment(account.env);
+    m_process->setWorkingDirectory(workingDir);
+    m_process->setStandardErrorFile(QProcess::nullDevice());
+    connect(m_process, &QProcess::readyReadStandardOutput, this, &InfoRequest::onReadyRead);
+    connect(m_process, &QProcess::finished, this, [this] {
         onReadyRead();
         done(m_models || m_usage);
     });
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
             done(false);
     });
@@ -52,33 +53,29 @@ InfoRequest::InfoRequest(const AccountRef &account, const QString &workingDir, Q
 
 InfoRequest::~InfoRequest()
 {
-    m_process.disconnect(this);
-    if (m_process.state() != QProcess::NotRunning) {
-        m_process.kill();
-        m_process.waitForFinished(2000);
-    }
+    releaseProcess(m_process); // never waits on the UI thread
 }
 
 void InfoRequest::start()
 {
     m_timeout.start(kTimeoutMs);
-    m_process.start(m_account.executable,
-                    {QStringLiteral("-p"), QStringLiteral("--input-format"),
-                     QStringLiteral("stream-json"), QStringLiteral("--output-format"),
-                     QStringLiteral("stream-json"), QStringLiteral("--verbose"),
-                     QStringLiteral("--strict-mcp-config"),
-                     QStringLiteral("--no-session-persistence")});
+    m_process->start(m_account.executable,
+                     {QStringLiteral("-p"), QStringLiteral("--input-format"),
+                      QStringLiteral("stream-json"), QStringLiteral("--output-format"),
+                      QStringLiteral("stream-json"), QStringLiteral("--verbose"),
+                      QStringLiteral("--strict-mcp-config"),
+                      QStringLiteral("--no-session-persistence")});
     for (const char *subtype : {"initialize", "get_usage"}) {
         const QJsonObject request{{"type", "control_request"},
                                   {"request_id", QLatin1String(subtype)},
                                   {"request", QJsonObject{{"subtype", QLatin1String(subtype)}}}};
-        m_process.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+        m_process->write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
     }
 }
 
 void InfoRequest::onReadyRead()
 {
-    m_buffer += m_process.readAllStandardOutput();
+    m_buffer += m_process->readAllStandardOutput();
     for (qsizetype nl = m_buffer.indexOf('\n'); nl >= 0; nl = m_buffer.indexOf('\n')) {
         const QJsonObject o = QJsonDocument::fromJson(m_buffer.left(nl)).object();
         m_buffer.remove(0, nl + 1);
@@ -107,7 +104,7 @@ void InfoRequest::done(bool ok)
         return;
     m_done = true;
     m_timeout.stop();
-    m_process.closeWriteChannel(); // the CLI ends with its input
+    m_process->closeWriteChannel(); // the CLI ends with its input
     m_info.ok = ok;
     m_info.limits.accountId = m_account.id;
     emit finished(m_info);
@@ -161,15 +158,15 @@ ContextProbe::ContextProbe(const AccountRef &account, const QString &workingDir,
                            QObject *parent)
     : QObject(parent), m_account(account), m_args(std::move(args))
 {
-    m_process.setProcessEnvironment(account.env);
-    m_process.setWorkingDirectory(workingDir);
-    m_process.setStandardErrorFile(QProcess::nullDevice());
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, &ContextProbe::onReadyRead);
-    connect(&m_process, &QProcess::finished, this, [this] {
+    m_process->setProcessEnvironment(account.env);
+    m_process->setWorkingDirectory(workingDir);
+    m_process->setStandardErrorFile(QProcess::nullDevice());
+    connect(m_process, &QProcess::readyReadStandardOutput, this, &ContextProbe::onReadyRead);
+    connect(m_process, &QProcess::finished, this, [this] {
         onReadyRead();
         done({});
     });
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
             done({});
     });
@@ -179,28 +176,24 @@ ContextProbe::ContextProbe(const AccountRef &account, const QString &workingDir,
 
 ContextProbe::~ContextProbe()
 {
-    m_process.disconnect(this);
-    if (m_process.state() != QProcess::NotRunning) {
-        m_process.kill();
-        m_process.waitForFinished(2000);
-    }
+    releaseProcess(m_process); // never waits on the UI thread
 }
 
 void ContextProbe::start()
 {
     m_timeout.start(kTimeoutMs);
-    m_process.start(m_account.executable, m_args);
+    m_process->start(m_account.executable, m_args);
     for (const char *subtype : {"initialize", "get_context_usage"}) {
         const QJsonObject request{{"type", "control_request"},
                                   {"request_id", QLatin1String(subtype)},
                                   {"request", QJsonObject{{"subtype", QLatin1String(subtype)}}}};
-        m_process.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+        m_process->write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
     }
 }
 
 void ContextProbe::onReadyRead()
 {
-    m_buffer += m_process.readAllStandardOutput();
+    m_buffer += m_process->readAllStandardOutput();
     for (qsizetype nl = m_buffer.indexOf('\n'); nl >= 0 && !m_done; nl = m_buffer.indexOf('\n')) {
         const QJsonObject o = QJsonDocument::fromJson(m_buffer.left(nl)).object();
         m_buffer.remove(0, nl + 1);
@@ -219,7 +212,7 @@ void ContextProbe::done(const QVariantMap &detail)
         return;
     m_done = true;
     m_timeout.stop();
-    m_process.closeWriteChannel(); // the CLI ends with its input
+    m_process->closeWriteChannel(); // the CLI ends with its input
     emit finished(detail);
 }
 

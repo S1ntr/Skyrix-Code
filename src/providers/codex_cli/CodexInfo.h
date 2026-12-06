@@ -45,7 +45,7 @@ private:
     void done();
 
     QString m_executable;
-    QProcess m_process;
+    QProcess *m_process = new QProcess; // no parent: freed by releaseProcess()
     QTimer m_timeout;
     QByteArray m_buffer;
     CodexAccountInfo m_info;

@@ -104,7 +104,7 @@ public:
                    QObject *parent = nullptr);
     ~SessionManager() override;
 
-    QVariantList projects() const { return m_projects; }
+    QVariantList projects() const;
     QString currentProjectId() const { return m_currentProject; }
     QString currentSessionId() const { return m_currentSession; }
     QAbstractItemModel *transcript();
@@ -422,10 +422,15 @@ private:
                     const QString &stopReason);
     void addError(const QString &sessionId, const QString &title, const QString &text);
     void addNotice(const QString &sessionId, const QString &text);
+    // A background task of an official CLI ended (`task`: its description or command).
+    void addTaskNotice(const QString &sessionId, const QString &task, bool failed);
     void touch(const QString &sessionId);
     void setCurrent(const QString &projectId, const QString &sessionId);
     void persistRunSettings();
+    // The sidebar's projects and sessions changed: rebuilt once per event loop pass, however
+    // many changes a step makes (a send stops a turn, adds a message and starts a turn).
     void rebuildProjects();
+    void computeProjects();
     // Sessions waiting for the user (approval, answer, plan), with the parents of waiting
     // subagents.
     QSet<QString> waitingSessions() const;
@@ -619,6 +624,8 @@ private:
     // while any agent runs (the flags change in many places).
     QTimer m_waitingCheck;
     QSet<QString> m_waiting;
+    bool m_projectsDirty = false;
+    bool m_projectsPosted = false;
 };
 
 } // namespace skyrix

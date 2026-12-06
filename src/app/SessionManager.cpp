@@ -49,6 +49,21 @@ namespace {
 
 QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 
+// One line for a notice or the status: a background task's text is often the whole
+// (multi-line) command when it has no description.
+QString oneLine(const QString &text)
+{
+    constexpr qsizetype maxLength = 160;
+    const QStringList lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QString line;
+    for (const QString &l : lines)
+        if (line = l.simplified(); !line.isEmpty())
+            break;
+    const bool more = lines.size() > 1 || line.size() > maxLength;
+    line.truncate(maxLength);
+    return more ? line + QStringLiteral("…") : line;
+}
+
 QJsonArray textContent(const QString &text)
 {
     return QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}};
@@ -615,6 +630,28 @@ QSet<QString> SessionManager::waitingSessions() const
 
 void SessionManager::rebuildProjects()
 {
+    m_projectsDirty = true;
+    if (m_projectsPosted)
+        return;
+    m_projectsPosted = true;
+    QTimer::singleShot(0, this, [this] {
+        m_projectsPosted = false;
+        if (m_projectsDirty)
+            computeProjects();
+        emit projectsChanged();
+    });
+}
+
+QVariantList SessionManager::projects() const
+{
+    if (m_projectsDirty) // asked before the posted rebuild: up to date now, notified then
+        const_cast<SessionManager *>(this)->computeProjects();
+    return m_projects;
+}
+
+void SessionManager::computeProjects()
+{
+    m_projectsDirty = false;
     m_waiting = waitingSessions();
     if (!m_runs.isEmpty() && !m_waitingCheck.isActive())
         m_waitingCheck.start();
@@ -643,7 +680,6 @@ void SessionManager::rebuildProjects()
                                {"sessions", sessions}});
     }
     m_projects = out;
-    emit projectsChanged();
 }
 
 QString SessionManager::addProject(const QString &pathOrUrl)
@@ -782,11 +818,12 @@ void SessionManager::renameSession(const QString &id, const QString &title)
 QVariantList SessionManager::searchSessions(const QString &query) const
 {
     const QString q = query.trimmed();
+    const QVariantList all = projects();
     if (q.isEmpty())
-        return m_projects;
+        return all;
     const QStringList inText = m_store.sessionsContaining(q);
     QVariantList out;
-    for (const QVariant &pv : m_projects) {
+    for (const QVariant &pv : all) {
         QVariantMap p = pv.toMap();
         QList<std::pair<int, QVariantMap>> hits;
         for (const QVariant &sv : p.value("sessions").toList()) {
@@ -1450,6 +1487,20 @@ void SessionManager::addNotice(const QString &sessionId, const QString &text)
     transcriptFor(sessionId)->append({QStringLiteral("notice"), text});
 }
 
+void SessionManager::addTaskNotice(const QString &sessionId, const QString &task, bool failed)
+{
+    // Its own row: an icon, what happened, and the task (often a whole command) cut to
+    // one line; the full text opens on hover.
+    TranscriptModel::Item item;
+    item.kind = QStringLiteral("notice");
+    item.icon = QStringLiteral("background");
+    item.title = failed ? tr("Background task did not finish") : tr("Background task finished");
+    item.meta = oneLine(task);
+    item.text = task.trimmed();
+    item.failed = failed;
+    transcriptFor(sessionId)->append(item);
+}
+
 void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
 {
     const auto session = m_store.session(sessionId);
@@ -1799,15 +1850,14 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         // The agent answered but its background tasks still run: the turn goes on
         // when they end (the agent is told and continues by itself).
         if (e.stopReason == QLatin1String("background_wait"))
-            run.status = tr("Waiting for a background task: %1").arg(e.text);
+            run.status = tr("Waiting for a background task: %1").arg(oneLine(e.text));
         break;
     case T::TaskSpawned:
         if (!e.text.isEmpty())
-            run.status = tr("Started in the background: %1").arg(e.text);
+            run.status = tr("Started in the background: %1").arg(oneLine(e.text));
         break;
     case T::TaskFinished:
-        addNotice(sessionId, e.isError ? tr("Background task did not finish: %1").arg(e.text)
-                                       : tr("Background task finished: %1").arg(e.text));
+        addTaskNotice(sessionId, e.text, e.isError);
         run.status = tr("Working");
         break;
     case T::ContextUpdate:
@@ -3089,6 +3139,13 @@ void SessionManager::seedDemo()
     TranscriptModel::Item th{QStringLiteral("thinking"),
                              QStringLiteral("Registry owns providers; lookup by exact model id.")};
     t->append(th);
+    // Background tasks that ended: a long command cut to one line, and one that failed.
+    addTaskNotice(live,
+                  QStringLiteral("cd \"src/providers\" && cmake --build --preset dev --target "
+                                 "skyrix_providers && ctest --preset dev -R provider_registry "
+                                 "--output-on-failure\necho done"),
+                  false);
+    addTaskNotice(live, QStringLiteral("npm run lint -- --max-warnings 0"), true);
     TranscriptModel::Item a{
         QStringLiteral("assistant"),
         QStringLiteral("I'll add `ProviderRegistry` with `providerForModel()`, which returns the "

@@ -1,5 +1,6 @@
 #include "providers/codex_cli/CodexInfo.h"
 
+#include "platform/ProcessTree.h"
 #include <QJsonDocument>
 #include <QTimeZone>
 
@@ -55,13 +56,13 @@ void readCodexLimits(const QJsonObject &result, CodexAccountInfo &info)
 CodexInfoRequest::CodexInfoRequest(QString executable, QProcessEnvironment env, QObject *parent)
     : QObject(parent), m_executable(std::move(executable))
 {
-    m_process.setProcessEnvironment(env);
+    m_process->setProcessEnvironment(env);
     m_timeout.setSingleShot(true);
     m_timeout.setInterval(30000);
     connect(&m_timeout, &QTimer::timeout, this, &CodexInfoRequest::done);
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, &CodexInfoRequest::onReadyRead);
-    connect(&m_process, &QProcess::finished, this, &CodexInfoRequest::done);
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    connect(m_process, &QProcess::readyReadStandardOutput, this, &CodexInfoRequest::onReadyRead);
+    connect(m_process, &QProcess::finished, this, &CodexInfoRequest::done);
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
             done();
     });
@@ -69,17 +70,13 @@ CodexInfoRequest::CodexInfoRequest(QString executable, QProcessEnvironment env, 
 
 CodexInfoRequest::~CodexInfoRequest()
 {
-    m_process.disconnect(this);
-    if (m_process.state() != QProcess::NotRunning) {
-        m_process.kill();
-        m_process.waitForFinished(2000);
-    }
+    releaseProcess(m_process); // never waits on the UI thread
 }
 
 void CodexInfoRequest::start()
 {
     m_timeout.start();
-    m_process.start(m_executable, {QStringLiteral("app-server")});
+    m_process->start(m_executable, {QStringLiteral("app-server")});
     send({{"id", 1},
           {"method", "initialize"},
           {"params",
@@ -92,12 +89,12 @@ void CodexInfoRequest::send(const QJsonObject &message)
 {
     QJsonObject m = message;
     m.insert("jsonrpc", "2.0");
-    m_process.write(QJsonDocument(m).toJson(QJsonDocument::Compact) + '\n');
+    m_process->write(QJsonDocument(m).toJson(QJsonDocument::Compact) + '\n');
 }
 
 void CodexInfoRequest::onReadyRead()
 {
-    m_buffer += m_process.readAllStandardOutput();
+    m_buffer += m_process->readAllStandardOutput();
     qsizetype nl;
     while ((nl = m_buffer.indexOf('\n')) >= 0) {
         const QJsonObject m = QJsonDocument::fromJson(m_buffer.left(nl)).object();
@@ -141,7 +138,7 @@ void CodexInfoRequest::done()
         return;
     m_done = true;
     m_timeout.stop();
-    m_process.closeWriteChannel(); // the app-server ends at end of input
+    m_process->closeWriteChannel(); // the app-server ends at end of input
     emit finished(m_info);
 }
 

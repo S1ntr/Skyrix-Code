@@ -1,5 +1,7 @@
 #include "platform/ProcessTree.h"
 
+#include <QTimer>
+
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -11,6 +13,24 @@
 #endif
 
 namespace skyrix {
+
+void releaseProcess(QProcess *process, int graceMs)
+{
+    if (!process)
+        return;
+    process->disconnect(); // nobody reads it any more
+    process->setParent(nullptr);
+    if (process->state() == QProcess::NotRunning) {
+        process->deleteLater();
+        return;
+    }
+    QObject::connect(process, &QProcess::finished, process, &QObject::deleteLater);
+    QTimer::singleShot(graceMs, process, [process] {
+        process->kill();
+        // A process that does not end (a child holds its pipes) still gets freed.
+        QTimer::singleShot(5000, process, &QObject::deleteLater);
+    });
+}
 
 void ProcessTree::attach(QProcess &process)
 {

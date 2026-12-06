@@ -4,6 +4,7 @@
 
 #include "core/Tr.h"
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -209,6 +210,32 @@ std::optional<SkillInfo> SkillCatalog::find(const QString &name, const QString &
 bool SkillCatalog::writePlugin(const QString &projectRoot, const QString &pluginDir) const
 {
     QDir root(pluginDir);
+    const QString claudeOwn =
+        projectRoot.isEmpty() ? QString()
+                              : QDir::cleanPath(projectRoot + QStringLiteral("/.claude/skills"));
+    // The skills that go in, with every file's size and time: nothing changed, nothing to do.
+    QList<std::pair<SkillInfo, QStringList>> chosen;
+    QString signature;
+    for (const SkillInfo &s : skills(projectRoot)) {
+        // The project's .claude skills and plugins' skills reach Claude Code on their own
+        // (it reads the project; plugins go to it with --plugin-dir).
+        if (!s.usable() || s.scope == QLatin1String("plugin") ||
+            (!claudeOwn.isEmpty() && QFileInfo(s.dir).absolutePath() == claudeOwn))
+            continue;
+        QStringList files = filesOf(s.dir);
+        files.removeAll(QStringLiteral(".skyrix-source.json"));
+        signature += s.dir + QLatin1Char('|');
+        for (const QString &rel : std::as_const(files)) {
+            const QFileInfo fi(s.dir + QLatin1Char('/') + rel);
+            signature += rel + QLatin1Char(':') + QString::number(fi.size()) + QLatin1Char(':') +
+                         QString::number(fi.lastModified().toMSecsSinceEpoch()) + QLatin1Char(';');
+        }
+        signature += QLatin1Char('\n');
+        chosen.append({s, files});
+    }
+    if (m_written.value(pluginDir) == signature &&
+        QFileInfo::exists(root.filePath(QStringLiteral(".claude-plugin/plugin.json"))))
+        return true;
     if (!root.mkpath(QStringLiteral(".claude-plugin")))
         return false;
     QFile manifest(root.filePath(QStringLiteral(".claude-plugin/plugin.json")));
@@ -219,25 +246,16 @@ bool SkillCatalog::writePlugin(const QString &projectRoot, const QString &plugin
     manifest.close();
     QDir(root.filePath(QStringLiteral("skills"))).removeRecursively();
     root.mkpath(QStringLiteral("skills"));
-    const QString claudeOwn =
-        projectRoot.isEmpty() ? QString()
-                              : QDir::cleanPath(projectRoot + QStringLiteral("/.claude/skills"));
-    for (const SkillInfo &s : skills(projectRoot)) {
-        // The project's .claude skills and plugins' skills reach Claude Code on their own
-        // (it reads the project; plugins go to it with --plugin-dir).
-        if (!s.usable() || s.scope == QLatin1String("plugin") ||
-            (!claudeOwn.isEmpty() && QFileInfo(s.dir).absolutePath() == claudeOwn))
-            continue;
+    for (const auto &[s, files] : std::as_const(chosen)) {
         const QString target =
             root.filePath(QStringLiteral("skills/") + QFileInfo(s.dir).fileName());
-        for (const QString &rel : filesOf(s.dir)) {
-            if (rel == QLatin1String(".skyrix-source.json"))
-                continue;
+        for (const QString &rel : files) {
             const QString to = target + QLatin1Char('/') + rel;
             QDir().mkpath(QFileInfo(to).absolutePath());
             QFile::copy(s.dir + QLatin1Char('/') + rel, to);
         }
     }
+    m_written.insert(pluginDir, signature);
     return true;
 }
 
