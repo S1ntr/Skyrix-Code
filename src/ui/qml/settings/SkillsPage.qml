@@ -229,6 +229,7 @@ Item {
     ColumnLayout {
         id: detail
         anchors.fill: parent
+        clip: true // nothing of a long skill reaches past the dialog
         spacing: Theme.spaceMd
         visible: page.opened !== null
         readonly property var files: page.opened ? Skills.files(page.opened.dir) : []
@@ -251,26 +252,33 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
             spacing: Theme.spaceMd
-            Column {
+            // The skill's files: scrolls on its own (a skill may have hundreds).
+            ListView {
+                id: fileList
                 Layout.preferredWidth: 180
-                Layout.alignment: Qt.AlignTop
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                clip: true
                 spacing: Theme.spaceXxs
-                Repeater {
-                    model: detail.files
-                    delegate: SidebarRow {
-                        required property string modelData
-                        width: 180
-                        iconName: modelData.endsWith("/") ? "folder" : "file"
-                        text: modelData
-                        active: page.openedFile === modelData
-                        onClicked: page.openedFile = modelData
-                    }
+                boundsBehavior: Flickable.StopAtBounds
+                model: detail.files
+                T.ScrollBar.vertical: SxScrollBar {}
+                delegate: SidebarRow {
+                    required property string modelData
+                    width: fileList.width
+                    iconName: modelData.endsWith("/") ? "folder" : "file"
+                    text: modelData
+                    active: page.openedFile === modelData
+                    onClicked: page.openedFile = modelData
+                    SxToolTip { visible: parent.hovered; text: parent.modelData }
                 }
             }
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumHeight: 0
                 radius: Theme.radiusLg
                 color: Theme.bgSurface
                 border.width: 1
