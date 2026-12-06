@@ -15,6 +15,25 @@ Rectangle {
     readonly property var current: items.find(t => t.status === "in_progress") || null
     readonly property bool allDone: items.length > 0 && doneCount === items.length
     readonly property int maxRows: 6
+    // Every step done: the list folds away after a moment so it does not take room (a click
+    // opens it again). A new plan or a reopened step opens it again by itself.
+    property int foldDelay: 3000
+    onAllDoneChanged: {
+        if (allDone) {
+            autoFold.restart()
+        } else {
+            autoFold.stop()
+            if (items.length > 0)
+                expanded = true
+        }
+    }
+    // A list that was finished before (a session opened later) starts folded.
+    Component.onCompleted: if (allDone) expanded = false
+    Timer {
+        id: autoFold
+        interval: root.foldDelay
+        onTriggered: if (root.allDone) root.expanded = false
+    }
 
     visible: items.length > 0
     implicitHeight: visible ? col.implicitHeight + 2 * Theme.spaceXs : 0
@@ -40,7 +59,7 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: Theme.sizeControlSm + 4
             hoverEnabled: true
-            onClicked: root.expanded = !root.expanded
+            onClicked: { autoFold.stop(); root.expanded = !root.expanded }
             Accessible.name: root.expanded ? qsTr("Hide the to-do list") : qsTr("Show the to-do list")
             background: Rectangle {
                 radius: Theme.radiusSm
