@@ -1,10 +1,9 @@
 name: release packages
-# Builds the macOS disk image and the Linux AppImage for a published release and attaches
-# them to it. The Windows installer is built and attached by the maintainer
-# (tools/package.ps1). Unsigned by choice.
+# Builds the macOS disk image and the Linux AppImage for a release and attaches them to it.
+# Started by hand (Actions > release packages > Run workflow) until these builds are tested.
+# The Windows installer is built and attached by the maintainer (tools/package.ps1).
+# Unsigned by choice.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -28,7 +27,7 @@ jobs:
             pattern: build/release/*.AppImage
     runs-on: ${{ matrix.os }}
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:

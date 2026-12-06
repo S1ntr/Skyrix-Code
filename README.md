@@ -148,17 +148,19 @@ rough edges.
 
 | Platform | State |
 |---|---|
-| Windows 10 / 11 | Main platform, developed and tested here |
-| macOS | Builds are prepared; not yet tested on real hardware |
-| Linux (X11, Wayland) | Builds are prepared; not yet tested on real hardware |
+| Windows 10 / 11 | Main platform, developed and tested here; installer available |
+| macOS | Coming soon: the installer will be released as soon as we can build and test it |
+| Linux (X11, Wayland) | Coming soon: the AppImage will be released as soon as we can build and test it |
 
-If you try it on macOS or Linux, reports are very welcome.
+Until then, macOS and Linux users can [build from source](#building-from-source). If you try
+it there, reports are very welcome.
 
 ## Installing
 
-Installers are published on the
-[Releases](https://github.com/S1ntr/Skyrix-Code/releases) page once a version is out:
-`setup.exe` for Windows, a `.dmg` for macOS and an AppImage for Linux.
+Download the latest version from the
+[Releases](https://github.com/S1ntr/Skyrix-Code/releases) page. Right now that is the
+**Windows installer** (`setup.exe`). The macOS (`.dmg`) and Linux (AppImage) packages will be
+released as soon as we are able to build and test them; until then, build from source.
 
 The builds are **not code-signed**. This is a free, voluntary open-source project and
 signing certificates cost money. On first launch:
