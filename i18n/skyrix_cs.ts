@@ -228,11 +228,54 @@
         <source>Open its conversation</source>
         <translation>Otevřít jeho konverzaci</translation>
     </message>
+    <message>
+        <source>Watch it work</source>
+        <translation>Sledovat jeho práci</translation>
+    </message>
+</context>
+<context>
+    <name>AgentWatchView</name>
+    <message>
+        <source>Back to the session (Esc)</source>
+        <translation>Zpět do relace (Esc)</translation>
+    </message>
+    <message>
+        <source>waits for your approval</source>
+        <translation>čeká na vaše schválení</translation>
+    </message>
+    <message>
+        <source>pausing after this step</source>
+        <translation>po tomto kroku se pozastaví</translation>
+    </message>
+    <message>
+        <source>paused</source>
+        <translation>pozastaveno</translation>
+    </message>
+    <message>
+        <source>starting</source>
+        <translation>spouští se</translation>
+    </message>
+    <message>
+        <source>Pause after this step</source>
+        <translation>Pozastavit po tomto kroku</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Pokračovat</translation>
+    </message>
+    <message>
+        <source>Stop the subagent</source>
+        <translation>Zastavit subagenta</translation>
+    </message>
+    <message>
+        <source>Read only: the main agent gives the subagent its tasks. Esc goes back.</source>
+        <translation>Jen ke čtení: úkoly subagentovi dává hlavní agent. Esc vás vrátí zpět.</translation>
+    </message>
 </context>
 <context>
     <name>BrowserPanel</name>
     <message>
-        <source>Back to the panel&apos;s size</source>
+        <source>Back to the panel's size</source>
         <translation>Zpět na velikost panelu</translation>
     </message>
     <message>
@@ -784,7 +827,7 @@
         <translation>Dostupné, když je agent nečinný.</translation>
     </message>
     <message>
-        <source>Connect this model&apos;s provider to compact.</source>
+        <source>Connect this model's provider to compact.</source>
         <translation>Pro zhutnění připojte poskytovatele tohoto modelu.</translation>
     </message>
     <message>
@@ -1089,7 +1132,7 @@
         <translation>%1 aktivní</translation>
     </message>
     <message>
-        <source>The project&apos;s hook needs approval</source>
+        <source>The project's hook needs approval</source>
         <translation>Hook projektu čeká na schválení</translation>
     </message>
     <message>
@@ -1117,7 +1160,7 @@
         <translation>projekt</translation>
     </message>
     <message>
-        <source>Stop the project&apos;s hooks</source>
+        <source>Stop the project's hooks</source>
         <translation>Zastavit hooky projektu</translation>
     </message>
     <message>
@@ -1181,7 +1224,7 @@
         <translation>Zobrazí se tu jeho složka, změny v Gitu, kontext a agenti.</translation>
     </message>
     <message numerus="yes">
-        <source>The project&apos;s %n hooks need approval</source>
+        <source>The project's %n hooks need approval</source>
         <translation>
             <numerusform>Hook projektu čeká na schválení</numerusform>
             <numerusform>%n hooky projektu čekají na schválení</numerusform>
@@ -1602,7 +1645,7 @@
         <translation>Odhlásit</translation>
     </message>
     <message>
-        <source>The server asks you to sign in. Skyrix opens your browser and keeps the tokens in the system&apos;s secure storage.</source>
+        <source>The server asks you to sign in. Skyrix opens your browser and keeps the tokens in the system's secure storage.</source>
         <translation>Server chce, abyste se přihlásili. Skyrix otevře prohlížeč a tokeny uloží do zabezpečeného úložiště systému.</translation>
     </message>
     <message>
@@ -1638,6 +1681,41 @@
     </message>
 </context>
 <context>
+    <name>NotificationCenter</name>
+    <message>
+        <source>now</source>
+        <translation>teď</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Oznámení</translation>
+    </message>
+    <message>
+        <source>Clear all</source>
+        <translation>Vymazat vše</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zavřít</translation>
+    </message>
+    <message>
+        <source>No notifications</source>
+        <translation>Žádná oznámení</translation>
+    </message>
+    <message>
+        <source>Messages from Skyrix Code show up here.</source>
+        <translation>Zde se zobrazí zprávy ze Skyrix Code.</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+</context>
+<context>
     <name>Onboarding</name>
     <message>
         <source>Welcome, %1.</source>
@@ -1648,7 +1726,7 @@
         <translation>Vítej.</translation>
     </message>
     <message>
-        <source>Let&apos;s turn your ideas into working software. You think it, Skyrix builds it.</source>
+        <source>Let's turn your ideas into working software. You think it, Skyrix builds it.</source>
         <translation>Pojďme z tvých nápadů udělat fungující software. Ty vymyslíš, Skyrix postaví.</translation>
     </message>
     <message>
@@ -2057,7 +2135,7 @@
         <translation>Nad rámec režimu oprávnění se nic neblokuje.</translation>
     </message>
     <message>
-        <source>Nothing runs without the permission mode&apos;s say.</source>
+        <source>Nothing runs without the permission mode's say.</source>
         <translation>Nic neproběhne bez souhlasu režimu oprávnění.</translation>
     </message>
     <message>
@@ -2215,7 +2293,7 @@
         <translation>Zatím žádné pluginy</translation>
     </message>
     <message>
-        <source>A plugin bundles skills, slash commands, agents, hooks and MCP servers. Skyrix reads Claude Code&apos;s plugin format: paste the git URL of a plugin or a marketplace above.</source>
+        <source>A plugin bundles skills, slash commands, agents, hooks and MCP servers. Skyrix reads Claude Code's plugin format: paste the git URL of a plugin or a marketplace above.</source>
         <translation>Plugin spojuje skilly, slash příkazy, agenty, hooky a MCP servery. Skyrix čte formát pluginů Claude Code: nahoru vložte git URL pluginu nebo marketplace.</translation>
     </message>
     <message>
@@ -2561,7 +2639,7 @@
         <translation>Hledat poskytovatele</translation>
     </message>
     <message>
-        <source>Secure key storage unavailable: keys can&apos;t be saved</source>
+        <source>Secure key storage unavailable: keys can't be saved</source>
         <translation>Zabezpečené úložiště klíčů není dostupné: klíče nelze uložit</translation>
     </message>
     <message>
@@ -2645,7 +2723,7 @@
         <translation>API klíč</translation>
     </message>
     <message>
-        <source>Optional. Leave empty for a server without a key; keys stay in the system&apos;s secure storage.</source>
+        <source>Optional. Leave empty for a server without a key; keys stay in the system's secure storage.</source>
         <translation>Nepovinné. U serveru bez klíče nechte prázdné; klíče zůstávají v zabezpečeném úložišti systému.</translation>
     </message>
     <message>
@@ -2728,7 +2806,7 @@
         <translation>Na této adrese nic neodpovídá. Běží %1?</translation>
     </message>
     <message>
-        <source>Couldn&apos;t reach %1: %2</source>
+        <source>Couldn't reach %1: %2</source>
         <translation>Nelze se spojit s %1: %2</translation>
     </message>
     <message>
@@ -2904,7 +2982,7 @@
         <translation>očekáván objekt JSON</translation>
     </message>
     <message>
-        <source>unknown type &quot;%1&quot;</source>
+        <source>unknown type "%1"</source>
         <translation>neznámý typ „%1“</translation>
     </message>
     <message>
@@ -2976,11 +3054,11 @@
         <translation>(žádný výstup)</translation>
     </message>
     <message>
-        <source>Tool &quot;%1&quot; of the MCP server &quot;%2&quot;.</source>
+        <source>Tool "%1" of the MCP server "%2".</source>
         <translation>Nástroj „%1“ MCP serveru „%2“.</translation>
     </message>
     <message>
-        <source>The MCP server &quot;%1&quot; is not running.</source>
+        <source>The MCP server "%1" is not running.</source>
         <translation>MCP server „%1“ neběží.</translation>
     </message>
     <message>
@@ -3218,7 +3296,7 @@
         <translation>selhalo</translation>
     </message>
     <message>
-        <source>Results from %1 for &quot;%2&quot;:
+        <source>Results from %1 for "%2":
 
 %3</source>
         <translation>Výsledky z %1 pro „%2“:
@@ -3290,7 +3368,7 @@
         <translation>Zadejte název větve.</translation>
     </message>
     <message>
-        <source>Unknown action &quot;%1&quot; (list, create, switch).</source>
+        <source>Unknown action "%1" (list, create, switch).</source>
         <translation>Neznámá akce „%1“ (list, create, switch).</translation>
     </message>
     <message>
@@ -3302,7 +3380,7 @@
         <translation>Zadejte název pull requestu.</translation>
     </message>
     <message>
-        <source>Unknown action &quot;%1&quot; (create, view, list).</source>
+        <source>Unknown action "%1" (create, view, list).</source>
         <translation>Neznámá akce „%1“ (create, view, list).</translation>
     </message>
     <message>
@@ -3348,7 +3426,7 @@
         <translation>MCP není k dispozici.</translation>
     </message>
     <message>
-        <source>No MCP servers. Project servers go in %1, the user&apos;s in %2.</source>
+        <source>No MCP servers. Project servers go in %1, the user's in %2.</source>
         <translation>Žádné MCP servery. Servery projektu patří do %1, uživatelské do %2.</translation>
     </message>
     <message>
@@ -3372,7 +3450,7 @@
         <translation>vašich serverů (všechny projekty)</translation>
     </message>
     <message>
-        <source>this project&apos;s .mcp.json</source>
+        <source>this project's .mcp.json</source>
         <translation>souboru .mcp.json tohoto projektu</translation>
     </message>
     <message>
@@ -3626,7 +3704,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Read the page&apos;s storage</source>
+        <source>Read the page's storage</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4284,7 +4362,7 @@
         <translation>Měsíční rozpočet API</translation>
     </message>
     <message>
-        <source>API keys only, plans don&apos;t count</source>
+        <source>API keys only, plans don't count</source>
         <translation>Jen API klíče, tarify se nepočítají</translation>
     </message>
     <message>
@@ -4340,7 +4418,7 @@
         <translation>Využití exportováno</translation>
     </message>
     <message>
-        <source>Couldn&apos;t write the file</source>
+        <source>Couldn't write the file</source>
         <translation>Soubor se nepodařilo zapsat</translation>
     </message>
     <message numerus="yes">
@@ -4411,7 +4489,7 @@
         <translation>V této relaci zatím žádný požadavek</translation>
     </message>
     <message>
-        <source>The provider does not report this model&apos;s context window</source>
+        <source>The provider does not report this model's context window</source>
         <translation>Poskytovatel neuvádí kontextové okno tohoto modelu</translation>
     </message>
     <message>
@@ -4425,6 +4503,10 @@
     <message>
         <source>%1: %2 does not report plan limits</source>
         <translation>%1: %2 limity plánu nehlásí</translation>
+    </message>
+    <message>
+        <source>Notifications (%1 new)</source>
+        <translation>Oznámení (nová: %1)</translation>
     </message>
 </context>
 <context>
@@ -4724,6 +4806,30 @@
             <numerusform>%n selhalo</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Watch the subagent</source>
+        <translation>Sledovat subagenta</translation>
+    </message>
+    <message>
+        <source>Open the subagent's conversation</source>
+        <translation>Otevřít konverzaci subagenta</translation>
+    </message>
+    <message>
+        <source>Subagent report</source>
+        <translation>Report subagenta</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>Report</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Zastaveno</translation>
+    </message>
+    <message>
+        <source>Ended early</source>
+        <translation>Skončil předčasně</translation>
+    </message>
 </context>
 <context>
     <name>UpdatesPage</name>
@@ -4732,7 +4838,7 @@
         <translation>Aktualizace</translation>
     </message>
     <message>
-        <source>New versions come from the project&apos;s releases on GitHub. Nothing is installed without your click.</source>
+        <source>New versions come from the project's releases on GitHub. Nothing is installed without your click.</source>
         <translation>Nové verze pocházejí z vydání projektu na GitHubu. Nic se nenainstaluje bez tvého kliknutí.</translation>
     </message>
     <message>
@@ -5529,7 +5635,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Plugin nemá název.</translation>
     </message>
     <message>
-        <source>hooks: %1 has no &quot;hooks&quot; object</source>
+        <source>hooks: %1 has no "hooks" object</source>
         <translation>hooks: %1 nemá objekt „hooks“</translation>
     </message>
     <message>
@@ -5851,15 +5957,15 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Zadejte příkaz, který spouští server.</translation>
     </message>
     <message>
-        <source>Environment lines are KEY=value (&quot;%1&quot;).</source>
+        <source>Environment lines are KEY=value ("%1").</source>
         <translation>Řádky proměnných prostředí mají tvar KEY=value („%1“).</translation>
     </message>
     <message>
-        <source>Enter the server&apos;s http(s) address.</source>
+        <source>Enter the server's http(s) address.</source>
         <translation>Zadejte http(s) adresu serveru.</translation>
     </message>
     <message>
-        <source>Header lines are Name: value (&quot;%1&quot;).</source>
+        <source>Header lines are Name: value ("%1").</source>
         <translation>Řádky hlaviček mají tvar Name: value („%1“).</translation>
     </message>
     <message>
@@ -5890,12 +5996,12 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Bez přístupu k síti.</translation>
     </message>
     <message>
-        <source>The server&apos;s sign-in does not support PKCE (S256), which Skyrix requires.</source>
+        <source>The server's sign-in does not support PKCE (S256), which Skyrix requires.</source>
         <translation>Přihlášení serveru nepodporuje PKCE (S256), které Skyrix vyžaduje.</translation>
     </message>
     <message>
-        <source>The server does not let apps register themselves. Add a client ID (&quot;oauth&quot;: {&quot;clientId&quot;: …}) to its configuration.</source>
-        <translation>Server nedovoluje aplikacím, aby se samy zaregistrovaly. Přidejte do jeho konfigurace ID klienta (&quot;oauth&quot;: {&quot;clientId&quot;: …}).</translation>
+        <source>The server does not let apps register themselves. Add a client ID ("oauth": {"clientId": …}) to its configuration.</source>
+        <translation>Server nedovoluje aplikacím, aby se samy zaregistrovaly. Přidejte do jeho konfigurace ID klienta ("oauth": {"clientId": …}).</translation>
     </message>
     <message>
         <source>Registering Skyrix with the server failed: %1</source>
@@ -6032,7 +6138,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Uložený klíč už nefunguje. %1</translation>
     </message>
     <message>
-        <source>Couldn&apos;t refresh models: %1</source>
+        <source>Couldn't refresh models: %1</source>
         <translation>Modely se nepodařilo obnovit: %1</translation>
     </message>
 </context>
@@ -6203,7 +6309,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Spouštějí se hooky</translation>
     </message>
     <message>
-        <source>Blocked by the user&apos;s permission rule (deny %1 &quot;%2&quot;). Do not try another way to do the same; tell the user what you needed instead.</source>
+        <source>Blocked by the user's permission rule (deny %1 "%2"). Do not try another way to do the same; tell the user what you needed instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6311,7 +6417,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Relace už neexistuje.</translation>
     </message>
     <message>
-        <source>There is no agent named &quot;%1&quot;. Available: %2.</source>
+        <source>There is no agent named "%1". Available: %2.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6359,15 +6465,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Subagent %1 (%2, &quot;%3&quot;) %4:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>finished</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>, waiting for the user&apos;s approval</source>
+        <source>, waiting for the user's approval</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6403,7 +6501,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Zprávu se nepodařilo doručit.</translation>
     </message>
     <message>
-        <source>Unknown action &quot;%1&quot;.</source>
+        <source>Unknown action "%1".</source>
         <translation>Neznámá akce „%1“.</translation>
     </message>
     <message>
@@ -6411,7 +6509,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>V této relaci zatím nejsou žádní subagenti.</translation>
     </message>
     <message>
-        <source>No subagent &quot;%1&quot; in this session. Use action list.</source>
+        <source>No subagent "%1" in this session. Use action list.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6427,7 +6525,7 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Teď není k dispozici.</translation>
     </message>
     <message>
-        <source>Not allowed: the user&apos;s permission rules or Plan mode block this. Do not try another way to do the same; tell the user what you needed instead.</source>
+        <source>Not allowed: the user's permission rules or Plan mode block this. Do not try another way to do the same; tell the user what you needed instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6504,7 +6602,31 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <translation>d. M. yyyy</translation>
     </message>
     <message>
-        <source>The session is named &quot;%1&quot;. Now go on with the user&apos;s request; do not mention the title.</source>
+        <source>The session is named "%1". Now go on with the user's request; do not mention the title.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running ctest --preset dev -R pty_resize</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n reports</source>
+        <translation>
+            <numerusform>%n report</numerusform>
+            <numerusform>%n reporty</numerusform>
+            <numerusform>%n reportů</numerusform>
+            </translation>
+    </message>
+    <message>
+        <source>Stopped before it reported. %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>stopped</source>
+        <translation>zastaveno</translation>
+    </message>
+    <message>
+        <source>None of your subagents is running.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -7167,7 +7289,7 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <translation>beta</translation>
     </message>
     <message>
-        <source>what&apos;s new</source>
+        <source>what's new</source>
         <translation>co je nového</translation>
     </message>
     <message>
@@ -7263,7 +7385,7 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
 <context>
     <name>skyrix::SkillInstaller</name>
     <message>
-        <source>GitHub&apos;s limit for requests without an account was reached. Try again in an hour.</source>
+        <source>GitHub's limit for requests without an account was reached. Try again in an hour.</source>
         <translation>Byl dosažen limit GitHubu pro požadavky bez účtu. Zkuste to znovu za hodinu.</translation>
     </message>
     <message>

@@ -189,6 +189,15 @@ ApplicationWindow {
             limitToast("claude", "fiveHour", 80, new Date(Date.now() + 2 * 3600000).toISOString())
             limitToast("claude", "weekly", 95, new Date(Date.now() + 3 * 86400000).toISOString())
         }
+        else if (startupOverlay === "notifications" || startupOverlay === "notifications:empty") { // dev: the bell's history
+            if (startupOverlay === "notifications") {
+                toasts.show(qsTr("Nothing to compact in this session"), "info")
+                limitToast("claude", "fiveHour", 82, new Date(Date.now() + 2 * 3600000).toISOString())
+                toasts.show(qsTr("API budget used up: $%1 of $%2 this month").arg("50.00").arg("50.00"), "danger")
+                updateNotice("0.2.0")
+            }
+            notifications.open()
+        }
         else if (startupOverlay === "providers") settings.openPage("providers")
         else if (startupOverlay.indexOf("providers:") === 0) { settings.openPage("providers"); devTimer.start() }
         else if (startupOverlay === "statistics") settings.openPage("statistics")
@@ -334,6 +343,9 @@ ApplicationWindow {
             Layout.fillWidth: true
             onPaletteRequested: palette.open()
             onCustomizeRequested: settings.openPage("statusbar")
+            onNotificationsRequested: notifications.toggle()
+            unread: toasts.unread
+            notificationsOpen: notifications.visible
         }
     }
 
@@ -494,6 +506,14 @@ ApplicationWindow {
         z: 100
         onActionTriggered: (id) => { if (id.indexOf("update:") === 0) settings.openPage("updates") }
         onActionDismissed: (id) => { if (id.indexOf("update:") === 0) Updates.dismissNotice(id.substring(7)) }
+    }
+    // The bell's history, above the status bar's right end.
+    NotificationCenter {
+        id: notifications
+        host: toasts
+        parent: T.Overlay.overlay
+        x: win.width - width - Theme.spaceSm
+        y: win.height - Theme.sizeStatusBar - height - Theme.spaceXs
     }
     // A newer version is out (checked in the background): a notice until it is answered.
     function updateNotice(version) {

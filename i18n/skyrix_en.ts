@@ -404,5 +404,12 @@
             <numerusform>%n tool calls</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n reports</source>
+        <translation>
+            <numerusform>%n report</numerusform>
+            <numerusform>%n reports</numerusform>
+        </translation>
+    </message>
 </context>
 </TS>

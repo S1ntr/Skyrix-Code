@@ -34,6 +34,9 @@ Rectangle {
     }
     signal paletteRequested()
     signal customizeRequested()
+    signal notificationsRequested()
+    property int unread: 0          // notifications since the centre was last open
+    property bool notificationsOpen: false
     signal moveRequested(int from, int to) // preview drag, indexes into `items`
 
     property int dropIndex: -1
@@ -194,10 +197,23 @@ Rectangle {
         }
         SxIconButton {
             visible: !root.preview
+            id: bell
             iconName: "bell"
             size: Theme.sizeControlSm - 2
             iconSize: 13
-            tooltip: qsTr("Notifications")
+            active: root.notificationsOpen
+            tooltip: root.unread > 0 ? qsTr("Notifications (%1 new)").arg(root.unread) : qsTr("Notifications")
+            onClicked: root.notificationsRequested()
+            // New since last opened.
+            Rectangle {
+                visible: root.unread > 0
+                width: 6; height: 6; radius: 3
+                color: Theme.accent
+                border.width: 1
+                border.color: Theme.bgSidebar
+                x: parent.width / 2 + 2
+                y: parent.height / 2 - 6
+            }
         }
     }
 
