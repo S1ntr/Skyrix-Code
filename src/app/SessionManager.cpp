@@ -1965,8 +1965,18 @@ void SessionManager::runTool(const QString &sessionId)
         for (const QString &p : tool->paths(call.input, run.ctx))
             m_checkpoints.snapshot(sessionId, run.turnSeq, p);
     }
+    // Files a tool finds only while it works (a rename): kept for rewind the same way.
+    ToolContext ctx = run.ctx;
+    if (tool->kind() == ToolKind::Edit) {
+        const int turnSeq = run.turnSeq;
+        QPointer<SessionManager> self(this);
+        ctx.beforeWrite = [self, sessionId, turnSeq](const QString &path) {
+            if (self)
+                self->m_checkpoints.snapshot(sessionId, turnSeq, path);
+        };
+    }
     ToolJob *job = isAgentTool(call.name) ? agentJob(sessionId, call.id, call.input)
-                                          : tool->start(call.input, run.ctx, this);
+                                          : tool->start(call.input, ctx, this);
     run.job = job;
     // After a file changed: what a language server that already runs for it now reports, so
     // the agent sees a broken build at once (nothing is started just for this).

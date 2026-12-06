@@ -49,7 +49,8 @@ public:
     // Applies a WorkspaceEdit (changes or documentChanges) to files inside `root`; returns
     // the changed files relative to it, or an error.
     static QStringList applyWorkspaceEdit(const QJsonObject &edit, const QString &root,
-                                          QString *error, int *count = nullptr);
+                                          QString *error, int *count = nullptr,
+                                          const std::function<void(const QString &)> &before = {});
 
 private:
     QPointer<LspHost> m_host;

@@ -365,7 +365,8 @@ QStringList LspRenameTool::paths(const QJsonObject &input, const ToolContext &ct
 }
 
 QStringList LspRenameTool::applyWorkspaceEdit(const QJsonObject &edit, const QString &root,
-                                              QString *err, int *count)
+                                              QString *err, int *count,
+                                              const std::function<void(const QString &)> &before)
 {
     // Edits per file, from either form of the WorkspaceEdit.
     QHash<QString, QJsonArray> perFile;
@@ -427,6 +428,8 @@ QStringList LspRenameTool::applyWorkspaceEdit(const QJsonObject &edit, const QSt
     }
     QStringList changed;
     for (auto it = results.cbegin(); it != results.cend(); ++it) {
+        if (before)
+            before(it.key()); // kept for rewind before it changes
         QSaveFile f(it.key());
         if (!f.open(QIODevice::WriteOnly) || f.write(it.value().toUtf8()) < 0 || !f.commit()) {
             *err = QStringLiteral("Cannot write %1.").arg(dir.relativeFilePath(it.key()));
@@ -461,13 +464,14 @@ ToolJob *LspRenameTool::start(const QJsonObject &input, const ToolContext &ctx, 
     auto *job = new LspJob(parent);
     QPointer<LspJob> j(job);
     const QString root = ctx.projectRoot;
+    const auto before = ctx.beforeWrite;
     client->request(
         QStringLiteral("textDocument/rename"),
         {{"textDocument", QJsonObject{{"uri", LspClient::uriFor(path)}}},
          {"position", QJsonObject{{"line", input.value("line").toInt() - 1},
                                   {"character", input.value("character").toInt() - 1}}},
          {"newName", newName}},
-        [j, root, newName](const QJsonValue &result, const QString &err) {
+        [j, root, newName, before](const QJsonValue &result, const QString &err) {
             if (!j)
                 return;
             if (!err.isEmpty())
@@ -477,7 +481,7 @@ ToolJob *LspRenameTool::start(const QJsonObject &input, const ToolContext &ctx, 
             QString applyError;
             int count = 0;
             const QStringList changed =
-                applyWorkspaceEdit(result.toObject(), root, &applyError, &count);
+                applyWorkspaceEdit(result.toObject(), root, &applyError, &count, before);
             if (!applyError.isEmpty())
                 return j->finish(error(applyError));
             ToolResult r;

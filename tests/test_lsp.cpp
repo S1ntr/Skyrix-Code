@@ -132,8 +132,16 @@ private slots:
 
         // Rename everywhere the server knows the symbol: the definition and its uses.
         LspRenameTool rename(&host);
+        QStringList kept; // files handed to the session's checkpoint before they change
+        ToolContext renameCtx = ctx;
+        renameCtx.beforeWrite = [&kept](const QString &path) {
+            kept << QFileInfo(path).fileName();
+        };
         r = run(rename,
-                {{"path", "lib.py"}, {"line", 1}, {"character", 5}, {"new_name", "welcome"}}, ctx);
+                {{"path", "lib.py"}, {"line", 1}, {"character", 5}, {"new_name", "welcome"}},
+                renameCtx);
+        kept.sort();
+        QCOMPARE(kept, QStringList({"lib.py", "main.py"}));
         QVERIFY2(!r.isError, qPrintable(r.content));
         QFile lib(root + "/lib.py"), main(root + "/main.py");
         QVERIFY(lib.open(QIODevice::ReadOnly) && main.open(QIODevice::ReadOnly));

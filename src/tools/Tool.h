@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -21,6 +23,9 @@ enum class ToolKind {
 struct ToolContext {
     QString projectRoot; // absolute, cleaned; file tools resolve relative paths here
     QString sessionId;
+    // Called with a file's absolute path before a tool changes a file it could not name in
+    // paths() beforehand (a rename across the project): the session keeps it for rewind.
+    std::function<void(const QString &)> beforeWrite;
 };
 
 struct ToolResult {
