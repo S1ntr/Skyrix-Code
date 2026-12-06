@@ -459,6 +459,22 @@
         <translation>Použít motiv Ember</translation>
     </message>
     <message>
+        <source>Use Aurora theme</source>
+        <translation>Použít motiv Polární záře</translation>
+    </message>
+    <message>
+        <source>Use Sakura theme</source>
+        <translation>Použít motiv Sakura</translation>
+    </message>
+    <message>
+        <source>Use Brass theme</source>
+        <translation>Použít motiv Mosaz</translation>
+    </message>
+    <message>
+        <source>Use Volt theme</source>
+        <translation>Použít motiv Volt</translation>
+    </message>
+    <message>
         <source>Use Forest theme</source>
         <translation>Použít motiv Forest</translation>
     </message>
@@ -4197,6 +4213,22 @@
         <translation>Žár</translation>
     </message>
     <message>
+        <source>Aurora</source>
+        <translation>Polární záře</translation>
+    </message>
+    <message>
+        <source>Sakura</source>
+        <translation>Sakura</translation>
+    </message>
+    <message>
+        <source>Brass</source>
+        <translation>Mosaz</translation>
+    </message>
+    <message>
+        <source>Volt</source>
+        <translation>Volt</translation>
+    </message>
+    <message>
         <source>Forest</source>
         <translation>Les</translation>
     </message>
@@ -6014,6 +6046,22 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Ember</source>
         <translation>Žár</translation>
+    </message>
+    <message>
+        <source>Aurora</source>
+        <translation>Polární záře</translation>
+    </message>
+    <message>
+        <source>Sakura</source>
+        <translation>Sakura</translation>
+    </message>
+    <message>
+        <source>Brass</source>
+        <translation>Mosaz</translation>
+    </message>
+    <message>
+        <source>Volt</source>
+        <translation>Volt</translation>
     </message>
     <message>
         <source>Forest</source>

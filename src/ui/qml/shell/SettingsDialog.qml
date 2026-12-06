@@ -330,6 +330,8 @@ T.Dialog {
                     // Theme names come from the design tokens; listed here for translation.
                     readonly property var names: [QT_TRANSLATE_NOOP("Theme", "Classic"), QT_TRANSLATE_NOOP("Theme", "Midnight"),
                         QT_TRANSLATE_NOOP("Theme", "Ember"), QT_TRANSLATE_NOOP("Theme", "Forest"),
+                        QT_TRANSLATE_NOOP("Theme", "Aurora"), QT_TRANSLATE_NOOP("Theme", "Sakura"),
+                        QT_TRANSLATE_NOOP("Theme", "Brass"), QT_TRANSLATE_NOOP("Theme", "Volt"),
                         QT_TRANSLATE_NOOP("Theme", "High contrast")]
 
                     RowLayout {

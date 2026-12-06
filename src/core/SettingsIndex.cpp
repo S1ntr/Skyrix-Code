@@ -164,7 +164,8 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
     // Appearance
     e << entry("appearance", "theme", tr("Theme"),
                {tr("dark"), tr("light"), tr("high contrast"), tr("mode"), tr("colors"),
-                tr("Classic"), tr("Midnight"), tr("Ember"), tr("Forest")});
+                tr("Classic"), tr("Midnight"), tr("Ember"), tr("Forest"), tr("Aurora"),
+                tr("Sakura"), tr("Brass"), tr("Volt")});
     e << entry("appearance", "text-size", tr("Text size"),
                {tr("font"), tr("zoom"), tr("bigger"), tr("smaller"), tr("scale")});
     e << entry("appearance", "density", tr("Density"),

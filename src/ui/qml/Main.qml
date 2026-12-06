@@ -230,7 +230,11 @@ ApplicationWindow {
             case "theme.classic":
             case "theme.midnight":
             case "theme.ember":
-            case "theme.forest": win.setTheme(Theme.themeId(id.substring(6), Theme.isDark)); break
+            case "theme.forest":
+            case "theme.aurora":
+            case "theme.sakura":
+            case "theme.brass":
+            case "theme.volt": win.setTheme(Theme.themeId(id.substring(6), Theme.isDark)); break
             case "session.compact": if (!Sessions.compact()) toasts.show(qsTr("Nothing to compact in this session"), "info"); break
             case "app.newSession": if (Workspace.currentProject) Workspace.newSession(Workspace.currentProjectId); break
             case "app.settings": settings.openPage("appearance"); break
