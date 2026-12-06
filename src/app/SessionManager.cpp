@@ -827,6 +827,7 @@ TranscriptModel *SessionManager::transcriptFor(const QString &sessionId)
     t->reset(itemsFromMessages(m_store.messages(sessionId), m_tools.get(),
                                m_checkpoints.turnsWithChanges(sessionId), rootOf(sessionId)));
     m_transcripts.insert(sessionId, t);
+    linkAgentRows(sessionId, t);
     return t;
 }
 
@@ -1816,8 +1817,12 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     default:
         break;
     }
-    if (run.status != before && sessionId == m_currentSession)
-        emit runningChanged();
+    if (run.status != before) {
+        if (sessionId == m_currentSession)
+            emit runningChanged();
+        else if (sessionId == m_watchedAgent)
+            emit watchedAgentChanged();
+    }
 }
 
 void SessionManager::recordUsage(const QString &sessionId, const Run &run)
@@ -2021,6 +2026,12 @@ void SessionManager::nextTool(const QString &sessionId)
     item.command = shellCommandOf(call.name, call.input);
     item.streaming = true;
     call.row = transcriptFor(sessionId)->append(item);
+    // A subagent started with its response, before this row: the row leads to it.
+    for (auto a = m_agentRuns.cbegin(); a != m_agentRuns.cend(); ++a)
+        if (a->parentId == sessionId && a->callId == call.id) {
+            linkAgentRow(a.key(), call.row);
+            break;
+        }
     if (m_agentRuns.contains(sessionId)) { // the main agent's row shows the subagent's steps
         const QString label = toolLabel(call.name).done;
         agentProgress(sessionId,
@@ -2355,7 +2366,8 @@ QVariantMap SessionManager::permissionRequest() const
                 {"title", cliToolItem(a.tool, a.input, m_tools.get(), it->ctx.projectRoot).title},
                 {"preview", preview.left(4000)},
                 {"kind", QString::fromLatin1(kind)},
-                {"outside", outside}};
+                {"outside", outside},
+                {"session", target}};
     }
     // A Skyrix tool the CLI called waits like a call of Skyrix's own agent.
     const bool host = it != m_runs.constEnd() && !it->cliApprovals.isEmpty();
@@ -2382,7 +2394,8 @@ QVariantMap SessionManager::permissionRequest() const
             {"preview", tool->preview(call.input, it->ctx)},
             {"kind", QString::fromLatin1(kind)},
             {"outside", outside},
-            {"agent", m_agentRuns.value(target).def}}; // a subagent asks: its name
+            {"agent", m_agentRuns.value(target).def}, // a subagent asks: its name
+            {"session", target}};                     // whose call it is
 }
 
 qint64 SessionManager::contextTokens() const
@@ -3365,6 +3378,71 @@ void SessionManager::seedDemo()
                   "Edited tests/test_pty_resize.cpp", "", "");
         demoAgent("demo-a3", "a3", "code-reviewer", "Review the PTY diff", "paused",
                   "Read src/platform/Pty.cpp", "", "");
+        // Their conversations, to watch: a1 has ended, a2 is at work.
+        auto agentSession = [this](const char *id, const char *title, int agoSecs) {
+            SessionRecord a;
+            a.id = QString::fromLatin1(id);
+            a.projectId = QStringLiteral("skyrix");
+            a.parentId = QStringLiteral("s-pty");
+            a.kind = QStringLiteral("agent");
+            a.title = QString::fromLatin1(title);
+            a.model = QStringLiteral("claude-sonnet-5-5");
+            a.createdAt = QDateTime::currentDateTime().addSecs(-agoSecs);
+            a.updatedAt = a.createdAt;
+            m_store.addSession(a);
+        };
+        agentSession("demo-a1", "Find every PTY resize caller", 300);
+        add("demo-a1", "user", textContent(QStringLiteral("Find the callers of Pty::resize.")));
+        add("demo-a1", "assistant",
+            QJsonArray{QJsonObject{{"type", "tool_use"},
+                                   {"id", "g1"},
+                                   {"name", "grep"},
+                                   {"input", QJsonObject{{"pattern", "resize\\("}}}}},
+            QStringLiteral("tool_use"));
+        add("demo-a1", "user",
+            QJsonArray{QJsonObject{{"type", "tool_result"},
+                                   {"tool_use_id", "g1"},
+                                   {"content", QStringLiteral("src/ui/TerminalView.cpp:212\n"
+                                                              "src/ui/qml/panels/"
+                                                              "TerminalPanel.qml:88")},
+                                   {"skyrix_meta", "2 matches"}}});
+        add("demo-a1", "assistant",
+            textContent(QStringLiteral(
+                "## Callers\n\n**Two** places resize the PTY:\n\n"
+                "- `TerminalView::geometryChange` (src/ui/TerminalView.cpp:212)\n"
+                "- TerminalPanel's font change (src/ui/qml/panels/TerminalPanel.qml:88)")),
+            QStringLiteral("end_turn"));
+        agentSession("demo-a2", "Write the resize regression test", 120);
+        add("demo-a2", "user",
+            textContent(QStringLiteral("Write a regression test for the PTY resize race.")));
+        add("demo-a2", "assistant",
+            QJsonArray{QJsonObject{{"type", "text"},
+                                   {"text", QStringLiteral("I'll mirror the existing PTY tests.")}},
+                       QJsonObject{{"type", "tool_use"},
+                                   {"id", "w1"},
+                                   {"name", "write_file"},
+                                   {"input", QJsonObject{{"path", "tests/test_pty_resize.cpp"},
+                                                         {"content", "// test"}}}}},
+            QStringLiteral("tool_use"));
+        add("demo-a2", "user",
+            QJsonArray{QJsonObject{{"type", "tool_result"},
+                                   {"tool_use_id", "w1"},
+                                   {"content", QStringLiteral("Wrote tests/test_pty_resize.cpp.")},
+                                   {"skyrix_meta", "+69 −0"}}});
+        TranscriptModel *working = transcriptFor(QStringLiteral("demo-a2"));
+        TranscriptModel::Item step{QStringLiteral("tool")};
+        step.tool = QStringLiteral("shell");
+        step.icon = QStringLiteral("terminal");
+        step.title = QStringLiteral("ctest --preset dev -R pty_resize");
+        step.streaming = true;
+        working->append(step);
+        Run agentRun;
+        agentRun.provider = QStringLiteral("anthropic");
+        agentRun.status = tr("Running ctest --preset dev -R pty_resize");
+        agentRun.sawError = true;
+        m_runs.insert(QStringLiteral("demo-a2"), agentRun);
+        if (TranscriptModel *parent = m_transcripts.value(QStringLiteral("s-pty")))
+            linkAgentRows(QStringLiteral("s-pty"), parent);
     }
     m_currentProject = QStringLiteral("skyrix");
     rebuildProjects();

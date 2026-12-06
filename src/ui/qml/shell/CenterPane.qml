@@ -14,6 +14,7 @@ Rectangle {
 
     readonly property var project: Workspace.currentProject
     readonly property var session: Workspace.currentSession
+    readonly property bool watching: root.session !== null && (Sessions.watchedAgent.id || "").length > 0
 
     // Own title bar (Windows): empty parts of the header move the window.
     SxWindowDragArea { width: parent.width; height: Theme.sizeTitleBar }
@@ -43,8 +44,27 @@ Rectangle {
             }
             SxLabel { visible: root.project !== null; text: "/"; muted: true }
             SxLabel {
+                id: sessionTitle
                 text: root.session ? root.session.title : qsTr("New session")
+                font.weight: root.watching ? Theme.fontWeightRegular : Theme.fontWeightMedium
+                secondary: root.watching
+                elide: Text.ElideRight
+                Layout.fillWidth: !root.watching
+                Layout.maximumWidth: root.watching ? implicitWidth : -1
+                // Watching a subagent: the session's name leads back to it.
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: root.watching
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: Sessions.watchAgent("")
+                }
+            }
+            SxLabel { visible: root.watching; text: "/"; muted: true }
+            SxLabel {
+                visible: root.watching
+                text: Sessions.watchedAgent.title || ""
                 font.weight: Theme.fontWeightMedium
+                elide: Text.ElideRight
                 Layout.fillWidth: true
             }
             // Side panel hidden: its controls stay at the same place, here.
@@ -58,10 +78,20 @@ Rectangle {
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
-        Loader {
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            sourceComponent: root.session ? sessionView : newView
+            // The session's view stays alive under a watched subagent (scroll, draft).
+            Loader {
+                anchors.fill: parent
+                visible: !root.watching
+                sourceComponent: root.session ? sessionView : newView
+            }
+            Loader {
+                anchors.fill: parent
+                active: root.watching
+                sourceComponent: AgentWatchView {}
+            }
         }
     }
 

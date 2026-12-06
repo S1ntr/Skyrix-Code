@@ -219,8 +219,18 @@ public:
     // lastStep, report, meta, steps, waiting}].
     Q_PROPERTY(QVariantList agents READ agents NOTIFY agentsChanged)
     QVariantList agents() const;
-    // pause | resume | stop | rename (arg: title) | message (arg: text) | open
+    // pause | resume | stop | rename (arg: title) | message (arg: text) | open (watch it)
     Q_INVOKABLE bool agentAction(const QString &id, const QString &action, const QString &arg = {});
+    // A subagent of the current session watched live in the center pane, read only: its
+    // entry as in `agents` (plus running, status), or {} when none is watched.
+    Q_PROPERTY(QVariantMap watchedAgent READ watchedAgent NOTIFY watchedAgentChanged)
+    Q_PROPERTY(QAbstractItemModel *watchedTranscript READ watchedTranscript NOTIFY
+                   watchedTranscriptChanged)
+    QVariantMap watchedAgent() const;
+    QAbstractItemModel *watchedTranscript();
+    // Watches a subagent's session (live or from the history) of the current session;
+    // "" goes back to the session.
+    Q_INVOKABLE bool watchAgent(const QString &id);
     Q_INVOKABLE bool openSide();
     Q_INVOKABLE bool sendSide(const QString &text);
     Q_INVOKABLE void stopSide();
@@ -309,6 +319,8 @@ signals:
     void permissionRulesChanged();
     void sideRequested(); // /sidechat: the UI shows the side chat
     void agentsChanged();
+    void watchedAgentChanged();
+    void watchedTranscriptChanged();
     void projectInfoChanged();
     void hooksChanged();
 
@@ -507,6 +519,7 @@ private:
         QString report;          // its final report once it ended
         QString meta;            // "6 tool calls · 14 s"
         int steps = 0;
+        int row = -1; // the main agent's row of the call that started it
     };
     // Subagent session id -> its run; kept after it ends (status, follow-up messages).
     QHash<QString, AgentRun> m_agentRuns;
@@ -544,6 +557,13 @@ private:
     void prestartAgents(const QString &sessionId);
     ToolJob *agentJob(const QString &sessionId, const QString &callId, const QJsonObject &input);
     void agentProgress(const QString &childId, const QString &line);
+    QVariantMap agentMap(const QString &childId) const; // one entry of agents()
+    QString m_watchedAgent;
+    // Agent rows of a transcript read from the history: each to its subagent's session
+    // (in order, by task).
+    void linkAgentRows(const QString &sessionId, TranscriptModel *t);
+    // A live agent call's row: linked to the subagent, its steps shown there.
+    void linkAgentRow(const QString &childId, int row);
     void agentTurnEnded(const QString &childId);
     // Reports of background subagents on their way to the main agent: never through the
     // user's queue. A waiting `agent_control wait` takes them at once; otherwise they come

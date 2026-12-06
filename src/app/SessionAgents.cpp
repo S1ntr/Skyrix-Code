@@ -204,6 +204,12 @@ void SessionManager::installAgentTool()
 {
     m_tools->add(std::make_unique<AgentTool>());
     connect(this, &SessionManager::currentChanged, this, &SessionManager::agentsChanged);
+    // A watched subagent belongs to its session: another session ends watching it.
+    connect(this, &SessionManager::currentChanged, this, [this] { watchAgent({}); });
+    connect(this, &SessionManager::agentsChanged, this, [this] {
+        if (!m_watchedAgent.isEmpty())
+            emit watchedAgentChanged();
+    });
     connect(this, &SessionManager::currentChanged, this, &SessionManager::hooksChanged);
     m_tools->add(std::make_unique<AgentControlTool>(
         [this](const ToolContext &ctx, const QJsonObject &input) {
@@ -347,6 +353,11 @@ SessionManager::AgentJob *SessionManager::startAgent(const QString &parentId, co
         run.job = job;
     m_agentRuns.insert(s.id, run);
     const QString childId = s.id;
+    // The call's row, once the loop has reached it (calls of one response start first).
+    if (const auto r = m_runs.constFind(parentId); r != m_runs.constEnd())
+        for (const Run::Call &c : r->calls)
+            if (c.id == callId && c.row >= 0)
+                linkAgentRow(childId, c.row);
     emit agentsChanged();
     if (background) // the main agent goes on; the report comes as a message
         job->complete({tr("Started subagent %1 (%2) in the background. Its report arrives as a "
@@ -444,17 +455,14 @@ void SessionManager::agentProgress(const QString &childId, const QString &line)
     ++a->steps;
     if (a->parentId == m_currentSession)
         emit agentsChanged();
-    if (!a->job || !m_runs.contains(a->parentId))
+    if (!a->job || !m_runs.contains(a->parentId) || a->row < 0)
         return; // in the background: only its status shows the step
-    for (const Run::Call &c : m_runs.value(a->parentId).calls)
-        if (c.id == a->callId && c.row >= 0) {
-            TranscriptModel *t = transcriptFor(a->parentId);
-            const QString text = t->at(c.row).text;
-            t->setText(c.row, (text.isEmpty() ? QString() : text + QLatin1Char('\n')) + line);
-            m_runs[a->parentId].status = a->def + QStringLiteral(": ") + line;
-            if (a->parentId == m_currentSession)
-                emit runningChanged(); // the status line names the step
-        }
+    TranscriptModel *t = transcriptFor(a->parentId);
+    const QString text = t->at(a->row).text;
+    t->setText(a->row, (text.isEmpty() ? QString() : text + QLatin1Char('\n')) + line);
+    m_runs[a->parentId].status = a->def + QStringLiteral(": ") + line;
+    if (a->parentId == m_currentSession)
+        emit runningChanged(); // the status line names the step
 }
 
 void SessionManager::agentTurnEnded(const QString &childId)
@@ -816,25 +824,30 @@ ToolResult SessionManager::agentControl(const QString &parentId, const QJsonObje
     return {tr("Done: %1").arg(agentLine(child)), false, action};
 }
 
+QVariantMap SessionManager::agentMap(const QString &childId) const
+{
+    const auto a = m_agentRuns.constFind(childId);
+    if (a == m_agentRuns.constEnd())
+        return {};
+    const auto run = m_runs.constFind(childId);
+    return {{"id", childId},
+            {"handle", a->handle},
+            {"name", a->def},
+            {"title", a->title},
+            {"state", a->pauseAsked ? QStringLiteral("pausing") : a->state},
+            {"lastStep", a->lastStep},
+            {"report", a->report},
+            {"meta", a->meta},
+            {"steps", a->steps},
+            {"waiting", run != m_runs.constEnd() && run->awaitingApproval}};
+}
+
 QVariantList SessionManager::agents() const
 {
     QList<std::pair<qint64, QVariantMap>> rows;
-    for (auto it = m_agentRuns.cbegin(); it != m_agentRuns.cend(); ++it) {
-        if (it->parentId != m_currentSession)
-            continue;
-        const auto run = m_runs.constFind(it.key());
-        rows.append({it->handle.mid(1).toLongLong(),
-                     QVariantMap{{"id", it.key()},
-                                 {"handle", it->handle},
-                                 {"name", it->def},
-                                 {"title", it->title},
-                                 {"state", it->pauseAsked ? QStringLiteral("pausing") : it->state},
-                                 {"lastStep", it->lastStep},
-                                 {"report", it->report},
-                                 {"meta", it->meta},
-                                 {"steps", it->steps},
-                                 {"waiting", run != m_runs.constEnd() && run->awaitingApproval}}});
-    }
+    for (auto it = m_agentRuns.cbegin(); it != m_agentRuns.cend(); ++it)
+        if (it->parentId == m_currentSession)
+            rows.append({it->handle.mid(1).toLongLong(), agentMap(it.key())});
     std::sort(rows.begin(), rows.end(),
               [](const auto &x, const auto &y) { return x.first > y.first; });
     QVariantList out;
@@ -845,13 +858,77 @@ QVariantList SessionManager::agents() const
 
 bool SessionManager::agentAction(const QString &id, const QString &action, const QString &arg)
 {
-    if (action == QLatin1String("open")) { // its own conversation, in the main view
-        if (!m_agentRuns.contains(id))
-            return false;
-        openSession(id);
-        return true;
-    }
+    if (action == QLatin1String("open")) // its own conversation, watched in the main view
+        return watchAgent(id);
     return agentDo(id, action, arg, QStringLiteral("user"), nullptr);
+}
+
+QVariantMap SessionManager::watchedAgent() const
+{
+    if (m_watchedAgent.isEmpty())
+        return {};
+    QVariantMap m = agentMap(m_watchedAgent);
+    if (m.isEmpty()) { // from the history (an earlier run of the app)
+        const auto s = m_store.session(m_watchedAgent);
+        if (!s)
+            return {};
+        m = {{"id", s->id}, {"title", s->title}, {"state", QString()}};
+    }
+    const auto run = m_runs.constFind(m_watchedAgent);
+    m.insert("running", run != m_runs.constEnd());
+    m.insert("status", run != m_runs.constEnd() ? run->status : QString());
+    return m;
+}
+
+QAbstractItemModel *SessionManager::watchedTranscript()
+{
+    return m_watchedAgent.isEmpty() ? &m_sideEmpty : transcriptFor(m_watchedAgent);
+}
+
+bool SessionManager::watchAgent(const QString &id)
+{
+    if (!id.isEmpty()) {
+        const auto s = m_store.session(id);
+        if (!s || !s->isAgent() || s->parentId != m_currentSession)
+            return false;
+    }
+    if (m_watchedAgent == id)
+        return true;
+    m_watchedAgent = id;
+    emit watchedTranscriptChanged();
+    emit watchedAgentChanged();
+    return true;
+}
+
+void SessionManager::linkAgentRows(const QString &sessionId, TranscriptModel *t)
+{
+    QList<SessionRecord> children = m_store.agentSessions(sessionId);
+    if (children.isEmpty())
+        return;
+    for (int row = 0; row < t->rowCount(); ++row) {
+        const TranscriptModel::Item &item = t->at(row);
+        if (item.kind != QLatin1String("tool") ||
+            (item.tool != QLatin1String(kAgentTool) &&
+             item.tool != QLatin1String("mcp__skyrix__agent")))
+            continue;
+        // The first unused subagent session with this task (its title is the description).
+        for (qsizetype i = 0; i < children.size(); ++i) {
+            const QString task = children[i].title;
+            if (item.title == task || item.title.endsWith(QStringLiteral(" · ") + task)) {
+                t->setLink(row, children.takeAt(i).id);
+                break;
+            }
+        }
+    }
+}
+
+void SessionManager::linkAgentRow(const QString &childId, int row)
+{
+    const auto a = m_agentRuns.find(childId);
+    if (a == m_agentRuns.end() || row < 0)
+        return;
+    a->row = row;
+    transcriptFor(a->parentId)->setLink(row, childId);
 }
 
 void SessionManager::stopAgentsOf(const QString &parentId)

@@ -138,6 +138,22 @@ std::optional<SessionRecord> SessionStore::childSession(const QString &parentId)
     return std::nullopt;
 }
 
+QList<SessionRecord> SessionStore::agentSessions(const QString &parentId) const
+{
+    QList<SessionRecord> out;
+    if (parentId.isEmpty())
+        return out;
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("SELECT %1 FROM sessions WHERE parent_id = ? AND kind = 'agent'"
+                             " ORDER BY created_at, rowid")
+                  .arg(QLatin1String(kSessionColumns)));
+    q.addBindValue(parentId);
+    q.exec();
+    while (q.next())
+        out.append(readSession(q));
+    return out;
+}
+
 bool SessionStore::addSession(const SessionRecord &s)
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));

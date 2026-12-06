@@ -12,6 +12,8 @@ Flickable {
     property bool running: false
     property string status: ""
     property bool canRetry: false
+    // Someone else's conversation (a subagent being watched): no rewind, retry, reverts.
+    property bool readOnly: false
     signal retryRequested()
     // The user confirmed going back to before message `seq`; `text` is that message.
     signal rewound(var message) // {text, attachments}
@@ -84,9 +86,11 @@ Flickable {
                 required property int added
                 required property int removed
                 required property int groupFailed
+                required property string link
                 readonly property bool isLast: index === rep.count - 1
                 width: msgs.width
-                visible: !groupHidden // a row of a folded run of work
+                // A row of a folded run of work; a watched subagent's changes are its session's.
+                visible: !groupHidden && !(root.readOnly && kind === "changes")
                 sourceComponent: kind === "user" ? userMsg
                                : kind === "assistant" ? agentMsg
                                : kind === "thinking" ? thinkingMsg
@@ -149,7 +153,7 @@ Flickable {
                 anchors.right: bubble.left
                 anchors.rightMargin: Theme.spaceXs
                 anchors.verticalCenter: u.hasText ? bubble.verticalCenter : pictureFlow.verticalCenter
-                visible: (userHover.hovered || hovered) && !root.running && u.d && Number(u.d.title) > 0
+                visible: (userHover.hovered || hovered) && !root.running && !root.readOnly && u.d && Number(u.d.title) > 0
                 iconName: "rotate-ccw"
                 size: Theme.sizeControlSm
                 iconSize: Theme.sizeIconSm
@@ -578,6 +582,18 @@ Flickable {
                             Layout.fillWidth: true
                         }
                         Item { visible: !t.sentence && (!t.d || t.d.title.length === 0); Layout.fillWidth: true }
+                        // A subagent's call: watch what it does, live or afterwards.
+                        SxIconButton {
+                            objectName: "watchAgentButton"
+                            visible: t.d && t.d.link.length > 0 && !root.readOnly
+                            opacity: t.live || head.containsMouse || hovered ? 1 : 0
+                            enabled: opacity > 0
+                            iconName: "eye"
+                            size: Theme.sizeControlSm - 2
+                            iconSize: Theme.sizeIconSm - 1
+                            tooltip: t.live ? qsTr("Watch the subagent") : qsTr("Open the subagent's conversation")
+                            onClicked: Sessions.watchAgent(t.d.link)
+                        }
                         // A shell command: run it again in the terminal, by hand.
                         SxIconButton {
                             visible: t.d && t.d.command.length > 0 && !t.live
@@ -661,7 +677,7 @@ Flickable {
                 }
                 SxButton {
                     Layout.alignment: Qt.AlignTop
-                    visible: e.canRetry
+                    visible: e.canRetry && !root.readOnly
                     text: qsTr("Retry")
                     iconName: "refresh"
                     onClicked: root.retryRequested()

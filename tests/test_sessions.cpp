@@ -797,6 +797,43 @@ private slots:
         SessionStore store(env.db.connectionName());
         QCOMPARE(store.sessions(store.projects().first().id).size(), 1);
         QVERIFY(!store.childSession(sm.currentSessionId())); // not a side chat
+
+        // Its row leads to it: watched, the user sees its conversation; the session stays.
+        const QString sid = sm.currentSessionId();
+        auto agentLink = [](QAbstractItemModel *t) {
+            for (int r = 0; r < t->rowCount(); ++r) {
+                const QString link = t->data(t->index(r, 0), TranscriptModel::LinkRole).toString();
+                if (!link.isEmpty())
+                    return link;
+            }
+            return QString();
+        };
+        const QString child = agentLink(sm.transcript());
+        QCOMPARE(store.agentSessions(sid).size(), 1);
+        QCOMPARE(child, store.agentSessions(sid).first().id);
+        QSignalSpy watched(&sm, &SessionManager::watchedAgentChanged);
+        QVERIFY(sm.agentAction(child, "open"));
+        QCOMPARE(sm.currentSessionId(), sid);
+        QCOMPARE(watched.size(), 1);
+        QCOMPARE(sm.watchedAgent()["title"].toString(), QStringLiteral("Find main"));
+        QCOMPARE(sm.watchedAgent()["state"].toString(), QStringLiteral("done"));
+        QAbstractItemModel *w = sm.watchedTranscript();
+        QVERIFY(w->rowCount() >= 2);
+        QVERIFY(w->data(w->index(0, 0), TranscriptModel::TextRole)
+                    .toString()
+                    .contains("Where is main()?"));
+        QVERIFY(!sm.watchAgent(sid)); // only a subagent of this session
+        QVERIFY(sm.watchAgent({}));
+        QVERIFY(sm.watchedAgent().isEmpty());
+
+        // From the history (after a restart) the row still leads to it.
+        SessionManager again(env.db.connectionName(), &env.registry, &env.stats);
+        again.openSession(sid);
+        QCOMPARE(agentLink(again.transcript()), child);
+        QVERIFY(again.watchAgent(child));
+        QCOMPARE(again.watchedAgent()["title"].toString(), QStringLiteral("Find main"));
+        again.newSession(store.projects().first().id); // another session ends watching
+        QVERIFY(again.watchedAgent().isEmpty());
     }
 
     void projectInfoKeepsGitFieldsBetweenRefreshes()

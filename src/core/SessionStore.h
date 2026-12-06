@@ -64,6 +64,8 @@ public:
     sessions(const QString &projectId) const; // most recent first, no side chats
     // The side chat of a session (the latest one), if it has one (never a subagent).
     std::optional<SessionRecord> childSession(const QString &parentId) const;
+    // The subagents' sessions of a session, in the order they started.
+    QList<SessionRecord> agentSessions(const QString &parentId) const;
     std::optional<SessionRecord> session(const QString &id) const;
     bool addSession(const SessionRecord &s);
     bool updateSession(const SessionRecord &s); // title, run settings, updated_at

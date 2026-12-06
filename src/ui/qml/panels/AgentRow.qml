@@ -127,10 +127,10 @@ ColumnLayout {
                 onClicked: root.renamingSet(true)
             }
             SxIconButton {
-                iconName: "external"
+                iconName: "eye"
                 size: Theme.sizeControlSm
                 iconSize: Theme.sizeIconSm
-                tooltip: qsTr("Open its conversation")
+                tooltip: root.live ? qsTr("Watch it work") : qsTr("Open its conversation")
                 onClicked: Sessions.agentAction(root.agent.id, "open")
             }
         }

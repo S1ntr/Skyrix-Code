@@ -154,11 +154,24 @@ void SessionManager::startHostTool(const QString &sessionId, const QString &name
         return;
     }
     // A subagent of the CLI turn: Skyrix's own (Info panel, agent_control).
+    const QString callId = QStringLiteral("host-") + QUuid::createUuid().toString(QUuid::Id128);
     ToolJob *job =
-        isAgentTool(name)
-            ? agentJob(sessionId,
-                       QStringLiteral("host-") + QUuid::createUuid().toString(QUuid::Id128), input)
-            : tool->start(input, it->ctx, this);
+        isAgentTool(name) ? agentJob(sessionId, callId, input) : tool->start(input, it->ctx, this);
+    if (isAgentTool(name)) {
+        // Its row is the CLI's call (the bridge does not pass the CLI's id): the newest
+        // agent call that leads nowhere yet.
+        const TranscriptModel *t = transcriptFor(sessionId);
+        int row = -1;
+        for (int r : it->cliToolRows)
+            if (r > row && r < t->rowCount() && t->at(r).link.isEmpty() &&
+                t->at(r).tool == QLatin1String("mcp__skyrix__agent"))
+                row = r;
+        for (auto a = m_agentRuns.cbegin(); a != m_agentRuns.cend(); ++a)
+            if (a->parentId == sessionId && a->callId == callId) {
+                linkAgentRow(a.key(), row);
+                break;
+            }
+    }
     connect(job, &ToolJob::finished, this, [this, sessionId, job, reply](const ToolResult &r) {
         job->deleteLater();
         QString text = r.content.isEmpty() ? tr("(no output)") : r.content;
