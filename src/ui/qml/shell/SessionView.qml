@@ -12,6 +12,7 @@ Item {
         spacing: 0
 
         Transcript {
+            objectName: "sessionTranscript"
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: Sessions.transcript

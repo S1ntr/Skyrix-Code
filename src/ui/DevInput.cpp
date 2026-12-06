@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <QWheelEvent>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <qpa/qwindowsysteminterface.h>
 
@@ -162,6 +163,52 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
                 };
                 fprintf(stderr, "probe at %g,%g\n", a.x(), a.y());
                 walk(w->contentItem(), 0);
+            });
+        } else if (verb == QLatin1String("centered")) {
+            // Checks that every row of a list view (by objectName) is centred in it, at any
+            // width and after any relayout: a row off centre is a warning, so the run fails.
+            const QString name = rest;
+            add([w, name] {
+                std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) {
+                    if (item->objectName() == name)
+                        return item;
+                    for (QQuickItem *c : item->childItems())
+                        if (QQuickItem *hit = find(c))
+                            return hit;
+                    return static_cast<QQuickItem *>(nullptr);
+                };
+                QQuickItem *view = find(w->contentItem());
+                auto *content =
+                    view ? view->property("contentItem").value<QQuickItem *>() : nullptr;
+                if (!content) {
+                    qWarning("--input: centered: no list view '%s'", qPrintable(name));
+                    return;
+                }
+                const qreal mid = view->width() / 2;
+                int rows = 0;
+                int off = 0;
+                for (QQuickItem *row : content->childItems()) {
+                    if (!row->isVisible() || row->height() <= 0)
+                        continue;
+                    for (QQuickItem *c : row->childItems()) {
+                        if (!c->isVisible() || c->width() <= 0 ||
+                            !QByteArray(c->metaObject()->className()).contains("Loader"))
+                            continue;
+                        ++rows;
+                        const QRectF r =
+                            c->mapRectToItem(view, QRectF(0, 0, c->width(), c->height()));
+                        if (std::abs(r.center().x() - mid) > 1.5) {
+                            ++off;
+                            qWarning("--input: centered: row at y %g is off centre (x %g, width %g,"
+                                     " view %g)",
+                                     r.y(), r.x(), r.width(), view->width());
+                        }
+                    }
+                }
+                fprintf(stderr, "centered %s: %d row(s), %d off centre\n", qPrintable(name), rows,
+                        off);
+                if (rows == 0)
+                    qWarning("--input: centered: '%s' shows no rows", qPrintable(name));
             });
         } else if (verb == QLatin1String("release")) {
             add([=] { sendMouse(w, QEvent::MouseButtonRelease, a, Qt::LeftButton, Qt::NoButton); },

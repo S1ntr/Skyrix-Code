@@ -136,16 +136,18 @@ ListView {
         readonly property bool shown: !groupHidden && !(root.readOnly && kind === "changes")
         // The gap above, as between the children of a column (a hidden row takes none).
         readonly property real gap: index > 0 ? root.rowGap : 0
-        x: (root.width - width) / 2
-        width: root.chatWidth
+        // Full width: the view puts its rows at x 0 again when it lays them out, so the
+        // column is centred inside the row, not by moving the row.
+        width: root.width
         height: shown ? gap + body.height : 0
         visible: shown
         Loader {
             id: body
             // The row's data for the loaded item (`parent.row`).
             readonly property var row: row
+            x: Math.round((root.width - root.chatWidth) / 2)
             y: row.gap
-            width: parent.width
+            width: root.chatWidth
             active: row.shown // a folded row costs nothing until its run opens
             sourceComponent: row.kind === "user" ? userMsg
                            : row.kind === "assistant" ? agentMsg
