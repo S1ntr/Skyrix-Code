@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QObject>
 #include <QProcessEnvironment>
+#include <QSet>
 #include <QTimer>
 #include <QVariantList>
 
@@ -47,6 +48,12 @@ class AccountsController : public QObject {
     Q_PROPERTY(QVariantMap active READ activeAccounts NOTIFY changed)
     // Email addresses shown masked everywhere (Settings → Appearance); stored in settings.
     Q_PROPERTY(bool hideEmails READ hideEmails WRITE setHideEmails NOTIFY hideEmailsChanged)
+    // Automatic switch by plan usage (Settings → Advanced), per service:
+    // {service: {enabled, threshold (percent), supported (the CLI reports usage),
+    //   accounts (signed in), current / next: {label, peak (0..1, < 0 unknown)} | absent,
+    //   exhausted,
+    //   last: {at, from, to} | absent}}.
+    Q_PROPERTY(QVariantMap autoSwitch READ autoSwitch NOTIFY changed)
 
 public:
     // True when `after` (models a CLI reported) lists only models of `before` (stored JSON),
@@ -69,6 +76,16 @@ public:
     // quota). Cheap to call often: an account is asked at most every 30 s.
     Q_INVOKABLE void refreshInfo();
     Q_INVOKABLE void setActive(const QString &id);
+    // Turns the automatic switch of `service` on or off at `threshold` percent of the
+    // 5-hour or weekly window of its active account.
+    Q_INVOKABLE void setAutoSwitch(const QString &service, bool enabled, int threshold);
+    QVariantMap autoSwitch() const;
+    // Whether the service's CLI reports plan usage (only then it can switch by it).
+    static bool reportsUsage(const QString &service);
+    // A switched-to account starts this far under the threshold (no switching back and
+    // forth around it); usage older than kUsageFreshMs is asked again first.
+    static constexpr int kSwitchMarginPercent = 5;
+    static constexpr int kUsageFreshMs = 20 * 60 * 1000;
     Q_INVOKABLE void rename(const QString &id, const QString &label);
     // Signs the CLI out of this account (official logout) and deletes its folder.
     Q_INVOKABLE void removeAccount(const QString &id);
@@ -104,6 +121,14 @@ signals:
     // (window = "fiveHour" | "weekly"); `resets` = ISO time it empties again (may be empty).
     void limitWarning(const QString &service, const QString &window, int percent,
                       const QString &resets);
+    // The active account of `service` reached the automatic switch threshold and `to`
+    // took over from the next turn on (`window`: "fiveHour" | "weekly", `percent` used).
+    void autoSwitched(const QString &service, const QString &serviceName, const QString &from,
+                      const QString &to, const QString &window, int percent);
+    // It reached the threshold, and no other signed-in account is under it: nothing was
+    // switched. `resets` = ISO time the first of them is under it again (may be empty).
+    void autoSwitchExhausted(const QString &service, const QString &serviceName, int threshold,
+                             const QString &resets);
 
 private:
     std::optional<AgentService> spec(const QString &service) const;
@@ -111,6 +136,20 @@ private:
     void probeFiles(const QString &id, AgentService::Probe probe);
     void setBusy(const QString &id, const QString &state);
     void requestInfo(const QString &id, bool force);
+    void loadAutoSwitch();
+    void checkAutoSwitch(const QString &service);
+    bool usageFresh(const QString &id) const;
+    QString displayName(const AgentAccount &a) const;
+
+    struct AutoSwitchSetting {
+        bool enabled = false;
+        int threshold = 90;
+    };
+    QHash<QString, AutoSwitchSetting> m_autoSwitch; // service → setting
+    QHash<QString, QDateTime> m_usageAt;            // account id → last usage report
+    QHash<QString, QDateTime> m_staleAsked;         // service → asked stale accounts again
+    QSet<QString> m_exhaustedShown;                 // services told "all used up"
+    QHash<QString, QVariantMap> m_lastSwitch;       // service → {at, from, to}
 
     AccountStore m_store;
     QString m_dataDir;

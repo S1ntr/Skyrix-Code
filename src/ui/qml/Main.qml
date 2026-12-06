@@ -424,6 +424,18 @@ ApplicationWindow {
     Connections {
         target: Accounts
         function onLimitWarning(service, window, percent, resets) { win.limitToast(service, window, percent, resets) }
+        // Settings → Advanced → Switch accounts by usage.
+        function onAutoSwitched(service, name, from, to, window, percent) {
+            toasts.show(qsTr("%1: switched to %2. %3 had used %4% of its %5.").arg(name).arg(to).arg(from).arg(percent)
+                            .arg(window === "weekly" ? qsTr("weekly limit") : qsTr("5-hour limit")), "info", 8000)
+        }
+        function onAutoSwitchExhausted(service, name, threshold, resets) {
+            const when = resets.length === 0 ? ""
+                : " " + qsTr("The first one is free again %1.").arg(Qt.formatDateTime(new Date(resets), "ddd HH:mm"))
+            toasts.notify(qsTr("All %1 accounts are used up").arg(name),
+                          qsTr("Every signed-in account is over %1% of its limit, so nothing was switched.").arg(threshold) + when,
+                          qsTr("Subscriptions"), "accounts:" + service)
+        }
     }
     // The editor's language features: no definition, one outside the project…
     Connections {
@@ -512,7 +524,10 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.bottomMargin: Theme.sizeStatusBar
         z: 100
-        onActionTriggered: (id) => { if (id.indexOf("update:") === 0) settings.openPage("updates") }
+        onActionTriggered: (id) => {
+            if (id.indexOf("update:") === 0) settings.openPage("updates")
+            else if (id.indexOf("accounts:") === 0) settings.openPage("subscriptions")
+        }
         onActionDismissed: (id) => { if (id.indexOf("update:") === 0) Updates.dismissNotice(id.substring(7)) }
     }
     // The bell's history, above the status bar's right end.

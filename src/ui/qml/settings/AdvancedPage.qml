@@ -26,7 +26,7 @@ Flickable {
             SxLabel { text: qsTr("Advanced"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
             SxLabel {
                 width: parent.width
-                text: qsTr("Settings that change how much the agent may do on its own.")
+                text: qsTr("Settings with consequences: how much the agent may do on its own, and when Skyrix changes accounts for you.")
                 secondary: true
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
@@ -102,6 +102,118 @@ Flickable {
                 font.pixelSize: Theme.fontSizeSm
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
+            }
+        }
+
+        // --- Automatic account switch by plan usage ---------------------------
+        Column {
+            objectName: "settings:auto-switch"
+            width: parent.width
+            spacing: Theme.spaceMd
+            Column {
+                width: parent.width
+                spacing: 2
+                SxLabel { text: qsTr("Switch accounts by usage"); font.weight: Theme.fontWeightMedium }
+                SxLabel {
+                    width: parent.width
+                    text: qsTr("When the account in use reaches the limit you set (5-hour or weekly window), Skyrix moves to the least used signed-in account of the same subscription. It applies from your next message: an answer in progress is never cut off, and the conversation carries on.")
+                    secondary: true
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                }
+            }
+
+            Repeater {
+                model: Accounts.services
+                delegate: Rectangle {
+                    id: svc
+                    required property var modelData
+                    readonly property var state: Accounts.autoSwitch[modelData.id] || ({})
+                    readonly property bool supported: state.supported === true
+                    readonly property bool on: supported && state.enabled === true
+                    readonly property int threshold: state.threshold || 90
+                    objectName: "settings:auto-switch:" + modelData.id
+                    width: parent.width
+                    implicitHeight: svcCol.implicitHeight + 2 * Theme.spaceMd
+                    radius: Theme.radiusLg
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.border
+
+                    // What is going on, in one line: why it cannot switch, or whom it would pick.
+                    readonly property string statusText: {
+                        if (!supported) return qsTr("Its official app does not report plan usage, so Skyrix cannot switch by it.")
+                        const n = state.accounts || 0
+                        if (n < 2) return qsTr("Sign in a second account in Subscriptions to have one to switch to.")
+                        if (!on) return qsTr("Off · %n accounts signed in", "", n)
+                        if (state.exhausted) return qsTr("Every account is over %1%. Nothing was switched; it waits for a limit to reset.").arg(threshold)
+                        const cur = state.current && state.current.peak >= 0
+                            ? qsTr("In use: %1 · %2% used").arg(state.current.label).arg(Math.round(state.current.peak * 100)) : ""
+                        const next = state.next ? qsTr("next: %1 · %2%").arg(state.next.label).arg(Math.round(state.next.peak * 100))
+                                                : qsTr("no other account is under %1% now").arg(threshold - 5)
+                        return cur.length > 0 ? cur + " — " + next : next.charAt(0).toUpperCase() + next.slice(1)
+                    }
+
+                    ColumnLayout {
+                        id: svcCol
+                        x: Theme.spaceMd
+                        y: Theme.spaceMd
+                        width: parent.width - 2 * Theme.spaceMd
+                        spacing: Theme.spaceSm
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceMd
+                            ProviderLogo {
+                                logo: svc.modelData.logo || ""
+                                monogram: svc.modelData.name.substring(0, 2).toUpperCase()
+                                size: Theme.sizeControlMd
+                                dimmed: !svc.supported
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                SxLabel { text: svc.modelData.name; font.weight: Theme.fontWeightMedium }
+                                SxLabel {
+                                    Layout.fillWidth: true
+                                    text: svc.statusText
+                                    font.pixelSize: Theme.fontSizeSm
+                                    color: svc.on && svc.state.exhausted ? Theme.warning : Theme.textMuted
+                                    wrapMode: Text.Wrap
+                                    elide: Text.ElideNone
+                                }
+                            }
+                            SxSwitch {
+                                visible: svc.supported
+                                checked: svc.on
+                                onToggled: Accounts.setAutoSwitch(svc.modelData.id, checked, svc.threshold)
+                            }
+                        }
+                        RowLayout {
+                            visible: svc.on
+                            Layout.fillWidth: true
+                            Layout.leftMargin: Theme.sizeControlMd + Theme.spaceMd
+                            spacing: Theme.spaceMd
+                            SxLabel { Layout.fillWidth: true; text: qsTr("Switch when the account in use reaches"); secondary: true }
+                            SxSegmented {
+                                options: [{ id: "70", label: "70%" }, { id: "80", label: "80%" },
+                                          { id: "90", label: "90%" }, { id: "95", label: "95%" }]
+                                currentId: String(svc.threshold)
+                                onPicked: id => Accounts.setAutoSwitch(svc.modelData.id, true, Number(id))
+                            }
+                        }
+                        SxLabel {
+                            visible: svc.on && !!svc.state.last
+                            Layout.fillWidth: true
+                            Layout.leftMargin: Theme.sizeControlMd + Theme.spaceMd
+                            text: !svc.state.last ? ""
+                                : qsTr("Last switch %1: %2 → %3").arg(Qt.formatDateTime(new Date(svc.state.last.at), "HH:mm"))
+                                      .arg(svc.state.last.from).arg(svc.state.last.to)
+                            muted: true
+                            font.pixelSize: Theme.fontSizeSm
+                        }
+                    }
+                }
             }
         }
     }

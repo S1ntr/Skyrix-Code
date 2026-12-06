@@ -33,6 +33,7 @@ constexpr Page kPages[] = {
     {"updates", QT_TRANSLATE_NOOP("Settings", "Updates")},
     {"statusbar", QT_TRANSLATE_NOOP("Settings", "Status bar")},
     {"statistics", QT_TRANSLATE_NOOP("Settings", "Usage")},
+    {"advanced", QT_TRANSLATE_NOOP("Settings", "Advanced")},
 };
 
 SettingsEntry entry(const char *page, const char *anchor, const QString &label,
@@ -194,6 +195,9 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
                {tr("font"), tr("terminal"), tr("zoom"), tr("shell")});
 
     // Subscriptions: the limits each account shows.
+    e << entry("advanced", "auto-switch", tr("Switch accounts by usage"),
+               {tr("automatic"), tr("account"), tr("limit"), tr("usage"), tr("switch"),
+                tr("subscription"), tr("threshold")});
     e << entry("subscriptions", "service:claude", tr("5-hour limit"),
                {tr("5h"), tr("five hour"), tr("usage"), tr("limit"), tr("session limit")})
       << entry("subscriptions", "service:claude", tr("Weekly limit"),

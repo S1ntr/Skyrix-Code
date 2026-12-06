@@ -170,10 +170,6 @@
         <translation>Pokročilé</translation>
     </message>
     <message>
-        <source>Settings that change how much the agent may do on its own.</source>
-        <translation>Nastavení, která určují, kolik smí agent udělat sám.</translation>
-    </message>
-    <message>
         <source>Allow Full auto</source>
         <translation>Povolit Plně automaticky</translation>
     </message>
@@ -192,6 +188,58 @@
     <message>
         <source>Full auto is available in the permission menu of the composer.</source>
         <translation>Plně automaticky je teď v nabídce oprávnění v composeru.</translation>
+    </message>
+    <message>
+        <source>Switch accounts by usage</source>
+        <translation>Přepínat účty podle využití</translation>
+    </message>
+    <message>
+        <source>When the account in use reaches the limit you set (5-hour or weekly window), Skyrix moves to the least used signed-in account of the same subscription. It applies from your next message: an answer in progress is never cut off, and the conversation carries on.</source>
+        <translation>Když používaný účet dosáhne nastavené hranice (5hodinové nebo týdenní okno), Skyrix přejde na nejméně využitý přihlášený účet téhož předplatného. Platí od vaší další zprávy: rozpracovaná odpověď se nikdy nepřeruší a konverzace pokračuje.</translation>
+    </message>
+    <message>
+        <source>Its official app does not report plan usage, so Skyrix cannot switch by it.</source>
+        <translation>Jeho oficiální aplikace nehlásí využití plánu, takže podle něj Skyrix přepínat nemůže.</translation>
+    </message>
+    <message>
+        <source>Sign in a second account in Subscriptions to have one to switch to.</source>
+        <translation>Přihlaste v Předplatných druhý účet, ať je na co přepnout.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Off · %n accounts signed in</source>
+        <translation>
+            <numerusform>Vypnuto · přihlášen %n účet</numerusform>
+            <numerusform>Vypnuto · přihlášeny %n účty</numerusform>
+            <numerusform>Vypnuto · přihlášeno %n účtů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Every account is over %1%. Nothing was switched; it waits for a limit to reset.</source>
+        <translation>Všechny účty jsou nad %1 %. Nic se nepřepnulo; čeká se, až se některý limit obnoví.</translation>
+    </message>
+    <message>
+        <source>Switch when the account in use reaches</source>
+        <translation>Přepnout, když používaný účet dosáhne</translation>
+    </message>
+    <message>
+        <source>Last switch %1: %2 → %3</source>
+        <translation>Poslední přepnutí %1: %2 → %3</translation>
+    </message>
+    <message>
+        <source>Settings with consequences: how much the agent may do on its own, and when Skyrix changes accounts for you.</source>
+        <translation>Nastavení s důsledky: kolik smí agent dělat sám a kdy za vás Skyrix mění účty.</translation>
+    </message>
+    <message>
+        <source>In use: %1 · %2% used</source>
+        <translation>Používá se: %1 · využito %2 %</translation>
+    </message>
+    <message>
+        <source>next: %1 · %2%</source>
+        <translation>další: %1 · %2 %</translation>
+    </message>
+    <message>
+        <source>no other account is under %1% now</source>
+        <translation>žádný jiný účet teď není pod %1 %</translation>
     </message>
 </context>
 <context>
@@ -1448,6 +1496,26 @@
     <message>
         <source>An independent open-source project, not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, ChatGPT, Codex and Gemini are trademarks of their owners.</source>
         <translation>Nezávislý open-source projekt, který není spojen s Anthropic, OpenAI ani Google, ani jimi podporován či sponzorován. Claude, ChatGPT, Codex a Gemini jsou ochranné známky svých vlastníků.</translation>
+    </message>
+    <message>
+        <source>%1: switched to %2. %3 had used %4% of its %5.</source>
+        <translation>%1: přepnuto na %2. %3 vyčerpal %4 % svého limitu (%5).</translation>
+    </message>
+    <message>
+        <source>The first one is free again %1.</source>
+        <translation>První se uvolní %1.</translation>
+    </message>
+    <message>
+        <source>All %1 accounts are used up</source>
+        <translation>Všechny účty %1 jsou vyčerpané</translation>
+    </message>
+    <message>
+        <source>Every signed-in account is over %1% of its limit, so nothing was switched.</source>
+        <translation>Všechny přihlášené účty jsou nad %1 % svého limitu, proto se nic nepřepnulo.</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Předplatná</translation>
     </message>
 </context>
 <context>
@@ -3876,6 +3944,10 @@
     <message>
         <source>Plugins</source>
         <translation>Pluginy</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Pokročilé</translation>
     </message>
 </context>
 <context>
@@ -7411,6 +7483,26 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>projects</source>
         <translation>projekty</translation>
+    </message>
+    <message>
+        <source>Switch accounts by usage</source>
+        <translation>Přepínat účty podle využití</translation>
+    </message>
+    <message>
+        <source>automatic</source>
+        <translation>automaticky</translation>
+    </message>
+    <message>
+        <source>switch</source>
+        <translation>přepnout</translation>
+    </message>
+    <message>
+        <source>subscription</source>
+        <translation>předplatné</translation>
+    </message>
+    <message>
+        <source>threshold</source>
+        <translation>hranice</translation>
     </message>
 </context>
 <context>

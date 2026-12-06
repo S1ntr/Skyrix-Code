@@ -235,6 +235,82 @@ private slots:
         QVERIFY(!s.active("codex"));
     }
 
+    // Settings → Advanced: past the threshold the least used fresh account takes over;
+    // none under it → one "all used up" notice, nothing switched; off → nothing happens.
+    void autoSwitchByUsage()
+    {
+        Database db(m_dir.filePath("auto.db"), "acc-auto");
+        {
+            AccountStore s(db.connectionName());
+            const QDateTime t = QDateTime::currentDateTime();
+            int n = 0;
+            for (const char *id : {"w", "h", "x"}) {
+                AgentAccount a{id, "claude", id, m_dir.filePath(id)};
+                a.createdAt = t.addSecs(n++);
+                a.signedIn = true;
+                a.active = QByteArray(id) == "w";
+                QVERIFY(s.add(a));
+            }
+            AgentAccount out{"o", "claude", "o", m_dir.filePath("o")}; // signed out: never
+            out.createdAt = t.addSecs(9);
+            QVERIFY(s.add(out));
+        }
+        AccountsController c(db.connectionName(), m_dir.filePath("data"));
+        c.setInfoEnabled(false);
+        QSignalSpy switched(&c, &AccountsController::autoSwitched);
+        QSignalSpy exhausted(&c, &AccountsController::autoSwitchExhausted);
+        const QDateTime later = QDateTime::currentDateTime().addSecs(3600);
+        c.reportUsage("h", 0.40, 0.10, later, later.addDays(3));
+        c.reportUsage("x", 0.20, 0.30, later, later.addDays(3));
+        c.reportUsage("o", 0.0, 0.0, later, later.addDays(3));
+
+        // Off: past any threshold, nothing changes.
+        c.reportUsage("w", 0.97, 0.20, later, later.addDays(3));
+        QCOMPARE(c.activeAccount("claude")->id, QString("w"));
+        QCOMPARE(switched.count(), 0);
+
+        // On at 90 %: the least used one ("x", 30 %) takes over at once.
+        c.setAutoSwitch("claude", true, 90);
+        QCOMPARE(c.activeAccount("claude")->id, QString("x"));
+        QCOMPARE(switched.count(), 1);
+        QCOMPARE(switched[0][3].toString(), QString("x"));
+        QCOMPARE(switched[0][4].toString(), QString("fiveHour"));
+        QCOMPARE(switched[0][5].toInt(), 97);
+        QVERIFY(c.autoSwitch()["claude"].toMap()["enabled"].toBool());
+        QCOMPARE(c.autoSwitch()["claude"].toMap()["last"].toMap()["to"].toString(), QString("x"));
+
+        // Under the threshold: stays.
+        c.reportUsage("x", 0.85, 0.30, later, later.addDays(3));
+        QCOMPARE(c.activeAccount("claude")->id, QString("x"));
+        // Over it (weekly): "h" next; "w" is still full.
+        c.reportUsage("x", 0.85, 0.93, later, later.addDays(3));
+        QCOMPARE(c.activeAccount("claude")->id, QString("h"));
+        QCOMPARE(switched.last()[4].toString(), QString("weekly"));
+
+        // "h" fills up too: "x" and "w" are over 85 % (threshold − margin) → notice, once.
+        c.reportUsage("x", 0.88, 0.50, later, later.addDays(3));
+        c.reportUsage("h", 0.95, 0.20, later.addSecs(-1800), later.addDays(3));
+        QCOMPARE(c.activeAccount("claude")->id, QString("h"));
+        QCOMPARE(exhausted.count(), 1);
+        QCOMPARE(exhausted[0][2].toInt(), 90);
+        QVERIFY(!exhausted[0][3].toString().isEmpty()); // when the first one empties again
+        c.reportUsage("h", 0.96, 0.20, later.addSecs(-1800), later.addDays(3));
+        QCOMPARE(exhausted.count(), 1);
+        QVERIFY(c.autoSwitch()["claude"].toMap()["exhausted"].toBool());
+
+        // A window that has reset counts as empty: "w" is free again.
+        c.reportUsage("w", 0.97, 0.20, QDateTime::currentDateTime().addSecs(-5), later.addDays(3));
+        c.reportUsage("h", 0.97, 0.20, later, later.addDays(3));
+        QCOMPARE(c.activeAccount("claude")->id, QString("w"));
+
+        // Remembered; services without usage reports cannot switch.
+        AccountsController again(db.connectionName(), m_dir.filePath("data"));
+        QCOMPARE(again.autoSwitch()["claude"].toMap()["threshold"].toInt(), 90);
+        QVERIFY(again.autoSwitch()["claude"].toMap()["enabled"].toBool());
+        QVERIFY(!again.autoSwitch()["gemini"].toMap()["supported"].toBool());
+        QVERIFY(again.autoSwitch()["codex"].toMap()["supported"].toBool());
+    }
+
     void addSignInSwitchRemove()
     {
         Database db(m_dir.filePath("b.db"), "acc-ctl");

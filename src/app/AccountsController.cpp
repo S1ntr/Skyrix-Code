@@ -19,6 +19,8 @@
 #include <QStandardPaths>
 #include <QUuid>
 
+#include <algorithm>
+
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -112,6 +114,7 @@ AccountsController::AccountsController(QString dbConnection, QString dataDir, QO
     m_hideEmails =
         SessionStore(m_store.connectionName()).setting(QStringLiteral("privacy.hideEmails")) ==
         QLatin1String("1");
+    loadAutoSwitch();
 }
 
 void AccountsController::setHideEmails(bool on)
@@ -737,10 +740,212 @@ void AccountsController::reportUsage(const QString &accountId, double fiveHour, 
         a->weeklyResets = weeklyResets;
     }
     m_store.update(*a);
+    if (fiveHour >= 0 || weekly >= 0)
+        m_usageAt.insert(a->id, now);
     emit changed();
     for (const auto &[window, w] : std::as_const(warnings))
         emit limitWarning(a->service, window, w.first,
                           w.second.isValid() ? w.second.toString(Qt::ISODate) : QString());
+    checkAutoSwitch(a->service);
+}
+
+// --- Automatic switch by plan usage ----------------------------------------------------
+
+namespace {
+
+// How much of its plan an account has used: the fuller of its two windows (a window that
+// has reset since counts as empty); < 0 when neither is known.
+struct PlanUse {
+    double peak = -1;
+    QString window;   // "fiveHour" | "weekly" of the peak
+    QDateTime resets; // when the window(s) over `threshold` empty again
+};
+
+PlanUse usageOf(const AgentAccount &a, double threshold, const QDateTime &now)
+{
+    const auto used = [&now](double value, const QDateTime &resets) {
+        return value >= 0 && resets.isValid() && resets <= now ? 0.0 : value;
+    };
+    const double five = used(a.fiveHour, a.fiveHourResets);
+    const double week = used(a.weekly, a.weeklyResets);
+    PlanUse u;
+    u.peak = std::max(five, week);
+    u.window = week > five ? QStringLiteral("weekly") : QStringLiteral("fiveHour");
+    // Under the threshold again once every full window has reset.
+    if (five >= threshold && a.fiveHourResets.isValid())
+        u.resets = a.fiveHourResets;
+    if (week >= threshold && a.weeklyResets.isValid() &&
+        (!u.resets.isValid() || a.weeklyResets > u.resets))
+        u.resets = a.weeklyResets;
+    return u;
+}
+
+} // namespace
+
+bool AccountsController::reportsUsage(const QString &service)
+{
+    // Claude Code (control protocol) and Codex (app-server) report plan windows; the
+    // Gemini and OpenCode CLIs report none.
+    return service == QLatin1String("claude") || service == QLatin1String("codex");
+}
+
+void AccountsController::loadAutoSwitch()
+{
+    const QJsonObject o =
+        QJsonDocument::fromJson(SessionStore(m_store.connectionName())
+                                    .setting(QStringLiteral("accounts.autoSwitch"))
+                                    .toUtf8())
+            .object();
+    m_autoSwitch.clear();
+    for (auto it = o.begin(); it != o.end(); ++it) {
+        const QJsonObject v = it.value().toObject();
+        AutoSwitchSetting s;
+        s.enabled = v.value("enabled").toBool();
+        s.threshold = std::clamp(v.value("threshold").toInt(90), 50, 99);
+        m_autoSwitch.insert(it.key(), s);
+    }
+}
+
+void AccountsController::setAutoSwitch(const QString &service, bool enabled, int threshold)
+{
+    if (!spec(service))
+        return;
+    AutoSwitchSetting s{enabled, std::clamp(threshold, 50, 99)};
+    m_autoSwitch.insert(service, s);
+    QJsonObject o;
+    for (auto it = m_autoSwitch.cbegin(); it != m_autoSwitch.cend(); ++it)
+        o.insert(it.key(), QJsonObject{{"enabled", it->enabled}, {"threshold", it->threshold}});
+    SessionStore(m_store.connectionName())
+        .setSetting(QStringLiteral("accounts.autoSwitch"),
+                    QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+    m_exhaustedShown.remove(service); // a new threshold: tell again if nothing is left
+    emit changed();
+    checkAutoSwitch(service);
+}
+
+bool AccountsController::usageFresh(const QString &id) const
+{
+    if (!m_infoEnabled)
+        return true; // nothing could ask again (sample accounts): what is stored is all there is
+    const QDateTime at = m_usageAt.value(id);
+    return at.isValid() && at.msecsTo(QDateTime::currentDateTime()) <= kUsageFreshMs;
+}
+
+QString AccountsController::displayName(const AgentAccount &a) const
+{
+    const QString name = !a.label.isEmpty() ? a.label : !a.email.isEmpty() ? a.email : a.id;
+    return m_hideEmails ? maskEmailsIn(name) : name;
+}
+
+void AccountsController::checkAutoSwitch(const QString &service)
+{
+    const AutoSwitchSetting cfg = m_autoSwitch.value(service);
+    if (!cfg.enabled || !reportsUsage(service))
+        return;
+    const auto active = m_store.active(service);
+    if (!active || !active->signedIn)
+        return;
+    const QDateTime now = QDateTime::currentDateTime();
+    const double threshold = cfg.threshold / 100.0;
+    const PlanUse mine = usageOf(*active, threshold, now);
+    if (mine.peak < threshold) {
+        m_exhaustedShown.remove(service); // under it again: a later crossing is news
+        return;
+    }
+    // The least used signed-in account, clearly under the threshold, by usage the CLI
+    // reported recently. One not asked lately is asked first (the answer checks again).
+    const double under = threshold - kSwitchMarginPercent / 100.0;
+    std::optional<AgentAccount> best;
+    double bestPeak = 2;
+    QStringList stale;
+    QDateTime firstFree = mine.resets;
+    for (const AgentAccount &a : m_store.accounts(service)) {
+        if (a.id == active->id || !a.signedIn)
+            continue;
+        const PlanUse u = usageOf(a, threshold, now);
+        if (!usageFresh(a.id) || u.peak < 0) {
+            stale << a.id;
+            continue;
+        }
+        if (u.peak < under && u.peak < bestPeak) {
+            best = a;
+            bestPeak = u.peak;
+        }
+        if (u.resets.isValid() && (!firstFree.isValid() || u.resets < firstFree))
+            firstFree = u.resets;
+    }
+    const QString serviceName = spec(service) ? spec(service)->name : service;
+    if (best) {
+        m_store.setActive(best->id);
+        m_exhaustedShown.remove(service);
+        m_lastSwitch.insert(service, QVariantMap{{"at", now.toString(Qt::ISODate)},
+                                                 {"from", displayName(*active)},
+                                                 {"to", displayName(*best)}});
+        emit changed();
+        emit activeChanged(service);
+        emit autoSwitched(service, serviceName, displayName(*active), displayName(*best),
+                          mine.window, qRound(mine.peak * 100));
+        return;
+    }
+    // Accounts without recent usage: ask them once (a couple of minutes apart) before
+    // saying that everything is used up.
+    const QDateTime asked = m_staleAsked.value(service);
+    if (!stale.isEmpty() && m_infoEnabled &&
+        (!asked.isValid() || asked.msecsTo(now) > 2 * 60 * 1000)) {
+        m_staleAsked.insert(service, now);
+        int delay = 0;
+        for (const QString &id : std::as_const(stale)) {
+            QTimer::singleShot(delay, this, [this, id] { requestInfo(id, true); });
+            delay += kInfoStaggerMs;
+        }
+        return;
+    }
+    if (m_exhaustedShown.contains(service))
+        return;
+    m_exhaustedShown.insert(service);
+    emit changed();
+    emit autoSwitchExhausted(service, serviceName, cfg.threshold,
+                             firstFree.isValid() ? firstFree.toString(Qt::ISODate) : QString());
+}
+
+QVariantMap AccountsController::autoSwitch() const
+{
+    QVariantMap out;
+    const QDateTime now = QDateTime::currentDateTime();
+    for (const AgentService &s : serviceSpecs()) {
+        const AutoSwitchSetting cfg = m_autoSwitch.value(s.id);
+        const double threshold = cfg.threshold / 100.0;
+        const auto active = m_store.active(s.id);
+        int signedIn = 0;
+        std::optional<AgentAccount> next;
+        double nextPeak = 2;
+        for (const AgentAccount &a : m_store.accounts(s.id)) {
+            if (!a.signedIn)
+                continue;
+            ++signedIn;
+            if (active && a.id == active->id)
+                continue;
+            const double peak = usageOf(a, threshold, now).peak;
+            if (peak >= 0 && peak < threshold - kSwitchMarginPercent / 100.0 && peak < nextPeak) {
+                next = a;
+                nextPeak = peak;
+            }
+        }
+        QVariantMap m{{"enabled", cfg.enabled},
+                      {"threshold", cfg.threshold},
+                      {"supported", reportsUsage(s.id)},
+                      {"accounts", signedIn},
+                      {"exhausted", m_exhaustedShown.contains(s.id)}};
+        if (next)
+            m.insert("next", QVariantMap{{"label", displayName(*next)}, {"peak", nextPeak}});
+        if (active && active->signedIn)
+            m.insert("current", QVariantMap{{"label", displayName(*active)},
+                                            {"peak", usageOf(*active, threshold, now).peak}});
+        if (m_lastSwitch.contains(s.id))
+            m.insert("last", m_lastSwitch.value(s.id));
+        out.insert(s.id, m);
+    }
+    return out;
 }
 
 int AccountsController::crossedLevel(double before, double after)
