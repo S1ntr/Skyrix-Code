@@ -112,6 +112,7 @@ private slots:
             QSKIP("Needs the speech model and SKYRIX_VOICE_SAMPLES");
         static WhisperTranscriber t;
         t.setModelPath(speech::pathOf(m));
+        t.setCandidates({"cs", "en"});
         const std::vector<float> pcm = readWav(QDir(dir).filePath(file));
         QVERIFY(!pcm.empty());
         QElapsedTimer clock;
@@ -120,6 +121,7 @@ private slots:
         qInfo().noquote() << file << language << "→" << r.language << clock.elapsed()
                           << "ms:" << r.text;
         QVERIFY2(r.error.isEmpty(), qPrintable(r.error));
+        QCOMPARE(r.language, file.startsWith("en") ? QString("en") : QString("cs"));
         for (const QString &w : words)
             QVERIFY2(r.text.contains(w, Qt::CaseInsensitive), qPrintable(w + " in: " + r.text));
     }

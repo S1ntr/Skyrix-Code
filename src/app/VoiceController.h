@@ -34,6 +34,8 @@ class VoiceController : public QObject {
     Q_PROPERTY(QString device READ device WRITE setDevice NOTIFY settingsChanged) // "" = default
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList languages READ languages CONSTANT) // [{code, name}]
+    // "Detect automatically" chooses among these (the languages the user speaks).
+    Q_PROPERTY(QStringList spoken READ spoken WRITE setSpoken NOTIFY settingsChanged)
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList models READ models NOTIFY modelsChanged)
     Q_PROPERTY(bool modelReady READ modelReady NOTIFY modelsChanged)
@@ -55,6 +57,8 @@ public:
     QString language() const { return m_language; }
     void setLanguage(const QString &code);
     QVariantList languages() const;
+    QStringList spoken() const { return m_spoken; }
+    void setSpoken(const QStringList &codes);
     QString model() const { return m_model; }
     void setModel(const QString &id);
     QVariantList models() const;
@@ -101,6 +105,8 @@ private:
     QVariantList m_devices;
     QString m_device;
     QString m_language;
+    QStringList m_spoken;
+    QString m_previewLanguage; // detected once per recording: the draft does not flip
     QString m_model;
     QTimer m_meter;
     QTimer m_live;              // the live preview's tick

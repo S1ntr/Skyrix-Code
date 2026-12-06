@@ -6798,6 +6798,22 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
 <context>
     <name>VoicePage</name>
     <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Add a language</source>
+        <translation>Přidat jazyk</translation>
+    </message>
+    <message>
+        <source>Each recording is recognized as one of these languages, so it never lands on a neighbour you do not speak. English words inside Czech (or any other language) stay as you said them.</source>
+        <translation>Každá nahrávka se rozpozná jako jeden z těchto jazyků, takže nikdy neskončí u příbuzného jazyka, kterým nemluvíš. Anglická slova uvnitř češtiny (nebo jiného jazyka) zůstanou tak, jak zazněla.</translation>
+    </message>
+    <message>
+        <source>Faster, a little less accurate outside English</source>
+        <translation>Rychlejší, mimo angličtinu o něco méně přesný</translation>
+    </message>
+    <message>
         <source>Voice input</source>
         <translation>Hlasový vstup</translation>
     </message>
@@ -6853,11 +6869,7 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>Search languages</source>
         <translation>Hledat jazyk</translation>
     </message>
-    <message>
-        <source>The language of each recording is recognized by itself. English words inside Czech (or any other language) stay as you said them.</source>
-        <translation>Jazyk každé nahrávky se rozpozná sám. Anglická slova uvnitř češtiny (nebo jiného jazyka) zůstanou tak, jak zazněla.</translation>
-    </message>
-    <message>
+        <message>
         <source>Every recording is taken as this language; English terms in it stay as you said them.</source>
         <translation>Každá nahrávka se bere jako tento jazyk; anglické výrazy v ní zůstanou tak, jak zazněla.</translation>
     </message>

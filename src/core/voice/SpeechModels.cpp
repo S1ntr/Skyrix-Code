@@ -28,15 +28,18 @@ QList<SpeechModel> models()
                            QString::fromLatin1(sha),
                            recommended};
     };
-    // large-v3-turbo: near large-v3 accuracy in every language (Czech and English mixed
-    // too) at a fraction of its cost. small: for slow machines.
-    return {m("turbo", QStringLiteral("Whisper Large v3 Turbo"), "ggml-large-v3-turbo-q5_0.bin",
-              574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", true),
+    // large-v3: the most accurate, clearly better than turbo in Czech and other languages
+    // with less training data (32 decoder layers instead of 4); about a second a sentence on
+    // a GPU. turbo: faster, fine for English. small: for slow machines.
+    return {m("large", QStringLiteral("Whisper Large v3"), "ggml-large-v3-q5_0.bin", 1081140203,
+              "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1", true),
+            m("turbo", QStringLiteral("Whisper Large v3 Turbo"), "ggml-large-v3-turbo-q5_0.bin",
+              574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", false),
             m("small", QStringLiteral("Whisper Small"), "ggml-small-q5_1.bin", 190085487,
               "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", false)};
 }
 
-QString defaultModelId() { return QStringLiteral("turbo"); }
+QString defaultModelId() { return QStringLiteral("large"); }
 
 SpeechModel model(const QString &id)
 {

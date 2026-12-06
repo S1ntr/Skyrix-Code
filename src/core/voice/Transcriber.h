@@ -2,6 +2,7 @@
 
 #include <QMutex>
 #include <QString>
+#include <QStringList>
 
 #include <atomic>
 #include <vector>
@@ -34,6 +35,10 @@ public:
     ~WhisperTranscriber() override;
 
     void setModelPath(const QString &path); // takes effect on the next transcription
+    // "auto" picks among these languages only (the ones the user speaks): Whisper alone
+    // weighs 99 and often lands on a neighbour (Slovak, Polish) or flips between them.
+    // Empty: any language.
+    void setCandidates(const QStringList &codes);
     Transcript transcribe(const std::vector<float> &pcm, const QString &language,
                           const std::atomic_bool *cancel, bool fast = false) override;
     void unload();
@@ -45,6 +50,8 @@ public:
 private:
     QMutex m_mutex;
     QString m_path;
+    QStringList m_candidates;
+    QString detectLocked(const std::vector<float> &pcm, int threads);
     QString m_loadedPath;
     whisper_context *m_ctx = nullptr;
 };

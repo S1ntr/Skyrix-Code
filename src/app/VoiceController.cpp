@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QLocale>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -26,6 +27,14 @@ VoiceController::VoiceController(LayoutStateStore *settings, QObject *parent)
     m_device = value("voice.device", QString());
     m_language = value("voice.language", QStringLiteral("auto"));
     m_model = speech::model(value("voice.model", speech::defaultModelId())).id;
+    // The languages to detect among: the system's and English, until the user says otherwise.
+    QString system = QLocale::system().name().section(QLatin1Char('_'), 0, 0);
+    QStringList spoken{system, QStringLiteral("en")};
+    spoken.removeAll(QString());
+    spoken.removeDuplicates();
+    const QString stored = value("voice.spoken", QString());
+    m_spoken = stored.isEmpty() ? spoken : stored.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    m_transcriber->setCandidates(m_spoken);
     m_transcriber->setModelPath(speech::pathOf(speech::model(m_model)));
     m_meter.setInterval(33);
     connect(&m_meter, &QTimer::timeout, this, &VoiceController::levelChanged);
@@ -76,6 +85,20 @@ void VoiceController::setModel(const QString &id)
         m_settings->setGlobalValue(QStringLiteral("voice.model"), m);
     emit settingsChanged();
     emit modelsChanged();
+}
+
+void VoiceController::setSpoken(const QStringList &codes)
+{
+    QStringList c = codes;
+    c.removeDuplicates();
+    c.removeAll(QString());
+    if (c == m_spoken)
+        return;
+    m_spoken = c;
+    m_transcriber->setCandidates(c);
+    if (m_settings)
+        m_settings->setGlobalValue(QStringLiteral("voice.spoken"), c.join(QLatin1Char(',')));
+    emit settingsChanged();
 }
 
 QVariantList VoiceController::languages() const
@@ -134,6 +157,7 @@ void VoiceController::start()
     m_meter.start();
     ++m_session;
     m_previewBusy = false;
+    m_previewLanguage.clear();
     setState(QStringLiteral("recording"));
     m_live.start();
     if (modelReady())
@@ -191,7 +215,7 @@ void VoiceController::preview()
         return;
     m_previewBusy = true;
     std::shared_ptr<WhisperTranscriber> t = m_transcriber;
-    const QString language = m_language;
+    const QString language = m_previewLanguage.isEmpty() ? m_language : m_previewLanguage;
     const int session = m_session;
     QPointer<VoiceController> self(this);
     QThreadPool::globalInstance()->start([self, t, language, session, pcm = m_capture->snapshot()] {
@@ -202,8 +226,12 @@ void VoiceController::preview()
                 if (!self)
                     return;
                 self->m_previewBusy = false;
-                if (session == self->m_session && r.error.isEmpty() && !r.text.isEmpty())
-                    emit self->partial(r.text);
+                if (session != self->m_session || !r.error.isEmpty() || r.text.isEmpty())
+                    return;
+                // Two seconds of speech are enough to know the language for the rest.
+                if (self->m_previewLanguage.isEmpty() && self->m_capture->seconds() >= 2.0)
+                    self->m_previewLanguage = r.language;
+                emit self->partial(r.text);
             },
             Qt::QueuedConnection);
     });

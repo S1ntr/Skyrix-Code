@@ -146,6 +146,54 @@ Flickable {
                 currentId: Voice.language === "auto" ? "auto" : "fixed"
                 onPicked: (id) => Voice.language = id === "auto" ? "auto" : (Voice.lastLanguage || Qt.locale().name.split("_")[0] || "en")
             }
+            // Auto: the languages it chooses among (the ones the user speaks).
+            Flow {
+                visible: Voice.language === "auto"
+                width: parent.width
+                spacing: Theme.spaceXs
+                Repeater {
+                    model: Voice.spoken
+                    delegate: Rectangle {
+                        id: chip
+                        required property string modelData
+                        height: Theme.sizeControlSm + 4
+                        width: chipRow.implicitWidth + Theme.spaceSm + Theme.spaceXs
+                        radius: Theme.radiusMd
+                        color: Theme.bgActive
+                        border.width: 1
+                        border.color: Theme.border
+                        Row {
+                            id: chipRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Theme.spaceSm
+                            spacing: Theme.spaceXxs
+                            SxLabel {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: page.languageName(chip.modelData)
+                                font.pixelSize: Theme.fontSizeSm
+                            }
+                            SxIconButton {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: Voice.spoken.length > 1
+                                iconName: "x"
+                                size: Theme.sizeControlSm - 4
+                                iconSize: Theme.sizeIconSm - 2
+                                tooltip: qsTr("Remove")
+                                onClicked: Voice.spoken = Voice.spoken.filter(c => c !== chip.modelData)
+                            }
+                        }
+                    }
+                }
+                SxSelect {
+                    width: 220
+                    searchable: true
+                    placeholder: qsTr("Add a language")
+                    searchPlaceholder: qsTr("Search languages")
+                    options: Voice.languages.filter(l => !Voice.spoken.includes(l.code)).map(l => ({ id: l.code, label: l.name }))
+                    currentId: ""
+                    onPicked: (id) => Voice.spoken = Voice.spoken.concat([id])
+                }
+            }
             SxSelect {
                 visible: Voice.language !== "auto"
                 width: parent.width
@@ -158,7 +206,7 @@ Flickable {
             SxLabel {
                 width: parent.width
                 text: Voice.language === "auto"
-                      ? qsTr("The language of each recording is recognized by itself. English words inside Czech (or any other language) stay as you said them.")
+                      ? qsTr("Each recording is recognized as one of these languages, so it never lands on a neighbour you do not speak. English words inside Czech (or any other language) stay as you said them.")
                       : qsTr("Every recording is taken as this language; English terms in it stay as you said them.")
                 secondary: true
                 font.pixelSize: Theme.fontSizeSm
@@ -211,6 +259,8 @@ Flickable {
                                 width: parent.width
                                 text: (modelRow.modelData.recommended
                                        ? qsTr("Most accurate, every language and mixed speech")
+                                       : modelRow.modelData.id === "turbo"
+                                       ? qsTr("Faster, a little less accurate outside English")
                                        : qsTr("Smaller and faster, less accurate in languages other than English"))
                                       + " · " + qsTr("%1 MB").arg(modelRow.modelData.sizeMb)
                                 secondary: true
