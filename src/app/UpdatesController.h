@@ -4,6 +4,7 @@
 #include <QNetworkReply>
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 #include <QVariantList>
 
 #include "core/Updates.h"
@@ -15,7 +16,8 @@ namespace skyrix {
 class LayoutStateStore;
 
 // Settings → Updates: the releases on GitHub (stable, or beta too), what is new in each,
-// and installing a newer one. Checks by itself once a day unless turned off. Settings in
+// and installing a newer one. Checks by itself every few hours unless turned off, and says so
+// when a newer version is out (once per version, until the user updates). Settings in
 // ~/.skyrix-code/layout.ini (updates.*); downloads in ~/.skyrix-code/updates.
 class UpdatesController : public QObject {
     Q_OBJECT
@@ -50,14 +52,18 @@ public:
     qreal progress() const { return m_progress; }
 
     Q_INVOKABLE void check();
-    // At start: a check when the last one is a day old (and the user allows it).
+    // At start and every hour: a check when the last one is old enough (and the user allows it).
     Q_INVOKABLE void checkIfDue();
+    // Real runs (not dev or test runs): checkIfDue soon after start and every hour.
+    void startAutoChecks();
+    // "Later" on the new-version notice: no notice again for this version.
+    Q_INVOKABLE void dismissNotice(const QString &version);
     Q_INVOKABLE void install(const QString &version);
     Q_INVOKABLE void cancelInstall();
 
 signals:
     void changed();
-    // A check found something newer than this version (for a toast).
+    // A check found something newer than this version, not dismissed yet (for a notice).
     void updateFound(const QString &version);
     // The installer runs: the app should quit so it can replace the files.
     void quitForInstall();
@@ -77,7 +83,8 @@ private:
     QPointer<QNetworkReply> m_download;
     QFile m_file;
     qreal m_progress = 0;
-    bool m_quietCheck = false;
+    QString m_dismissed; // the version whose notice the user put off
+    QTimer *m_timer = nullptr;
 };
 
 } // namespace skyrix

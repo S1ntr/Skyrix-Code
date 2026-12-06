@@ -182,6 +182,7 @@ ApplicationWindow {
             rightVisible = p[1] !== "hidden"
             devTimer.start()
         }
+        else if (startupOverlay === "toast:update") updateNotice("0.2.0") // dev: the new-version notice
         else if (startupOverlay === "toast:limit") { // dev: both plan-limit toasts
             limitToast("claude", "fiveHour", 80, new Date(Date.now() + 2 * 3600000).toISOString())
             limitToast("claude", "weekly", 95, new Date(Date.now() + 3 * 86400000).toISOString())
@@ -484,5 +485,18 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.bottomMargin: Theme.sizeStatusBar
         z: 100
+        onActionTriggered: (id) => { if (id.indexOf("update:") === 0) settings.openPage("updates") }
+        onActionDismissed: (id) => { if (id.indexOf("update:") === 0) Updates.dismissNotice(id.substring(7)) }
+    }
+    // A newer version is out (checked in the background): a notice until it is answered.
+    function updateNotice(version) {
+        toasts.notify(qsTr("Skyrix Code %1 is out").arg(version),
+                      qsTr("A new version with fixes and improvements. Updating takes a moment."),
+                      qsTr("Update"), "update:" + version)
+    }
+    Connections {
+        target: Updates
+        // Not while the Updates page itself shows it.
+        function onUpdateFound(version) { if (!(settings.visible && settings.page === "updates")) win.updateNotice(version) }
     }
 }

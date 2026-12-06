@@ -139,7 +139,7 @@ Flickable {
                     SxLabel { text: qsTr("Check automatically"); font.weight: Theme.fontWeightMedium }
                     SxLabel {
                         width: parent.width
-                        text: qsTr("Once a day at start; a newer version is announced, never installed on its own.")
+                        text: qsTr("At start and every few hours; a newer version is announced, never installed on its own.")
                         secondary: true
                         wrapMode: Text.Wrap
                         elide: Text.ElideNone

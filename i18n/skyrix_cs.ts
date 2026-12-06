@@ -232,7 +232,7 @@
 <context>
     <name>BrowserPanel</name>
     <message>
-        <source>Back to the panel's size</source>
+        <source>Back to the panel&apos;s size</source>
         <translation>Zpět na velikost panelu</translation>
     </message>
     <message>
@@ -1370,6 +1370,18 @@
         <source>Close</source>
         <translation>Zavřít</translation>
     </message>
+    <message>
+        <source>Skyrix Code %1 is out</source>
+        <translation>Vyšla nová verze Skyrix Code %1</translation>
+    </message>
+    <message>
+        <source>A new version with fixes and improvements. Updating takes a moment.</source>
+        <translation>Nová verze s opravami a vylepšeními. Aktualizace zabere jen chvíli.</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualizovat</translation>
+    </message>
 </context>
 <context>
     <name>McpPage</name>
@@ -1607,6 +1619,281 @@
     <message>
         <source>Add project…</source>
         <translation>Přidat projekt…</translation>
+    </message>
+</context>
+<context>
+    <name>Onboarding</name>
+    <message>
+        <source>Welcome, %1.</source>
+        <translation>Vítej, %1.</translation>
+    </message>
+    <message>
+        <source>Welcome.</source>
+        <translation>Vítej.</translation>
+    </message>
+    <message>
+        <source>Let&apos;s turn your ideas into working software. You think it, Skyrix builds it.</source>
+        <translation>Pojďme z tvých nápadů udělat fungující software. Ty vymyslíš, Skyrix postaví.</translation>
+    </message>
+    <message>
+        <source>Welcome to Skyrix Code</source>
+        <translation>Vítej ve Skyrix Code</translation>
+    </message>
+    <message>
+        <source>A coding agent that lives in a native app: it reads your project, changes code, runs commands and checks its work, while you watch and decide.</source>
+        <translation>Programovací agent v nativní aplikaci: čte tvůj projekt, mění kód, spouští příkazy a ověřuje svou práci, zatímco ty sleduješ a rozhoduješ.</translation>
+    </message>
+    <message>
+        <source>Make it yours</source>
+        <translation>Přizpůsob si ho</translation>
+    </message>
+    <message>
+        <source>Dark or light, and a theme. Everything here can be changed later in Settings → Appearance.</source>
+        <translation>Tmavý nebo světlý režim a motiv. Všechno jde později změnit v Nastavení → Vzhled.</translation>
+    </message>
+    <message>
+        <source>Where the answers come from</source>
+        <translation>Odkud přicházejí odpovědi</translation>
+    </message>
+    <message>
+        <source>Skyrix is the agent; a model does the thinking. Use a subscription you already have, or an API key.</source>
+        <translation>Skyrix je agent, přemýšlí za něj model. Použij předplatné, které už máš, nebo API klíč.</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Předplatná</translation>
+    </message>
+    <message>
+        <source>Claude, ChatGPT or Gemini: sign in with their official app, Skyrix uses it as the model source. No extra cost.</source>
+        <translation>Claude, ChatGPT nebo Gemini: přihlas se přes jejich oficiální aplikaci a Skyrix ji použije jako zdroj modelu. Bez dalších nákladů.</translation>
+    </message>
+    <message>
+        <source>API keys</source>
+        <translation>API klíče</translation>
+    </message>
+    <message>
+        <source>Anthropic, OpenAI, Google, DeepSeek, OpenRouter and others: paste a key, pay per use.</source>
+        <translation>Anthropic, OpenAI, Google, DeepSeek, OpenRouter a další: vlož klíč a plať podle použití.</translation>
+    </message>
+    <message>
+        <source>Open a project</source>
+        <translation>Otevři projekt</translation>
+    </message>
+    <message>
+        <source>Agents work in a folder: your repository. Each project keeps its own sessions in the sidebar.</source>
+        <translation>Agenti pracují ve složce, tedy v tvém repozitáři. Každý projekt má v postranním panelu vlastní sessions.</translation>
+    </message>
+    <message>
+        <source>New session</source>
+        <translation>Nová session</translation>
+    </message>
+    <message>
+        <source>One task, one conversation. Old ones stay to come back to.</source>
+        <translation>Jeden úkol, jedna konverzace. Ke starým se můžeš kdykoli vrátit.</translation>
+    </message>
+    <message>
+        <source>Find a session</source>
+        <translation>Najít session</translation>
+    </message>
+    <message>
+        <source>By its name or anything said in it.</source>
+        <translation>Podle názvu nebo čehokoli, co v ní zaznělo.</translation>
+    </message>
+    <message>
+        <source>Tell it what should change</source>
+        <translation>Řekni, co se má změnit</translation>
+    </message>
+    <message>
+        <source>Write as you would to a colleague. The composer at the bottom has a few helpers:</source>
+        <translation>Piš jako kolegovi. Composer dole má několik pomocníků:</translation>
+    </message>
+    <message>
+        <source>@ a file</source>
+        <translation>@ soubor</translation>
+    </message>
+    <message>
+        <source>Type @ and a name to give the agent a file or folder.</source>
+        <translation>Napiš @ a název a předáš agentovi soubor nebo složku.</translation>
+    </message>
+    <message>
+        <source>/ commands</source>
+        <translation>/ příkazy</translation>
+    </message>
+    <message>
+        <source>Type / for commands and skills: compact, side chat and more.</source>
+        <translation>Napiš / pro příkazy a skilly: zhuštění, vedlejší chat a další.</translation>
+    </message>
+    <message>
+        <source>Pictures and files</source>
+        <translation>Obrázky a soubory</translation>
+    </message>
+    <message>
+        <source>Drop them in, use +, or paste a screenshot with Ctrl+V.</source>
+        <translation>Přetáhni je sem, použij + nebo vlož screenshot přes Ctrl+V.</translation>
+    </message>
+    <message>
+        <source>Speak</source>
+        <translation>Mluv</translation>
+    </message>
+    <message>
+        <source>Words appear as you talk, offline. Click the microphone again to finish.</source>
+        <translation>Slova se objevují, jak mluvíš, offline. Dalším kliknutím na mikrofon skončíš.</translation>
+    </message>
+    <message>
+        <source>Send and steer</source>
+        <translation>Posílej a řiď</translation>
+    </message>
+    <message>
+        <source>Enter sends; while the agent works, Enter queues the next message and Esc stops it.</source>
+        <translation>Enter odešle; když agent pracuje, Enter zařadí další zprávu do fronty a Esc ho zastaví.</translation>
+    </message>
+    <message>
+        <source>You stay in control</source>
+        <translation>Kontrolu máš ty</translation>
+    </message>
+    <message>
+        <source>The shield in the composer sets how much the agent may do on its own.</source>
+        <translation>Štít v composeru určuje, kolik toho agent smí udělat sám.</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Ptát se</translation>
+    </message>
+    <message>
+        <source>Every edit and command waits for your approval.</source>
+        <translation>Každá úprava a příkaz čeká na tvé schválení.</translation>
+    </message>
+    <message>
+        <source>Auto-edit</source>
+        <translation>Automatické úpravy</translation>
+    </message>
+    <message>
+        <source>Edits go through; commands still ask.</source>
+        <translation>Úpravy projdou samy, příkazy se pořád ptají.</translation>
+    </message>
+    <message>
+        <source>Plan</source>
+        <translation>Plán</translation>
+    </message>
+    <message>
+        <source>It only reads and proposes a plan; you approve it before anything changes.</source>
+        <translation>Jen čte a navrhne plán; schválíš ho dřív, než se cokoli změní.</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Vrátit zpět</translation>
+    </message>
+    <message>
+        <source>Every turn can be rewound, files included.</source>
+        <translation>Každý krok jde vrátit zpět, včetně souborů.</translation>
+    </message>
+    <message>
+        <source>Everything beside the chat</source>
+        <translation>Všechno vedle chatu</translation>
+    </message>
+    <message>
+        <source>The icons at the top right open panels next to the conversation:</source>
+        <translation>Ikony vpravo nahoře otevírají panely vedle konverzace:</translation>
+    </message>
+    <message>
+        <source>Files and editor</source>
+        <translation>Soubory a editor</translation>
+    </message>
+    <message>
+        <source>Browse and edit the project; see what changed.</source>
+        <translation>Procházej a upravuj projekt, uvidíš, co se změnilo.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminál</translation>
+    </message>
+    <message>
+        <source>A real shell; commands of the agent can run here too.</source>
+        <translation>Skutečný shell; spouštět se v něm dají i příkazy agenta.</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>Prohlížeč</translation>
+    </message>
+    <message>
+        <source>Your dev server; the agent can open, click and check pages in it.</source>
+        <translation>Tvůj dev server; agent v něm umí otevírat, klikat a kontrolovat stránky.</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Session</translation>
+    </message>
+    <message>
+        <source>Changes, to-dos, subagents and usage of this session.</source>
+        <translation>Změny, úkoly, subagenti a spotřeba této session.</translation>
+    </message>
+    <message>
+        <source>Command palette</source>
+        <translation>Paleta příkazů</translation>
+    </message>
+    <message>
+        <source>Every action by its name.</source>
+        <translation>Každá akce podle názvu.</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Hotovo</translation>
+    </message>
+    <message>
+        <source>Open a project and describe the first change. This walk-through is in Settings → Appearance whenever you want it again.</source>
+        <translation>Otevři projekt a popiš první změnu. Tohoto průvodce najdeš kdykoli znovu v Nastavení → Vzhled.</translation>
+    </message>
+    <message>
+        <source>Ready, %1</source>
+        <translation>Hotovo, %1</translation>
+    </message>
+    <message>
+        <source>Step %1 of %2</source>
+        <translation>Krok %1 z %2</translation>
+    </message>
+    <message>
+        <source>What should the agents call you?</source>
+        <translation>Jak ti mají agenti říkat?</translation>
+    </message>
+    <message>
+        <source>Your name or nickname</source>
+        <translation>Tvoje jméno nebo přezdívka</translation>
+    </message>
+    <message>
+        <source>They greet you and ask you by it. Leave it empty to stay anonymous; change it any time in Settings → Appearance.</source>
+        <translation>Budou tě tak oslovovat. Nech prázdné, pokud chceš zůstat anonymní; změnit to jde kdykoli v Nastavení → Vzhled.</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Tmavý</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Světlý</translation>
+    </message>
+    <message>
+        <source>Connect a subscription</source>
+        <translation>Připojit předplatné</translation>
+    </message>
+    <message>
+        <source>Add an API key</source>
+        <translation>Přidat API klíč</translation>
+    </message>
+    <message>
+        <source>Add a project folder</source>
+        <translation>Přidat složku projektu</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Začít</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Další</translation>
     </message>
 </context>
 <context>
@@ -3318,6 +3605,26 @@
         <source>Wait for “%1”</source>
         <translation>Počkat na „%1“</translation>
     </message>
+    <message>
+        <source>Read the responses of %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Read the page&apos;s storage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove %1 “%2”</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set %1 “%2”</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -3433,152 +3740,12 @@
         <translation>Klávesové zkratky</translation>
     </message>
     <message>
-        <source>keys</source>
-        <translation>klávesy</translation>
-    </message>
-    <message>
-        <source>hotkeys</source>
-        <translation>zkratky</translation>
-    </message>
-    <message>
-        <source>keybindings</source>
-        <translation>klávesové zkratky</translation>
-    </message>
-    <message>
-        <source>Ctrl</source>
-        <translation>Ctrl</translation>
-    </message>
-    <message>
         <source>Updates</source>
         <translation>Aktualizace</translation>
     </message>
     <message>
-        <source>update</source>
-        <translation>aktualizace</translation>
-    </message>
-    <message>
-        <source>version</source>
-        <translation>verze</translation>
-    </message>
-    <message>
-        <source>release</source>
-        <translation>vydání</translation>
-    </message>
-    <message>
-        <source>beta</source>
-        <translation>beta</translation>
-    </message>
-    <message>
-        <source>what's new</source>
-        <translation>co je nového</translation>
-    </message>
-    <message>
-        <source>Update channel</source>
-        <translation>Kanál aktualizací</translation>
-    </message>
-    <message>
-        <source>stable</source>
-        <translation>stabilní</translation>
-    </message>
-    <message>
-        <source>Your name</source>
-        <translation>Tvoje jméno</translation>
-    </message>
-    <message>
-        <source>nickname</source>
-        <translation>přezdívka</translation>
-    </message>
-    <message>
-        <source>name</source>
-        <translation>jméno</translation>
-    </message>
-    <message>
-        <source>what agents call me</source>
-        <translation>jak mi agenti říkají</translation>
-    </message>
-    <message>
-        <source>Introduction</source>
-        <translation>Úvodní průvodce</translation>
-    </message>
-    <message>
-        <source>onboarding</source>
-        <translation>onboarding</translation>
-    </message>
-    <message>
-        <source>tour</source>
-        <translation>prohlídka</translation>
-    </message>
-    <message>
-        <source>welcome</source>
-        <translation>vítej</translation>
-    </message>
-    <message>
-        <source>tutorial</source>
-        <translation>návod</translation>
-    </message>
-    <message>
         <source>Voice input</source>
         <translation>Hlasový vstup</translation>
-    </message>
-    <message>
-        <source>microphone</source>
-        <translation>mikrofon</translation>
-    </message>
-    <message>
-        <source>dictation</source>
-        <translation>diktování</translation>
-    </message>
-    <message>
-        <source>speech</source>
-        <translation>řeč</translation>
-    </message>
-    <message>
-        <source>Whisper</source>
-        <translation>Whisper</translation>
-    </message>
-    <message>
-        <source>speak</source>
-        <translation>mluvit</translation>
-    </message>
-    <message>
-        <source>Microphone</source>
-        <translation>Mikrofon</translation>
-    </message>
-    <message>
-        <source>input device</source>
-        <translation>vstupní zařízení</translation>
-    </message>
-    <message>
-        <source>audio</source>
-        <translation>zvuk</translation>
-    </message>
-    <message>
-        <source>test</source>
-        <translation>test</translation>
-    </message>
-    <message>
-        <source>Voice language</source>
-        <translation>Jazyk hlasu</translation>
-    </message>
-    <message>
-        <source>detect language</source>
-        <translation>rozpoznat jazyk</translation>
-    </message>
-    <message>
-        <source>Czech</source>
-        <translation>čeština</translation>
-    </message>
-    <message>
-        <source>English</source>
-        <translation>angličtina</translation>
-    </message>
-    <message>
-        <source>Speech model</source>
-        <translation>Model řeči</translation>
-    </message>
-    <message>
-        <source>download</source>
-        <translation>stáhnout</translation>
     </message>
     <message>
         <source>Appearance</source>
@@ -3857,6 +4024,37 @@
     <message>
         <source>Plugins</source>
         <translation>Pluginy</translation>
+    </message>
+</context>
+<context>
+    <name>ShortcutsPage</name>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Klávesové zkratky</translation>
+    </message>
+    <message>
+        <source>Click a shortcut and press the new keys. Esc cancels, Backspace removes it.</source>
+        <translation>Klikni na zkratku a stiskni nové klávesy. Esc zruší, Backspace zkratku odebere.</translation>
+    </message>
+    <message>
+        <source>Reset all</source>
+        <translation>Obnovit vše</translation>
+    </message>
+    <message>
+        <source>Press keys…</source>
+        <translation>Stiskni klávesy…</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Žádná</translation>
+    </message>
+    <message>
+        <source>Back to %1</source>
+        <translation>Zpět na %1</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>žádnou</translation>
     </message>
 </context>
 <context>
@@ -4222,6 +4420,25 @@
     </message>
 </context>
 <context>
+    <name>SxCaptionButtons</name>
+    <message>
+        <source>Minimize</source>
+        <translation>Minimalizovat</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Obnovit</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Maximalizovat</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zavřít</translation>
+    </message>
+</context>
+<context>
     <name>SxModelPicker</name>
     <message>
         <source>Model: %1</source>
@@ -4269,6 +4486,24 @@
     <message>
         <source>Close</source>
         <translation>Zavřít</translation>
+    </message>
+</context>
+<context>
+    <name>SxSelect</name>
+    <message>
+        <source>Search</source>
+        <translation>Hledat</translation>
+    </message>
+    <message>
+        <source>Nothing matches “%1”</source>
+        <translation>Nic neodpovídá „%1“</translation>
+    </message>
+</context>
+<context>
+    <name>SxToastHost</name>
+    <message>
+        <source>Later</source>
+        <translation>Později</translation>
     </message>
 </context>
 <context>
@@ -4468,6 +4703,125 @@
     </message>
 </context>
 <context>
+    <name>UpdatesPage</name>
+    <message>
+        <source>Updates</source>
+        <translation>Aktualizace</translation>
+    </message>
+    <message>
+        <source>New versions come from the project&apos;s releases on GitHub. Nothing is installed without your click.</source>
+        <translation>Nové verze pocházejí z vydání projektu na GitHubu. Nic se nenainstaluje bez tvého kliknutí.</translation>
+    </message>
+    <message>
+        <source>Skyrix Code %1 is available</source>
+        <translation>Je dostupný Skyrix Code %1</translation>
+    </message>
+    <message>
+        <source>Skyrix Code %1</source>
+        <translation>Skyrix Code %1</translation>
+    </message>
+    <message>
+        <source>Checking for updates…</source>
+        <translation>Hledají se aktualizace…</translation>
+    </message>
+    <message>
+        <source>Downloading… %1 %</source>
+        <translation>Stahuje se… %1 %</translation>
+    </message>
+    <message>
+        <source>You have %1.</source>
+        <translation>Máš verzi %1.</translation>
+    </message>
+    <message>
+        <source>You are up to date. Checked %1.</source>
+        <translation>Máš nejnovější verzi. Zkontrolováno %1.</translation>
+    </message>
+    <message>
+        <source>Not checked yet.</source>
+        <translation>Zatím nezkontrolováno.</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>Nainstalovat %1</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Check now</source>
+        <translation>Zkontrolovat</translation>
+    </message>
+    <message>
+        <source>Channel</source>
+        <translation>Kanál</translation>
+    </message>
+    <message>
+        <source>Betas too: new things first, and sometimes a bug with them.</source>
+        <translation>I bety: novinky dřív, občas i s nějakou chybou.</translation>
+    </message>
+    <message>
+        <source>Stable releases only.</source>
+        <translation>Jen stabilní verze.</translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stabilní</translation>
+    </message>
+    <message>
+        <source>Beta</source>
+        <translation>Beta</translation>
+    </message>
+    <message>
+        <source>Check automatically</source>
+        <translation>Kontrolovat automaticky</translation>
+    </message>
+    <message>
+        <source>At start and every few hours; a newer version is announced, never installed on its own.</source>
+        <translation>Při spuštění a každých pár hodin; nová verze se jen oznámí, sama se nikdy nenainstaluje.</translation>
+    </message>
+    <message>
+        <source>Releases</source>
+        <translation>Vydání</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Načítá se…</translation>
+    </message>
+    <message>
+        <source>No releases to show.</source>
+        <translation>Žádná vydání k zobrazení.</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Nainstalováno</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>Nové</translation>
+    </message>
+    <message>
+        <source>Hide what is new</source>
+        <translation>Skrýt novinky</translation>
+    </message>
+    <message>
+        <source>What is new</source>
+        <translation>Co je nového</translation>
+    </message>
+    <message>
+        <source>No notes for this release.</source>
+        <translation>K tomuto vydání nejsou poznámky.</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Nainstalovat</translation>
+    </message>
+    <message>
+        <source>Open on GitHub</source>
+        <translation>Otevřít na GitHubu</translation>
+    </message>
+</context>
+<context>
     <name>UsageChart</name>
     <message>
         <source>%1 in · %2 out</source>
@@ -4484,6 +4838,152 @@
             <numerusform>%n požadavky</numerusform>
             <numerusform>%n požadavků</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>Voice</name>
+    <message>
+        <source>No audio system is available.</source>
+        <translation>Zvukový systém není k dispozici.</translation>
+    </message>
+    <message>
+        <source>The microphone could not be opened.</source>
+        <translation>Mikrofon nejde otevřít.</translation>
+    </message>
+    <message>
+        <source>The microphone could not be started.</source>
+        <translation>Mikrofon nejde spustit.</translation>
+    </message>
+    <message>
+        <source>The speech model is not downloaded.</source>
+        <translation>Model řeči není stažený.</translation>
+    </message>
+    <message>
+        <source>The speech model could not be loaded (damaged file?).</source>
+        <translation>Model řeči nejde načíst (poškozený soubor?).</translation>
+    </message>
+    <message>
+        <source>Speech recognition failed.</source>
+        <translation>Přepis řeči selhal.</translation>
+    </message>
+</context>
+<context>
+    <name>VoicePage</name>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Add a language</source>
+        <translation>Přidat jazyk</translation>
+    </message>
+    <message>
+        <source>Each recording is recognized as one of these languages, so it never lands on a neighbour you do not speak. English words inside Czech (or any other language) stay as you said them.</source>
+        <translation>Každá nahrávka se rozpozná jako jeden z těchto jazyků, takže nikdy neskončí u příbuzného jazyka, kterým nemluvíš. Anglická slova uvnitř češtiny (nebo jiného jazyka) zůstanou tak, jak zazněla.</translation>
+    </message>
+    <message>
+        <source>Faster, a little less accurate outside English</source>
+        <translation>Rychlejší, mimo angličtinu o něco méně přesný</translation>
+    </message>
+    <message>
+        <source>Voice input</source>
+        <translation>Hlasový vstup</translation>
+    </message>
+    <message>
+        <source>Speak instead of typing: the microphone in the composer, or Ctrl+M. Speech is turned into text on this computer, offline and free; nothing is sent anywhere.</source>
+        <translation>Mluv místo psaní: mikrofon v composeru nebo Ctrl+M. Řeč se převádí na text přímo v tomto počítači, offline a zdarma; nikam se nic neposílá.</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <source>System default</source>
+        <translation>Výchozí systémový</translation>
+    </message>
+    <message>
+        <source>default</source>
+        <translation>výchozí</translation>
+    </message>
+    <message>
+        <source>Look for microphones again</source>
+        <translation>Znovu najít mikrofony</translation>
+    </message>
+    <message>
+        <source>Stop and transcribe</source>
+        <translation>Zastavit a přepsat</translation>
+    </message>
+    <message>
+        <source>Transcribing…</source>
+        <translation>Přepisuje se…</translation>
+    </message>
+    <message>
+        <source>Test the microphone</source>
+        <translation>Vyzkoušet mikrofon</translation>
+    </message>
+    <message>
+        <source>Heard as: %1</source>
+        <translation>Rozpoznáno jako: %1</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Jazyk</translation>
+    </message>
+    <message>
+        <source>Detect automatically</source>
+        <translation>Rozpoznat automaticky</translation>
+    </message>
+    <message>
+        <source>Always one language</source>
+        <translation>Vždy jeden jazyk</translation>
+    </message>
+    <message>
+        <source>Search languages</source>
+        <translation>Hledat jazyk</translation>
+    </message>
+    <message>
+        <source>Every recording is taken as this language; English terms in it stay as you said them.</source>
+        <translation>Každá nahrávka se bere jako tento jazyk; anglické výrazy v ní zůstanou tak, jak zazněla.</translation>
+    </message>
+    <message>
+        <source>Speech model</source>
+        <translation>Model řeči</translation>
+    </message>
+    <message>
+        <source>Recommended</source>
+        <translation>Doporučeno</translation>
+    </message>
+    <message>
+        <source>Most accurate, every language and mixed speech</source>
+        <translation>Nejpřesnější, všechny jazyky i míchaná řeč</translation>
+    </message>
+    <message>
+        <source>Smaller and faster, less accurate in languages other than English</source>
+        <translation>Menší a rychlejší, v jiných jazycích než angličtině méně přesný</translation>
+    </message>
+    <message>
+        <source>%1 MB</source>
+        <translation>%1 MB</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Stáhnout</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <translation>Staženo</translation>
+    </message>
+    <message>
+        <source>Remove from this computer</source>
+        <translation>Odstranit z tohoto počítače</translation>
+    </message>
+    <message>
+        <source>The chosen model downloads by itself the first time you speak. Stored in %1.</source>
+        <translation>Zvolený model se stáhne sám, až poprvé promluvíš. Uloží se do %1.</translation>
     </message>
 </context>
 <context>
@@ -5980,6 +6480,10 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <comment>date format, e.g. 5 Dec 2026</comment>
         <translation>d. M. yyyy</translation>
     </message>
+    <message>
+        <source>The session is named &quot;%1&quot;. Now go on with the user&apos;s request; do not mention the title.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SettingsIndex</name>
@@ -6567,6 +7071,146 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>OpenCode usage</source>
         <translation>Využití OpenCode</translation>
     </message>
+    <message>
+        <source>Your name</source>
+        <translation>Tvoje jméno</translation>
+    </message>
+    <message>
+        <source>nickname</source>
+        <translation>přezdívka</translation>
+    </message>
+    <message>
+        <source>what agents call me</source>
+        <translation>jak mi agenti říkají</translation>
+    </message>
+    <message>
+        <source>Introduction</source>
+        <translation>Úvodní průvodce</translation>
+    </message>
+    <message>
+        <source>onboarding</source>
+        <translation>onboarding</translation>
+    </message>
+    <message>
+        <source>tour</source>
+        <translation>prohlídka</translation>
+    </message>
+    <message>
+        <source>welcome</source>
+        <translation>vítej</translation>
+    </message>
+    <message>
+        <source>tutorial</source>
+        <translation>návod</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Klávesové zkratky</translation>
+    </message>
+    <message>
+        <source>keys</source>
+        <translation>klávesy</translation>
+    </message>
+    <message>
+        <source>hotkeys</source>
+        <translation>zkratky</translation>
+    </message>
+    <message>
+        <source>keybindings</source>
+        <translation>klávesové zkratky</translation>
+    </message>
+    <message>
+        <source>Ctrl</source>
+        <translation>Ctrl</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <translation>Aktualizace</translation>
+    </message>
+    <message>
+        <source>update</source>
+        <translation>aktualizace</translation>
+    </message>
+    <message>
+        <source>version</source>
+        <translation>verze</translation>
+    </message>
+    <message>
+        <source>release</source>
+        <translation>vydání</translation>
+    </message>
+    <message>
+        <source>beta</source>
+        <translation>beta</translation>
+    </message>
+    <message>
+        <source>what&apos;s new</source>
+        <translation>co je nového</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>Kanál aktualizací</translation>
+    </message>
+    <message>
+        <source>stable</source>
+        <translation>stabilní</translation>
+    </message>
+    <message>
+        <source>Voice input</source>
+        <translation>Hlasový vstup</translation>
+    </message>
+    <message>
+        <source>microphone</source>
+        <translation>mikrofon</translation>
+    </message>
+    <message>
+        <source>dictation</source>
+        <translation>diktování</translation>
+    </message>
+    <message>
+        <source>speech</source>
+        <translation>řeč</translation>
+    </message>
+    <message>
+        <source>Whisper</source>
+        <translation>Whisper</translation>
+    </message>
+    <message>
+        <source>speak</source>
+        <translation>mluvit</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <source>input device</source>
+        <translation>vstupní zařízení</translation>
+    </message>
+    <message>
+        <source>audio</source>
+        <translation>zvuk</translation>
+    </message>
+    <message>
+        <source>test</source>
+        <translation>test</translation>
+    </message>
+    <message>
+        <source>Voice language</source>
+        <translation>Jazyk hlasu</translation>
+    </message>
+    <message>
+        <source>detect language</source>
+        <translation>rozpoznat jazyk</translation>
+    </message>
+    <message>
+        <source>Speech model</source>
+        <translation>Model řeči</translation>
+    </message>
+    <message>
+        <source>download</source>
+        <translation>stáhnout</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SkillCatalog</name>
@@ -6788,6 +7432,48 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     </message>
 </context>
 <context>
+    <name>skyrix::UpdatesController</name>
+    <message>
+        <source>No public releases yet.</source>
+        <translation>Zatím žádná veřejná vydání.</translation>
+    </message>
+    <message>
+        <source>Could not reach GitHub: %1</source>
+        <translation>GitHub není dostupný: %1</translation>
+    </message>
+    <message>
+        <source>This release has no installer for this system.</source>
+        <translation>Toto vydání nemá instalátor pro tento systém.</translation>
+    </message>
+    <message>
+        <source>Cannot save the installer to %1.</source>
+        <translation>Instalátor nejde uložit do %1.</translation>
+    </message>
+    <message>
+        <source>The download failed: %1</source>
+        <translation>Stahování selhalo: %1</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::VoiceController</name>
+    <message>
+        <source>Cannot write the speech model to %1.</source>
+        <translation>Model řeči nelze uložit do %1.</translation>
+    </message>
+    <message>
+        <source>The speech model could not be downloaded: %1</source>
+        <translation>Model řeči se nepodařilo stáhnout: %1</translation>
+    </message>
+    <message>
+        <source>The downloaded speech model is damaged. Try again.</source>
+        <translation>Stažený model řeči je poškozený. Zkus to znovu.</translation>
+    </message>
+    <message>
+        <source>The speech model could not be saved.</source>
+        <translation>Model řeči se nepodařilo uložit.</translation>
+    </message>
+</context>
+<context>
     <name>skyrix::acp::InfoRequest</name>
     <message>
         <source>No answer in time.</source>
@@ -6872,634 +7558,6 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Not available now.</source>
         <translation>Teď není k dispozici.</translation>
-    </message>
-</context>
-<context>
-    <name>SxSelect</name>
-    <message>
-        <source>Search</source>
-        <translation>Hledat</translation>
-    </message>
-    <message>
-        <source>Nothing matches “%1”</source>
-        <translation>Nic neodpovídá „%1“</translation>
-    </message>
-</context>
-<context>
-    <name>skyrix::VoiceController</name>
-    <message>
-        <source>Cannot write the speech model to %1.</source>
-        <translation>Model řeči nelze uložit do %1.</translation>
-    </message>
-    <message>
-        <source>The speech model could not be downloaded: %1</source>
-        <translation>Model řeči se nepodařilo stáhnout: %1</translation>
-    </message>
-    <message>
-        <source>The downloaded speech model is damaged. Try again.</source>
-        <translation>Stažený model řeči je poškozený. Zkus to znovu.</translation>
-    </message>
-    <message>
-        <source>The speech model could not be saved.</source>
-        <translation>Model řeči se nepodařilo uložit.</translation>
-    </message>
-</context>
-<context>
-    <name>Voice</name>
-    <message>
-        <source>No audio system is available.</source>
-        <translation>Zvukový systém není k dispozici.</translation>
-    </message>
-    <message>
-        <source>The microphone could not be opened.</source>
-        <translation>Mikrofon nejde otevřít.</translation>
-    </message>
-    <message>
-        <source>The microphone could not be started.</source>
-        <translation>Mikrofon nejde spustit.</translation>
-    </message>
-    <message>
-        <source>The speech model is not downloaded.</source>
-        <translation>Model řeči není stažený.</translation>
-    </message>
-    <message>
-        <source>The speech model could not be loaded (damaged file?).</source>
-        <translation>Model řeči nejde načíst (poškozený soubor?).</translation>
-    </message>
-    <message>
-        <source>Speech recognition failed.</source>
-        <translation>Přepis řeči selhal.</translation>
-    </message>
-</context>
-<context>
-    <name>VoicePage</name>
-    <message>
-        <source>Remove</source>
-        <translation>Odebrat</translation>
-    </message>
-    <message>
-        <source>Add a language</source>
-        <translation>Přidat jazyk</translation>
-    </message>
-    <message>
-        <source>Each recording is recognized as one of these languages, so it never lands on a neighbour you do not speak. English words inside Czech (or any other language) stay as you said them.</source>
-        <translation>Každá nahrávka se rozpozná jako jeden z těchto jazyků, takže nikdy neskončí u příbuzného jazyka, kterým nemluvíš. Anglická slova uvnitř češtiny (nebo jiného jazyka) zůstanou tak, jak zazněla.</translation>
-    </message>
-    <message>
-        <source>Faster, a little less accurate outside English</source>
-        <translation>Rychlejší, mimo angličtinu o něco méně přesný</translation>
-    </message>
-    <message>
-        <source>Voice input</source>
-        <translation>Hlasový vstup</translation>
-    </message>
-    <message>
-        <source>Speak instead of typing: the microphone in the composer, or Ctrl+M. Speech is turned into text on this computer, offline and free; nothing is sent anywhere.</source>
-        <translation>Mluv místo psaní: mikrofon v composeru nebo Ctrl+M. Řeč se převádí na text přímo v tomto počítači, offline a zdarma; nikam se nic neposílá.</translation>
-    </message>
-    <message>
-        <source>Microphone</source>
-        <translation>Mikrofon</translation>
-    </message>
-    <message>
-        <source>System default</source>
-        <translation>Výchozí systémový</translation>
-    </message>
-    <message>
-        <source>default</source>
-        <translation>výchozí</translation>
-    </message>
-    <message>
-        <source>Look for microphones again</source>
-        <translation>Znovu najít mikrofony</translation>
-    </message>
-    <message>
-        <source>Stop and transcribe</source>
-        <translation>Zastavit a přepsat</translation>
-    </message>
-    <message>
-        <source>Transcribing…</source>
-        <translation>Přepisuje se…</translation>
-    </message>
-    <message>
-        <source>Test the microphone</source>
-        <translation>Vyzkoušet mikrofon</translation>
-    </message>
-    <message>
-        <source>Heard as: %1</source>
-        <translation>Rozpoznáno jako: %1</translation>
-    </message>
-    <message>
-        <source>Language</source>
-        <translation>Jazyk</translation>
-    </message>
-    <message>
-        <source>Detect automatically</source>
-        <translation>Rozpoznat automaticky</translation>
-    </message>
-    <message>
-        <source>Always one language</source>
-        <translation>Vždy jeden jazyk</translation>
-    </message>
-    <message>
-        <source>Search languages</source>
-        <translation>Hledat jazyk</translation>
-    </message>
-        <message>
-        <source>Every recording is taken as this language; English terms in it stay as you said them.</source>
-        <translation>Každá nahrávka se bere jako tento jazyk; anglické výrazy v ní zůstanou tak, jak zazněla.</translation>
-    </message>
-    <message>
-        <source>Speech model</source>
-        <translation>Model řeči</translation>
-    </message>
-    <message>
-        <source>Recommended</source>
-        <translation>Doporučeno</translation>
-    </message>
-    <message>
-        <source>Most accurate, every language and mixed speech</source>
-        <translation>Nejpřesnější, všechny jazyky i míchaná řeč</translation>
-    </message>
-    <message>
-        <source>Smaller and faster, less accurate in languages other than English</source>
-        <translation>Menší a rychlejší, v jiných jazycích než angličtině méně přesný</translation>
-    </message>
-    <message>
-        <source>%1 MB</source>
-        <translation>%1 MB</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Zrušit</translation>
-    </message>
-    <message>
-        <source>Download</source>
-        <translation>Stáhnout</translation>
-    </message>
-    <message>
-        <source>Downloaded</source>
-        <translation>Staženo</translation>
-    </message>
-    <message>
-        <source>Remove from this computer</source>
-        <translation>Odstranit z tohoto počítače</translation>
-    </message>
-    <message>
-        <source>The chosen model downloads by itself the first time you speak. Stored in %1.</source>
-        <translation>Zvolený model se stáhne sám, až poprvé promluvíš. Uloží se do %1.</translation>
-    </message>
-</context>
-<context>
-    <name>Onboarding</name>
-    <message>
-        <source>Welcome, %1.</source>
-        <translation>Vítej, %1.</translation>
-    </message>
-    <message>
-        <source>Welcome.</source>
-        <translation>Vítej.</translation>
-    </message>
-    <message>
-        <source>Let's turn your ideas into working software. You think it, Skyrix builds it.</source>
-        <translation>Pojďme z tvých nápadů udělat fungující software. Ty vymyslíš, Skyrix postaví.</translation>
-    </message>
-    <message>
-        <source>Welcome to Skyrix Code</source>
-        <translation>Vítej ve Skyrix Code</translation>
-    </message>
-    <message>
-        <source>A coding agent that lives in a native app: it reads your project, changes code, runs commands and checks its work, while you watch and decide.</source>
-        <translation>Programovací agent v nativní aplikaci: čte tvůj projekt, mění kód, spouští příkazy a ověřuje svou práci, zatímco ty sleduješ a rozhoduješ.</translation>
-    </message>
-    <message>
-        <source>Make it yours</source>
-        <translation>Přizpůsob si ho</translation>
-    </message>
-    <message>
-        <source>Dark or light, and a theme. Everything here can be changed later in Settings → Appearance.</source>
-        <translation>Tmavý nebo světlý režim a motiv. Všechno jde později změnit v Nastavení → Vzhled.</translation>
-    </message>
-    <message>
-        <source>Where the answers come from</source>
-        <translation>Odkud přicházejí odpovědi</translation>
-    </message>
-    <message>
-        <source>Skyrix is the agent; a model does the thinking. Use a subscription you already have, or an API key.</source>
-        <translation>Skyrix je agent, přemýšlí za něj model. Použij předplatné, které už máš, nebo API klíč.</translation>
-    </message>
-    <message>
-        <source>Subscriptions</source>
-        <translation>Předplatná</translation>
-    </message>
-    <message>
-        <source>Claude, ChatGPT or Gemini: sign in with their official app, Skyrix uses it as the model source. No extra cost.</source>
-        <translation>Claude, ChatGPT nebo Gemini: přihlas se přes jejich oficiální aplikaci a Skyrix ji použije jako zdroj modelu. Bez dalších nákladů.</translation>
-    </message>
-    <message>
-        <source>API keys</source>
-        <translation>API klíče</translation>
-    </message>
-    <message>
-        <source>Anthropic, OpenAI, Google, DeepSeek, OpenRouter and others: paste a key, pay per use.</source>
-        <translation>Anthropic, OpenAI, Google, DeepSeek, OpenRouter a další: vlož klíč a plať podle použití.</translation>
-    </message>
-    <message>
-        <source>Open a project</source>
-        <translation>Otevři projekt</translation>
-    </message>
-    <message>
-        <source>Agents work in a folder: your repository. Each project keeps its own sessions in the sidebar.</source>
-        <translation>Agenti pracují ve složce, tedy v tvém repozitáři. Každý projekt má v postranním panelu vlastní sessions.</translation>
-    </message>
-    <message>
-        <source>New session</source>
-        <translation>Nová session</translation>
-    </message>
-    <message>
-        <source>One task, one conversation. Old ones stay to come back to.</source>
-        <translation>Jeden úkol, jedna konverzace. Ke starým se můžeš kdykoli vrátit.</translation>
-    </message>
-    <message>
-        <source>Find a session</source>
-        <translation>Najít session</translation>
-    </message>
-    <message>
-        <source>By its name or anything said in it.</source>
-        <translation>Podle názvu nebo čehokoli, co v ní zaznělo.</translation>
-    </message>
-    <message>
-        <source>Tell it what should change</source>
-        <translation>Řekni, co se má změnit</translation>
-    </message>
-    <message>
-        <source>Write as you would to a colleague. The composer at the bottom has a few helpers:</source>
-        <translation>Piš jako kolegovi. Composer dole má několik pomocníků:</translation>
-    </message>
-    <message>
-        <source>@ a file</source>
-        <translation>@ soubor</translation>
-    </message>
-    <message>
-        <source>Type @ and a name to give the agent a file or folder.</source>
-        <translation>Napiš @ a název a předáš agentovi soubor nebo složku.</translation>
-    </message>
-    <message>
-        <source>/ commands</source>
-        <translation>/ příkazy</translation>
-    </message>
-    <message>
-        <source>Type / for commands and skills: compact, side chat and more.</source>
-        <translation>Napiš / pro příkazy a skilly: zhuštění, vedlejší chat a další.</translation>
-    </message>
-    <message>
-        <source>Pictures and files</source>
-        <translation>Obrázky a soubory</translation>
-    </message>
-    <message>
-        <source>Drop them in, use +, or paste a screenshot with Ctrl+V.</source>
-        <translation>Přetáhni je sem, použij + nebo vlož screenshot přes Ctrl+V.</translation>
-    </message>
-    <message>
-        <source>Speak</source>
-        <translation>Mluv</translation>
-    </message>
-    <message>
-        <source>Words appear as you talk, offline. Click the microphone again to finish.</source>
-        <translation>Slova se objevují, jak mluvíš, offline. Dalším kliknutím na mikrofon skončíš.</translation>
-    </message>
-    <message>
-        <source>Send and steer</source>
-        <translation>Posílej a řiď</translation>
-    </message>
-    <message>
-        <source>Enter sends; while the agent works, Enter queues the next message and Esc stops it.</source>
-        <translation>Enter odešle; když agent pracuje, Enter zařadí další zprávu do fronty a Esc ho zastaví.</translation>
-    </message>
-    <message>
-        <source>You stay in control</source>
-        <translation>Kontrolu máš ty</translation>
-    </message>
-    <message>
-        <source>The shield in the composer sets how much the agent may do on its own.</source>
-        <translation>Štít v composeru určuje, kolik toho agent smí udělat sám.</translation>
-    </message>
-    <message>
-        <source>Ask</source>
-        <translation>Ptát se</translation>
-    </message>
-    <message>
-        <source>Every edit and command waits for your approval.</source>
-        <translation>Každá úprava a příkaz čeká na tvé schválení.</translation>
-    </message>
-    <message>
-        <source>Auto-edit</source>
-        <translation>Automatické úpravy</translation>
-    </message>
-    <message>
-        <source>Edits go through; commands still ask.</source>
-        <translation>Úpravy projdou samy, příkazy se pořád ptají.</translation>
-    </message>
-    <message>
-        <source>Plan</source>
-        <translation>Plán</translation>
-    </message>
-    <message>
-        <source>It only reads and proposes a plan; you approve it before anything changes.</source>
-        <translation>Jen čte a navrhne plán; schválíš ho dřív, než se cokoli změní.</translation>
-    </message>
-    <message>
-        <source>Undo</source>
-        <translation>Vrátit zpět</translation>
-    </message>
-    <message>
-        <source>Every turn can be rewound, files included.</source>
-        <translation>Každý krok jde vrátit zpět, včetně souborů.</translation>
-    </message>
-    <message>
-        <source>Everything beside the chat</source>
-        <translation>Všechno vedle chatu</translation>
-    </message>
-    <message>
-        <source>The icons at the top right open panels next to the conversation:</source>
-        <translation>Ikony vpravo nahoře otevírají panely vedle konverzace:</translation>
-    </message>
-    <message>
-        <source>Files and editor</source>
-        <translation>Soubory a editor</translation>
-    </message>
-    <message>
-        <source>Browse and edit the project; see what changed.</source>
-        <translation>Procházej a upravuj projekt, uvidíš, co se změnilo.</translation>
-    </message>
-    <message>
-        <source>Terminal</source>
-        <translation>Terminál</translation>
-    </message>
-    <message>
-        <source>A real shell; commands of the agent can run here too.</source>
-        <translation>Skutečný shell; spouštět se v něm dají i příkazy agenta.</translation>
-    </message>
-    <message>
-        <source>Browser</source>
-        <translation>Prohlížeč</translation>
-    </message>
-    <message>
-        <source>Your dev server; the agent can open, click and check pages in it.</source>
-        <translation>Tvůj dev server; agent v něm umí otevírat, klikat a kontrolovat stránky.</translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation>Session</translation>
-    </message>
-    <message>
-        <source>Changes, to-dos, subagents and usage of this session.</source>
-        <translation>Změny, úkoly, subagenti a spotřeba této session.</translation>
-    </message>
-    <message>
-        <source>Command palette</source>
-        <translation>Paleta příkazů</translation>
-    </message>
-    <message>
-        <source>Every action by its name.</source>
-        <translation>Každá akce podle názvu.</translation>
-    </message>
-    <message>
-        <source>Ready</source>
-        <translation>Hotovo</translation>
-    </message>
-    <message>
-        <source>Open a project and describe the first change. This walk-through is in Settings → Appearance whenever you want it again.</source>
-        <translation>Otevři projekt a popiš první změnu. Tohoto průvodce najdeš kdykoli znovu v Nastavení → Vzhled.</translation>
-    </message>
-    <message>
-        <source>Ready, %1</source>
-        <translation>Hotovo, %1</translation>
-    </message>
-    <message>
-        <source>Step %1 of %2</source>
-        <translation>Krok %1 z %2</translation>
-    </message>
-    <message>
-        <source>What should the agents call you?</source>
-        <translation>Jak ti mají agenti říkat?</translation>
-    </message>
-    <message>
-        <source>Your name or nickname</source>
-        <translation>Tvoje jméno nebo přezdívka</translation>
-    </message>
-    <message>
-        <source>They greet you and ask you by it. Leave it empty to stay anonymous; change it any time in Settings → Appearance.</source>
-        <translation>Budou tě tak oslovovat. Nech prázdné, pokud chceš zůstat anonymní; změnit to jde kdykoli v Nastavení → Vzhled.</translation>
-    </message>
-    <message>
-        <source>Dark</source>
-        <translation>Tmavý</translation>
-    </message>
-    <message>
-        <source>Light</source>
-        <translation>Světlý</translation>
-    </message>
-    <message>
-        <source>Connect a subscription</source>
-        <translation>Připojit předplatné</translation>
-    </message>
-    <message>
-        <source>Add an API key</source>
-        <translation>Přidat API klíč</translation>
-    </message>
-    <message>
-        <source>Add a project folder</source>
-        <translation>Přidat složku projektu</translation>
-    </message>
-    <message>
-        <source>Skip</source>
-        <translation>Přeskočit</translation>
-    </message>
-    <message>
-        <source>Back</source>
-        <translation>Zpět</translation>
-    </message>
-    <message>
-        <source>Start</source>
-        <translation>Začít</translation>
-    </message>
-    <message>
-        <source>Next</source>
-        <translation>Další</translation>
-    </message>
-</context>
-<context>
-    <name>UpdatesPage</name>
-    <message>
-        <source>Updates</source>
-        <translation>Aktualizace</translation>
-    </message>
-    <message>
-        <source>New versions come from the project's releases on GitHub. Nothing is installed without your click.</source>
-        <translation>Nové verze pocházejí z vydání projektu na GitHubu. Nic se nenainstaluje bez tvého kliknutí.</translation>
-    </message>
-    <message>
-        <source>Skyrix Code %1 is available</source>
-        <translation>Je dostupný Skyrix Code %1</translation>
-    </message>
-    <message>
-        <source>Skyrix Code %1</source>
-        <translation>Skyrix Code %1</translation>
-    </message>
-    <message>
-        <source>Checking for updates…</source>
-        <translation>Hledají se aktualizace…</translation>
-    </message>
-    <message>
-        <source>Downloading… %1 %</source>
-        <translation>Stahuje se… %1 %</translation>
-    </message>
-    <message>
-        <source>You have %1.</source>
-        <translation>Máš verzi %1.</translation>
-    </message>
-    <message>
-        <source>You are up to date. Checked %1.</source>
-        <translation>Máš nejnovější verzi. Zkontrolováno %1.</translation>
-    </message>
-    <message>
-        <source>Not checked yet.</source>
-        <translation>Zatím nezkontrolováno.</translation>
-    </message>
-    <message>
-        <source>Install %1</source>
-        <translation>Nainstalovat %1</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Zrušit</translation>
-    </message>
-    <message>
-        <source>Check now</source>
-        <translation>Zkontrolovat</translation>
-    </message>
-    <message>
-        <source>Channel</source>
-        <translation>Kanál</translation>
-    </message>
-    <message>
-        <source>Betas too: new things first, and sometimes a bug with them.</source>
-        <translation>I bety: novinky dřív, občas i s nějakou chybou.</translation>
-    </message>
-    <message>
-        <source>Stable releases only.</source>
-        <translation>Jen stabilní verze.</translation>
-    </message>
-    <message>
-        <source>Stable</source>
-        <translation>Stabilní</translation>
-    </message>
-    <message>
-        <source>Beta</source>
-        <translation>Beta</translation>
-    </message>
-    <message>
-        <source>Check automatically</source>
-        <translation>Kontrolovat automaticky</translation>
-    </message>
-    <message>
-        <source>Once a day at start; a newer version is announced, never installed on its own.</source>
-        <translation>Jednou denně při spuštění; nová verze se jen oznámí, sama se nikdy nenainstaluje.</translation>
-    </message>
-    <message>
-        <source>Releases</source>
-        <translation>Vydání</translation>
-    </message>
-    <message>
-        <source>Loading…</source>
-        <translation>Načítá se…</translation>
-    </message>
-    <message>
-        <source>No releases to show.</source>
-        <translation>Žádná vydání k zobrazení.</translation>
-    </message>
-    <message>
-        <source>Installed</source>
-        <translation>Nainstalováno</translation>
-    </message>
-    <message>
-        <source>New</source>
-        <translation>Nové</translation>
-    </message>
-    <message>
-        <source>Hide what is new</source>
-        <translation>Skrýt novinky</translation>
-    </message>
-    <message>
-        <source>What is new</source>
-        <translation>Co je nového</translation>
-    </message>
-    <message>
-        <source>No notes for this release.</source>
-        <translation>K tomuto vydání nejsou poznámky.</translation>
-    </message>
-    <message>
-        <source>Install</source>
-        <translation>Nainstalovat</translation>
-    </message>
-    <message>
-        <source>Open on GitHub</source>
-        <translation>Otevřít na GitHubu</translation>
-    </message>
-</context>
-<context>
-    <name>skyrix::UpdatesController</name>
-    <message>
-        <source>No public releases yet.</source>
-        <translation>Zatím žádná veřejná vydání.</translation>
-    </message>
-    <message>
-        <source>Could not reach GitHub: %1</source>
-        <translation>GitHub není dostupný: %1</translation>
-    </message>
-    <message>
-        <source>This release has no installer for this system.</source>
-        <translation>Toto vydání nemá instalátor pro tento systém.</translation>
-    </message>
-    <message>
-        <source>Cannot save the installer to %1.</source>
-        <translation>Instalátor nejde uložit do %1.</translation>
-    </message>
-    <message>
-        <source>The download failed: %1</source>
-        <translation>Stahování selhalo: %1</translation>
-    </message>
-</context>
-<context>
-    <name>ShortcutsPage</name>
-    <message>
-        <source>Keyboard shortcuts</source>
-        <translation>Klávesové zkratky</translation>
-    </message>
-    <message>
-        <source>Click a shortcut and press the new keys. Esc cancels, Backspace removes it.</source>
-        <translation>Klikni na zkratku a stiskni nové klávesy. Esc zruší, Backspace zkratku odebere.</translation>
-    </message>
-    <message>
-        <source>Reset all</source>
-        <translation>Obnovit vše</translation>
-    </message>
-    <message>
-        <source>Press keys…</source>
-        <translation>Stiskni klávesy…</translation>
-    </message>
-    <message>
-        <source>None</source>
-        <translation>Žádná</translation>
-    </message>
-    <message>
-        <source>Back to %1</source>
-        <translation>Zpět na %1</translation>
-    </message>
-    <message>
-        <source>none</source>
-        <translation>žádnou</translation>
     </message>
 </context>
 </TS>

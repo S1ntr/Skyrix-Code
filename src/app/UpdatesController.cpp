@@ -29,6 +29,18 @@ UpdatesController::UpdatesController(QNetworkAccessManager *nam, LayoutStateStor
                                              : QStringLiteral("stable"));
     m_autoCheck = value("updates.autoCheck", QStringLiteral("true")) == QLatin1String("true");
     m_lastChecked = value("updates.lastChecked", QString());
+    m_dismissed = value("updates.dismissed", QString());
+    // A long-running app still hears of a new version the same day.
+    m_timer = new QTimer(this);
+    m_timer->setInterval(3600 * 1000);
+    connect(m_timer, &QTimer::timeout, this, &UpdatesController::checkIfDue);
+}
+
+void UpdatesController::startAutoChecks()
+{
+    // Shortly after start (not in the way of the first paint), then every hour.
+    QTimer::singleShot(8000, this, &UpdatesController::checkIfDue);
+    m_timer->start();
 }
 
 QString UpdatesController::currentVersion() const { return AppInfo::version(); }
@@ -92,10 +104,16 @@ void UpdatesController::checkIfDue()
     if (!m_autoCheck || checking())
         return;
     const QDateTime last = QDateTime::fromString(m_lastChecked, Qt::ISODate);
-    if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < 24 * 3600)
+    if (last.isValid() && last.secsTo(QDateTime::currentDateTimeUtc()) < 6 * 3600)
         return;
-    m_quietCheck = true;
     check();
+}
+
+void UpdatesController::dismissNotice(const QString &version)
+{
+    m_dismissed = version;
+    if (m_settings)
+        m_settings->setGlobalValue(QStringLiteral("updates.dismissed"), version);
 }
 
 void UpdatesController::check()
@@ -120,7 +138,6 @@ void UpdatesController::finishCheck()
         return;
     reply->deleteLater();
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const bool quiet = std::exchange(m_quietCheck, false);
     if (reply->error() != QNetworkReply::NoError || status != 200) {
         // A private repository answers 404 to everyone without access.
         m_error = status == 404 ? tr("No public releases yet.")
@@ -133,9 +150,9 @@ void UpdatesController::finishCheck()
     if (m_settings)
         m_settings->setGlobalValue(QStringLiteral("updates.lastChecked"), m_lastChecked);
     emit changed();
-    if (const Release *r = updates::newest(m_releases, m_channel, currentVersion()))
+    if (const Release *r = updates::newest(m_releases, m_channel, currentVersion());
+        r && r->version != m_dismissed)
         emit updateFound(r->version);
-    Q_UNUSED(quiet);
 }
 
 void UpdatesController::install(const QString &version)

@@ -410,7 +410,7 @@ int main(int argc, char *argv[])
     QObject::connect(&updatesCtl, &skyrix::UpdatesController::quitForInstall, &app,
                      &QCoreApplication::quit, Qt::QueuedConnection);
     if (!devRun)
-        QTimer::singleShot(8000, &updatesCtl, &skyrix::UpdatesController::checkIfDue);
+        updatesCtl.startAutoChecks();
     skyrix::SessionManager sessions(database.connectionName(), &registry, &stats);
     if (parser.isSet(demoUsageOpt))
         sessions.seedDemo();
