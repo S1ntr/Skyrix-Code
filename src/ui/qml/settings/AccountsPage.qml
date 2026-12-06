@@ -7,6 +7,14 @@ import Skyrix
 // each, one active. Sign-in runs the service's official app in its own window.
 ColumnLayout {
     id: page
+    // Which services show all their accounts, by id: kept here because Accounts.services is
+    // sent again whenever usage refreshes (every few minutes), which rebuilds the rows.
+    property var openServices: ({})
+    function setOpen(id, open) {
+        const next = Object.assign({}, openServices)
+        next[id] = open
+        openServices = next
+    }
     spacing: Theme.spaceLg
     Component.onCompleted: Accounts.refreshInfo()
     onVisibleChanged: if (visible) Accounts.refreshInfo()
@@ -38,7 +46,7 @@ ColumnLayout {
                     objectName: "settings:service:" + modelData.id
                     readonly property bool available: modelData.supported && modelData.installed
                     // Folded: only the account in use, with its usage; open: every account to pick.
-                    property bool open: false
+                    readonly property bool open: page.openServices[modelData.id] === true
                     readonly property var accounts: modelData.accounts || []
                     readonly property bool foldable: accounts.length > 1
                     readonly property var shown: {
@@ -66,7 +74,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spaceMd
                             // The header opens and folds the list of accounts.
-                            TapHandler { enabled: svc.foldable; onTapped: svc.open = !svc.open }
+                            TapHandler { enabled: svc.foldable; onTapped: page.setOpen(svc.modelData.id, !svc.open) }
                             HoverHandler { id: headHover; enabled: svc.foldable; cursorShape: Qt.PointingHandCursor }
                             ProviderLogo {
                                 logo: svc.modelData.logo
@@ -110,7 +118,7 @@ ColumnLayout {
                                 account: modelData
                                 limits: svc.modelData.limits
                                 single: svc.accounts.length === 1
-                                onPicked: svc.open = false // picked: folds back to it
+                                onPicked: page.setOpen(svc.modelData.id, false) // picked: folds back to it
                             }
                         }
                         // Folded: how many more there are, one click away.
@@ -120,7 +128,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             implicitHeight: Theme.sizeControlSm
                             hoverEnabled: true
-                            onClicked: svc.open = true
+                            onClicked: page.setOpen(svc.modelData.id, true)
                             background: Rectangle { radius: Theme.radiusSm; color: more.hovered ? Theme.bgHover : "transparent" }
                             contentItem: SxLabel {
                                 leftPadding: Theme.spaceMd
