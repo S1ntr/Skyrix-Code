@@ -57,7 +57,7 @@ private slots:
     {
         FakeBrowser fake;
         auto tools = BrowserTool::all([&fake]() -> IBrowser * { return &fake; });
-        QCOMPARE(tools.size(), size_t(15));
+        QCOMPARE(tools.size(), size_t(18));
         QVERIFY(find(tools, "browser_open")->available());
         fake.up = false; // the panel is gone: not offered to the model
         QVERIFY(!find(tools, "browser_snapshot")->available());
@@ -73,6 +73,20 @@ private slots:
 
         run(*find(tools, "browser_snapshot"), {});
         QCOMPARE(fake.requests.last().first, QStringLiteral("snapshot"));
+
+        // Window size: a preset becomes its size; storage changes are checked first.
+        run(*find(tools, "browser_viewport"), {{"preset", "mobile"}});
+        QCOMPARE(fake.requests.last().first, QStringLiteral("viewport"));
+        QCOMPARE(fake.requests.last().second["width"].toInt(), 390);
+        QCOMPARE(fake.requests.last().second["height"].toInt(), 844);
+        const qsizetype before = fake.requests.size();
+        QVERIFY(
+            run(*find(tools, "browser_storage_set"), {{"area", "local"}, {"op", "drop"}}).isError);
+        QVERIFY(
+            run(*find(tools, "browser_storage_set"), {{"area", "local"}, {"op", "set"}}).isError);
+        QCOMPARE(fake.requests.size(), before); // refused before reaching the page
+        QCOMPARE(find(tools, "browser_storage")->kind(), ToolKind::Read);
+        QCOMPARE(find(tools, "browser_storage_set")->kind(), ToolKind::Execute);
 
         run(*find(tools, "browser_click"), {{"ref", 3}});
         QCOMPARE(fake.requests.last().second["ref"].toInt(), 3);

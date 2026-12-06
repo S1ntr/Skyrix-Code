@@ -378,6 +378,8 @@ int main(int argc, char *argv[])
         providers.load(); // network refresh only for real runs
     skyrix::qml::ProvidersSingleton::instance = &providers;
     skyrix::qml::StatsSingleton::instance = &stats;
+    skyrix::VoiceController voice(&layoutState);
+    skyrix::qml::VoiceSingleton::instance = &voice;
     skyrix::SessionManager sessions(database.connectionName(), &registry, &stats);
     if (parser.isSet(demoUsageOpt))
         sessions.seedDemo();

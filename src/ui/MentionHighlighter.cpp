@@ -8,7 +8,11 @@ namespace skyrix::qml {
 class MentionHighlighter::Impl : public QSyntaxHighlighter {
 public:
     using QSyntaxHighlighter::QSyntaxHighlighter;
-    QList<QPair<int, int>> ranges;
+    struct Range {
+        int start, length;
+        QColor color; // invalid: the highlighter's own
+    };
+    QList<Range> ranges;
     QColor color, background;
 
 protected:
@@ -17,11 +21,11 @@ protected:
         const int base = currentBlock().position();
         const int end = base + int(text.size());
         for (const auto &r : std::as_const(ranges)) {
-            const int a = std::max(r.first, base), b = std::min(r.first + r.second, end);
+            const int a = std::max(r.start, base), b = std::min(r.start + r.length, end);
             if (a >= b)
                 continue;
             QTextCharFormat f;
-            f.setForeground(color);
+            f.setForeground(r.color.isValid() ? r.color : color);
             f.setBackground(background);
             setFormat(a - base, b - a, f);
         }
@@ -73,7 +77,8 @@ void MentionHighlighter::apply()
     impl->ranges.clear();
     for (const QVariant &v : std::as_const(m_ranges)) {
         const QVariantMap m = v.toMap();
-        impl->ranges.append({m.value("start").toInt(), m.value("length").toInt()});
+        impl->ranges.append({m.value("start").toInt(), m.value("length").toInt(),
+                             QColor(m.value("color").toString())});
     }
     impl->color = m_color;
     impl->background = m_background;

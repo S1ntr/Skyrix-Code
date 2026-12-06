@@ -39,6 +39,49 @@ add_library(md4c STATIC third_party/md4c/md4c.c)
 target_include_directories(md4c PUBLIC third_party/md4c)
 set_target_properties(md4c PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 
+# --- Third party: whisper.cpp (speech to text for voice input, MIT, vendored) ---
+# A static library, CPU only. AVX2 (any x86-64 CPU since ~2015), not -march=native: no
+# AVX-512 bursts, and the build runs on other machines too.
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|amd64")
+  foreach(opt GGML_AVX GGML_AVX2 GGML_FMA GGML_F16C GGML_BMI2)
+    set(${opt} ON CACHE BOOL "" FORCE)
+  endforeach()
+endif()
+set(CMAKE_POLICY_DEFAULT_CMP0077 NEW) # its options take the values set here
+set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(WHISPER_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(GGML_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+# The GPU through Vulkan when its SDK is there (AMD, NVIDIA, Intel alike): a sentence in well
+# under a second instead of seconds on the CPU. Without a usable GPU it runs on the CPU.
+find_package(Vulkan QUIET COMPONENTS glslc)
+if(Vulkan_FOUND AND Vulkan_glslc_FOUND)
+  set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+  message(STATUS "Voice input: whisper.cpp with Vulkan (GPU)")
+else()
+  message(STATUS "Voice input: whisper.cpp on the CPU (no Vulkan SDK)")
+endif()
+set(SKYRIX_SAVED_SHARED ${BUILD_SHARED_LIBS})
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory(third_party/whisper.cpp EXCLUDE_FROM_ALL)
+set(BUILD_SHARED_LIBS ${SKYRIX_SAVED_SHARED})
+
+# --- Third party: miniaudio (microphone capture, public domain / MIT-0, vendored) ---
+add_library(miniaudio STATIC src/platform/MiniaudioImpl.c)
+target_include_directories(miniaudio PUBLIC third_party/miniaudio)
+set_target_properties(miniaudio PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+if(UNIX AND NOT APPLE)
+  target_link_libraries(miniaudio PRIVATE ${CMAKE_DL_LIBS} pthread m)
+endif()
+if(APPLE)
+  target_link_libraries(miniaudio PRIVATE "-framework CoreAudio" "-framework AudioToolbox" "-framework CoreFoundation")
+endif()
+
 # --- Core library: C++ services, no QML/UI dependency ---
 add_library(skyrix_core STATIC
   src/core/AppInfo.cpp src/core/AppInfo.h
@@ -74,6 +117,10 @@ add_library(skyrix_core STATIC
   src/core/UsageStore.cpp src/core/UsageStore.h
   src/app/ProvidersController.cpp src/app/ProvidersController.h
   src/app/StatsController.cpp src/app/StatsController.h
+  src/app/VoiceController.cpp src/app/VoiceController.h
+  src/core/voice/SpeechModels.cpp src/core/voice/SpeechModels.h
+  src/core/voice/Transcriber.cpp src/core/voice/Transcriber.h
+  src/platform/AudioCapture.cpp src/platform/AudioCapture.h
   src/app/MarkdownService.cpp src/app/MarkdownService.h
   src/app/TranscriptModel.cpp src/app/TranscriptModel.h
   src/app/SessionManager.cpp src/app/SessionManager.h
@@ -158,7 +205,7 @@ add_library(skyrix_core STATIC
   src/core/SyntaxHighlighter.cpp src/core/SyntaxHighlighter.h
 )
 target_include_directories(skyrix_core PUBLIC src)
-target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql PRIVATE md4c)
+target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql PRIVATE md4c whisper miniaudio)
 # Skill archives (.tar.gz, .zip): the zlib Qt itself uses, else the system's.
 find_package(Qt6 QUIET COMPONENTS ZlibPrivate)
 if(TARGET Qt6::ZlibPrivate)
@@ -213,6 +260,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxIconButton.qml
     src/ui/qml/components/SxToolTip.qml
     src/ui/qml/components/SxTextField.qml
+    src/ui/qml/components/SxSelect.qml
     src/ui/qml/components/SxTabBar.qml
     src/ui/qml/components/SxTabButton.qml
     src/ui/qml/components/SxMenu.qml
@@ -248,6 +296,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/McpPage.qml
     src/ui/qml/settings/PermissionsPage.qml
     src/ui/qml/settings/AdvancedPage.qml
+    src/ui/qml/settings/VoicePage.qml
     src/ui/qml/chat/MarkdownView.qml
     src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml

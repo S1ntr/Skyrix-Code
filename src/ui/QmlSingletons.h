@@ -20,6 +20,7 @@
 #include "app/SettingsSearchController.h"
 #include "app/SkillsController.h"
 #include "app/StatsController.h"
+#include "app/VoiceController.h"
 #include "core/CommandRegistry.h"
 #include "core/LayoutStateStore.h"
 #include "core/PanelLayout.h"
@@ -121,6 +122,19 @@ struct McpSingleton {
 public:
     static inline skyrix::McpController *instance = nullptr;
     static skyrix::McpController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct VoiceSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::VoiceController)
+    QML_NAMED_ELEMENT(Voice)
+    QML_SINGLETON
+public:
+    static inline skyrix::VoiceController *instance = nullptr;
+    static skyrix::VoiceController *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }

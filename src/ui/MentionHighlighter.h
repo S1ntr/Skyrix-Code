@@ -12,7 +12,8 @@ namespace skyrix::qml {
 // QML: colours the @file mentions in a TextEdit/TextArea.
 //   MentionHighlighter { document: input.textDocument; ranges: Files.mentionsIn(input.text);
 //                        color: Theme.accent }
-// `ranges` = [{start, length}, …] in characters of the whole text.
+// `ranges` = [{start, length, color?}, …] in characters of the whole text; a range's own
+// color wins over `color` (the voice preview's grey).
 class MentionHighlighter : public QObject {
     Q_OBJECT
     QML_ELEMENT

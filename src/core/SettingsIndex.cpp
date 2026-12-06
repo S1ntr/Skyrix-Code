@@ -28,6 +28,7 @@ constexpr Page kPages[] = {
     {"skills", QT_TRANSLATE_NOOP("Settings", "Skills")},
     {"plugins", QT_TRANSLATE_NOOP("Settings", "Plugins")},
     {"mcp", QT_TRANSLATE_NOOP("Settings", "MCP servers")},
+    {"voice", QT_TRANSLATE_NOOP("Settings", "Voice input")},
     {"statusbar", QT_TRANSLATE_NOOP("Settings", "Status bar")},
     {"statistics", QT_TRANSLATE_NOOP("Settings", "Usage")},
 };
@@ -139,6 +140,13 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
                {tr("accounts"), tr("plan"), tr("sign in"), tr("login"), tr("limits")})
       << entry("search", "", tr("Web search"), {tr("search providers"), tr("API key"), tr("web")})
       << entry("skills", "", tr("Skills"), {tr("install"), tr("skills.sh"), tr("GitHub")})
+      << entry("voice", "", tr("Voice input"),
+               {tr("microphone"), tr("dictation"), tr("speech"), tr("Whisper"), tr("speak")})
+      << entry("voice", "settings:voice-device", tr("Microphone"),
+               {tr("input device"), tr("audio"), tr("test")})
+      << entry("voice", "settings:voice-language", tr("Voice language"),
+               {tr("detect language"), tr("Czech"), tr("English")})
+      << entry("voice", "settings:voice-model", tr("Speech model"), {tr("Whisper"), tr("download")})
       << entry("plugins", "", tr("Plugins"),
                {tr("plugin"), tr("marketplace"), tr("git"), tr("commands"), tr("agents"),
                 tr("hooks")})

@@ -79,6 +79,76 @@ Rectangle {
         }
     }
 
+    // --- Voice input: the microphone records, the text lands at the cursor ----------
+    // Voice is one for the app: the composer that started it takes the text.
+    property bool voiceOwner: false
+    readonly property bool listening: voiceOwner && Voice.state === "recording"
+    readonly property bool transcribing: voiceOwner && Voice.state === "transcribing"
+    readonly property bool voiceActive: listening || transcribing
+    property var voiceLevels: []
+    // The spoken text lives at the cursor from the start: grey while it may still change
+    // (the live preview), normal once the recording is done. [voiceAt, voiceAt + voiceLen)
+    property int voiceAt: 0
+    property int voiceLen: 0
+    readonly property var voiceRange: voiceActive && voiceLen > 0
+                                      ? [{ start: voiceAt, length: voiceLen, color: String(Theme.textMuted) }] : []
+    function toggleVoice() {
+        if (listening) { Voice.stop(); return }
+        if (transcribing) return
+        voiceLevels = []
+        voiceAt = input.cursorPosition
+        voiceLen = 0
+        voiceOwner = true
+        Voice.start()
+    }
+    function cancelVoice() {
+        if (!voiceActive) return
+        Voice.cancel()
+    }
+    // Replaces what was said so far with `text` (a space before it when it follows a word).
+    function putVoiceText(text) {
+        input.remove(voiceAt, voiceAt + voiceLen)
+        const at = Math.min(voiceAt, input.length)
+        const before = text.length > 0 && at > 0 && !/\s/.test(input.text[at - 1]) ? " " : ""
+        input.insert(at, before + text)
+        voiceAt = at
+        voiceLen = before.length + text.length
+        input.cursorPosition = voiceAt + voiceLen
+    }
+    Connections {
+        target: Voice
+        function onPartial(text) { if (root.listening) root.putVoiceText(text) }
+        function onTranscribed(text, language) {
+            if (!root.voiceOwner) return
+            root.putVoiceText(text)
+            const end = root.voiceAt + root.voiceLen
+            if (end < input.length && !/\s/.test(input.text[end])) input.insert(end, " ")
+            input.cursorPosition = end
+            root.voiceLen = 0
+            input.forceActiveFocus()
+        }
+        function onFailed(message) {
+            if (root.voiceOwner) Workspace.toastRequested(message, "danger")
+        }
+        function onStateChanged() {
+            if (Voice.state !== "idle" || !root.voiceOwner) return
+            // Cancelled (or nothing said): the grey draft goes away.
+            if (root.voiceLen > 0) { input.remove(root.voiceAt, root.voiceAt + root.voiceLen); root.voiceLen = 0 }
+            root.voiceOwner = false
+        }
+        // The waveform: the latest levels, newest on the right.
+        function onLevelChanged() {
+            if (!root.listening) return
+            const next = root.voiceLevels.concat([Voice.level])
+            root.voiceLevels = next.length > 48 ? next.slice(next.length - 48) : next
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+M"
+        enabled: input.activeFocus || root.voiceActive
+        onActivated: root.toggleVoice()
+    }
+
     // While busy, Enter queues the message (the session decides); idle, it sends.
     // Not sendable yet (e.g. no project chosen): Enter keeps the text and reports held().
     property bool hold: false
@@ -411,6 +481,13 @@ Rectangle {
             font.pixelSize: Theme.fontSizeLg
             topPadding: Theme.spaceXs
             Keys.onPressed: (event) => {
+                // While dictating, the text is the voice's: Esc cancels, Enter finishes.
+                if (root.voiceActive) {
+                    if (event.key === Qt.Key_Escape) root.cancelVoice()
+                    else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && root.listening) Voice.stop()
+                    event.accepted = !(event.modifiers & Qt.ControlModifier) // Ctrl+M still toggles
+                    return
+                }
                 // Ctrl+V with a picture (a screenshot) or files copied in a file manager.
                 if (event.matches(StandardKey.Paste)) {
                     if (Attachments.clipboardHasImage()) {
@@ -459,7 +536,7 @@ Rectangle {
             onCursorPositionChanged: root.updateMention()
             MentionHighlighter {
                 document: input.textDocument
-                ranges: Files.root.length > 0 && Files.fileCount >= 0 ? Files.mentionsIn(input.text) : []
+                ranges: (Files.root.length > 0 && Files.fileCount >= 0 ? Files.mentionsIn(input.text) : []).concat(root.voiceRange)
                 color: Theme.accent
             }
             SxLabel {
@@ -487,7 +564,14 @@ Rectangle {
             }
             Rectangle { implicitWidth: 1; implicitHeight: 14; color: Theme.border; Layout.leftMargin: Theme.spaceXs; Layout.rightMargin: Theme.spaceXs }
 
+            // Recording: cancel, the waveform, the time. Transcribing: what it waits for.
+            VoiceStrip {
+                visible: root.voiceActive
+                Layout.fillWidth: true
+            }
+
             SxModelPicker {
+                visible: !root.voiceActive
                 compact: root.width < 460
                 providers: Workspace.providers
                 models: Workspace.models
@@ -497,7 +581,7 @@ Rectangle {
             // Thinking as the model has it: its levels (the gauge fills up to the level), On/Off,
             // or only a mark when it always thinks; nothing when it does not.
             SxChoiceChip {
-                visible: Workspace.efforts.length > 1
+                visible: Workspace.efforts.length > 1 && !root.voiceActive
                 compact: root.width < 520
                 title: qsTr("Thinking")
                 iconName: "gauge"
@@ -509,7 +593,7 @@ Rectangle {
             Item {
                 id: thinkMark
                 readonly property bool on: Workspace.thinking.kind !== "none"
-                visible: Workspace.efforts.length <= 1
+                visible: Workspace.efforts.length <= 1 && !root.voiceActive
                 implicitWidth: fixedRow.implicitWidth + 2 * Theme.spaceSm
                 implicitHeight: Theme.sizeControlSm + 2
                 Row {
@@ -538,6 +622,7 @@ Rectangle {
                 }
             }
             SxChoiceChip {
+                visible: !root.voiceActive
                 compact: root.narrow
                 title: qsTr("Permissions")
                 iconName: "shield"
@@ -546,15 +631,50 @@ Rectangle {
                 onPicked: (id) => Sessions.permission = id
             }
 
-            Item { Layout.fillWidth: true }
+            Item { Layout.fillWidth: true; visible: !root.voiceActive }
 
             // How full the context is; a click shows the numbers.
             ContextMeter {
+                visible: !root.voiceActive
                 compactLabel: root.width >= 480
                 Layout.rightMargin: Theme.spaceXs
             }
 
+            // Voice input (Ctrl+M): records; a second click (or Enter) turns it into text.
+            // Voice input (Ctrl+M): on, it turns green and the words appear as you speak;
+            // off (a click or Enter), the text is final.
+            T.ToolButton {
+                id: micButton
+                enabled: !root.transcribing
+                implicitWidth: Theme.sizeControlMd
+                implicitHeight: Theme.sizeControlMd
+                hoverEnabled: true
+                Accessible.name: root.listening ? qsTr("Stop voice input (Enter)") : qsTr("Voice input (Ctrl+M)")
+                onClicked: root.toggleVoice()
+                contentItem: Item {
+                    SxIcon {
+                        anchors.centerIn: parent
+                        name: "mic"
+                        size: Theme.sizeIconMd
+                        color: root.listening ? Theme.accent : micButton.hovered ? Theme.textPrimary : Theme.textMuted
+                    }
+                }
+                background: Rectangle {
+                    radius: Theme.radiusMd
+                    color: root.listening ? Theme.accentMuted
+                         : micButton.hovered ? Theme.bgHover : "transparent"
+                    border.width: root.listening ? 1 : 0
+                    border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+                    Behavior on color { ColorAnimation { duration: Theme.motionFast } }
+                }
+                SxToolTip {
+                    visible: micButton.hovered
+                    text: root.listening ? qsTr("Stop voice input (Enter)") : qsTr("Voice input (Ctrl+M)")
+                }
+            }
+
             SxButton {
+                visible: !root.voiceActive
                 variant: "primary"
                 round: true
                 iconName: !root.busy ? "send" : root.hasContent ? "layers" : "x"
@@ -693,16 +813,99 @@ Rectangle {
         }
     }
 
-    // Dev hooks (--open popover:mention, slash, attach:<paths>).
+    // Dev hooks (--open popover:mention, slash, voice, attach:<paths>).
     Connections {
         target: Workspace
         function onDevOpen(what) {
             if (what === "slash") { input.forceActiveFocus(); root.setText("/"); return }
+            // --open popover:voice: records from the microphone (the waveform, then the text).
+            if (what === "voice") { input.forceActiveFocus(); root.toggleVoice(); return }
             // --open "attach:<path>|<path>": as if dropped on the composer.
             if (what.indexOf("attach:") === 0) { root.addUrls(what.substring(7).split("|")); return }
             if (what !== "mention") return
             input.forceActiveFocus()
             root.setText("Fix the colours in @design/tokens.json and look at @READ")
+        }
+    }
+
+    component VoiceStrip: RowLayout {
+        spacing: Theme.spaceSm
+        SxIconButton {
+            iconName: "x"
+            size: Theme.sizeControlSm + 2
+            iconSize: Theme.sizeIconSm
+            tooltip: qsTr("Cancel (Esc)")
+            onClicked: root.cancelVoice()
+        }
+        // Listening: bars that follow the voice, newest on the right.
+        Item {
+            visible: root.listening
+            Layout.fillWidth: true
+            Layout.preferredHeight: Theme.sizeControlSm
+            clip: true
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+                Repeater {
+                    model: 48
+                    Rectangle {
+                        required property int index
+                        readonly property int at: root.voiceLevels.length - 48 + index
+                        readonly property real value: at >= 0 ? root.voiceLevels[at] : 0
+                        width: 2
+                        height: Math.max(2, Math.round(value * (Theme.sizeControlSm - 4)))
+                        radius: 1
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: at >= 0 ? Theme.accent : Theme.border
+                        opacity: at >= 0 ? 0.35 + 0.65 * Math.min(1, value * 1.6) : 1
+                    }
+                }
+            }
+        }
+        Rectangle {
+            visible: root.listening
+            implicitWidth: 6
+            implicitHeight: 6
+            radius: 3
+            color: Theme.danger
+            SequentialAnimation on opacity {
+                running: root.listening
+                loops: Animation.Infinite
+                NumberAnimation { to: 0.25; duration: 650; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1; duration: 650; easing.type: Easing.InOutSine }
+            }
+        }
+        SxLabel {
+            visible: root.listening
+            text: Math.floor(Voice.seconds / 60) + ":" + String(Math.floor(Voice.seconds % 60)).padStart(2, "0")
+            font.pixelSize: Theme.fontSizeSm
+            font.features: { "tnum": 1 }
+            secondary: true
+        }
+        // Transcribing (or the first use's model download).
+        Row {
+            visible: root.transcribing
+            Layout.fillWidth: true
+            spacing: Theme.spaceSm
+            SxProgressRing {
+                anchors.verticalCenter: parent.verticalCenter
+                size: Theme.sizeIconMd
+                value: Voice.downloading ? Voice.downloadProgress : 0.3
+                fillColor: Theme.textSecondary
+                RotationAnimator on rotation {
+                    running: root.transcribing && !Voice.downloading
+                    from: 0; to: 360; duration: 900; loops: Animation.Infinite
+                }
+            }
+            SxLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Voice.downloading
+                      ? qsTr("Downloading the speech model… %1 %").arg(Math.round(Voice.downloadProgress * 100))
+                      : qsTr("Transcribing…")
+                font.pixelSize: Theme.fontSizeSm
+                secondary: true
+            }
         }
     }
 }

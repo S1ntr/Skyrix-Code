@@ -502,6 +502,26 @@
 <context>
     <name>Composer</name>
     <message>
+        <source>Stop voice input (Enter)</source>
+        <translation>Vypnout hlasový vstup (Enter)</translation>
+    </message>
+    <message>
+        <source>Voice input (Ctrl+M)</source>
+        <translation>Hlasový vstup (Ctrl+M)</translation>
+    </message>
+    <message>
+        <source>Cancel (Esc)</source>
+        <translation>Zrušit (Esc)</translation>
+    </message>
+    <message>
+        <source>Downloading the speech model… %1 %</source>
+        <translation>Stahuje se model řeči… %1 %</translation>
+    </message>
+    <message>
+        <source>Transcribing…</source>
+        <translation>Přepisuje se…</translation>
+    </message>
+    <message>
         <source>Describe the change you want</source>
         <translation>Popište změnu, kterou chcete</translation>
     </message>
@@ -3377,6 +3397,70 @@
 <context>
     <name>Settings</name>
     <message>
+        <source>Voice input</source>
+        <translation>Hlasový vstup</translation>
+    </message>
+    <message>
+        <source>microphone</source>
+        <translation>mikrofon</translation>
+    </message>
+    <message>
+        <source>dictation</source>
+        <translation>diktování</translation>
+    </message>
+    <message>
+        <source>speech</source>
+        <translation>řeč</translation>
+    </message>
+    <message>
+        <source>Whisper</source>
+        <translation>Whisper</translation>
+    </message>
+    <message>
+        <source>speak</source>
+        <translation>mluvit</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <source>input device</source>
+        <translation>vstupní zařízení</translation>
+    </message>
+    <message>
+        <source>audio</source>
+        <translation>zvuk</translation>
+    </message>
+    <message>
+        <source>test</source>
+        <translation>test</translation>
+    </message>
+    <message>
+        <source>Voice language</source>
+        <translation>Jazyk hlasu</translation>
+    </message>
+    <message>
+        <source>detect language</source>
+        <translation>rozpoznat jazyk</translation>
+    </message>
+    <message>
+        <source>Czech</source>
+        <translation>čeština</translation>
+    </message>
+    <message>
+        <source>English</source>
+        <translation>angličtina</translation>
+    </message>
+    <message>
+        <source>Speech model</source>
+        <translation>Model řeči</translation>
+    </message>
+    <message>
+        <source>download</source>
+        <translation>stáhnout</translation>
+    </message>
+    <message>
         <source>Appearance</source>
         <translation>Vzhled</translation>
     </message>
@@ -3415,6 +3499,10 @@
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <source>Voice input</source>
+        <translation>Hlasový vstup</translation>
+    </message>
     <message>
         <source>Appearance</source>
         <translation>Vzhled</translation>
@@ -6600,6 +6688,170 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Not available now.</source>
         <translation>Teď není k dispozici.</translation>
+    </message>
+</context>
+<context>
+    <name>SxSelect</name>
+    <message>
+        <source>Search</source>
+        <translation>Hledat</translation>
+    </message>
+    <message>
+        <source>Nothing matches “%1”</source>
+        <translation>Nic neodpovídá „%1“</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::VoiceController</name>
+    <message>
+        <source>Cannot write the speech model to %1.</source>
+        <translation>Model řeči nelze uložit do %1.</translation>
+    </message>
+    <message>
+        <source>The speech model could not be downloaded: %1</source>
+        <translation>Model řeči se nepodařilo stáhnout: %1</translation>
+    </message>
+    <message>
+        <source>The downloaded speech model is damaged. Try again.</source>
+        <translation>Stažený model řeči je poškozený. Zkus to znovu.</translation>
+    </message>
+    <message>
+        <source>The speech model could not be saved.</source>
+        <translation>Model řeči se nepodařilo uložit.</translation>
+    </message>
+</context>
+<context>
+    <name>Voice</name>
+    <message>
+        <source>No audio system is available.</source>
+        <translation>Zvukový systém není k dispozici.</translation>
+    </message>
+    <message>
+        <source>The microphone could not be opened.</source>
+        <translation>Mikrofon nejde otevřít.</translation>
+    </message>
+    <message>
+        <source>The microphone could not be started.</source>
+        <translation>Mikrofon nejde spustit.</translation>
+    </message>
+    <message>
+        <source>The speech model is not downloaded.</source>
+        <translation>Model řeči není stažený.</translation>
+    </message>
+    <message>
+        <source>The speech model could not be loaded (damaged file?).</source>
+        <translation>Model řeči nejde načíst (poškozený soubor?).</translation>
+    </message>
+    <message>
+        <source>Speech recognition failed.</source>
+        <translation>Přepis řeči selhal.</translation>
+    </message>
+</context>
+<context>
+    <name>VoicePage</name>
+    <message>
+        <source>Voice input</source>
+        <translation>Hlasový vstup</translation>
+    </message>
+    <message>
+        <source>Speak instead of typing: the microphone in the composer, or Ctrl+M. Speech is turned into text on this computer, offline and free; nothing is sent anywhere.</source>
+        <translation>Mluv místo psaní: mikrofon v composeru nebo Ctrl+M. Řeč se převádí na text přímo v tomto počítači, offline a zdarma; nikam se nic neposílá.</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <source>System default</source>
+        <translation>Výchozí systémový</translation>
+    </message>
+    <message>
+        <source>default</source>
+        <translation>výchozí</translation>
+    </message>
+    <message>
+        <source>Look for microphones again</source>
+        <translation>Znovu najít mikrofony</translation>
+    </message>
+    <message>
+        <source>Stop and transcribe</source>
+        <translation>Zastavit a přepsat</translation>
+    </message>
+    <message>
+        <source>Transcribing…</source>
+        <translation>Přepisuje se…</translation>
+    </message>
+    <message>
+        <source>Test the microphone</source>
+        <translation>Vyzkoušet mikrofon</translation>
+    </message>
+    <message>
+        <source>Heard as: %1</source>
+        <translation>Rozpoznáno jako: %1</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Jazyk</translation>
+    </message>
+    <message>
+        <source>Detect automatically</source>
+        <translation>Rozpoznat automaticky</translation>
+    </message>
+    <message>
+        <source>Always one language</source>
+        <translation>Vždy jeden jazyk</translation>
+    </message>
+    <message>
+        <source>Search languages</source>
+        <translation>Hledat jazyk</translation>
+    </message>
+    <message>
+        <source>The language of each recording is recognized by itself. English words inside Czech (or any other language) stay as you said them.</source>
+        <translation>Jazyk každé nahrávky se rozpozná sám. Anglická slova uvnitř češtiny (nebo jiného jazyka) zůstanou tak, jak zazněla.</translation>
+    </message>
+    <message>
+        <source>Every recording is taken as this language; English terms in it stay as you said them.</source>
+        <translation>Každá nahrávka se bere jako tento jazyk; anglické výrazy v ní zůstanou tak, jak zazněla.</translation>
+    </message>
+    <message>
+        <source>Speech model</source>
+        <translation>Model řeči</translation>
+    </message>
+    <message>
+        <source>Recommended</source>
+        <translation>Doporučeno</translation>
+    </message>
+    <message>
+        <source>Most accurate, every language and mixed speech</source>
+        <translation>Nejpřesnější, všechny jazyky i míchaná řeč</translation>
+    </message>
+    <message>
+        <source>Smaller and faster, less accurate in languages other than English</source>
+        <translation>Menší a rychlejší, v jiných jazycích než angličtině méně přesný</translation>
+    </message>
+    <message>
+        <source>%1 MB</source>
+        <translation>%1 MB</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Stáhnout</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <translation>Staženo</translation>
+    </message>
+    <message>
+        <source>Remove from this computer</source>
+        <translation>Odstranit z tohoto počítače</translation>
+    </message>
+    <message>
+        <source>The chosen model downloads by itself the first time you speak. Stored in %1.</source>
+        <translation>Zvolený model se stáhne sám, až poprvé promluvíš. Uloží se do %1.</translation>
     </message>
 </context>
 </TS>
