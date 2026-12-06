@@ -8,7 +8,9 @@
 #include <QThread>
 
 #include <algorithm>
+#include <mutex>
 
+#include "ggml-backend.h"
 #include "whisper.h"
 
 namespace skyrix {
@@ -91,6 +93,9 @@ Transcript WhisperTranscriber::transcribe(const std::vector<float> &pcm, const Q
     }
     if (!m_ctx) {
         whisper_log_set(&quietLog, nullptr);
+        // The CPU backend and, with a Vulkan driver, the GPU one: what loads, is used.
+        static std::once_flag backends;
+        std::call_once(backends, [] { ggml_backend_load_all(); });
         whisper_context_params cp = whisper_context_default_params();
         cp.flash_attn = true;
         m_ctx = whisper_init_from_file_with_params(m_path.toLocal8Bit().constData(), cp);

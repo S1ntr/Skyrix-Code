@@ -66,10 +66,20 @@ if(Vulkan_FOUND AND Vulkan_glslc_FOUND)
 else()
   message(STATUS "Voice input: whisper.cpp on the CPU (no Vulkan SDK)")
 endif()
+# Backends as libraries loaded at run time (GGML_BACKEND_DL): without a Vulkan driver the
+# Vulkan backend simply does not load and speech runs on the CPU; the app always starts.
+set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
 set(SKYRIX_SAVED_SHARED ${BUILD_SHARED_LIBS})
-set(BUILD_SHARED_LIBS OFF)
+set(BUILD_SHARED_LIBS ON)
 add_subdirectory(third_party/whisper.cpp EXCLUDE_FROM_ALL)
 set(BUILD_SHARED_LIBS ${SKYRIX_SAVED_SHARED})
+# Next to the executable, where ggml looks for its backends.
+foreach(t whisper ggml ggml-base ggml-cpu ggml-vulkan)
+  if(TARGET ${t})
+    set_target_properties(${t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+                                          LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+  endif()
+endforeach()
 
 # --- Third party: miniaudio (microphone capture, public domain / MIT-0, vendored) ---
 add_library(miniaudio STATIC src/platform/MiniaudioImpl.c)
@@ -208,6 +218,12 @@ add_library(skyrix_core STATIC
 )
 target_include_directories(skyrix_core PUBLIC src)
 target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql PRIVATE md4c whisper miniaudio)
+# The backends are not linked (loaded at run time): built with the app all the same.
+foreach(t ggml-cpu ggml-vulkan)
+  if(TARGET ${t})
+    add_dependencies(skyrix_core ${t})
+  endif()
+endforeach()
 # Skill archives (.tar.gz, .zip): the zlib Qt itself uses, else the system's.
 find_package(Qt6 QUIET COMPONENTS ZlibPrivate)
 if(TARGET Qt6::ZlibPrivate)
