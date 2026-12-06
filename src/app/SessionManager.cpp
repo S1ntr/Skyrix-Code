@@ -476,7 +476,7 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 items.append({QStringLiteral("thinking"), b.value("thinking").toString()});
             } else if (type == QLatin1String("skyrix_tool")) {
                 TranscriptModel::Item t =
-                    cliToolItem(b.value("name").toString(), b.value("input").toObject());
+                    cliToolItem(b.value("name").toString(), b.value("input").toObject(), tools);
                 t.failed = b.value("is_error").toBool();
                 if (t.failed) // otherwise the lines an edit changed (cliToolItem)
                     t.meta = tr("error");
@@ -513,13 +513,22 @@ QString SessionManager::shellCommandOf(const QString &tool, const QJsonObject &i
     return input.value(QStringLiteral("command")).toString().trimmed();
 }
 
-TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJsonObject &input)
+TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJsonObject &input,
+                                                  const ToolRegistry *tools)
 {
     TranscriptModel::Item t{QStringLiteral("tool")};
     t.command = shellCommandOf(name, input);
     t.tool = name;
     t.title = cliToolTarget(name, input); // the action itself is the row's label
     t.meta = cliEditMeta(name, input);    // "+3 −1" for an edit
+    // A Skyrix tool the CLI called over the bridge (mcp__skyrix__<name>): shown as Skyrix
+    // shows its own, with its title and icon ("Read the page"), never as an empty row.
+    if (tools && name.startsWith(QLatin1String("mcp__skyrix__")))
+        if (const ITool *own = tools->find(name.mid(13))) {
+            t.title = own->title(input);
+            t.icon = own->icon();
+            return t;
+        }
     const QString n = name.toLower();
     if (n == QLatin1String("read"))
         t.icon = QStringLiteral("eye");
@@ -1599,7 +1608,7 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         // A CLI model source runs the tool itself: show the call (partial stream and
         // the final message both announce it).
         if (run.cliTools && !e.toolId.isEmpty() && !run.cliToolRows.contains(e.toolId)) {
-            TranscriptModel::Item item = cliToolItem(e.toolName, e.input);
+            TranscriptModel::Item item = cliToolItem(e.toolName, e.input, m_tools.get());
             item.streaming = true;
             run.cliToolRows.insert(e.toolId, t->append(item));
             run.status = toolLabel(e.toolName).live;
@@ -2165,7 +2174,7 @@ QVariantMap SessionManager::permissionRequest() const
             !isInsideProject(it->ctx, QDir(it->ctx.projectRoot).absoluteFilePath(path));
         return {{"id", a.id},
                 {"tool", a.tool},
-                {"title", cliToolItem(a.tool, a.input).title},
+                {"title", cliToolItem(a.tool, a.input, m_tools.get()).title},
                 {"preview", preview.left(4000)},
                 {"kind", QString::fromLatin1(kind)},
                 {"outside", outside}};
