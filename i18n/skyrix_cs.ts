@@ -4930,6 +4930,18 @@
         <source>succeeded</source>
         <translation>proběhla</translation>
     </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopírovat</translation>
+    </message>
+    <message>
+        <source>Copy message</source>
+        <translation>Kopírovat zprávu</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Zkopírováno</translation>
+    </message>
 </context>
 <context>
     <name>UpdatesPage</name>

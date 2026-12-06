@@ -33,6 +33,10 @@ ListView {
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
+    // A mouse drag selects text: the view itself is not dragged, so a selection over several
+    // lines does not turn into scrolling. The wheel, the touchpad, a finger, the scroll bar
+    // and autoscroll move it (below).
+    interactive: false
     currentIndex: -1
     keyNavigationEnabled: false
     highlightFollowsCurrentItem: false
@@ -83,6 +87,88 @@ ListView {
         flickable: root
         onStarted: root.pinned = false
         onFinished: root.pinned = root.atYEnd
+    }
+
+    // Scrolling without dragging the view (it is not interactive, see above).
+    readonly property real maxContentY: originY + Math.max(0, contentHeight - height)
+    function scrollTo(y) {
+        contentY = Math.max(originY, Math.min(maxContentY, y))
+    }
+    NumberAnimation {
+        id: wheelGlide
+        target: root
+        property: "contentY"
+        duration: Theme.motionFast
+        easing.type: Easing.OutCubic
+    }
+    WheelHandler {
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        acceptedModifiers: Qt.NoModifier
+        onWheel: (event) => {
+            if (root.autoScroller.active) return
+            // A touchpad reports pixels: follow them exactly; a wheel notch glides.
+            const precise = event.pixelDelta.y !== 0
+            const dy = precise ? -event.pixelDelta.y
+                               : -event.angleDelta.y / 120 * Qt.styleHints.wheelScrollLines * Theme.fontSizeLg * 2
+            if (dy === 0) return
+            const from = wheelGlide.running ? wheelGlide.to : root.contentY
+            const to = Math.max(root.originY, Math.min(root.maxContentY, from + dy))
+            wheelGlide.stop()
+            if (precise) root.contentY = to
+            else { wheelGlide.from = root.contentY; wheelGlide.to = to; wheelGlide.start() }
+            root.pinned = to >= root.maxContentY - 1
+        }
+    }
+    // A finger still drags the conversation.
+    DragHandler {
+        id: touchDrag
+        acceptedDevices: PointerDevice.TouchScreen
+        target: null
+        xAxis.enabled: false
+        property real startY: 0
+        onActiveChanged: {
+            if (active) { wheelGlide.stop(); startY = root.contentY; root.pinned = false }
+            else root.pinned = root.atYEnd
+        }
+        onTranslationChanged: if (active) root.scrollTo(startY - translation.y)
+    }
+
+    // Copy a whole message, or what is selected in it (right-click on a message).
+    SxMenu {
+        id: messageMenu
+        property string selection
+        property string whole
+        function ask(item, x, y, whole) {
+            const focused = root.Window.activeFocusItem
+            selection = focused && focused.selectedText !== undefined ? focused.selectedText : ""
+            messageMenu.whole = whole
+            popup(item, x, y)
+        }
+        SxMenuItem {
+            text: qsTr("Copy")
+            iconName: "copy"
+            shortcutText: "Ctrl+C"
+            enabled: messageMenu.selection.length > 0
+            onTriggered: Markdown.copy(messageMenu.selection)
+        }
+        SxMenuItem {
+            text: qsTr("Copy message")
+            iconName: "copy"
+            onTriggered: Markdown.copy(messageMenu.whole)
+        }
+    }
+
+    // Hover action beside a message: copies all of it and shows a check for a moment.
+    component CopyMessageButton: SxIconButton {
+        id: copyBtn
+        property string message
+        property bool copied: false
+        iconName: copied ? "check" : "copy"
+        size: Theme.sizeControlSm
+        iconSize: Theme.sizeIconSm
+        tooltip: copied ? qsTr("Copied") : qsTr("Copy message")
+        onClicked: { Markdown.copy(message); copied = true; copiedReset.restart() }
+        Timer { id: copiedReset; interval: 1500; onTriggered: copyBtn.copied = false }
     }
 
     header: Item { width: root.width; height: Theme.spaceXl }
@@ -174,7 +260,8 @@ ListView {
             readonly property var chips: all.filter(c => c.kind !== "image")
             readonly property var pictures: all.filter(c => c.kind === "image")
             readonly property bool hasText: u.d ? u.d.text.length > 0 : false
-            // The text with the attached mentions in the accent colour.
+            // The text with the attached mentions in the accent colour (rich text, so it can
+            // be selected like the agent's messages and still carry the line spacing).
             readonly property string richText: {
                 if (!u.d) return ""
                 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -192,12 +279,27 @@ ListView {
             implicitHeight: (pictures.length > 0 ? pictureFlow.height + (hasText ? Theme.spaceXs : 0) : 0)
                             + (hasText ? bubble.height : 0) + (chips.length > 0 ? chipFlow.height + Theme.spaceXs : 0)
             HoverHandler { id: userHover }
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: (point) => messageMenu.ask(u, point.position.x, point.position.y, u.d ? u.d.text : "")
+            }
+            readonly property bool actionsShown: userHover.hovered || rewindBtn.hovered || copyUserBtn.hovered
+            // Copy the whole message, left of the bubble (left of Rewind when that shows).
+            CopyMessageButton {
+                id: copyUserBtn
+                anchors.right: rewindBtn.visible ? rewindBtn.left : bubble.left
+                anchors.rightMargin: rewindBtn.visible ? 0 : Theme.spaceXs
+                anchors.verticalCenter: rewindBtn.verticalCenter
+                visible: u.hasText && (u.actionsShown || copied)
+                message: u.d ? u.d.text : ""
+            }
             // Rewind: go back to before this message (files and conversation).
             SxIconButton {
+                id: rewindBtn
                 anchors.right: bubble.left
                 anchors.rightMargin: Theme.spaceXs
                 anchors.verticalCenter: u.hasText ? bubble.verticalCenter : pictureFlow.verticalCenter
-                visible: (userHover.hovered || hovered) && !root.running && !root.readOnly && u.d && Number(u.d.title) > 0
+                visible: u.actionsShown && !root.running && !root.readOnly && u.d && Number(u.d.title) > 0
                 iconName: "rotate-ccw"
                 size: Theme.sizeControlSm
                 iconSize: Theme.sizeIconSm
@@ -251,20 +353,29 @@ ListView {
                 color: Theme.bgHover
                 border.width: Theme.mode === "highContrast" ? 1 : 0
                 border.color: Theme.border
-                SxLabel {
+                // Selectable like the agent's messages (drag, double-click, Ctrl+C).
+                TextEdit {
                     id: txt
+                    // Several lines (a break, or longer than the bubble): from the text and the width,
+                    // not lineCount, which itself depends on the line height.
+                    readonly property bool multiLine: (u.d && u.d.text.indexOf("\n") >= 0) || implicitWidth > width + 0.5
                     x: Theme.spaceMd + 1
                     y: Theme.spaceSm + 1
                     width: parent.width - 2 * (Theme.spaceMd + 1)
-                    text: u.chips.length > 0 ? u.richText : (u.d ? u.d.text : "")
-                    textFormat: u.chips.length > 0 ? Text.StyledText : Text.PlainText
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
+                    text: "<div style=\"white-space:pre-wrap;" + (multiLine ? " line-height:120%;" : "") + "\">"
+                          + u.richText + "</div>"
+                    textFormat: TextEdit.RichText
+                    wrapMode: TextEdit.Wrap
+                    readOnly: true
+                    selectByMouse: true
+                    persistentSelection: false
+                    renderType: TextEdit.NativeRendering
+                    font.family: Theme.fontUiResolved
                     font.pixelSize: Theme.fontSizeLg
                     color: Theme.textPrimary
-                    // Several lines (a break, or longer than the bubble): from the text and the width,
-                    // not lineCount, which itself depends on the line height.
-                    lineHeight: text.indexOf("\n") >= 0 || text.indexOf("<br>") >= 0 || implicitWidth > width + 0.5 ? 1.2 : 1.0
+                    selectionColor: Theme.accentMuted
+                    selectedTextColor: Theme.textPrimary
+                    HoverHandler { cursorShape: Qt.IBeamCursor }
                 }
             }
             Flow {
@@ -331,8 +442,30 @@ ListView {
 
     Component {
         id: agentMsg
-        MarkdownView {
-            markdown: parent && parent.row ? parent.row.text : ""
+        Item {
+            id: a
+            readonly property var d: parent ? parent.row : null
+            readonly property string text: d ? d.text : ""
+            implicitHeight: md.implicitHeight
+            HoverHandler { id: agentHover }
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: (point) => messageMenu.ask(a, point.position.x, point.position.y, a.text)
+            }
+            MarkdownView {
+                id: md
+                width: parent.width
+                markdown: a.text
+            }
+            // Copy the whole message (its Markdown), in the margin left of its first line;
+            // not while it is still being written.
+            CopyMessageButton {
+                // As far out as the margin allows (a narrow window has little of it).
+                x: -Math.min(width + Theme.spaceXs, a.parent ? a.parent.x : width)
+                y: Math.max(0, Math.round((Theme.fontSizeLg * 1.5 - height) / 2))
+                visible: a.d && !a.d.streaming && a.text.length > 0 && (agentHover.hovered || hovered || copied)
+                message: a.text
+            }
         }
     }
 
