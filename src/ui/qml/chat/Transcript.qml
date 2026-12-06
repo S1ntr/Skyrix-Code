@@ -264,7 +264,7 @@ ListView {
                     color: Theme.textPrimary
                     // Several lines (a break, or longer than the bubble): from the text and the width,
                     // not lineCount, which itself depends on the line height.
-                    lineHeight: text.indexOf("\n") >= 0 || text.indexOf("<br>") >= 0 || implicitWidth > width + 0.5 ? 1.35 : 1.0
+                    lineHeight: text.indexOf("\n") >= 0 || text.indexOf("<br>") >= 0 || implicitWidth > width + 0.5 ? 1.2 : 1.0
                 }
             }
             Flow {
