@@ -135,7 +135,7 @@ QList<ProviderSpec> builtinSpecs()
                    "", "https://console.anthropic.com/settings/keys", "sk-ant-…",
                    AuthStyle::AnthropicKey));
     s.last().anthropicApi = true;
-    s.append(model("openai", "OpenAI", "", "https://api.openai.com", "/v1/models", "",
+    s.append(model("openai", "OpenAI", "openai", "https://api.openai.com", "/v1/models", "",
                    "https://platform.openai.com/api-keys", "sk-…", AuthStyle::Bearer));
     s.append(model("google", "Google Gemini", "googlegemini",
                    "https://generativelanguage.googleapis.com", "/v1beta/models", "",
@@ -145,8 +145,8 @@ QList<ProviderSpec> builtinSpecs()
                    "sk-or-…", AuthStyle::Bearer));
     s.append(model("mistral", "Mistral AI", "mistralai", "https://api.mistral.ai", "/v1/models", "",
                    "https://console.mistral.ai/api-keys", "", AuthStyle::Bearer));
-    s.append(model("xai", "xAI", "", "https://api.x.ai", "/v1/models", "", "https://console.x.ai",
-                   "xai-…", AuthStyle::Bearer));
+    s.append(model("xai", "xAI", "xai", "https://api.x.ai", "/v1/models", "",
+                   "https://console.x.ai", "xai-…", AuthStyle::Bearer));
     s.append(model("deepseek", "DeepSeek", "deepseek", "https://api.deepseek.com", "/models", "",
                    "https://platform.deepseek.com/api_keys", "sk-…", AuthStyle::Bearer));
     s.append(model("groq", "Groq", "", "https://api.groq.com", "/openai/v1/models", "",
