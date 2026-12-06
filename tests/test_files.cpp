@@ -66,6 +66,9 @@ private slots:
         QCOMPARE(s.files, QStringList({"README.md", "src/main.cpp"}));
         QVERIFY(!s.git);
         QCOMPARE(GitFileIndex::walk(dir.path(), 1).truncated, true);
+        // An empty folder has no file to bring it in: listed on its own.
+        QVERIFY(QDir().mkpath(dir.filePath("empty/inner")));
+        QCOMPARE(GitFileIndex::walk(dir.path(), 100).dirs, QStringList({"empty", "empty/inner"}));
     }
 
     void gitRepositoryRespectsIgnoreAndStatus()
@@ -90,6 +93,9 @@ private slots:
         QCOMPARE(s.files, QStringList({".gitignore", "notes.txt", "src/a.cpp"}));
         QCOMPARE(s.status.value("src/a.cpp"), QString("M"));
         QCOMPARE(s.status.value("notes.txt"), QString("U"));
+        QVERIFY(s.dirs.isEmpty());
+        QVERIFY(QDir().mkpath(root + "/drafts"));
+        QCOMPARE(scanOf(index, root).dirs, QStringList({"drafts"})); // empty: git lists no file
 
         // Not a repository: walked directly.
         QTemporaryDir plain;

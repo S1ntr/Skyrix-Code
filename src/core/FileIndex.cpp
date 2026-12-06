@@ -4,6 +4,7 @@
 #include <QDirIterator>
 #include <QPointer>
 #include <QProcess>
+#include <QSet>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -81,6 +82,24 @@ QHash<QString, QString> GitFileIndex::parseStatus(const QByteArray &data)
     return out;
 }
 
+QStringList GitFileIndex::emptyDirs(const QStringList &dirs, const QStringList &files)
+{
+    QSet<QString> implied; // every folder some file lies in
+    for (const QString &f : files)
+        for (qsizetype i = f.indexOf(QLatin1Char('/')); i > 0;
+             i = f.indexOf(QLatin1Char('/'), i + 1))
+            implied.insert(f.left(i));
+    QStringList out;
+    for (QString d : dirs) {
+        if (d.endsWith(QLatin1Char('/')))
+            d.chop(1);
+        if (!d.isEmpty() && !implied.contains(d) && !out.contains(d))
+            out << d;
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 FileScan GitFileIndex::walk(const QString &root, int limit)
 {
     static const QStringList skip{".git", "node_modules", "build",  "dist",  "out", ".venv",
@@ -89,6 +108,7 @@ FileScan GitFileIndex::walk(const QString &root, int limit)
     scan.root = QDir::cleanPath(root);
     const QDir base(scan.root);
     QList<QString> dirs{scan.root};
+    QStringList seen; // every folder walked, for the empty ones
     while (!dirs.isEmpty()) {
         const QString dir = dirs.takeFirst();
         QDirIterator it(dir, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
@@ -96,8 +116,10 @@ FileScan GitFileIndex::walk(const QString &root, int limit)
             it.next();
             const QFileInfo fi = it.fileInfo();
             if (fi.isDir()) {
-                if (!skip.contains(fi.fileName()) && !fi.isSymLink())
+                if (!skip.contains(fi.fileName()) && !fi.isSymLink()) {
                     dirs << fi.filePath();
+                    seen << base.relativeFilePath(fi.filePath());
+                }
                 continue;
             }
             scan.files << base.relativeFilePath(fi.filePath());
@@ -109,6 +131,8 @@ FileScan GitFileIndex::walk(const QString &root, int limit)
         }
     }
     std::sort(scan.files.begin(), scan.files.end());
+    if (!scan.truncated)
+        scan.dirs = emptyDirs(seen, scan.files);
     return scan;
 }
 
@@ -138,26 +162,54 @@ void GitFileIndex::scan(const QString &root, std::function<void(const FileScan &
         scan->root = cleanRoot;
         scan->git = true;
         scan->files = parseLsFiles(ls->readAllStandardOutput());
-        auto *st = new QProcess(self);
-        st->setWorkingDirectory(cleanRoot);
-        st->setProgram(git);
-        // No index refresh: writing .git/index would wake the watcher again.
-        st->setArguments(
-            {"--no-optional-locks", "-c", "core.quotepath=off", "status", "--porcelain=v1", "-z"});
-        QObject::connect(st, &QProcess::finished, st, [st, scan, done](int c) {
-            st->deleteLater();
-            if (c == 0)
-                scan->status = parseStatus(st->readAllStandardOutput());
-            done(*scan);
+        auto *dirsProc = new QProcess(self);
+        dirsProc->setWorkingDirectory(cleanRoot);
+        dirsProc->setProgram(git);
+        dirsProc->setArguments({"-c", "core.quotepath=off", "ls-files", "-z", "--others",
+                                "--directory", "--exclude-standard"});
+        auto status = [scan, cleanRoot, git, done, self] {
+            if (!self)
+                return done(*scan);
+            auto *st = new QProcess(self);
+            st->setWorkingDirectory(cleanRoot);
+            st->setProgram(git);
+            // No index refresh: writing .git/index would wake the watcher again.
+            st->setArguments({"--no-optional-locks", "-c", "core.quotepath=off", "status",
+                              "--porcelain=v1", "-z"});
+            QObject::connect(st, &QProcess::finished, st, [st, scan, done](int c) {
+                st->deleteLater();
+                if (c == 0)
+                    scan->status = parseStatus(st->readAllStandardOutput());
+                done(*scan);
+            });
+            QObject::connect(st, &QProcess::errorOccurred, st,
+                             [st, scan, done](QProcess::ProcessError e) {
+                                 if (e != QProcess::FailedToStart)
+                                     return;
+                                 st->deleteLater();
+                                 done(*scan);
+                             });
+            st->start();
+        };
+        QObject::connect(dirsProc, &QProcess::finished, dirsProc, [dirsProc, scan, status](int c) {
+            dirsProc->deleteLater();
+            if (c == 0) {
+                QStringList dirs;
+                for (const QString &e : parseLsFiles(dirsProc->readAllStandardOutput()))
+                    if (e.endsWith(QLatin1Char('/')))
+                        dirs << e;
+                scan->dirs = emptyDirs(dirs, scan->files);
+            }
+            status();
         });
-        QObject::connect(st, &QProcess::errorOccurred, st,
-                         [st, scan, done](QProcess::ProcessError e) {
+        QObject::connect(dirsProc, &QProcess::errorOccurred, dirsProc,
+                         [dirsProc, status](QProcess::ProcessError e) {
                              if (e != QProcess::FailedToStart)
                                  return;
-                             st->deleteLater();
-                             done(*scan);
+                             dirsProc->deleteLater();
+                             status();
                          });
-        st->start();
+        dirsProc->start();
     });
     connect(ls, &QProcess::errorOccurred, this, [ls, fallback](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart)

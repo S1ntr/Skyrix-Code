@@ -193,9 +193,9 @@ void FileTreeModel::watch()
 
 void FileTreeModel::apply(const FileScan &scan)
 {
-    const bool same = scan.files == m_scan.files && scan.status == m_scan.status &&
-                      scan.git == m_scan.git && scan.truncated == m_scan.truncated &&
-                      scan.root == m_scan.root;
+    const bool same = scan.files == m_scan.files && scan.dirs == m_scan.dirs &&
+                      scan.status == m_scan.status && scan.git == m_scan.git &&
+                      scan.truncated == m_scan.truncated && scan.root == m_scan.root;
     if (!same) {
         beginResetModel();
         m_scan = scan;
@@ -223,6 +223,26 @@ void FileTreeModel::build(const FileScan &scan)
                 n->name = parts[i];
                 n->path = path;
                 n->dir = !leaf;
+                n->parent = at;
+                next = n.get();
+                at->children.push_back(std::move(n));
+                m_byPath.insert(path, next);
+            }
+            at = next;
+        }
+    }
+    // Empty folders: no file brings them in.
+    for (const QString &dir : scan.dirs) {
+        Node *at = m_tree.get();
+        QString path;
+        for (const QString &part : dir.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+            path += (path.isEmpty() ? QString() : QStringLiteral("/")) + part;
+            Node *next = m_byPath.value(path);
+            if (!next) {
+                auto n = std::make_unique<Node>();
+                n->name = part;
+                n->path = path;
+                n->dir = true;
                 n->parent = at;
                 next = n.get();
                 at->children.push_back(std::move(n));
