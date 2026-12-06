@@ -276,6 +276,8 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxLabel.qml
     src/ui/qml/components/SxButton.qml
     src/ui/qml/components/SxIconButton.qml
+    src/ui/qml/components/SxCaptionButtons.qml
+    src/ui/qml/components/SxWindowDragArea.qml
     src/ui/qml/components/SxToolTip.qml
     src/ui/qml/components/SxTextField.qml
     src/ui/qml/components/SxSelect.qml

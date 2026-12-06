@@ -26,11 +26,15 @@ Rectangle {
     // Divider from the chat: starts below the top bar (the bar's own line runs under the icons).
     Rectangle { y: Theme.sizeTitleBar; width: 1; height: parent.height - Theme.sizeTitleBar; color: Theme.border }
 
-    // Top bar: the panel controls sit at the window's right edge (PanelCluster).
+    // Own title bar (Windows): empty parts of the top bar move the window.
+    SxWindowDragArea { width: parent.width; height: Theme.sizeTitleBar }
+
+    // Top bar: the panel controls sit at the window's right edge (PanelCluster), left of
+    // the window buttons on Windows.
     PanelCluster {
         id: cluster
         anchors.right: parent.right
-        anchors.rightMargin: Theme.spaceSm
+        anchors.rightMargin: Theme.spaceSm + (WindowChrome.customFrame ? 3 * Theme.sizeCaptionButton : 0)
         y: (Theme.sizeTitleBar - height) / 2
         panelOpen: true
         onPanelClicked: (panel) => root.panelClicked(panel)

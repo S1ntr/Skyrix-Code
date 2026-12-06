@@ -29,6 +29,9 @@ Rectangle {
         color: Theme.border
     }
 
+    // Own title bar (Windows): the brand row moves the window.
+    SxWindowDragArea { width: parent.width; height: Theme.sizeTitleBar }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.rightMargin: 1

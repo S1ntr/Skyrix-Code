@@ -15,7 +15,8 @@ T.Popup {
     width: Math.min(760, parent ? parent.width - 2 * Theme.spaceXl : 760)
     height: Math.min(560, parent ? parent.height - 2 * Theme.spaceXl : 560)
     padding: 0
-    closePolicy: T.Popup.CloseOnEscape
+    // Not skippable: the user walks through it to the end (no Esc, no Skip).
+    closePolicy: T.Popup.NoAutoClose
 
     // Asks the shell to open a settings page (above this) or to add a project.
     signal settingsRequested(string page)
@@ -34,7 +35,6 @@ T.Popup {
         LayoutState.setGlobalValue("onboarding.done", "true")
         close()
     }
-    onClosed: if (step < count - 1) LayoutState.setGlobalValue("onboarding.done", "true") // skipped: not again
 
     // The walk. points: [{ icon, title, text, keys? }]
     readonly property var steps: [
@@ -90,6 +90,8 @@ T.Popup {
     T.Overlay.modal: Rectangle {
         color: Theme.bgApp
         opacity: 0.5
+        // The window still moves by its top edge (own title bar).
+        SxWindowDragArea { width: parent.width; height: Theme.sizeTitleBar }
     }
     enter: Transition {
         ParallelAnimation {
@@ -463,12 +465,6 @@ T.Popup {
                     }
                 }
                 Item { implicitWidth: Theme.spaceMd }
-                SxButton {
-                    visible: root.step === 0
-                    text: qsTr("Skip")
-                    variant: "ghost"
-                    onClicked: root.close()
-                }
                 SxButton {
                     visible: root.step > 0
                     text: qsTr("Back")

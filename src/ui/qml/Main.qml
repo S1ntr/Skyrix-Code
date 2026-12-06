@@ -15,6 +15,8 @@ ApplicationWindow {
     property bool startupHidden: false
     visible: !startupHidden
     title: "Skyrix Code"
+    // Windows: the app draws its own title bar (WindowChrome); set once, never toggled.
+    flags: WindowChrome.customFrame ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
     color: Theme.bgApp
     font.family: Theme.fontUiResolved
     font.pixelSize: Theme.fontSizeMd
@@ -150,6 +152,7 @@ ApplicationWindow {
         rightColumns = Panels.columns
         const s = LayoutState.value("split")
         if (s) split.restoreState(s)
+        WindowChrome.install(win)
         applyChrome()
         if (startupOverlay === "onboarding" || (startupOverlay.indexOf("onboarding:") === 0)) {
             onboarding.start()
@@ -346,6 +349,24 @@ ApplicationWindow {
         anchors.fill: parent
         onPanelClicked: (panel) => win.togglePanel(panel)
         onHideRequested: win.setRight(false)
+    }
+
+    // Window buttons (own title bar): above everything, dialogs and the introduction too.
+    T.Popup {
+        id: captionButtons
+        enabled: WindowChrome.customFrame
+        visible: WindowChrome.customFrame && win.visible
+        implicitWidth: contentItem.implicitWidth
+        implicitHeight: contentItem.implicitHeight
+        x: win.width - width
+        y: 0
+        z: 10000
+        padding: 0
+        modal: false
+        focus: false
+        closePolicy: T.Popup.NoAutoClose
+        background: null
+        contentItem: SxCaptionButtons { window: win }
     }
 
     T.Drawer {

@@ -15,6 +15,9 @@ Rectangle {
     readonly property var project: Workspace.currentProject
     readonly property var session: Workspace.currentSession
 
+    // Own title bar (Windows): empty parts of the header move the window.
+    SxWindowDragArea { width: parent.width; height: Theme.sizeTitleBar }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -23,7 +26,8 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.sizeTitleBar
             Layout.leftMargin: Theme.spaceMd
-            Layout.rightMargin: Theme.spaceSm
+            // Side panel hidden: the window buttons sit at this bar's right end.
+            Layout.rightMargin: Theme.spaceSm + (root.panelOpen || !WindowChrome.customFrame ? 0 : 3 * Theme.sizeCaptionButton)
             spacing: Theme.spaceSm
             SxIconButton {
                 visible: root.leftCollapsed
