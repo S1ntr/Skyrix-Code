@@ -1,0 +1,67 @@
+name: release packages
+# Builds the macOS disk image and the Linux AppImage for a published release and attaches
+# them to it. The Windows installer is built and attached by the maintainer
+# (tools/package.ps1). Unsigned by choice.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach to (e.g. v0.1.0-beta.1)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            script: tools/package-macos.sh
+            pattern: build/release/*.dmg
+          - os: ubuntu-22.04
+            script: tools/package-linux.sh
+            pattern: build/release/*.AppImage
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Version suffix from the tag
+        shell: bash
+        run: |
+          # v0.1.0-beta.1 -> beta.1; v0.1.0 -> (none)
+          suffix="${TAG#v}"; suffix="${suffix#*-}"
+          [ "$suffix" = "${TAG#v}" ] && suffix=""
+          echo "SKYRIX_VERSION_SUFFIX=$suffix" >> "$GITHUB_ENV"
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          modules: "qtwebengine qtwebchannel qtpositioning"
+          cache: true
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libxcb-cursor0 libfuse2 libsecret-1-dev file
+      - name: Mac ninja
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Package
+        shell: bash
+        env:
+          JOBS: "4"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: bash ${{ matrix.script }}
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" ${{ matrix.pattern }} --clobber

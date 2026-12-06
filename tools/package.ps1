@@ -23,7 +23,7 @@ if (-not $qtBin) { throw "windeployqt not found under C:\Qt" }
 
 if (-not $SkipBuild) {
     # Few jobs: a full parallel build can bring some machines down.
-    & "$root\tools\win-dev.cmd" cmake --preset local -B $build -DCMAKE_BUILD_TYPE=Release
+    & "$root\tools\win-dev.cmd" cmake --preset local -B $build -DCMAKE_BUILD_TYPE=Release "-DSKYRIX_VERSION_SUFFIX=$env:SKYRIX_VERSION_SUFFIX"
     if ($LASTEXITCODE) { throw "configure failed" }
     & "$root\tools\win-dev.cmd" cmake --build $build -j $Jobs --target skyrix_code
     if ($LASTEXITCODE) { throw "build failed" }

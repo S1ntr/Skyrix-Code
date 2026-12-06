@@ -218,6 +218,15 @@ add_library(skyrix_core STATIC
 )
 target_include_directories(skyrix_core PUBLIC src)
 target_link_libraries(skyrix_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql PRIVATE md4c whisper miniaudio)
+# The version the app reports (Settings > Updates compares it with the releases): the project's,
+# plus a pre-release suffix for betas (-DSKYRIX_VERSION_SUFFIX=beta.1 -> 0.1.0-beta.1).
+set(SKYRIX_VERSION_SUFFIX "" CACHE STRING "Pre-release suffix of the version, e.g. beta.1")
+set(SKYRIX_VERSION_FULL "${PROJECT_VERSION}")
+if(SKYRIX_VERSION_SUFFIX)
+  string(APPEND SKYRIX_VERSION_FULL "-${SKYRIX_VERSION_SUFFIX}")
+endif()
+set_source_files_properties(src/core/AppInfo.cpp PROPERTIES
+  COMPILE_DEFINITIONS "SKYRIX_VERSION=\"${SKYRIX_VERSION_FULL}\"")
 # The backends are not linked (loaded at run time): built with the app all the same.
 foreach(t ggml-cpu ggml-vulkan)
   if(TARGET ${t})

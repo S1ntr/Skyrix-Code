@@ -15,7 +15,7 @@ qtbin="${QTDIR:+$QTDIR/bin}"
 [ -z "$qtbin" ] && qtbin="$(dirname "$(command -v qmake6 || command -v qmake)")"
 
 cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_PREFIX_PATH="$(dirname "$qtbin")" -DCMAKE_INSTALL_PREFIX=/usr
+      -DCMAKE_PREFIX_PATH="$(dirname "$qtbin")" -DSKYRIX_VERSION_SUFFIX="${SKYRIX_VERSION_SUFFIX:-}" -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build "$build" -j "$jobs" --target skyrix_code
 
 appdir="$build/AppDir"
