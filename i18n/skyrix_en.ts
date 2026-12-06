@@ -19,6 +19,16 @@
     </message>
 </context>
 <context>
+    <name>AdvancedPage</name>
+    <message numerus="yes">
+        <source>Off · %n accounts signed in</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ChangesCard</name>
     <message numerus="yes">
         <source>%n files edited</source>
