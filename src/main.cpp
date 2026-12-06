@@ -629,6 +629,8 @@ int main(int argc, char *argv[])
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
+    // Screenshots and self-tests never show the first-run introduction on their own.
+    engine.rootContext()->setContextProperty(QStringLiteral("skyrixDevRun"), devRun);
 #ifdef SKYRIX_HAS_WEBENGINE
     // The agent's browser tools stay available with the panel closed: it opens for them.
     sessions.browser()->setOpenable(true);

@@ -3413,6 +3413,42 @@
 <context>
     <name>Settings</name>
     <message>
+        <source>Your name</source>
+        <translation>Tvoje jméno</translation>
+    </message>
+    <message>
+        <source>nickname</source>
+        <translation>přezdívka</translation>
+    </message>
+    <message>
+        <source>name</source>
+        <translation>jméno</translation>
+    </message>
+    <message>
+        <source>what agents call me</source>
+        <translation>jak mi agenti říkají</translation>
+    </message>
+    <message>
+        <source>Introduction</source>
+        <translation>Úvodní průvodce</translation>
+    </message>
+    <message>
+        <source>onboarding</source>
+        <translation>onboarding</translation>
+    </message>
+    <message>
+        <source>tour</source>
+        <translation>prohlídka</translation>
+    </message>
+    <message>
+        <source>welcome</source>
+        <translation>vítej</translation>
+    </message>
+    <message>
+        <source>tutorial</source>
+        <translation>návod</translation>
+    </message>
+    <message>
         <source>Voice input</source>
         <translation>Hlasový vstup</translation>
     </message>
@@ -3515,6 +3551,30 @@
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <source>Your name</source>
+        <translation>Tvoje jméno</translation>
+    </message>
+    <message>
+        <source>What the agents call you. Empty: no name.</source>
+        <translation>Jak tě agenti oslovují. Prázdné: bez jména.</translation>
+    </message>
+    <message>
+        <source>Your name or nickname</source>
+        <translation>Tvoje jméno nebo přezdívka</translation>
+    </message>
+    <message>
+        <source>Introduction</source>
+        <translation>Úvodní průvodce</translation>
+    </message>
+    <message>
+        <source>The walk through the main things in Skyrix, as on the first start.</source>
+        <translation>Prohlídka hlavních věcí ve Skyrixu, jako při prvním spuštění.</translation>
+    </message>
+    <message>
+        <source>Show the introduction</source>
+        <translation>Zobrazit průvodce</translation>
+    </message>
     <message>
         <source>Voice input</source>
         <translation>Hlasový vstup</translation>
@@ -6912,6 +6972,285 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>The chosen model downloads by itself the first time you speak. Stored in %1.</source>
         <translation>Zvolený model se stáhne sám, až poprvé promluvíš. Uloží se do %1.</translation>
+    </message>
+</context>
+<context>
+    <name>Onboarding</name>
+    <message>
+        <source>Welcome, %1.</source>
+        <translation>Vítej, %1.</translation>
+    </message>
+    <message>
+        <source>Welcome.</source>
+        <translation>Vítej.</translation>
+    </message>
+    <message>
+        <source>Let's turn your ideas into working software. You think it, Skyrix builds it.</source>
+        <translation>Pojďme z tvých nápadů udělat fungující software. Ty vymyslíš, Skyrix postaví.</translation>
+    </message>
+    <message>
+        <source>Welcome to Skyrix Code</source>
+        <translation>Vítej ve Skyrix Code</translation>
+    </message>
+    <message>
+        <source>A coding agent that lives in a native app: it reads your project, changes code, runs commands and checks its work, while you watch and decide.</source>
+        <translation>Programovací agent v nativní aplikaci: čte tvůj projekt, mění kód, spouští příkazy a ověřuje svou práci, zatímco ty sleduješ a rozhoduješ.</translation>
+    </message>
+    <message>
+        <source>Make it yours</source>
+        <translation>Přizpůsob si ho</translation>
+    </message>
+    <message>
+        <source>Dark or light, and a theme. Everything here can be changed later in Settings → Appearance.</source>
+        <translation>Tmavý nebo světlý režim a motiv. Všechno jde později změnit v Nastavení → Vzhled.</translation>
+    </message>
+    <message>
+        <source>Where the answers come from</source>
+        <translation>Odkud přicházejí odpovědi</translation>
+    </message>
+    <message>
+        <source>Skyrix is the agent; a model does the thinking. Use a subscription you already have, or an API key.</source>
+        <translation>Skyrix je agent, přemýšlí za něj model. Použij předplatné, které už máš, nebo API klíč.</translation>
+    </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Předplatná</translation>
+    </message>
+    <message>
+        <source>Claude, ChatGPT or Gemini: sign in with their official app, Skyrix uses it as the model source. No extra cost.</source>
+        <translation>Claude, ChatGPT nebo Gemini: přihlas se přes jejich oficiální aplikaci a Skyrix ji použije jako zdroj modelu. Bez dalších nákladů.</translation>
+    </message>
+    <message>
+        <source>API keys</source>
+        <translation>API klíče</translation>
+    </message>
+    <message>
+        <source>Anthropic, OpenAI, Google, DeepSeek, OpenRouter and others: paste a key, pay per use.</source>
+        <translation>Anthropic, OpenAI, Google, DeepSeek, OpenRouter a další: vlož klíč a plať podle použití.</translation>
+    </message>
+    <message>
+        <source>Open a project</source>
+        <translation>Otevři projekt</translation>
+    </message>
+    <message>
+        <source>Agents work in a folder: your repository. Each project keeps its own sessions in the sidebar.</source>
+        <translation>Agenti pracují ve složce, tedy v tvém repozitáři. Každý projekt má v postranním panelu vlastní sessions.</translation>
+    </message>
+    <message>
+        <source>New session</source>
+        <translation>Nová session</translation>
+    </message>
+    <message>
+        <source>One task, one conversation. Old ones stay to come back to.</source>
+        <translation>Jeden úkol, jedna konverzace. Ke starým se můžeš kdykoli vrátit.</translation>
+    </message>
+    <message>
+        <source>Find a session</source>
+        <translation>Najít session</translation>
+    </message>
+    <message>
+        <source>By its name or anything said in it.</source>
+        <translation>Podle názvu nebo čehokoli, co v ní zaznělo.</translation>
+    </message>
+    <message>
+        <source>Tell it what should change</source>
+        <translation>Řekni, co se má změnit</translation>
+    </message>
+    <message>
+        <source>Write as you would to a colleague. The composer at the bottom has a few helpers:</source>
+        <translation>Piš jako kolegovi. Composer dole má několik pomocníků:</translation>
+    </message>
+    <message>
+        <source>@ a file</source>
+        <translation>@ soubor</translation>
+    </message>
+    <message>
+        <source>Type @ and a name to give the agent a file or folder.</source>
+        <translation>Napiš @ a název a předáš agentovi soubor nebo složku.</translation>
+    </message>
+    <message>
+        <source>/ commands</source>
+        <translation>/ příkazy</translation>
+    </message>
+    <message>
+        <source>Type / for commands and skills: compact, side chat and more.</source>
+        <translation>Napiš / pro příkazy a skilly: zhuštění, vedlejší chat a další.</translation>
+    </message>
+    <message>
+        <source>Pictures and files</source>
+        <translation>Obrázky a soubory</translation>
+    </message>
+    <message>
+        <source>Drop them in, use +, or paste a screenshot with Ctrl+V.</source>
+        <translation>Přetáhni je sem, použij + nebo vlož screenshot přes Ctrl+V.</translation>
+    </message>
+    <message>
+        <source>Speak</source>
+        <translation>Mluv</translation>
+    </message>
+    <message>
+        <source>Words appear as you talk, offline. Click the microphone again to finish.</source>
+        <translation>Slova se objevují, jak mluvíš, offline. Dalším kliknutím na mikrofon skončíš.</translation>
+    </message>
+    <message>
+        <source>Send and steer</source>
+        <translation>Posílej a řiď</translation>
+    </message>
+    <message>
+        <source>Enter sends; while the agent works, Enter queues the next message and Esc stops it.</source>
+        <translation>Enter odešle; když agent pracuje, Enter zařadí další zprávu do fronty a Esc ho zastaví.</translation>
+    </message>
+    <message>
+        <source>You stay in control</source>
+        <translation>Kontrolu máš ty</translation>
+    </message>
+    <message>
+        <source>The shield in the composer sets how much the agent may do on its own.</source>
+        <translation>Štít v composeru určuje, kolik toho agent smí udělat sám.</translation>
+    </message>
+    <message>
+        <source>Ask</source>
+        <translation>Ptát se</translation>
+    </message>
+    <message>
+        <source>Every edit and command waits for your approval.</source>
+        <translation>Každá úprava a příkaz čeká na tvé schválení.</translation>
+    </message>
+    <message>
+        <source>Auto-edit</source>
+        <translation>Automatické úpravy</translation>
+    </message>
+    <message>
+        <source>Edits go through; commands still ask.</source>
+        <translation>Úpravy projdou samy, příkazy se pořád ptají.</translation>
+    </message>
+    <message>
+        <source>Plan</source>
+        <translation>Plán</translation>
+    </message>
+    <message>
+        <source>It only reads and proposes a plan; you approve it before anything changes.</source>
+        <translation>Jen čte a navrhne plán; schválíš ho dřív, než se cokoli změní.</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Vrátit zpět</translation>
+    </message>
+    <message>
+        <source>Every turn can be rewound, files included.</source>
+        <translation>Každý krok jde vrátit zpět, včetně souborů.</translation>
+    </message>
+    <message>
+        <source>Everything beside the chat</source>
+        <translation>Všechno vedle chatu</translation>
+    </message>
+    <message>
+        <source>The icons at the top right open panels next to the conversation:</source>
+        <translation>Ikony vpravo nahoře otevírají panely vedle konverzace:</translation>
+    </message>
+    <message>
+        <source>Files and editor</source>
+        <translation>Soubory a editor</translation>
+    </message>
+    <message>
+        <source>Browse and edit the project; see what changed.</source>
+        <translation>Procházej a upravuj projekt, uvidíš, co se změnilo.</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminál</translation>
+    </message>
+    <message>
+        <source>A real shell; commands of the agent can run here too.</source>
+        <translation>Skutečný shell; spouštět se v něm dají i příkazy agenta.</translation>
+    </message>
+    <message>
+        <source>Browser</source>
+        <translation>Prohlížeč</translation>
+    </message>
+    <message>
+        <source>Your dev server; the agent can open, click and check pages in it.</source>
+        <translation>Tvůj dev server; agent v něm umí otevírat, klikat a kontrolovat stránky.</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Session</translation>
+    </message>
+    <message>
+        <source>Changes, to-dos, subagents and usage of this session.</source>
+        <translation>Změny, úkoly, subagenti a spotřeba této session.</translation>
+    </message>
+    <message>
+        <source>Command palette</source>
+        <translation>Paleta příkazů</translation>
+    </message>
+    <message>
+        <source>Every action by its name.</source>
+        <translation>Každá akce podle názvu.</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Hotovo</translation>
+    </message>
+    <message>
+        <source>Open a project and describe the first change. This walk-through is in Settings → Appearance whenever you want it again.</source>
+        <translation>Otevři projekt a popiš první změnu. Tohoto průvodce najdeš kdykoli znovu v Nastavení → Vzhled.</translation>
+    </message>
+    <message>
+        <source>Ready, %1</source>
+        <translation>Hotovo, %1</translation>
+    </message>
+    <message>
+        <source>Step %1 of %2</source>
+        <translation>Krok %1 z %2</translation>
+    </message>
+    <message>
+        <source>What should the agents call you?</source>
+        <translation>Jak ti mají agenti říkat?</translation>
+    </message>
+    <message>
+        <source>Your name or nickname</source>
+        <translation>Tvoje jméno nebo přezdívka</translation>
+    </message>
+    <message>
+        <source>They greet you and ask you by it. Leave it empty to stay anonymous; change it any time in Settings → Appearance.</source>
+        <translation>Budou tě tak oslovovat. Nech prázdné, pokud chceš zůstat anonymní; změnit to jde kdykoli v Nastavení → Vzhled.</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Tmavý</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Světlý</translation>
+    </message>
+    <message>
+        <source>Connect a subscription</source>
+        <translation>Připojit předplatné</translation>
+    </message>
+    <message>
+        <source>Add an API key</source>
+        <translation>Přidat API klíč</translation>
+    </message>
+    <message>
+        <source>Add a project folder</source>
+        <translation>Přidat složku projektu</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Přeskočit</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Začít</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Další</translation>
     </message>
 </context>
 </TS>

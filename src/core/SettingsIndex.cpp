@@ -140,6 +140,10 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
                {tr("accounts"), tr("plan"), tr("sign in"), tr("login"), tr("limits")})
       << entry("search", "", tr("Web search"), {tr("search providers"), tr("API key"), tr("web")})
       << entry("skills", "", tr("Skills"), {tr("install"), tr("skills.sh"), tr("GitHub")})
+      << entry("appearance", "settings:nickname", tr("Your name"),
+               {tr("nickname"), tr("name"), tr("what agents call me")})
+      << entry("appearance", "settings:onboarding", tr("Introduction"),
+               {tr("onboarding"), tr("tour"), tr("welcome"), tr("tutorial")})
       << entry("voice", "", tr("Voice input"),
                {tr("microphone"), tr("dictation"), tr("speech"), tr("Whisper"), tr("speak")})
       << entry("voice", "settings:voice-device", tr("Microphone"),

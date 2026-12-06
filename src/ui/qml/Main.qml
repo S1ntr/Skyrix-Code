@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
@@ -150,6 +151,11 @@ ApplicationWindow {
         const s = LayoutState.value("split")
         if (s) split.restoreState(s)
         applyChrome()
+        if (startupOverlay === "onboarding" || (startupOverlay.indexOf("onboarding:") === 0)) {
+            onboarding.start()
+            onboarding.step = Number(startupOverlay.split(":")[1] || 0)
+        } else if (startupOverlay === "" && !skyrixDevRun && LayoutState.globalValue("onboarding.done", "") !== "true")
+            onboarding.start()
         if (startupOverlay === "palette") palette.open()
         else if (startupOverlay === "about") about.open()
         else if (startupOverlay === "settings") settings.openPage("appearance")
@@ -253,6 +259,15 @@ ApplicationWindow {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+        // Under the introduction the app is only a blurred backdrop.
+        layer.enabled: onboarding.visible
+        layer.effect: MultiEffect {
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blur: 1.0
+            blurMax: 64
+            saturation: -0.3
+        }
 
         RowLayout {
             Layout.fillWidth: true
@@ -398,6 +413,16 @@ ApplicationWindow {
     Timer { id: sessionHookTimer; interval: 300; onTriggered: Workspace.devOpen(win.startupOverlay.split(":")[2]) }
     CommandPalette { id: palette }
     SettingsDialog { id: settings }
+    // First run (and Settings → Appearance → Show the introduction).
+    Onboarding {
+        id: onboarding
+        z: -1 // settings opened from it come on top
+        onSettingsRequested: (page) => settings.openPage(page)
+    }
+    Connections {
+        target: Workspace
+        function onOnboardingRequested() { settings.close(); onboarding.start() }
+    }
 
     SxDialog {
         id: about

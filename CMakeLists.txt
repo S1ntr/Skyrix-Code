@@ -324,6 +324,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/NewSessionView.qml
     src/ui/qml/shell/SessionView.qml
     src/ui/qml/shell/SettingsDialog.qml
+    src/ui/qml/shell/Onboarding.qml
     src/ui/qml/shell/SidebarRow.qml
     src/ui/qml/shell/StatusBar.qml
     src/ui/qml/shell/ProjectFolderDialog.qml

@@ -15,6 +15,8 @@ QtObject {
     signal devOpen(string what)
     // Asks the shell to show the folder picker.
     signal addProjectRequested()
+    // Settings → Appearance: the introduction again.
+    signal onboardingRequested()
     // Shows a side panel (opening a file shows the editor).
     signal panelRequested(string tab)
     // A short message in the corner (kind: info | success | warning | danger).

@@ -482,6 +482,57 @@ T.Dialog {
                     }
                 }
 
+                // The user: the name the agents use, and the introduction again.
+                Column {
+                    objectName: "settings:nickname"
+                    width: themeSection.rowWidth
+                    spacing: Theme.spaceSm
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            SxLabel { text: qsTr("Your name"); font.weight: Theme.fontWeightMedium }
+                            SxLabel {
+                                width: parent.width
+                                text: qsTr("What the agents call you. Empty: no name.")
+                                secondary: true
+                                wrapMode: Text.Wrap
+                                elide: Text.ElideNone
+                            }
+                        }
+                        SxTextField {
+                            Layout.preferredWidth: 220
+                            text: Sessions.nickname
+                            placeholderText: qsTr("Your name or nickname")
+                            onEditingFinished: Sessions.nickname = text
+                        }
+                    }
+                    RowLayout {
+                        objectName: "settings:onboarding"
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            SxLabel { text: qsTr("Introduction"); font.weight: Theme.fontWeightMedium }
+                            SxLabel {
+                                width: parent.width
+                                text: qsTr("The walk through the main things in Skyrix, as on the first start.")
+                                secondary: true
+                                wrapMode: Text.Wrap
+                                elide: Text.ElideNone
+                            }
+                        }
+                        SxButton {
+                            text: qsTr("Show the introduction")
+                            iconName: "sparkle"
+                            onClicked: Workspace.onboardingRequested()
+                        }
+                    }
+                }
+
                 // Language of the interface; the change applies on the next start.
                 Column {
                     objectName: "settings:language"

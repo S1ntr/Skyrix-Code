@@ -885,6 +885,29 @@ void SessionManager::setFullAutoAllowed(bool on)
     emit runSettingsChanged();
 }
 
+QString SessionManager::nickname() const
+{
+    return m_store.setting(QStringLiteral("user.nickname"));
+}
+
+void SessionManager::setNickname(const QString &name)
+{
+    const QString n = name.simplified().left(40);
+    if (n == nickname())
+        return;
+    m_store.setSetting(QStringLiteral("user.nickname"), n);
+    emit nicknameChanged();
+}
+
+QString SessionManager::nicknamePrompt(const QString &name)
+{
+    if (name.trimmed().isEmpty())
+        return {};
+    return QStringLiteral("The user's name is %1. Address them as %1 when you speak to them "
+                          "directly (a greeting, a question), not in every sentence.")
+        .arg(name.trimmed());
+}
+
 void SessionManager::ensureModel()
 {
     if (!m_model.isEmpty() || !m_registry)
@@ -1489,6 +1512,13 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     }
     if (session->isAgent())
         adaptAgentRequest(sessionId, req);
+    // The user's name, for every agent (an official CLI takes it as appended instructions).
+    if (const QString who = nicknamePrompt(nickname()); !who.isEmpty()) {
+        req.system += QStringLiteral("\n\n") + who;
+        if (cliTools)
+            req.appendSystem +=
+                (req.appendSystem.isEmpty() ? QString() : QStringLiteral("\n\n")) + who;
+    }
     // An official CLI gets the user's rules, Skyrix's hooks and MCP servers, and Skyrix's own
     // tools over the MCP bridge (side chat messages, browser, subagents).
     if (cliTools) {

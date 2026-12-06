@@ -96,6 +96,8 @@ class SessionManager : public QObject {
     // while off, "full" anywhere (old sessions, plan approval) runs as Auto-edit.
     Q_PROPERTY(bool fullAutoAllowed READ fullAutoAllowed WRITE setFullAutoAllowed NOTIFY
                    runSettingsChanged)
+    // What the agents call the user (onboarding, Settings → Appearance). "" = no name.
+    Q_PROPERTY(QString nickname READ nickname WRITE setNickname NOTIFY nicknameChanged)
 
 public:
     SessionManager(QString dbConnection, ProviderRegistry *registry, StatsController *stats,
@@ -277,10 +279,15 @@ public:
     static constexpr int kMaxSteps = 100;
     bool fullAutoAllowed() const { return m_fullAutoAllowed; }
     void setFullAutoAllowed(bool on);
+    QString nickname() const;
+    void setNickname(const QString &name);
+    // The line every agent gets about the user's name ("" without one).
+    static QString nicknamePrompt(const QString &name);
     // The mode a run gets: "full" only while the user allows it, Auto-edit otherwise.
     QString effectiveMode(const QString &mode) const;
 
 signals:
+    void nicknameChanged();
     void projectsChanged();
     void currentChanged();
     void runningChanged();
