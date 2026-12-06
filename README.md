@@ -65,3 +65,20 @@ saves a screenshot.
 | `skills` | built-in Agent Skills |
 | `third_party` | bundled libraries and fonts, with their licenses |
 | `tests` | unit tests (Qt Test) |
+
+## License
+
+Skyrix Code is free software: you can redistribute it and/or modify it under the terms of
+the GNU General Public License, version 3, as published by the Free Software Foundation
+(see `LICENSE`). If you distribute a modified version, it must be under the same license,
+with its source code and the original copyright notices. Changes you keep to yourself carry
+no obligations.
+
+The name "Skyrix" and its logo are not covered by the license: a fork needs its own name
+(see `TRADEMARKS.md`). Bundled third-party components and their licenses are listed in
+`NOTICE.md`. Contributions: `CONTRIBUTING.md`; security reports: `SECURITY.md`.
+
+**No warranty.** Skyrix Code is provided "as is", without warranty of any kind (GPL-3.0,
+sections 15 and 16). AI agents can change and delete files and run commands with the
+permissions you give them. You are responsible for how you use it and for following the
+terms of the AI providers and subscriptions you connect.
