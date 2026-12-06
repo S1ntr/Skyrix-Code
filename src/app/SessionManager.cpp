@@ -1792,8 +1792,23 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                       .arg(e.text));
         break;
     case T::UsageUpdate:
+        run.usage = e.usage;
+        break;
     case T::MessageStop:
         run.usage = e.usage;
+        // The agent answered but its background tasks still run: the turn goes on
+        // when they end (the agent is told and continues by itself).
+        if (e.stopReason == QLatin1String("background_wait"))
+            run.status = tr("Waiting for a background task: %1").arg(e.text);
+        break;
+    case T::TaskSpawned:
+        if (!e.text.isEmpty())
+            run.status = tr("Started in the background: %1").arg(e.text);
+        break;
+    case T::TaskFinished:
+        addNotice(sessionId, e.isError ? tr("Background task did not finish: %1").arg(e.text)
+                                       : tr("Background task finished: %1").arg(e.text));
+        run.status = tr("Working");
         break;
     case T::ContextUpdate:
         if (e.usage.inputTokens > 0)

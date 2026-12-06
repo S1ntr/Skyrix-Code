@@ -39,13 +39,19 @@ struct LimitReport {
 // lines into Skyrix events. Partial `stream_event`s carry raw Messages API events
 // (decoded by the Anthropic decoder, one per model call, block indexes made unique);
 // `assistant`/`user` messages carry Claude Code's own tool calls and results;
-// `result` ends the turn. The stored turn keeps text, thinking (unsigned) and each
-// tool call with its result as a `skyrix_tool` block.
+// `result` ends the turn, unless background tasks (commands, agents) still run: then
+// the CLI stays alive, is told when each one ends and answers in another model turn
+// with its own `result`, all of which belong to this turn. The stored turn keeps text,
+// thinking (unsigned) and each tool call with its result as a `skyrix_tool` block.
 class LineDecoder {
 public:
     QList<AgentEvent> consume(const QByteArray &line);
     bool finished() const { return m_finished; }
     bool failed() const { return m_failed; }
+    // A `result` came while background tasks still run: the CLI goes on by itself.
+    bool waiting() const { return m_waiting; }
+    // At least one `result` succeeded (an exit while waiting is not a failure).
+    bool succeeded() const { return m_succeeded; }
     QString stopReason() const { return m_stopReason; }
     QString sessionId() const { return m_sessionId; }
     QString errorText() const { return m_error; }
@@ -67,6 +73,9 @@ private:
     QHash<QString, int> m_toolBlock; // tool_use id → index in m_blocks
     bool m_finished = false;
     bool m_failed = false;
+    bool m_waiting = false;
+    bool m_succeeded = false;
+    QHash<QString, QString> m_tasks; // running background task id → description
     QString m_stopReason;
     QString m_sessionId;
     QString m_error;

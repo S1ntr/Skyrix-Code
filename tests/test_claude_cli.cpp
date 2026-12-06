@@ -285,6 +285,53 @@ private slots:
         QCOMPARE(err.last().errorType, QString("error_max_turns"));
     }
 
+    // A background command outlives the first `result`: the turn stays open, the CLI is
+    // told when it ends and answers again; both answers belong to the turn.
+    void waitsForBackgroundTasks()
+    {
+        LineDecoder d;
+        d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
+        d.consume(R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1",)"
+                  R"("name":"Bash","input":{"command":"build","run_in_background":true}}]}})");
+        d.consume(R"({"type":"system","subtype":"background_tasks_changed","tasks":)"
+                  R"([{"task_id":"b1","description":"Build the installer"}]})");
+        const QList<AgentEvent> started = d.consume(
+            R"({"type":"system","subtype":"task_started","task_id":"b1","tool_use_id":"t1",)"
+            R"("description":"Build the installer","is_backgrounded":true})");
+        QCOMPARE(started.size(), 1);
+        QCOMPARE(started[0].type, AgentEvent::Type::TaskSpawned);
+        d.consume(R"({"type":"user","message":{"content":[{"type":"tool_result",)"
+                  R"("tool_use_id":"t1","content":"Command running in background"}]}})");
+        d.consume(
+            R"({"type":"assistant","message":{"content":[{"type":"text","text":"started"}]}})");
+
+        const QList<AgentEvent> first =
+            d.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(!d.finished());
+        QVERIFY(d.waiting());
+        QCOMPARE(first.last().type, AgentEvent::Type::MessageStop);
+        QCOMPARE(first.last().stopReason, QString("background_wait"));
+        QCOMPARE(first.last().text, QString("Build the installer"));
+
+        const QList<AgentEvent> done = d.consume(
+            R"({"type":"system","subtype":"task_notification","task_id":"b1","tool_use_id":"t1",)"
+            R"("status":"completed","summary":"Background command finished"})");
+        QCOMPARE(done.size(), 1);
+        QCOMPARE(done[0].type, AgentEvent::Type::TaskFinished);
+        QVERIFY(!done[0].isError);
+        d.consume(R"({"type":"system","subtype":"background_tasks_changed","tasks":[]})");
+        d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
+        QVERIFY(!d.waiting());
+        d.consume(R"({"type":"assistant","message":{"content":[{"type":"text","text":"built"}]}})");
+        d.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(d.finished());
+        QVERIFY(!d.failed());
+
+        const QJsonArray content = d.assistantContent();
+        QCOMPARE(content.size(), 3); // the tool call, "started", "built"
+        QCOMPARE(content[2].toObject().value("text").toString(), QString("built"));
+    }
+
     void arguments()
     {
         QCOMPARE(Provider::permissionModeFor("ask"), QString("dontAsk"));

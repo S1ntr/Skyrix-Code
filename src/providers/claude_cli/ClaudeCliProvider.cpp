@@ -56,11 +56,39 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
     const bool nested = !o.value("parent_tool_use_id").isNull() && o.contains("parent_tool_use_id");
 
     if (type == QLatin1String("system")) {
-        if (o.value("subtype").toString() == QLatin1String("init")) {
+        const QString subtype = o.value("subtype").toString();
+        if (subtype == QLatin1String("init")) {
             m_sessionId = o.value("session_id").toString();
+            m_waiting = false; // a new model turn (after a task notification) has begun
             AgentEvent e;
             e.type = AgentEvent::Type::MessageStart;
             e.model = o.value("model").toString();
+            out << e;
+        } else if (subtype == QLatin1String("background_tasks_changed")) {
+            m_tasks.clear();
+            for (const auto &v : o.value("tasks").toArray()) {
+                const QJsonObject t = v.toObject();
+                m_tasks.insert(t.value("task_id").toString(), t.value("description").toString());
+            }
+        } else if (subtype == QLatin1String("task_started") &&
+                   o.value("is_backgrounded").toBool()) {
+            m_tasks.insert(o.value("task_id").toString(), o.value("description").toString());
+            AgentEvent e;
+            e.type = AgentEvent::Type::TaskSpawned;
+            e.toolId = o.value("tool_use_id").toString();
+            e.text = o.value("description").toString();
+            out << e;
+        } else if (subtype == QLatin1String("task_notification")) {
+            const QString id = o.value("task_id").toString();
+            const QString status = o.value("status").toString();
+            AgentEvent e;
+            e.type = AgentEvent::Type::TaskFinished;
+            e.toolId = o.value("tool_use_id").toString();
+            e.text = o.value("summary").toString();
+            if (e.text.isEmpty())
+                e.text = m_tasks.value(id);
+            e.isError = !status.isEmpty() && status != QLatin1String("completed");
+            m_tasks.remove(id);
             out << e;
         }
         return out;
@@ -240,11 +268,21 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
                 out << c;
             }
         }
+        m_succeeded = true;
         m_stopReason = QStringLiteral("end_turn");
         AgentEvent e;
         e.type = AgentEvent::Type::MessageStop;
         e.stopReason = m_stopReason;
         e.usage = m_usage;
+        // Background tasks still run: the CLI waits for them and answers again.
+        if (!m_tasks.isEmpty()) {
+            m_finished = false;
+            m_waiting = true;
+            e.stopReason = QStringLiteral("background_wait");
+            QStringList what = m_tasks.values();
+            what.sort();
+            e.text = what.join(QStringLiteral(", "));
+        }
         out << e;
     }
     return out;
@@ -389,6 +427,11 @@ void Stream::onFinished(int code)
     onStdout();
     if (m_done)
         return;
+    // It ended while waiting for background tasks: the turn it answered still stands.
+    if (m_decoder.waiting() && m_decoder.succeeded()) {
+        finishOnce(true);
+        return;
+    }
     QString err = QString::fromUtf8(m_stderr).trimmed();
     if (err.isEmpty())
         err = tr("Claude Code exited (code %1) before finishing the turn.").arg(code);
