@@ -10,6 +10,13 @@
             <numerusform>%n accounts</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n other accounts</source>
+        <translation>
+            <numerusform>%n other account</numerusform>
+            <numerusform>%n other accounts</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ChangesCard</name>

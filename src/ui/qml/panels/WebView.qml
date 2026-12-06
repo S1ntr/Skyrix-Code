@@ -86,6 +86,60 @@ WebEngineView {
             else done(true, "Typed into element " + ref + (submit ? " and pressed Enter." : "."))
         })
     }
+    // Real keys and pointer moves (trusted, as the user's own).
+    PageInput { id: pageInput }
+    function agentScreenshot(done) {
+        view.grabToImage(result => {
+            Sessions.browser.replyImage(done.id, result.image,
+                "Screenshot of “" + (view.title || view.url) + "” (" + Math.round(view.width) + "×" + Math.round(view.height) + ").")
+        })
+    }
+    function agentScroll(ref, pixels, to, done) {
+        runJavaScript(Agent.scroll(ref, pixels, to), WebEngineScript.ApplicationWorld, (r) => {
+            if (!r || r.error) done(false, Agent.refError(r ? r.error : "", ref))
+            else done(true, r.at)
+        })
+    }
+    function agentPress(keys, done) {
+        if (pageInput.press(view, keys)) done(true, "Pressed " + keys + ".")
+        else done(false, "\"" + keys + "\" is not a key: use names like Enter, Tab, Escape, ArrowDown, Ctrl+A.")
+    }
+    function agentHover(ref, done) {
+        runJavaScript(Agent.centre(ref), WebEngineScript.ApplicationWorld, (r) => {
+            if (!r || r.error) { done(false, Agent.refError(r ? r.error : "", ref)); return }
+            const z = view.zoomFactor || 1
+            pageInput.hover(view, r.x * z, r.y * z)
+            done(true, "The pointer is over element " + ref + ".")
+        })
+    }
+    function agentSelect(ref, option, done) {
+        runJavaScript(Agent.select(ref, option), WebEngineScript.ApplicationWorld, (r) => {
+            if (r && r.ok) done(true, "Chose “" + r.chosen + "” in element " + ref + ".")
+            else if (r && r.error === "notselect") done(false, "Element " + ref + " is not a <select>: click it and pick the option instead.")
+            else if (r && r.error === "nooption") done(false, "No option “" + option + "”. It has: " + r.options.join(", "))
+            else done(false, Agent.refError(r ? r.error : "", ref))
+        })
+    }
+    // Polls the page until the text is there (or gone), at most `seconds`.
+    function agentWait(text, gone, seconds, done) {
+        const until = Date.now() + seconds * 1000
+        const check = () => runJavaScript(Agent.hasText(text), WebEngineScript.ApplicationWorld, (has) => {
+            if ((has === true) !== gone) { done(true, gone ? "“" + text + "” is gone." : "“" + text + "” is on the page."); return }
+            if (Date.now() >= until) { done(false, (gone ? "“" + text + "” is still on the page" : "“" + text + "” did not appear") + " after " + seconds + " s."); return }
+            waitTimer.next = check
+            waitTimer.restart()
+        })
+        check()
+    }
+    Timer { id: waitTimer; interval: 250; property var next: null; onTriggered: if (next) next() }
+    function agentNavigate(action, done) {
+        if (action === "back" && !view.canGoBack) { done(false, "There is no page to go back to."); return }
+        if (action === "forward" && !view.canGoForward) { done(false, "There is no page to go forward to."); return }
+        if (action === "back") view.goBack()
+        else if (action === "forward") view.goForward()
+        else view.reload()
+        done(true, action === "reload" ? "Reloading the page." : "Went " + action + ". Take a browser_snapshot once it has loaded.")
+    }
     function agentConsole(errorsOnly, done) {
         const lines = errorsOnly ? consoleLines.filter(l => l.startsWith("error")) : consoleLines
         done(true, lines.length === 0 ? (errorsOnly ? "No errors in the console." : "The console is empty.")

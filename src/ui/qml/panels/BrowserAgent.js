@@ -41,7 +41,9 @@ var snapshot = "(function () {\n" +
 "    lines.push(line);\n" +
 "  }\n" +
 "  window.__skyrixRefs = refs;\n" +
-"  return { title: document.title, url: location.href, elements: lines.join('\\n'),\n" +
+"  const captcha = [...document.querySelectorAll('iframe[src],div[class],div[id]')].some(e =>\n" +
+"    /recaptcha|hcaptcha|turnstile|challenges\\.cloudflare|arkoselabs|funcaptcha|captcha/i.test((e.src || '') + ' ' + (e.className || '') + ' ' + (e.id || '')));\n" +
+"  return { title: document.title, url: location.href, elements: lines.join('\\n'), captcha: captcha,\n" +
 "           text: clip(document.body ? document.body.innerText : '', 6000) };\n" +
 "})()";
 
@@ -196,7 +198,50 @@ function describe(r, consoleLines) {
     out += "Text:\n" + (r.text.length > 0 ? r.text : "(empty)")
     if (consoleLines.length > 0)
         out += "\n\nConsole (latest):\n" + consoleLines.join("\n")
+    if (r.captcha)
+        out += "\n\nA CAPTCHA is on this page. Do not try to solve or get around it: ask the user to " +
+               "solve it in the browser panel (with ask_user where you have it), then take a new snapshot."
     return out
+}
+
+// Where element `ref` is (its centre, in the page's viewport), scrolled into view first.
+function centre(ref) {
+    return "(function () {\n" + findRef(ref) +
+        "  el.scrollIntoView({ block: 'center', inline: 'center' });\n" +
+        "  const r = el.getBoundingClientRect();\n" +
+        "  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };\n" +
+        "})()"
+}
+
+function scroll(ref, pixels, to) {
+    return "(function () {\n" +
+        (ref > 0 ? findRef(ref) + "  el.scrollIntoView({ block: 'center' });\n"
+         : to === "top" ? "  window.scrollTo(0, 0);\n"
+         : to === "bottom" ? "  window.scrollTo(0, document.documentElement.scrollHeight);\n"
+         : "  window.scrollBy(0, " + Number(pixels || 0) + ");\n") +
+        "  const h = document.documentElement.scrollHeight, y = Math.round(window.scrollY);\n" +
+        "  return { ok: true, at: 'Scrolled to ' + y + ' of ' + Math.max(0, h - innerHeight) + ' px.' };\n" +
+        "})()"
+}
+
+function select(ref, option) {
+    return "(function () {\n" + findRef(ref) +
+        "  if (el.tagName !== 'SELECT') return { error: 'notselect' };\n" +
+        "  const want = " + JSON.stringify(option) + ".trim().toLowerCase();\n" +
+        "  const o = [...el.options].find(o => o.value.toLowerCase() === want) ||\n" +
+        "            [...el.options].find(o => o.text.trim().toLowerCase() === want) ||\n" +
+        "            [...el.options].find(o => o.text.trim().toLowerCase().includes(want));\n" +
+        "  if (!o) return { error: 'nooption', options: [...el.options].map(o => o.text.trim()).slice(0, 30) };\n" +
+        "  el.value = o.value;\n" +
+        "  el.dispatchEvent(new Event('input', { bubbles: true }));\n" +
+        "  el.dispatchEvent(new Event('change', { bubbles: true }));\n" +
+        "  return { ok: true, chosen: o.text.trim() };\n" +
+        "})()"
+}
+
+function hasText(text) {
+    return "(document.body ? document.body.innerText : '').toLowerCase().includes(" +
+        JSON.stringify(String(text).toLowerCase()) + ")"
 }
 
 

@@ -202,6 +202,7 @@ qt_add_qml_module(skyrix_code
     src/ui/MentionHighlighter.cpp src/ui/MentionHighlighter.h
     src/ui/SvgIcon.cpp src/ui/SvgIcon.h
     src/ui/TextViewport.cpp src/ui/TextViewport.h
+    src/ui/PageInput.cpp src/ui/PageInput.h
   QML_FILES
     src/ui/qml/Main.qml
     ${SKYRIX_THEME_QML}

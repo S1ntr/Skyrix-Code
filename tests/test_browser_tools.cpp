@@ -57,7 +57,7 @@ private slots:
     {
         FakeBrowser fake;
         auto tools = BrowserTool::all([&fake]() -> IBrowser * { return &fake; });
-        QCOMPARE(tools.size(), size_t(7));
+        QCOMPARE(tools.size(), size_t(15));
         QVERIFY(find(tools, "browser_open")->available());
         fake.up = false; // the panel is gone: not offered to the model
         QVERIFY(!find(tools, "browser_snapshot")->available());

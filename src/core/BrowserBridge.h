@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -13,8 +14,9 @@ namespace skyrix {
 
 struct BrowserReply {
     bool ok = false;
-    QString text;  // what the tool hands the model (page text, result of a script, …)
-    QString error; // why it failed, for the model
+    QString text;      // what the tool hands the model (page text, result of a script, …)
+    QString error;     // why it failed, for the model
+    QJsonArray images; // pictures for the model (a screenshot), image blocks by reference
 };
 
 // The side panel's browser as the agent sees it. Actions: open {url}, snapshot {},
@@ -57,6 +59,10 @@ public:
     void setOpenable(bool openable);
 
     Q_INVOKABLE void reply(int id, bool ok, const QString &text);
+    // A screenshot as the answer: stored (scaled like an attachment) off the UI thread, sent
+    // to the model with the text; the text also names the file for sources that read files.
+    Q_INVOKABLE void replyImage(int id, const QVariant &image, const QString &text);
+    void setImageDir(const QString &dir) { m_imageDir = dir; }
     // Dev (--open panel:browser:agent): a request through the same path the tools use,
     // the answer printed to the log. pendingCount() lets the demo wait for it.
     Q_INVOKABLE void devRequest(const QString &action, const QVariantMap &args);
@@ -95,6 +101,7 @@ private:
     bool m_attached = false;
     bool m_active = false;
     QTimer m_linger;
+    QString m_imageDir;
 };
 
 } // namespace skyrix

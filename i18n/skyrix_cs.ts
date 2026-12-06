@@ -115,6 +115,14 @@
             <numerusform>%n účtů</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n other accounts</source>
+        <translation>
+            <numerusform>%n další účet</numerusform>
+            <numerusform>%n další účty</numerusform>
+            <numerusform>%n dalších účtů</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ActivityHeatmap</name>
@@ -3226,6 +3234,34 @@
         <source>cell_index %1 is outside 0–%2.</source>
         <translation>cell_index %1 je mimo 0–%2.</translation>
     </message>
+    <message>
+        <source>Looked at the page</source>
+        <translation>Prohlédl stránku</translation>
+    </message>
+    <message>
+        <source>Scroll to element %1</source>
+        <translation>Posunout k prvku %1</translation>
+    </message>
+    <message>
+        <source>Scroll %1 px</source>
+        <translation>Posunout o %1 px</translation>
+    </message>
+    <message>
+        <source>Scroll to the %1</source>
+        <translation>Posunout na %1</translation>
+    </message>
+    <message>
+        <source>Hover element %1</source>
+        <translation>Najet na prvek %1</translation>
+    </message>
+    <message>
+        <source>Choose “%1” in element %2</source>
+        <translation>Vybrat „%1“ v prvku %2</translation>
+    </message>
+    <message>
+        <source>Wait for “%1”</source>
+        <translation>Počkat na „%1“</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -4708,6 +4744,26 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>Reading the requests</source>
         <translation>Čte požadavky</translation>
+    </message>
+    <message>
+        <source>Pressed</source>
+        <translation>Stiskl</translation>
+    </message>
+    <message>
+        <source>Pressing</source>
+        <translation>Tiskne</translation>
+    </message>
+    <message>
+        <source>Navigated</source>
+        <translation>Přešel</translation>
+    </message>
+    <message>
+        <source>Navigating</source>
+        <translation>Přechází</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Záložky</translation>
     </message>
 </context>
 <context>

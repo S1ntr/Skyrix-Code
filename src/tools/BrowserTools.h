@@ -19,7 +19,23 @@ class IBrowser;
 // Clicking, typing and scripts are asked for (and refused in Plan mode).
 class BrowserTool : public ITool {
 public:
-    enum class Action { Open, Snapshot, Click, Type, Eval, Console, Network };
+    enum class Action {
+        Open,
+        Snapshot,
+        Click,
+        Type,
+        Eval,
+        Console,
+        Network,
+        Screenshot,
+        Scroll,
+        Press,
+        Hover,
+        Select,
+        Wait,
+        Navigate,
+        Tabs
+    };
     using Source = std::function<IBrowser *()>;
     BrowserTool(Action action, Source browser);
 

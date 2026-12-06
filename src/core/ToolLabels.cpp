@@ -65,6 +65,12 @@ const QHash<QString, Entry> &table()
                                 QT_TRANSLATE_NOOP("skyrix", "Clicking"), false});
         add({"browser_type"},
             {QT_TRANSLATE_NOOP("skyrix", "Typed"), QT_TRANSLATE_NOOP("skyrix", "Typing"), false});
+        add({"browser_press"}, {QT_TRANSLATE_NOOP("skyrix", "Pressed"),
+                                QT_TRANSLATE_NOOP("skyrix", "Pressing"), false});
+        add({"browser_navigate"}, {QT_TRANSLATE_NOOP("skyrix", "Navigated"),
+                                   QT_TRANSLATE_NOOP("skyrix", "Navigating"), false});
+        add({"browser_tabs"},
+            {QT_TRANSLATE_NOOP("skyrix", "Tabs"), QT_TRANSLATE_NOOP("skyrix", "Tabs"), false});
         add({"browser_console"}, {QT_TRANSLATE_NOOP("skyrix", "Read the console"),
                                   QT_TRANSLATE_NOOP("skyrix", "Reading the console"), false});
         add({"browser_network"}, {QT_TRANSLATE_NOOP("skyrix", "Read the requests"),
@@ -128,9 +134,18 @@ ToolLabel toolLabel(const QString &nameIn)
     const QString name = ownName(nameIn);
     // Native tools whose own title already reads as a sentence ("Planned 3 steps",
     // "Loaded skill x"): no label in front of it.
-    static const QStringList sentences{
-        "todo",          "skill",       "mcp_add_server", "mcp_remove_server", "browser_snapshot",
-        "browser_click", "browser_type"};
+    static const QStringList sentences{"todo",
+                                       "skill",
+                                       "mcp_add_server",
+                                       "mcp_remove_server",
+                                       "browser_snapshot",
+                                       "browser_click",
+                                       "browser_type",
+                                       "browser_screenshot",
+                                       "browser_scroll",
+                                       "browser_hover",
+                                       "browser_select",
+                                       "browser_wait"};
     if (sentences.contains(name))
         return {};
     if (name.startsWith(QLatin1String("mcp__")))

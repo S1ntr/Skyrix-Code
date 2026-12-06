@@ -1,4 +1,9 @@
 #include "core/BrowserBridge.h"
+#include "core/Attachments.h"
+#include <QDir>
+#include <QImage>
+#include <QPointer>
+#include <QThreadPool>
 
 #include <QDebug>
 
@@ -88,6 +93,37 @@ void BrowserBridge::reply(int id, bool ok, const QString &text)
         finish(id, {true, text, {}});
     else
         finish(id, {false, {}, text});
+}
+
+void BrowserBridge::replyImage(int id, const QVariant &image, const QString &text)
+{
+    const QImage img = image.value<QImage>();
+    if (img.isNull() || m_imageDir.isEmpty()) {
+        finish(id, {false, {}, QStringLiteral("The page could not be captured.")});
+        return;
+    }
+    QPointer<BrowserBridge> self(this);
+    const QString dir = m_imageDir;
+    QThreadPool::globalInstance()->start([self, id, img, dir, text] {
+        const Attachment a = prepareImage(img, QStringLiteral("page.png"), dir);
+        QMetaObject::invokeMethod(
+            self.data(),
+            [self, id, a, text] {
+                if (!self)
+                    return;
+                if (!a.error.isEmpty()) {
+                    self->finish(id, {false, {}, a.error});
+                    return;
+                }
+                BrowserReply r{true,
+                               text + QStringLiteral("\nScreenshot: ") +
+                                   QDir::toNativeSeparators(a.path),
+                               {},
+                               QJsonArray{toolImageBlock(a)}};
+                self->finish(id, r);
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void BrowserBridge::finish(int id, const BrowserReply &reply)

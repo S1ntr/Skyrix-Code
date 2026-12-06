@@ -33,7 +33,7 @@ public:
                 if (!self || self->m_cancelled)
                     return;
                 if (r.ok)
-                    emit self->finished({r.text, false, QObject::tr("done")});
+                    emit self->finished({r.text, false, QObject::tr("done"), r.images});
                 else
                     emit self->finished({r.error, true, QObject::tr("error")});
             });
@@ -94,6 +94,22 @@ QString BrowserTool::name() const
         return QStringLiteral("browser_console");
     case Action::Network:
         return QStringLiteral("browser_network");
+    case Action::Screenshot:
+        return QStringLiteral("browser_screenshot");
+    case Action::Scroll:
+        return QStringLiteral("browser_scroll");
+    case Action::Press:
+        return QStringLiteral("browser_press");
+    case Action::Hover:
+        return QStringLiteral("browser_hover");
+    case Action::Select:
+        return QStringLiteral("browser_select");
+    case Action::Wait:
+        return QStringLiteral("browser_wait");
+    case Action::Navigate:
+        return QStringLiteral("browser_navigate");
+    case Action::Tabs:
+        return QStringLiteral("browser_tabs");
     }
     return {};
 }
@@ -131,6 +147,38 @@ QString BrowserTool::description() const
         return QStringLiteral(
             "List the requests the page open in the browser made (documents, scripts, styles, "
             "images, fetch/XHR): HTTP status, type, size and time, failed ones first.");
+    case Action::Screenshot:
+        return QStringLiteral(
+            "Take a screenshot of the page in the browser and see it: layout, colours, what is "
+            "visible. Use it to check how a page looks; read text and refs with browser_snapshot.");
+    case Action::Scroll:
+        return QStringLiteral(
+            "Scroll the page: by `pixels` (negative scrolls up), or to element `ref` from the "
+            "latest browser_snapshot, or to `to`: top or bottom.");
+    case Action::Press:
+        return QStringLiteral(
+            "Press a key or a combination in the page, as the user would: Enter, Tab, Escape, "
+            "ArrowDown, PageDown, Ctrl+A, Shift+Tab … Focus a field first (browser_click) to "
+            "type into it.");
+    case Action::Hover:
+        return QStringLiteral(
+            "Move the pointer over element `ref` from the latest browser_snapshot (menus and "
+            "tooltips that open on hover).");
+    case Action::Select:
+        return QStringLiteral(
+            "Choose an option of a <select> element `ref` from the latest browser_snapshot, by "
+            "its value or its visible text.");
+    case Action::Wait:
+        return QStringLiteral(
+            "Wait until `text` appears on the page (or until it disappears with gone: true), at "
+            "most `seconds` (default 10). Use it after an action that loads something.");
+    case Action::Navigate:
+        return QStringLiteral("Go back, forward, or reload the page in the browser.");
+    case Action::Tabs:
+        return QStringLiteral(
+            "The browser's tabs: list them, open a new one (with `url`), switch to one "
+            "(`index` from the list) or close one. The other browser tools act on the agent's "
+            "tab.");
     }
     return {};
 }
@@ -164,6 +212,41 @@ QJsonObject BrowserTool::inputSchema() const
         props.insert("errors_only", prop("boolean", "Only errors"));
         break;
     case Action::Network:
+    case Action::Screenshot:
+        break;
+    case Action::Scroll:
+        props.insert("pixels", prop("integer", "How far to scroll (negative: up)"));
+        props.insert("ref", prop("integer", "Element to scroll to"));
+        props.insert("to", prop("string", "top or bottom"));
+        break;
+    case Action::Press:
+        props.insert("keys", prop("string", "Key or combination, e.g. Enter, Ctrl+A"));
+        required = {"keys"};
+        break;
+    case Action::Hover:
+        props.insert("ref", prop("integer", "Element ref from the latest snapshot"));
+        required = {"ref"};
+        break;
+    case Action::Select:
+        props.insert("ref", prop("integer", "The <select> element's ref"));
+        props.insert("option", prop("string", "The option's value or visible text"));
+        required = {"ref", "option"};
+        break;
+    case Action::Wait:
+        props.insert("text", prop("string", "Text to wait for"));
+        props.insert("gone", prop("boolean", "Wait until the text is gone instead"));
+        props.insert("seconds", prop("integer", "At most this long (1–60, default 10)"));
+        required = {"text"};
+        break;
+    case Action::Navigate:
+        props.insert("action", prop("string", "back, forward or reload"));
+        required = {"action"};
+        break;
+    case Action::Tabs:
+        props.insert("action", prop("string", "list, new, switch or close"));
+        props.insert("index", prop("integer", "Tab number from the list (switch, close)"));
+        props.insert("url", prop("string", "Address for a new tab"));
+        required = {"action"};
         break;
     }
     QJsonObject schema{{"type", "object"}, {"properties", props}};
@@ -180,7 +263,17 @@ ToolKind BrowserTool::kind() const
     case Action::Snapshot:
     case Action::Console:
     case Action::Network:
-        return ToolKind::Read;
+    case Action::Screenshot:
+    case Action::Scroll:
+    case Action::Hover:
+    case Action::Wait:
+        return ToolKind::Read; // looks, changes nothing
+    case Action::Navigate:
+    case Action::Tabs:
+        return ToolKind::Network;
+    case Action::Press:
+    case Action::Select:
+        return ToolKind::Execute; // acts in the page: asked for, refused in Plan
     case Action::Click:
     case Action::Type:
     case Action::Eval:
@@ -212,6 +305,29 @@ QString BrowserTool::title(const QJsonObject &input) const
         return QObject::tr("Read the console");
     case Action::Network:
         return QObject::tr("Read the network requests");
+    case Action::Screenshot:
+        return QObject::tr("Looked at the page");
+    case Action::Scroll:
+        return refOf(input) > 0 ? QObject::tr("Scroll to element %1").arg(refOf(input))
+               : input.value(QStringLiteral("to")).toString().isEmpty()
+                   ? QObject::tr("Scroll %1 px").arg(input.value(QStringLiteral("pixels")).toInt())
+                   : QObject::tr("Scroll to the %1")
+                         .arg(input.value(QStringLiteral("to")).toString());
+    case Action::Press:
+        return input.value(QStringLiteral("keys")).toString();
+    case Action::Hover:
+        return QObject::tr("Hover element %1").arg(refOf(input));
+    case Action::Select:
+        return QObject::tr("Choose “%1” in element %2")
+            .arg(input.value(QStringLiteral("option")).toString().left(60))
+            .arg(refOf(input));
+    case Action::Wait:
+        return QObject::tr("Wait for “%1”")
+            .arg(input.value(QStringLiteral("text")).toString().left(60));
+    case Action::Navigate:
+        return input.value(QStringLiteral("action")).toString();
+    case Action::Tabs:
+        return input.value(QStringLiteral("action")).toString();
     }
     return name();
 }
@@ -285,6 +401,69 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
     case Action::Network:
         action = QStringLiteral("network");
         break;
+    case Action::Screenshot:
+        action = QStringLiteral("screenshot");
+        break;
+    case Action::Scroll:
+        action = QStringLiteral("scroll");
+        args.insert("ref", refOf(input));
+        args.insert("pixels", input.value(QStringLiteral("pixels")).toInt());
+        args.insert("to", input.value(QStringLiteral("to")).toString());
+        if (refOf(input) <= 0 && input.value(QStringLiteral("pixels")).toInt() == 0 &&
+            input.value(QStringLiteral("to")).toString().isEmpty())
+            invalid = QStringLiteral("Give `pixels`, `ref` or `to` (top, bottom).");
+        break;
+    case Action::Press:
+        action = QStringLiteral("press");
+        args.insert("keys", input.value(QStringLiteral("keys")).toString());
+        if (input.value(QStringLiteral("keys")).toString().trimmed().isEmpty())
+            invalid = QStringLiteral("Give the key to press in `keys`, e.g. Enter.");
+        break;
+    case Action::Hover:
+        action = QStringLiteral("hover");
+        args.insert("ref", refOf(input));
+        if (refOf(input) <= 0)
+            invalid = QStringLiteral("Give the element's ref from browser_snapshot in `ref`.");
+        break;
+    case Action::Select:
+        action = QStringLiteral("select");
+        args.insert("ref", refOf(input));
+        args.insert("option", input.value(QStringLiteral("option")).toString());
+        if (refOf(input) <= 0)
+            invalid = QStringLiteral("Give the <select> element's ref in `ref`.");
+        break;
+    case Action::Wait:
+        action = QStringLiteral("wait");
+        args.insert("text", input.value(QStringLiteral("text")).toString());
+        args.insert("gone", input.value(QStringLiteral("gone")).toBool());
+        args.insert("seconds", qBound(1, input.value(QStringLiteral("seconds")).toInt(10), 60));
+        if (input.value(QStringLiteral("text")).toString().isEmpty())
+            invalid = QStringLiteral("Give the text to wait for in `text`.");
+        break;
+    case Action::Navigate: {
+        action = QStringLiteral("navigate");
+        const QString a = input.value(QStringLiteral("action")).toString();
+        args.insert("action", a);
+        if (a != QLatin1String("back") && a != QLatin1String("forward") &&
+            a != QLatin1String("reload"))
+            invalid = QStringLiteral("`action` is back, forward or reload.");
+        break;
+    }
+    case Action::Tabs: {
+        action = QStringLiteral("tabs");
+        const QString a = input.value(QStringLiteral("action")).toString();
+        args.insert("action", a);
+        args.insert("index", input.value(QStringLiteral("index")).toInt());
+        args.insert("url", urlOf(input));
+        if (!QStringList{"list", "new", "switch", "close"}.contains(a))
+            invalid = QStringLiteral("`action` is list, new, switch or close.");
+        if (a == QLatin1String("new") && !urlOf(input).isEmpty()) {
+            const QString scheme = QUrl(urlOf(input)).scheme().toLower();
+            if (scheme != QLatin1String("http") && scheme != QLatin1String("https"))
+                invalid = QStringLiteral("Only http and https pages can be opened.");
+        }
+        break;
+    }
     }
     if (!invalid.isEmpty())
         return new ImmediateJob({invalid, true, QObject::tr("error")}, parent);
@@ -294,8 +473,10 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
 std::vector<std::unique_ptr<ITool>> BrowserTool::all(const Source &browser)
 {
     std::vector<std::unique_ptr<ITool>> out;
-    for (Action a : {Action::Open, Action::Snapshot, Action::Click, Action::Type, Action::Eval,
-                     Action::Console, Action::Network})
+    for (Action a :
+         {Action::Open, Action::Snapshot, Action::Click, Action::Type, Action::Eval,
+          Action::Console, Action::Network, Action::Screenshot, Action::Scroll, Action::Press,
+          Action::Hover, Action::Select, Action::Wait, Action::Navigate, Action::Tabs})
         out.push_back(std::make_unique<BrowserTool>(a, browser));
     return out;
 }

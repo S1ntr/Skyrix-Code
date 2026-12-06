@@ -442,6 +442,7 @@ int main(int argc, char *argv[])
     }
     mcpHost.setUserConfigPath(mcpUser);
     mcpHost.setImageDir(dataDir + QStringLiteral("/attachments")); // pictures tools return
+    sessions.browser()->setImageDir(dataDir + QStringLiteral("/attachments")); // screenshots
     // Remote servers that ask for a sign-in: tokens in the secret store, refreshed as needed.
     skyrix::McpOAuth mcpOAuth(&nam, secrets.get());
     mcpHost.setOAuth(&mcpOAuth);

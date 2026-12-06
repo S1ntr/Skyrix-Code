@@ -73,6 +73,37 @@ Item {
             if (tabs.get(i).agent) return i
         return -1
     }
+    // browser_tabs: the list, a new tab (the agent's from then on), switching, closing.
+    function agentTabs(args, reply) {
+        const list = () => {
+            let out = []
+            for (let i = 0; i < tabs.count; ++i) {
+                const pg = pages.itemAt(i)
+                out.push((i + 1) + ". " + (pg && pg.title ? pg.title : "(empty)") + " – " + (pg && pg.view ? pg.view.url : tabs.get(i).startUrl || "about:blank")
+                         + (tabs.get(i).agent ? "  [agent]" : "") + (i === current ? "  [shown]" : ""))
+            }
+            return out.join("\n")
+        }
+        const i = (args.index || 0) - 1
+        if (args.action === "list") { reply(true, tabs.count > 0 ? list() : "No tabs open."); return }
+        if (args.action === "new") {
+            for (let k = 0; k < tabs.count; ++k) tabs.setProperty(k, "agent", false)
+            serial += 1
+            tabs.append({ number: serial, startUrl: args.url || "", agent: true })
+            current = tabs.count - 1
+            reply(true, "Opened tab " + tabs.count + (args.url ? " with " + args.url : "") + ". It is the agent's tab now.")
+            return
+        }
+        if (i < 0 || i >= tabs.count) { reply(false, "There is no tab " + args.index + ". Tabs:\n" + list()); return }
+        if (args.action === "switch") {
+            for (let k = 0; k < tabs.count; ++k) tabs.setProperty(k, "agent", k === i)
+            current = i
+            reply(true, "Switched to tab " + args.index + ". It is the agent's tab now.")
+        } else {
+            closeTab(i)
+            reply(true, "Closed tab " + args.index + ".")
+        }
+    }
     function handleAgent(id, action, args) {
         const reply = (ok, text) => Sessions.browser.reply(id, ok, text)
         if (action === "open") {
@@ -86,6 +117,7 @@ Item {
             pages.itemAt(i).agentOpen(id, args.url)
             return
         }
+        if (action === "tabs") { agentTabs(args, reply); return }
         const i = agentTab()
         const pg = pages.itemAt(i >= 0 ? i : current)
         if (!pg || !pg.view) { reply(false, "No page is open in the browser. Use browser_open first."); return }
@@ -95,6 +127,13 @@ Item {
         else if (action === "eval") pg.view.agentEval(args.script, reply)
         else if (action === "console") pg.view.agentConsole(args.errorsOnly === true, reply)
         else if (action === "network") pg.view.agentNetwork(reply)
+        else if (action === "screenshot") { reply.id = id; pg.view.agentScreenshot(reply) }
+        else if (action === "scroll") pg.view.agentScroll(args.ref || 0, args.pixels || 0, args.to || "", reply)
+        else if (action === "press") pg.view.agentPress(args.keys, reply)
+        else if (action === "hover") pg.view.agentHover(args.ref, reply)
+        else if (action === "select") pg.view.agentSelect(args.ref, args.option, reply)
+        else if (action === "wait") pg.view.agentWait(args.text, args.gone === true, args.seconds || 10, reply)
+        else if (action === "navigate") pg.view.agentNavigate(args.action, reply)
         else reply(false, "Unknown browser action: " + action)
     }
     Connections {
@@ -124,7 +163,14 @@ Item {
             case 4: ask("eval", { script: "document.getElementById('h').textContent" }); break
             case 5: ask("console", { errorsOnly: false }); break
             case 6: ask("network", {}); break
-            case 7: ask("click", { ref: 9 }); break
+            case 7: ask("screenshot", {}); break
+            case 8: ask("scroll", { to: "bottom" }); break
+            case 9: ask("press", { keys: "Shift+Tab" }); break
+            case 10: ask("hover", { ref: 2 }); break
+            case 11: ask("wait", { text: "Thanks", seconds: 2 }); break
+            case 12: ask("tabs", { action: "list" }); break
+            case 13: ask("navigate", { action: "reload" }); break
+            case 14: ask("click", { ref: 9 }); break
             default: stop()
             }
         }
