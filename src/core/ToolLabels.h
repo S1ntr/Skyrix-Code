@@ -19,7 +19,9 @@ struct ToolLabel {
 ToolLabel toolLabel(const QString &name);
 
 // What an official CLI's tool call acted on, from its input ("" when nothing to show).
-QString cliToolTarget(const QString &name, const QJsonObject &input);
+// A file inside `projectRoot` shows relative to it ("src/main.cpp"), not as a long absolute path.
+QString cliToolTarget(const QString &name, const QJsonObject &input,
+                      const QString &projectRoot = {});
 
 // Lines an official CLI's edit adds and removes, from its input, as a status ("+3 −1");
 // "" for other tools.

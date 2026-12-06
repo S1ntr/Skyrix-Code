@@ -160,11 +160,16 @@ Flickable {
                         id: pic
                         required property var modelData
                         readonly property real aspect: sourceSize.height > 0 ? sourceSize.width / sourceSize.height : 1
-                        height: u.pictures.length === 1 ? Theme.sizeMessageImage : Theme.sizeMessageImage * 0.6
-                        width: Math.max(height * 0.5, Math.min(height * aspect, pictureFlow.width))
+                        // A small preview beside the text, never half the screen; a click shows it whole.
+                        readonly property real baseHeight: u.pictures.length === 1 ? Theme.sizeMessageImage : Theme.sizeMessageImage * 0.7
+                        readonly property real maxWidth: Math.min(Theme.sizeMessageImageMaxWidth, pictureFlow.width)
+                        width: Math.max(baseHeight * 0.5, Math.min(baseHeight * aspect, maxWidth))
+                        // A wide screenshot gets lower instead of being cut to a strip.
+                        height: Math.max(Theme.sizeMessageImage * 0.4, Math.min(baseHeight, width / aspect))
                         source: Attachments.fileUrl(modelData.path)
                         background: Theme.bgApp
-                        HoverHandler { id: picHover }
+                        HoverHandler { id: picHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: Workspace.imageRequested(pic.source, pic.modelData.name) }
                         SxToolTip { visible: picHover.hovered; text: pic.modelData.name }
                     }
                 }

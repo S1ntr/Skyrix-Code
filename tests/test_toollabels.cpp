@@ -3,6 +3,7 @@
 #include "app/TranscriptModel.h"
 #include "core/ToolLabels.h"
 
+#include <QDir>
 #include <QJsonArray>
 #include <QSignalSpy>
 #include <QTranslator>
@@ -61,6 +62,17 @@ private slots:
                  QStringLiteral("ctest --preset dev"));
         QCOMPARE(cliToolTarget("Read", {{"file_path", "C:/p/src/main.cpp"}}),
                  QStringLiteral("C:/p/src/main.cpp"));
+        // Inside the project: relative to it; outside: the whole path.
+        const QString root = QDir::rootPath() + QStringLiteral("p");
+        QCOMPARE(cliToolTarget("Edit", {{"file_path", root + "/src/ui/Main.qml"}}, root),
+                 QStringLiteral("src/ui/Main.qml"));
+        QCOMPARE(cliToolTarget("Read", {{"file_path", QDir::rootPath() + "q/a.cpp"}}, root),
+                 QDir::rootPath() + QStringLiteral("q/a.cpp"));
+        QCOMPARE(cliToolTarget("Bash", {{"command", root + "/x"}}, root), root + "/x");
+#ifdef Q_OS_WIN
+        QCOMPARE(cliToolTarget("Edit", {{"file_path", "C:\\P\\src\\a.cpp"}}, "C:/p"),
+                 QStringLiteral("src/a.cpp"));
+#endif
         QCOMPARE(cliToolTarget("mcp__github__create_issue", {}),
                  QStringLiteral("github › create_issue"));
         QVERIFY(cliToolTarget("TodoWrite", {{"todos", QJsonArray{}}}).isEmpty());

@@ -300,6 +300,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/components/SxProgressRing.qml
     src/ui/qml/components/SxContextBar.qml
     src/ui/qml/components/SxRoundedImage.qml
+    src/ui/qml/components/SxImageViewer.qml
     src/ui/qml/components/SxTree.qml
     src/ui/qml/components/SxSignalLine.qml
     src/ui/qml/components/SxSignalDot.qml
@@ -330,6 +331,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/ShortcutsPage.qml
     src/ui/qml/chat/MarkdownView.qml
     src/ui/qml/chat/CodeBlock.qml
+    src/ui/qml/chat/SlotModel.qml
     src/ui/qml/state/Workspace.qml
     src/ui/qml/state/Prefs.qml
     src/ui/qml/shell/PanelCluster.qml

@@ -182,6 +182,8 @@ ApplicationWindow {
             rightVisible = p[1] !== "hidden"
             devTimer.start()
         }
+        else if (startupOverlay.indexOf("image:") === 0) // dev: the picture viewer
+            imageViewer.show(Attachments.fileUrl(startupOverlay.substring(6)), startupOverlay.substring(startupOverlay.lastIndexOf("/") + 1))
         else if (startupOverlay === "toast:update") updateNotice("0.2.0") // dev: the new-version notice
         else if (startupOverlay === "toast:limit") { // dev: both plan-limit toasts
             limitToast("claude", "fiveHour", 80, new Date(Date.now() + 2 * 3600000).toISOString())
@@ -444,6 +446,11 @@ ApplicationWindow {
                                    : win.startupOverlay.substring(win.startupOverlay.indexOf(":") + 1)) }
     Timer { id: sessionHookTimer; interval: 300; onTriggered: Workspace.devOpen(win.startupOverlay.split(":")[2]) }
     CommandPalette { id: palette }
+    SxImageViewer { id: imageViewer }
+    Connections {
+        target: Workspace
+        function onImageRequested(source, name) { imageViewer.show(source, name) }
+    }
     // Above the introduction, which opens settings pages from its steps.
     SettingsDialog { id: settings; z: 1 }
     // First run (and Settings → Appearance → Show the introduction).

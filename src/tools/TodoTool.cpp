@@ -7,13 +7,14 @@ namespace skyrix {
 QString TodoTool::description() const
 {
     return QStringLiteral(
-        "Your to-do list for this session, shown to the user next to the chat. Use it for any "
-        "task with three or more steps: plan the steps first (action \"set\"), mark the step "
+        "Your to-do list for this session, shown to the user next to the chat. Use it whenever "
+        "you start work (changing code, investigating, running builds), not only for long tasks: "
+        "plan the steps first (action \"set\"), mark the step "
         "you start as in_progress and check it off (status \"completed\") as soon as it is "
         "done, one step in progress at a time. Add steps you discover (\"add\"), rewrite a "
         "step's text (\"update\" with text), reopen one (status \"pending\") or drop one that "
         "no longer applies (\"remove\"). Steps keep their id. Every call answers with the "
-        "whole list. Skip it for a single quick change.");
+        "whole list. Skip it only for a plain answer or a one-line change.");
 }
 
 QJsonObject TodoTool::inputSchema() const

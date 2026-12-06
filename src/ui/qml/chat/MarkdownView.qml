@@ -22,15 +22,25 @@ Column {
 
     spacing: Theme.spaceMd
 
+    // The gaps between blocks keep the text cursor too: while a message streams in, the
+    // text moves under a still mouse, and the cursor would flip to an arrow at every gap.
+    HoverHandler { cursorShape: Qt.IBeamCursor }
+
+    // Delegates read their block by index and stay alive while the text streams in:
+    // recreating them on every token made the mouse cursor flicker over the message
+    // and dropped any selection.
+    SlotModel { id: blockSlots; size: root.blocks ? root.blocks.length : 0 }
+
     Repeater {
-        model: root.blocks
+        model: blockSlots
         delegate: Loader {
             id: blockLoader
-            required property var modelData
             required property int index
+            readonly property var block: root.blocks && index < root.blocks.length ? root.blocks[index] : ({})
+            readonly property string kind: block.type || ""
             width: root.width
             sourceComponent: {
-                switch (modelData.type) {
+                switch (kind) {
                 case "h": return heading
                 case "code": return code
                 case "quote": return quote
@@ -40,11 +50,14 @@ Column {
                 }
                 return paragraph
             }
-            property var block: modelData
         }
     }
 
     component RichText: TextEdit {
+        // Set `html`, not `text`: a string property only notifies when it really changes, so
+        // finished blocks are not re-laid out (and lose their selection) on every new token.
+        property string html
+        text: html
         textFormat: TextEdit.RichText
         wrapMode: TextEdit.Wrap
         readOnly: true
@@ -62,7 +75,7 @@ Column {
     Component {
         id: paragraph
         RichText {
-            text: parent ? parent.block.html : ""
+            html: parent ? parent.block.html || "" : ""
         }
     }
 
@@ -75,7 +88,7 @@ Column {
                 id: h
                 width: parent.width
                 y: parent.b.level <= 2 ? Theme.spaceXs : 0
-                text: parent.b.html || ""
+                html: parent.b.html || ""
                 font.pixelSize: parent.b.level === 1 ? Theme.fontSize2xl : parent.b.level === 2 ? Theme.fontSizeXl + 1 : parent.b.level === 3 ? Theme.fontSizeXl - 1 : root.fontSize
                 font.weight: Theme.fontWeightSemibold
             }
@@ -120,12 +133,14 @@ Column {
             id: lst
             readonly property var b: parent ? parent.block : ({})
             spacing: Theme.spaceXs + 1
+            SlotModel { id: itemSlots; size: lst.b.items ? lst.b.items.length : 0 }
             Repeater {
-                model: lst.b.items
+                model: itemSlots
                 delegate: Item {
                     id: li
-                    required property var modelData
                     required property int index
+                    readonly property var modelData: lst.b.items && index < lst.b.items.length ? lst.b.items[index]
+                                                                                             : ({ html: "", task: -1, blocks: [] })
                     width: lst.width
                     implicitHeight: Math.max(marker.implicitHeight, body.implicitHeight)
                     readonly property real gutter: lst.b.ordered ? 26 : 18
@@ -167,7 +182,7 @@ Column {
                         spacing: Theme.spaceXs
                         RichText {
                             width: parent.width
-                            text: li.modelData.html
+                            html: li.modelData.html || ""
                             visible: text.length > 0
                             color: li.modelData.task === 1 ? Theme.textSecondary : root.textColor
                         }
@@ -176,7 +191,7 @@ Column {
                             width: parent.width
                             source: "MarkdownView.qml"
                             onLoaded: { item.blocks = Qt.binding(() => li.modelData.blocks); item.width = Qt.binding(() => width); item.spacing = Theme.spaceXs }
-                                    }
+                        }
                     }
                 }
             }
@@ -228,13 +243,12 @@ Column {
             // Hidden measuring texts, one per cell (row-major).
             Repeater {
                 id: meas
-                model: {
-                    const flat = []
-                    for (const r of tf.allRows) for (let c = 0; c < tf.cols; ++c) flat.push({ html: r.cells[c] || "", header: r.header })
-                    return flat
-                }
+                model: SlotModel { size: tf.allRows.length * tf.cols }
                 delegate: Text {
-                    required property var modelData
+                    required property int index
+                    readonly property var row: tf.cols > 0 ? tf.allRows[Math.floor(index / tf.cols)] : undefined
+                    readonly property var modelData: row ? { html: row.cells[index % tf.cols] || "", header: row.header }
+                                                         : { html: "", header: false }
                     visible: false
                     textFormat: Text.RichText
                     text: modelData.html
@@ -257,12 +271,13 @@ Column {
                 Column {
                     id: rowsCol
                     width: parent.width
+                    SlotModel { id: rowSlots; size: tf.allRows.length }
                     Repeater {
-                        model: tf.allRows
+                        model: rowSlots
                         delegate: Item {
                             id: rowItem
-                            required property var modelData
                             required property int index
+                            readonly property var modelData: index < tf.allRows.length ? tf.allRows[index] : ({ cells: [], header: false })
                             property real h: 34
                             width: rowsCol.width
                             height: h
@@ -291,6 +306,7 @@ Column {
                                     height: rowItem.h
                                     TextEdit {
                                         id: cellText
+                                        readonly property string html: rowItem.modelData.cells[index] || ""
                                         x: tf.pad
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: parent.width - 2 * tf.pad
@@ -298,7 +314,7 @@ Column {
                                         wrapMode: TextEdit.Wrap
                                         readOnly: true
                                         selectByMouse: true
-                                        text: rowItem.modelData.cells[index] || ""
+                                        text: html
                                         color: Theme.textPrimary
                                         font.family: Theme.fontUiResolved
                                         font.pixelSize: root.fontSize - 1

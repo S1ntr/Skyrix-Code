@@ -708,6 +708,10 @@
         <source>This source reports the total only.</source>
         <translation>Tento zdroj hlásí jen celkový součet.</translation>
     </message>
+    <message>
+        <source>Nothing sent yet. The meter fills as the conversation grows.</source>
+        <translation>Zatím nic neodesláno. Ukazatel se plní s tím, jak konverzace roste.</translation>
+    </message>
 </context>
 <context>
     <name>ContextMeter</name>
@@ -1207,6 +1211,18 @@
     <message>
         <source>Cancel</source>
         <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Context window</source>
+        <translation>Kontextové okno</translation>
+    </message>
+    <message>
+        <source>nothing sent yet</source>
+        <translation>zatím nic neodesláno</translation>
+    </message>
+    <message>
+        <source>%1 · %2 of %3</source>
+        <translation>%1 · %2 z %3</translation>
     </message>
 </context>
 <context>
@@ -3706,14 +3722,6 @@
 <context>
     <name>SessionRow</name>
     <message>
-        <source>needs you</source>
-        <translation>čeká na vás</translation>
-    </message>
-    <message>
-        <source>working</source>
-        <translation>pracuje</translation>
-    </message>
-    <message>
         <source>Waiting for you: an approval or an answer</source>
         <translation>Čeká na vás: schválení nebo odpověď</translation>
     </message>
@@ -4436,6 +4444,21 @@
     <message>
         <source>Close</source>
         <translation>Zavřít</translation>
+    </message>
+</context>
+<context>
+    <name>SxImageViewer</name>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Zavřít (Esc)</translation>
+    </message>
+    <message>
+        <source>Click to fit the window</source>
+        <translation>Kliknutím přizpůsobíte oknu</translation>
+    </message>
+    <message>
+        <source>Click to see it at full size</source>
+        <translation>Kliknutím zobrazíte ve skutečné velikosti</translation>
     </message>
 </context>
 <context>

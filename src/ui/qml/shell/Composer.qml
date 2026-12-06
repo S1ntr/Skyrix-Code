@@ -41,9 +41,11 @@ Rectangle {
         for (const m of sorted.mentions) {
             const plain = !/[\s"]/.test(m.path)
             const token = "@" + (plain ? m.path : "\"" + m.path + "\"") + (m.isDir && plain ? "/" : "") + " "
-            const pos = input.cursorPosition
+            // While dictating, before the spoken text: that part is still rewritten.
+            const pos = voiceActive ? voiceAt : input.cursorPosition
             const before = pos > 0 && !/\s/.test(input.text[pos - 1]) ? " " : ""
             input.insert(pos, before + token)
+            if (voiceActive) voiceAt += before.length + token.length
         }
         if (sorted.attach.length > 0)
             placeholders(Attachments.add(sorted.attach), sorted.attach.length)
@@ -99,6 +101,7 @@ Rectangle {
         voiceAt = input.cursorPosition
         voiceLen = 0
         voiceOwner = true
+        input.forceActiveFocus() // Ctrl+V (a screenshot) works while recording
         Voice.start()
     }
     function cancelVoice() {
@@ -366,10 +369,14 @@ Rectangle {
                             NumberAnimation { from: 0.55; to: 1; duration: Theme.motionSlow * 3; easing.type: Easing.InOutSine }
                         }
                         SxRoundedImage {
+                            id: thumb
                             visible: tile.picture && !tile.modelData.loading
                             anchors.fill: parent
                             source: visible ? Attachments.fileUrl(tile.modelData.path) : ""
                             background: Theme.bgSurface
+                            // A click shows it over the whole window.
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: Workspace.imageRequested(thumb.source, tile.modelData.name || "") }
                         }
                         Row {
                             id: fileRow
@@ -486,14 +493,8 @@ Rectangle {
             font.pixelSize: Theme.fontSizeLg
             topPadding: Theme.spaceXs
             Keys.onPressed: (event) => {
-                // While dictating, the text is the voice's: Esc cancels, Enter finishes.
-                if (root.voiceActive) {
-                    if (event.key === Qt.Key_Escape) root.cancelVoice()
-                    else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && root.listening) Voice.stop()
-                    event.accepted = !(event.modifiers & Qt.ControlModifier) // Ctrl+M still toggles
-                    return
-                }
-                // Ctrl+V with a picture (a screenshot) or files copied in a file manager.
+                // Ctrl+V with a picture (a screenshot) or files copied in a file manager;
+                // also while dictating, without waiting for the recording to end.
                 if (event.matches(StandardKey.Paste)) {
                     if (Attachments.clipboardHasImage()) {
                         root.placeholders(Attachments.pasteImage(), 1)
@@ -506,6 +507,13 @@ Rectangle {
                         event.accepted = true
                         return
                     }
+                }
+                // While dictating, the text is the voice's: Esc cancels, Enter finishes.
+                if (root.voiceActive) {
+                    if (event.key === Qt.Key_Escape) root.cancelVoice()
+                    else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && root.listening) Voice.stop()
+                    event.accepted = !(event.modifiers & Qt.ControlModifier) // Ctrl+M still toggles
+                    return
                 }
                 // Backspace at the very start takes back the last attachment.
                 if (event.key === Qt.Key_Backspace && input.cursorPosition === 0 && input.selectedText.length === 0

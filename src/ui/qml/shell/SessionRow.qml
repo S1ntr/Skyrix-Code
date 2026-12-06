@@ -3,7 +3,8 @@ import QtQuick.Templates as T
 import Skyrix
 
 // Session nested under its project. A thread line ties it to the project;
-// a signal dot on that line means the agent is working right now.
+// a signal dot on that line means the agent is working right now, a blinking
+// amber one that it waits for the user (an approval or an answer).
 T.ItemDelegate {
     id: root
     property string title
@@ -56,11 +57,12 @@ T.ItemDelegate {
         width: Theme.spaceSm - 1
         height: 1
         color: Theme.border
-        visible: !root.running
+        visible: !root.running && !root.waiting
         z: 1
     }
-    // Waiting for the user: a steady amber dot on the thread.
+    // Waiting for the user: an amber dot on the thread that blinks until they respond.
     Rectangle {
+        id: waitDot
         visible: root.waiting
         width: 7
         height: 7
@@ -69,9 +71,16 @@ T.ItemDelegate {
         anchors.verticalCenter: parent.verticalCenter
         color: Theme.warning
         z: 3
+        SequentialAnimation on opacity {
+            running: waitDot.visible && !Theme.reduceMotion
+            loops: Animation.Infinite
+            NumberAnimation { to: 0.2; duration: Theme.motionShimmer / 4; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 1.0; duration: Theme.motionShimmer / 4; easing.type: Easing.InOutSine }
+            onStopped: waitDot.opacity = 1
+        }
     }
     SxSignalDot {
-        visible: root.running
+        visible: root.running && !root.waiting
         running: root.running
         size: 7
         x: root.threadX - width / 2 + 0.5
@@ -109,7 +118,8 @@ T.ItemDelegate {
             color: root.active || root.hovered ? Theme.textPrimary : Theme.textSecondary
             font.weight: root.active ? Theme.fontWeightMedium : Theme.fontWeightRegular
         }
-        // Time or state; on hover the session's menu takes its place.
+        // When it was last active; on hover the session's menu takes its place.
+        // The dot on the thread already says whether the agent works or waits.
         Item {
             id: timeLabel
             anchors.right: parent.right
@@ -121,8 +131,8 @@ T.ItemDelegate {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !more.visible
-                text: root.waiting ? qsTr("needs you") : root.running ? qsTr("working") : root.time
-                color: root.waiting ? Theme.warning : root.running ? Theme.accent : Theme.textMuted
+                text: root.time
+                color: Theme.textMuted
                 font.pixelSize: Theme.fontSizeXs
             }
             SxIconButton {

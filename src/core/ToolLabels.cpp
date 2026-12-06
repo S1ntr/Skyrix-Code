@@ -4,6 +4,7 @@
 
 #include "core/Tr.h"
 #include <QCoreApplication>
+#include <QDir>
 #include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -164,7 +165,7 @@ ToolLabel toolLabel(const QString &nameIn)
     return {tr(it->done), tr(it->live), it->code};
 }
 
-QString cliToolTarget(const QString &nameIn, const QJsonObject &input)
+QString cliToolTarget(const QString &nameIn, const QJsonObject &input, const QString &projectRoot)
 {
     const QString name = ownName(nameIn);
     const QString n = name.toLower();
@@ -197,8 +198,16 @@ QString cliToolTarget(const QString &nameIn, const QJsonObject &input)
     for (const char *key : {"file_path", "notebook_path", "command", "pattern", "url", "query",
                             "path", "description", "shell_id", "bash_id"}) {
         const QString target = input.value(QLatin1String(key)).toString().simplified();
-        if (!target.isEmpty())
-            return target.left(120);
+        if (target.isEmpty())
+            continue;
+        const bool isPath = qstrcmp(key, "file_path") == 0 || qstrcmp(key, "notebook_path") == 0 ||
+                            qstrcmp(key, "path") == 0;
+        if (isPath && !projectRoot.isEmpty() && QDir::isAbsolutePath(target)) {
+            const QString rel = QDir(projectRoot).relativeFilePath(QDir::cleanPath(target));
+            if (!rel.startsWith(QLatin1String("..")) && !QDir::isAbsolutePath(rel))
+                return (rel.isEmpty() ? QStringLiteral(".") : rel).left(120);
+        }
+        return target.left(120);
     }
     return {};
 }

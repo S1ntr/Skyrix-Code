@@ -136,13 +136,9 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(&m_clock, &QTimer::timeout, this, &SessionManager::rebuildProjects);
     m_waitingCheck.setInterval(300);
     connect(&m_waitingCheck, &QTimer::timeout, this, [this] {
-        QSet<QString> waiting;
-        for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
-            if (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan)
-                waiting.insert(it.key());
         if (m_runs.isEmpty())
             m_waitingCheck.stop();
-        if (waiting != m_waiting)
+        if (waitingSessions() != m_waiting)
             rebuildProjects(); // reads m_runs again
     });
     connect(this, &SessionManager::currentChanged, this, &SessionManager::queueChanged);
@@ -386,7 +382,8 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
 
 QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<MessageRecord> &messages,
                                                                const ToolRegistry *tools,
-                                                               const QList<int> &changeTurns)
+                                                               const QList<int> &changeTurns,
+                                                               const QString &projectRoot)
 {
     QList<TranscriptModel::Item> items;
     int turn = 0;
@@ -476,8 +473,8 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
             } else if (type == QLatin1String("thinking")) {
                 items.append({QStringLiteral("thinking"), b.value("thinking").toString()});
             } else if (type == QLatin1String("skyrix_tool")) {
-                TranscriptModel::Item t =
-                    cliToolItem(b.value("name").toString(), b.value("input").toObject(), tools);
+                TranscriptModel::Item t = cliToolItem(
+                    b.value("name").toString(), b.value("input").toObject(), tools, projectRoot);
                 t.failed = b.value("is_error").toBool();
                 if (t.failed) // otherwise the lines an edit changed (cliToolItem)
                     t.meta = tr("error");
@@ -515,13 +512,14 @@ QString SessionManager::shellCommandOf(const QString &tool, const QJsonObject &i
 }
 
 TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJsonObject &input,
-                                                  const ToolRegistry *tools)
+                                                  const ToolRegistry *tools,
+                                                  const QString &projectRoot)
 {
     TranscriptModel::Item t{QStringLiteral("tool")};
     t.command = shellCommandOf(name, input);
     t.tool = name;
-    t.title = cliToolTarget(name, input); // the action itself is the row's label
-    t.meta = cliEditMeta(name, input);    // "+3 −1" for an edit
+    t.title = cliToolTarget(name, input, projectRoot); // the action itself is the row's label
+    t.meta = cliEditMeta(name, input);                 // "+3 −1" for an edit
     // A Skyrix tool the CLI called over the bridge (mcp__skyrix__<name>): shown as Skyrix
     // shows its own, with its title and icon ("Read the page"), never as an empty row.
     if (tools && name.startsWith(QLatin1String("mcp__skyrix__")))
@@ -569,22 +567,21 @@ std::optional<ProjectRecord> SessionManager::project(const QString &id) const
     return std::nullopt;
 }
 
-bool SessionManager::waitingFor(const QString &sessionId) const
+QSet<QString> SessionManager::waitingSessions() const
 {
-    const auto it = m_runs.constFind(sessionId);
-    return it != m_runs.constEnd() &&
-           (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan);
+    QSet<QString> waiting;
+    for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
+        if (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan) {
+            waiting.insert(it.key());
+            if (const auto a = m_agentRuns.constFind(it.key()); a != m_agentRuns.constEnd())
+                waiting.insert(a->parentId); // its subagent waits for the user
+        }
+    return waiting;
 }
 
 void SessionManager::rebuildProjects()
 {
-    m_waiting.clear();
-    for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
-        if (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan) {
-            m_waiting.insert(it.key());
-            if (const auto a = m_agentRuns.constFind(it.key()); a != m_agentRuns.constEnd())
-                m_waiting.insert(a->parentId); // its subagent waits for the user
-        }
+    m_waiting = waitingSessions();
     if (!m_runs.isEmpty() && !m_waitingCheck.isActive())
         m_waitingCheck.start();
     const QDateTime now = QDateTime::currentDateTime();
@@ -601,7 +598,7 @@ void SessionManager::rebuildProjects()
                                         {"agent", s.model},
                                         {"time", relativeTime(s.updatedAt, now)},
                                         {"running", m_runs.contains(s.id)},
-                                        {"waiting", waitingFor(s.id)}});
+                                        {"waiting", m_waiting.contains(s.id)}});
         }
         out.append(QVariantMap{{"id", p.id},
                                {"name", p.name},
@@ -794,7 +791,7 @@ TranscriptModel *SessionManager::transcriptFor(const QString &sessionId)
         return t;
     auto *t = new TranscriptModel(this); // parented: QML must not take ownership
     t->reset(itemsFromMessages(m_store.messages(sessionId), m_tools.get(),
-                               m_checkpoints.turnsWithChanges(sessionId)));
+                               m_checkpoints.turnsWithChanges(sessionId), rootOf(sessionId)));
     m_transcripts.insert(sessionId, t);
     return t;
 }
@@ -922,6 +919,18 @@ void SessionManager::ensureModel()
 }
 
 // --- Agent loop --------------------------------------------------------------
+
+QString SessionManager::todoPrompt(bool cliTools)
+{
+    return QStringLiteral(
+               "The user follows your work in the to-do list shown beside the chat. Whenever you "
+               "start working on a request (changing code, investigating, building, testing), "
+               "first write the steps with %1, keep exactly one step in progress and check each "
+               "one off as soon as it is done, adding steps you discover on the way. Skip it only "
+               "for a plain answer or a one-line change.")
+        .arg(cliTools ? QStringLiteral("your to-do tool (TodoWrite, or your plan tool)")
+                      : QStringLiteral("the todo tool"));
+}
 
 QString SessionManager::systemPrompt(const ProjectRecord &p, const QString &mode) const
 {
@@ -1519,6 +1528,14 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
             req.appendSystem +=
                 (req.appendSystem.isEmpty() ? QString() : QStringLiteral("\n\n")) + who;
     }
+    // The user follows the work in the to-do list beside the chat: every agent keeps one.
+    if (!side && !session->isAgent()) {
+        const QString todos = todoPrompt(cliTools);
+        req.system += QStringLiteral("\n\n") + todos;
+        if (cliTools)
+            req.appendSystem +=
+                (req.appendSystem.isEmpty() ? QString() : QStringLiteral("\n\n")) + todos;
+    }
     // An official CLI gets the user's rules, Skyrix's hooks and MCP servers, and Skyrix's own
     // tools over the MCP bridge (side chat messages, browser, subagents).
     if (cliTools) {
@@ -1649,7 +1666,8 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         // A CLI model source runs the tool itself: show the call (partial stream and
         // the final message both announce it).
         if (run.cliTools && !e.toolId.isEmpty() && !run.cliToolRows.contains(e.toolId)) {
-            TranscriptModel::Item item = cliToolItem(e.toolName, e.input, m_tools.get());
+            TranscriptModel::Item item =
+                cliToolItem(e.toolName, e.input, m_tools.get(), run.ctx.projectRoot);
             item.streaming = true;
             run.cliToolRows.insert(e.toolId, t->append(item));
             run.status = toolLabel(e.toolName).live;
@@ -2215,7 +2233,7 @@ QVariantMap SessionManager::permissionRequest() const
             !isInsideProject(it->ctx, QDir(it->ctx.projectRoot).absoluteFilePath(path));
         return {{"id", a.id},
                 {"tool", a.tool},
-                {"title", cliToolItem(a.tool, a.input, m_tools.get()).title},
+                {"title", cliToolItem(a.tool, a.input, m_tools.get(), it->ctx.projectRoot).title},
                 {"preview", preview.left(4000)},
                 {"kind", QString::fromLatin1(kind)},
                 {"outside", outside}};
@@ -2572,7 +2590,7 @@ QVariantMap SessionManager::rewind(int seq)
     forgetTodos(id);
     if (TranscriptModel *t = m_transcripts.value(id))
         t->reset(itemsFromMessages(m_store.messages(id), m_tools.get(),
-                                   m_checkpoints.turnsWithChanges(id)));
+                                   m_checkpoints.turnsWithChanges(id), rootOf(id)));
     touch(id);
     ++m_changesRevision;
     emit changesRevisionChanged();

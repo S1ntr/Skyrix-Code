@@ -23,6 +23,8 @@ QtObject {
     signal toastRequested(string text, string kind)
     // Adds text to the composer that is on screen (an element picked in the browser).
     signal composerInsertRequested(string text)
+    // Shows a picture (an attachment) over the whole window.
+    signal imageRequested(url source, string name)
     // Runs a command in the side panel's terminal (shown first), e.g. one the agent ran.
     // Kept until the terminal panel takes it: the panel may only be created by showing it.
     signal terminalRunRequested()

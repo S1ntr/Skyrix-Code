@@ -261,10 +261,13 @@ public:
     // "changes" item (title = turn seq) after their last message.
     static QList<TranscriptModel::Item> itemsFromMessages(const QList<MessageRecord> &messages,
                                                           const ToolRegistry *tools = nullptr,
-                                                          const QList<int> &changeTurns = {});
+                                                          const QList<int> &changeTurns = {},
+                                                          const QString &projectRoot = {});
     // Row for a tool call a CLI model source ran itself (Claude Code's Read, Bash, …).
+    // Paths inside `projectRoot` show relative to it.
     static TranscriptModel::Item cliToolItem(const QString &name, const QJsonObject &input,
-                                             const ToolRegistry *tools = nullptr);
+                                             const ToolRegistry *tools = nullptr,
+                                             const QString &projectRoot = {});
     // The command of a shell call (native `shell`, Claude Code's Bash), empty for others.
     static QString shellCommandOf(const QString &tool, const QJsonObject &input);
     ToolRegistry *tools() const { return m_tools.get(); }
@@ -283,6 +286,8 @@ public:
     void setNickname(const QString &name);
     // The line every agent gets about the user's name ("" without one).
     static QString nicknamePrompt(const QString &name);
+    // Asks the agent to keep its to-do list (the native todo tool, or a CLI's own).
+    static QString todoPrompt(bool cliTools);
     // The mode a run gets: "full" only while the user allows it, Auto-edit otherwise.
     QString effectiveMode(const QString &mode) const;
 
@@ -407,7 +412,9 @@ private:
     void setCurrent(const QString &projectId, const QString &sessionId);
     void persistRunSettings();
     void rebuildProjects();
-    bool waitingFor(const QString &sessionId) const;
+    // Sessions waiting for the user (approval, answer, plan), with the parents of waiting
+    // subagents.
+    QSet<QString> waitingSessions() const;
     QString sideIdOf(const QString &sessionId) const; // "" when it has none
     void noteSide(const QString &sessionId); // sideChanged when it is the current side chat
     QString sidePrompt(const QString &parentId) const;
