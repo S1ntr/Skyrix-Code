@@ -139,7 +139,7 @@ QVariantMap groupMap(const UsageGroup &g, qint64 grandTotal, const QVariantMap &
             {"share", grandTotal > 0 ? double(t) / double(grandTotal) : 0.0}};
 }
 
-// Same initials as the sidebar's project tiles (Workspace.monogram): "skyrix-code" → "SC".
+// A project's initials for its statistics tile: "skyrix-code" → "SC".
 QString projectMonogram(const QString &name)
 {
     static const QRegularExpression sep(QStringLiteral("[\\s\\-_]+"));

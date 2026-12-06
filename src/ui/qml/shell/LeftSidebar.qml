@@ -362,7 +362,7 @@ Rectangle {
         Flow {
             width: parent.width
             spacing: Theme.spaceSm
-            // "" = the default graphite tile.
+            // "" = the default, a neutral folder.
             Repeater {
                 model: [""].concat(Workspace.projectColors)
                 delegate: T.AbstractButton {
@@ -380,13 +380,12 @@ Rectangle {
                         border.color: swatch.selected ? Theme.focusRing : Theme.borderStrong
                         scale: swatch.hovered ? 1.08 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.motionFast; easing.type: Easing.OutCubic } }
-                        SxLabel {
+                        SxIcon {
                             anchors.centerIn: parent
                             visible: swatch.modelData.length === 0
-                            text: Workspace.monogram(Workspace.projectLabel(projectLook.project))
-                            font.pixelSize: Theme.fontSizeXs
-                            font.weight: Theme.fontWeightSemibold
-                            secondary: true
+                            name: "folder"
+                            size: Theme.sizeIconSm
+                            color: Theme.textSecondary
                         }
                     }
                 }
@@ -396,22 +395,18 @@ Rectangle {
             width: parent.width
             spacing: Theme.spaceSm
             // Preview of the colour being picked (not saved yet).
+            // The folder as the sidebar will show it.
             Rectangle {
                 width: 28; height: 28; radius: 8
-                color: projectLook.color.length > 0 ? projectLook.color : Theme.bgActive
-                border.width: projectLook.color.length > 0 ? 0 : 1
+                color: Theme.bgActive
+                border.width: 1
                 border.color: Theme.border
-                Behavior on color { ColorAnimation { duration: Theme.motionNormal } }
-                SxLabel {
+                SxIcon {
                     anchors.centerIn: parent
-                    text: Workspace.monogram(nameField.text.length > 0 ? nameField.text : projectLook.project)
-                    font.pixelSize: Theme.fontSizeXs
-                    font.weight: Theme.fontWeightSemibold
-                    color: {
-                        if (projectLook.color.length === 0) return Theme.textSecondary
-                        const c = Qt.color(projectLook.color)
-                        return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.6 ? "#111111" : "#FFFFFF"
-                    }
+                    name: "folder"
+                    size: Theme.sizeIconMd
+                    color: projectLook.color.length > 0 ? projectLook.color : Theme.textSecondary
+                    Behavior on color { ColorAnimation { duration: Theme.motionNormal } }
                 }
             }
             SxTextField {

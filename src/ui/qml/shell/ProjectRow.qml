@@ -17,24 +17,32 @@ T.ItemDelegate {
     hoverEnabled: true
 
     contentItem: Item {
-        SxIcon {
-            id: chevron
-            anchors.verticalCenter: parent.verticalCenter
-            name: root.project.expanded ? "chevron-down" : "chevron-right"
-            size: 12
-            color: Theme.textMuted
-        }
-        SxMonogram {
+        // The project's folder; under the pointer the chevron that folds its sessions.
+        Item {
             id: mono
-            anchors.left: chevron.right
-            anchors.leftMargin: Theme.spaceXs + 1
+            width: Theme.sizeIconMd
+            height: Theme.sizeIconMd
             anchors.verticalCenter: parent.verticalCenter
-            name: root.project.name
-            active: root.current
+            SxProjectIcon {
+                anchors.centerIn: parent
+                project: root.project.name
+                open: root.project.expanded
+                active: root.current
+                opacity: root.hovered ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
+            }
+            SxIcon {
+                anchors.centerIn: parent
+                name: root.project.expanded ? "chevron-down" : "chevron-right"
+                size: Theme.sizeIconSm
+                color: Theme.textSecondary
+                opacity: root.hovered ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
+            }
         }
         SxLabel {
             anchors.left: mono.right
-            anchors.leftMargin: Theme.spaceSm
+            anchors.leftMargin: Theme.spaceSm + Theme.spaceXxs // lines up with the session titles
             anchors.right: tail.left
             anchors.rightMargin: Theme.spaceXs
             anchors.verticalCenter: parent.verticalCenter

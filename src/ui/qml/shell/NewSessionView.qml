@@ -145,7 +145,7 @@ Item {
                                     onClicked: { Workspace.newSession(modelData.id); picker.close() }
                                     contentItem: RowLayout {
                                         spacing: Theme.spaceSm + 2
-                                        SxMonogram { name: prow.modelData.name; size: 22 }
+                                        SxProjectIcon { project: prow.modelData.name; active: Workspace.currentProjectId === prow.modelData.id }
                                         ColumnLayout {
                                             spacing: 0
                                             Layout.fillWidth: true

@@ -35,7 +35,7 @@ Rectangle {
                 tooltip: qsTr("Show sidebar")
                 onClicked: root.toggleLeft()
             }
-            SxMonogram { visible: root.project !== null; name: root.project ? root.project.name : ""; size: 18 }
+            SxProjectIcon { visible: root.project !== null; project: root.project ? root.project.name : ""; size: Theme.sizeIconSm }
             SxLabel {
                 visible: root.project !== null
                 text: root.project ? Workspace.projectLabel(root.project.name) : ""

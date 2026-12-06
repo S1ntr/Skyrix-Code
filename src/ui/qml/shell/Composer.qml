@@ -467,7 +467,7 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
             interactive: contentHeight > height
-            T.ScrollBar.vertical: SxScrollBar {}
+            T.ScrollBar.vertical: SxScrollBar { autoScroll: false } // the wheel button pastes on Linux
 
             // Keeps the cursor in view while typing or moving through long text.
             function ensureVisible(r) {

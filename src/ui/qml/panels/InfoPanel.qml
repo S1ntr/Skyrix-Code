@@ -104,21 +104,27 @@ Item {
             spacing: Theme.spaceSm
 
             // --- Project: folder and branch ---------------------------------------------
+            // Each row has its icon in one column (x = spaceXs) and its text in the next.
             RowLayout {
                 visible: root.hasProject
                 Layout.fillWidth: true
                 spacing: Theme.spaceSm
-                SxMonogram {
-                    name: root.info.name || ""
-                    size: Theme.sizeControlMd
+                SxProjectIcon {
+                    Layout.leftMargin: Theme.spaceXs
+                    Layout.alignment: Qt.AlignTop
+                    // Centred on the name's line.
+                    Layout.topMargin: Math.max(0, Math.round((projectName.implicitHeight - height) / 2))
+                    project: root.info.name || ""
+                    size: Theme.sizeIconSm
                     active: true
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 0
                     SxLabel {
+                        id: projectName
                         Layout.fillWidth: true
-                        text: root.info.name || ""
+                        text: Workspace.projectLabel(root.info.name || "")
                         font.weight: Theme.fontWeightMedium
                         elide: Text.ElideRight
                     }
@@ -138,8 +144,8 @@ Item {
                 visible: root.hasProject
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.spaceXs
-                spacing: Theme.spaceXs + Theme.spaceXxs
-                SxIcon { name: "git-branch"; size: Theme.sizeIconSm; color: Theme.textMuted }
+                spacing: Theme.spaceSm
+                SxIcon { Layout.leftMargin: Theme.spaceXs; name: "git-branch"; size: Theme.sizeIconSm; color: Theme.textMuted }
                 SxLabel {
                     text: root.info.isRepo === false ? qsTr("Not a git repository")
                         : root.info.isRepo ? (root.info.branch || qsTr("detached HEAD")) : "…"

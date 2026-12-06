@@ -57,7 +57,7 @@ QtObject {
         for (const p of projects) for (const s of p.sessions) if (s.id === id) return p
         return null
     }
-    // Per project (by folder name): the user's own name and tile colour ("" = defaults).
+    // Per project (by folder name): the user's own name and folder colour ("" = defaults).
     readonly property var projectColors: ["#3B82F6", "#6366F1", "#8B5CF6", "#EC4899", "#EF4444",
                                           "#F97316", "#F59E0B", "#22C55E", "#14B8A6"]
     property var projectLooks: {
@@ -74,12 +74,6 @@ QtObject {
         LayoutState.setGlobalValue("projectLooks", JSON.stringify(looks))
     }
 
-    function monogram(name) {
-        const words = name.split(/[\s\-_]+/).filter(w => w.length > 0)
-        if (words.length === 0) return "?"
-        if (words.length === 1) return words[0].substring(0, 2).toUpperCase()
-        return (words[0][0] + words[1][0]).toUpperCase()
-    }
     function setExpanded(id, expanded) { Sessions.setExpanded(id, expanded) }
     function newSession(projectId) { Sessions.newSession(projectId) }
     function openSession(sessionId) { Sessions.openSession(sessionId) }

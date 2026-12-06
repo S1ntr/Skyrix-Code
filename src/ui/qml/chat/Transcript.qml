@@ -38,6 +38,14 @@ Flickable {
     onMovementEnded: pinned = atYEnd
     onFlickEnded: pinned = atYEnd
     onModelChanged: { pinned = true; Qt.callLater(scrollToEnd) }
+    // Autoscroll with the wheel button (no scroll bar here to bring it); it lets go of the end
+    // while it runs and sticks again if it stops there.
+    readonly property SxAutoScroll autoScroller: SxAutoScroll {
+        parent: root
+        flickable: root
+        onStarted: root.pinned = false
+        onFinished: root.pinned = root.atYEnd
+    }
 
     Column {
         id: msgs

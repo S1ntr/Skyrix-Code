@@ -31,9 +31,9 @@ T.ItemDelegate {
         if (now - lastClick < Qt.styleHints.mouseDoubleClickInterval && !editing) startRename()
         lastClick = now
     }
-    // x of the project's monogram centre, where the thread line runs (ProjectRow: padding,
-    // chevron, gap, half the monogram).
-    property real threadX: Theme.spaceXs + 2 + 12 + Theme.spaceXs + 1 + 10
+    // x of the project's folder icon centre, where the thread line runs (ProjectRow: padding,
+    // half the icon).
+    property real threadX: Theme.spaceXs + 2 + Theme.sizeIconMd / 2
     // The tinted row starts after the thread's tick; the title lines up with the project name.
     readonly property real rowX: threadX + Theme.spaceSm + Theme.spaceXxs
 

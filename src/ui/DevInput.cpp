@@ -101,6 +101,8 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
             click(a, Qt::LeftButton);
         } else if (verb == QLatin1String("rclick")) {
             click(a, Qt::RightButton);
+        } else if (verb == QLatin1String("mclick")) { // the wheel button
+            click(a, Qt::MiddleButton);
         } else if (verb == QLatin1String("dclick")) {
             click(a, Qt::LeftButton);
             add([=] {
