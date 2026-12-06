@@ -251,8 +251,12 @@ Rectangle {
                         readonly property bool folded: root.query.length === 0 && !root.showAll[modelData.id]
                                                        && modelData.sessions.length > root.recentLimit + 1
                         readonly property var shownSessions: folded ? modelData.sessions.slice(0, root.recentLimit) : modelData.sessions
+                        // Collapsed: only the sessions where something is happening stay in view.
+                        readonly property var activeSessions: Prefs.sidebarActiveSessions
+                            ? modelData.sessions.filter(s => s.running || s.waiting === true) : []
+                        readonly property var listed: modelData.expanded ? shownSessions : activeSessions
                         Repeater {
-                            model: projectBlock.modelData.expanded ? projectBlock.shownSessions : []
+                            model: projectBlock.listed
                             delegate: SessionRow {
                                 id: sessionRow
                                 required property var modelData
@@ -264,7 +268,8 @@ Rectangle {
                                 running: modelData.running
                                 waiting: modelData.waiting === true
                                 active: Workspace.currentSessionId === modelData.id
-                                last: index === projectBlock.shownSessions.length - 1 && !projectBlock.folded
+                                last: index === projectBlock.listed.length - 1
+                                      && !(projectBlock.modelData.expanded && projectBlock.folded)
                                 onMenuRequested: (anchor) => sessionMenu.popup(anchor, 0, anchor.height + Theme.spaceXxs)
                                 onClicked: Workspace.openSession(modelData.id)
                                 onRenamed: (title) => Sessions.renameSession(modelData.id, title)

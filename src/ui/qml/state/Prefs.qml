@@ -61,6 +61,14 @@ QtObject {
     function setDensity(v) { density = v; LayoutState.setGlobalValue("ui.density", String(v)); applyAppearance() }
     function setReduceMotion(on) { reduceMotion = on; LayoutState.setGlobalValue("ui.reduceMotion", on ? "true" : "false"); applyAppearance() }
 
+    // Sidebar: a collapsed project still lists its sessions where something is happening
+    // (the agent works, or waits for the user). On unless the user turned it off.
+    property bool sidebarActiveSessions: LayoutState.globalValue("sidebar.activeSessions", "true") !== "false"
+    function setSidebarActiveSessions(on) {
+        sidebarActiveSessions = on
+        LayoutState.setGlobalValue("sidebar.activeSessions", on ? "true" : "false")
+    }
+
     // Terminal text size in pixels (Settings → Appearance).
     readonly property int terminalFontDefault: Theme.fontSizeMd
     property int terminalFontSize: Number(LayoutState.globalValue("terminal.fontSize", terminalFontDefault)) || terminalFontDefault

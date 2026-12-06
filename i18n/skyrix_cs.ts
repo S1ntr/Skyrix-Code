@@ -4119,6 +4119,14 @@
         <source>Plugins</source>
         <translation>Pluginy</translation>
     </message>
+    <message>
+        <source>Show active sessions of collapsed projects</source>
+        <translation>U sbalených projektů ukazovat aktivní relace</translation>
+    </message>
+    <message>
+        <source>A collapsed project in the sidebar still lists the sessions where an agent is working or waiting for you.</source>
+        <translation>Sbalený projekt v postranním panelu dál ukazuje relace, ve kterých agent pracuje nebo čeká na vás.</translation>
+    </message>
 </context>
 <context>
     <name>ShortcutsPage</name>
@@ -7379,6 +7387,30 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>download</source>
         <translation>stáhnout</translation>
+    </message>
+    <message>
+        <source>Show active sessions of collapsed projects</source>
+        <translation>U sbalených projektů ukazovat aktivní relace</translation>
+    </message>
+    <message>
+        <source>sidebar</source>
+        <translation>postranní panel</translation>
+    </message>
+    <message>
+        <source>collapsed</source>
+        <translation>sbalený</translation>
+    </message>
+    <message>
+        <source>running</source>
+        <translation type="unfinished">běží</translation>
+    </message>
+    <message>
+        <source>sessions</source>
+        <translation>relace</translation>
+    </message>
+    <message>
+        <source>projects</source>
+        <translation>projekty</translation>
     </message>
 </context>
 <context>

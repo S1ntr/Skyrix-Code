@@ -484,6 +484,21 @@ T.Dialog {
                             onToggled: Prefs.setReduceMotion(checked)
                         }
                     }
+                    RowLayout {
+                        objectName: "settings:sidebar-active"
+                        width: parent.width
+                        spacing: Theme.spaceMd
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            SxLabel { text: qsTr("Show active sessions of collapsed projects"); font.weight: Theme.fontWeightMedium }
+                            SxLabel { width: parent.width; text: qsTr("A collapsed project in the sidebar still lists the sessions where an agent is working or waiting for you."); secondary: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                        }
+                        SxSwitch {
+                            checked: Prefs.sidebarActiveSessions
+                            onToggled: Prefs.setSidebarActiveSessions(checked)
+                        }
+                    }
                 }
 
                 // The user: the name the agents use, and the introduction again.

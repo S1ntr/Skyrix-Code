@@ -184,6 +184,8 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
                {tr("compact"), tr("comfortable"), tr("spacing"), tr("padding")});
     e << entry("appearance", "reduce-motion", tr("Reduce motion"),
                {tr("animations"), tr("motion"), tr("accessibility")});
+    e << entry("appearance", "sidebar-active", tr("Show active sessions of collapsed projects"),
+               {tr("sidebar"), tr("collapsed"), tr("running"), tr("sessions"), tr("projects")});
     e << entry("appearance", "language", tr("Language"),
                {tr("language"), tr("English"), tr("Czech"), tr("translation"), tr("locale")});
     e << entry("appearance", "hide-emails", tr("Hide email addresses"),
