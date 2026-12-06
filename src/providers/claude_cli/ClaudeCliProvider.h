@@ -184,6 +184,11 @@ public:
     // history is still exactly what that session saw (no rewind, no turn of
     // another model in between).
     static QString historyKey(const QJsonArray &messages, qsizetype count);
+    // Copies the CLI conversation `cliSession` from one account's config folder to another's
+    // (its .jsonl and the folder beside it), so the new account resumes it with everything
+    // it holds: tool calls, results, the whole context. False when it is not there.
+    static bool carrySession(const QString &fromConfigDir, const QString &toConfigDir,
+                             const QString &cliSession);
     // Dev (--demo-usage): list the plan's models but never run a turn.
     void setTurnsDisabled(bool off) { m_turnsDisabled = off; }
     // Ask mode answers prompts through the user (MCP bridge); off = refuse and report.

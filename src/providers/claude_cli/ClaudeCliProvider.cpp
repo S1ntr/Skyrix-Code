@@ -7,6 +7,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -594,6 +595,52 @@ QString Provider::historyKey(const QJsonArray &messages, qsizetype count)
             .toHex());
 }
 
+bool Provider::carrySession(const QString &fromConfigDir, const QString &toConfigDir,
+                            const QString &cliSession)
+{
+    if (fromConfigDir.isEmpty() || toConfigDir.isEmpty() || cliSession.isEmpty() ||
+        QDir::cleanPath(fromConfigDir) == QDir::cleanPath(toConfigDir))
+        return false;
+    // <config>/projects/<the project folder, as Claude Code names it>/<session>.jsonl, and
+    // beside it a folder of the same name (subagents, large tool results). Found by the
+    // session id, so the folder name never has to be worked out.
+    const QString file = cliSession + QStringLiteral(".jsonl");
+    const QDir from(fromConfigDir + QStringLiteral("/projects"));
+    for (const QString &project : from.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QString source = from.filePath(project + QLatin1Char('/') + file);
+        if (!QFile::exists(source))
+            continue;
+        const QString dir = toConfigDir + QStringLiteral("/projects/") + project;
+        if (!QDir().mkpath(dir))
+            return false;
+        const QString target = dir + QLatin1Char('/') + file;
+        // The newer copy wins: the other account may have gone on with it since.
+        QFile::remove(target);
+        if (!QFile::copy(source, target))
+            return false;
+        const std::function<void(const QString &, const QString &)> copyTree =
+            [&copyTree](const QString &src, const QString &dst) {
+                QDir().mkpath(dst);
+                const QDir d(src);
+                for (const QFileInfo &f :
+                     d.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot)) {
+                    const QString to = dst + QLatin1Char('/') + f.fileName();
+                    if (f.isDir()) {
+                        copyTree(f.filePath(), to);
+                    } else {
+                        QFile::remove(to);
+                        QFile::copy(f.filePath(), to);
+                    }
+                }
+            };
+        const QString side = from.filePath(project + QLatin1Char('/') + cliSession);
+        if (QFileInfo(side).isDir())
+            copyTree(side, dir + QLatin1Char('/') + cliSession);
+        return true;
+    }
+    return false;
+}
+
 ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
 {
     AccountRef acc = m_account ? m_account() : AccountRef();
@@ -602,38 +649,71 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     // A CLI conversation belongs to one account (its config folder holds the session).
     // Stored as "<cli session id> <history key>".
     const QString key = QStringLiteral("claude:%1:%2").arg(acc.id, request.sessionKey);
-    const QStringList stored =
-        (m_getSession ? m_getSession(key) : QString()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    // The session's latest CLI conversation whichever account had it: after switching
+    // accounts it is carried over instead of starting again from a plain-text summary.
+    const QString lastKey = QStringLiteral("claude:last:%1").arg(request.sessionKey);
+    const QString configDir = acc.env.value(QStringLiteral("CLAUDE_CONFIG_DIR"));
     const qsizetype before = request.messages.size() - 1; // everything but the new message
+    // Whether a CLI conversation that saw `history` (whole, or up to a stopped turn) is
+    // still where Skyrix's history stands.
     // A turn that was stopped or failed after it began is in the CLI's session, and Skyrix
     // keeps what it showed of it as the message before the new one: resume past it.
-    const bool afterPartial = stored.size() == 3 && stored[2] == QLatin1String("partial") &&
-                              before >= 2 &&
-                              request.messages[before - 1].toObject().value("role").toString() ==
-                                  QLatin1String("assistant") &&
-                              stored[1] == historyKey(request.messages, before - 1);
-    const bool resume = afterPartial || (stored.size() == 2 && before > 0 &&
-                                         stored[1] == historyKey(request.messages, before));
-    const QString cliSession =
-        resume ? stored[0] : QUuid::createUuid().toString(QUuid::WithoutBraces);
+    auto continues = [&](const QString &history, bool partial) {
+        if (partial)
+            return before >= 2 &&
+                   request.messages[before - 1].toObject().value("role").toString() ==
+                       QLatin1String("assistant") &&
+                   history == historyKey(request.messages, before - 1);
+        return before > 0 && history == historyKey(request.messages, before);
+    };
+    const QStringList stored =
+        (m_getSession ? m_getSession(key) : QString()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    bool resume = (stored.size() == 3 && stored[2] == QLatin1String("partial") &&
+                   continues(stored[1], true)) ||
+                  (stored.size() == 2 && continues(stored[1], false));
+    QString cliSession = resume ? stored[0] : QString();
+    if (!resume && m_getSession) {
+        const QJsonObject last = QJsonDocument::fromJson(m_getSession(lastKey).toUtf8()).object();
+        const QString id = last.value("session").toString();
+        if (last.value("account").toString() != acc.id && !id.isEmpty() &&
+            continues(last.value("history").toString(), last.value("partial").toBool()) &&
+            carrySession(last.value("dir").toString(), configDir, id)) {
+            resume = true;
+            cliSession = id;
+        }
+    }
+    if (!resume)
+        cliSession = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
     auto setSession = m_setSession;
     const QJsonArray messages = request.messages;
-    auto onOutcome = [setSession, key, messages, cliSession, resume](const Outcome &o) {
+    const QString accountId = acc.id;
+    auto onOutcome = [setSession, key, lastKey, accountId, configDir, messages, cliSession,
+                      resume](const Outcome &o) {
         if (!setSession)
             return;
+        auto remember = [&](const QString &id, const QString &history, bool partial) {
+            setSession(key, id + QLatin1Char(' ') + history +
+                                (partial ? QStringLiteral(" partial") : QString()));
+            setSession(lastKey, QString::fromUtf8(QJsonDocument(QJsonObject{{"account", accountId},
+                                                                            {"dir", configDir},
+                                                                            {"session", id},
+                                                                            {"history", history},
+                                                                            {"partial", partial}})
+                                                      .toJson(QJsonDocument::Compact)));
+        };
+        const QString id = o.cliSession.isEmpty() ? cliSession : o.cliSession;
         if (o.ok) {
             QJsonArray after = messages;
             after.append(QJsonObject{{"role", "assistant"}, {"content", o.content}});
-            const QString id = o.cliSession.isEmpty() ? cliSession : o.cliSession;
-            setSession(key, id + QLatin1Char(' ') + historyKey(after, after.size()));
+            remember(id, historyKey(after, after.size()), false);
         } else if (o.sawOutput) {
             // Stopped or failed midway: the CLI saved what it got to.
-            const QString id = o.cliSession.isEmpty() ? cliSession : o.cliSession;
-            setSession(key, id + QLatin1Char(' ') + historyKey(messages, messages.size()) +
-                                QStringLiteral(" partial"));
+            remember(id, historyKey(messages, messages.size()), true);
         } else if (resume && !o.cancelled) {
-            setSession(key, QString()); // the CLI could not resume it: start over next time
+            // The CLI could not resume it: start over next time.
+            setSession(key, QString());
+            setSession(lastKey, QString());
         }
     };
     // Ask and Auto-edit: what Claude Code would prompt for comes to the user (falls back
@@ -751,8 +831,20 @@ bool Provider::probeContext(const QString &sessionKey, const QString &model,
         return false;
     // The CLI conversation of this session (see stream()); none yet = nothing to count.
     const QString key = QStringLiteral("claude:%1:%2").arg(acc.id, sessionKey);
-    const QStringList stored =
+    QStringList stored =
         (m_getSession ? m_getSession(key) : QString()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (stored.isEmpty() && m_getSession) {
+        // Just switched accounts: the conversation the next turn carries over.
+        const QJsonObject last =
+            QJsonDocument::fromJson(
+                m_getSession(QStringLiteral("claude:last:%1").arg(sessionKey)).toUtf8())
+                .object();
+        const QString id = last.value("session").toString();
+        if (last.value("account").toString() != acc.id &&
+            carrySession(last.value("dir").toString(),
+                         acc.env.value(QStringLiteral("CLAUDE_CONFIG_DIR")), id))
+            stored = QStringList{id};
+    }
     if (stored.isEmpty())
         return false;
     // As a turn sees it (model, plugins, the user's MCP servers, the folder's memory

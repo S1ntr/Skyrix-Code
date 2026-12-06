@@ -374,6 +374,11 @@ private slots:
                  QDir::cleanPath(m_dir.filePath("acc-1")));
         // The CLI's own session id is kept per account and Skyrix session.
         QVERIFY(sessions.value("claude:acc-1:s1").startsWith("cli-1 "));
+        // And for the session whichever account ran it, to carry over after a switch.
+        const QJsonObject last =
+            QJsonDocument::fromJson(sessions.value("claude:last:s1").toUtf8()).object();
+        QCOMPARE(last["account"].toString(), QString("acc-1"));
+        QCOMPARE(last["session"].toString(), QString("cli-1"));
         QCOMPARE(reported.accountId, QString("acc-1"));
         QCOMPARE(reported.fiveHour, 0.42);
 
@@ -471,6 +476,69 @@ private slots:
         QVERIFY(readFile("args.txt").contains("--resume cli-7"));
         QCOMPARE(readFile("stdin.txt"), QString("urgent"));
         delete s;
+    }
+
+    // Switching the Claude account in a session carries the CLI conversation to the new
+    // account's folder and resumes it there: the whole context stays, not a text summary.
+    void accountSwitchCarriesTheConversation()
+    {
+        const QString from = m_dir.filePath("carry-a"), to = m_dir.filePath("carry-b");
+        const QString project = QStringLiteral("/projects/C--work-app/");
+        QVERIFY(QDir().mkpath(from + project + "cli-9/subagents"));
+        auto write = [](const QString &path, const QByteArray &data) {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        write(from + project + "cli-9.jsonl", "{\"type\":\"user\"}\n");
+        write(from + project + "cli-9/subagents/agent-1.jsonl", "{}\n");
+        QVERIFY(!Provider::carrySession(from, to, "missing"));
+        QVERIFY(!Provider::carrySession(from, from, "cli-9"));
+
+        AccountRef acc;
+        acc.id = "acc-b";
+        acc.executable = fakeCli(QByteArray());
+        acc.signedIn = true;
+        acc.env = QProcessEnvironment::systemEnvironment();
+        acc.env.insert("CLAUDE_CONFIG_DIR", to);
+        QHash<QString, QString> sessions;
+        Provider p;
+        p.setAccountSource([acc] { return acc; });
+        p.setSessionMap([&](const QString &k) { return sessions.value(k); },
+                        [&](const QString &k, const QString &v) { sessions.insert(k, v); });
+        ChatRequest r;
+        r.model = "sub:claude:opus";
+        r.sessionKey = "s9";
+        r.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "a"}},
+                                QJsonObject{{"role", "assistant"}, {"content", "b"}},
+                                QJsonObject{{"role", "user"}, {"content", "go on"}}};
+        const auto last = [&](const QString &history) {
+            return QString::fromUtf8(QJsonDocument(QJsonObject{{"account", "acc-a"},
+                                                               {"dir", from},
+                                                               {"session", "cli-9"},
+                                                               {"history", history},
+                                                               {"partial", false}})
+                                         .toJson(QJsonDocument::Compact));
+        };
+        // History changed since (a rewind): nothing is carried, a fresh session starts.
+        sessions.insert("claude:last:s9", last(Provider::historyKey(r.messages, 1)));
+        auto run = [&] {
+            ProviderStream *st = p.stream(r, this);
+            QSignalSpy done(st, &ProviderStream::finished);
+            const bool ok = done.wait(15000);
+            delete st;
+            return ok;
+        };
+        QVERIFY(run());
+        QVERIFY(readFile("args.txt").contains("--session-id"));
+        QVERIFY(!QFile::exists(to + project + "cli-9.jsonl"));
+
+        sessions.insert("claude:last:s9", last(Provider::historyKey(r.messages, 2)));
+        QVERIFY(run());
+        QVERIFY(readFile("args.txt").contains("--resume cli-9"));
+        QCOMPARE(readFile("stdin.txt"), QString("go on"));
+        QVERIFY(QFile::exists(to + project + "cli-9.jsonl"));
+        QVERIFY(QFile::exists(to + project + "cli-9/subagents/agent-1.jsonl"));
     }
 
     void bridgeSpeaksMcpAndWaitsForTheUser()
