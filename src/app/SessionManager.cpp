@@ -530,10 +530,12 @@ TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJs
             t.icon = own->icon();
             return t;
         }
-    const QString n = name.toLower();
-    if (n == QLatin1String("read"))
+    // Claude Code says WebSearch, Codex and ACP agents web_search: one name for both.
+    const QString n = name.toLower().remove(QLatin1Char('_'));
+    if (n == QLatin1String("read") || n == QLatin1String("readfile"))
         t.icon = QStringLiteral("eye");
-    else if (n == QLatin1String("write") || n.contains(QLatin1String("edit")))
+    else if (n == QLatin1String("write") || n.contains(QLatin1String("edit")) ||
+             n == QLatin1String("applypatch"))
         t.icon = QStringLiteral("file-diff");
     else if (n == QLatin1String("glob") || n == QLatin1String("grep") ||
              n == QLatin1String("websearch"))
@@ -552,7 +554,7 @@ TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJs
         t.icon = QStringLiteral("bot");
     else if (n == QLatin1String("exitplanmode"))
         t.icon = QStringLiteral("plan");
-    else if (n.startsWith(QLatin1String("mcp__")))
+    else if (name.startsWith(QLatin1String("mcp__")))
         t.icon = QStringLiteral("plug");
     return t;
 }
