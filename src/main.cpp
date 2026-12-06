@@ -388,6 +388,13 @@ int main(int argc, char *argv[])
     skyrix::qml::StatsSingleton::instance = &stats;
     skyrix::VoiceController voice(&layoutState);
     skyrix::qml::VoiceSingleton::instance = &voice;
+    skyrix::UpdatesController updatesCtl(&nam, &layoutState);
+    skyrix::qml::UpdatesSingleton::instance = &updatesCtl;
+    // The installer replaces the files: Skyrix makes way for it.
+    QObject::connect(&updatesCtl, &skyrix::UpdatesController::quitForInstall, &app,
+                     &QCoreApplication::quit, Qt::QueuedConnection);
+    if (!devRun)
+        QTimer::singleShot(8000, &updatesCtl, &skyrix::UpdatesController::checkIfDue);
     skyrix::SessionManager sessions(database.connectionName(), &registry, &stats);
     if (parser.isSet(demoUsageOpt))
         sessions.seedDemo();

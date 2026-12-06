@@ -423,6 +423,15 @@ ApplicationWindow {
         target: Workspace
         function onOnboardingRequested() { settings.close(); onboarding.start() }
     }
+    // A newer version found by the daily check: said once, installed only from Settings.
+    Connections {
+        target: Updates
+        function onUpdateFound(version) {
+            if (LayoutState.globalValue("updates.announced", "") === version) return
+            LayoutState.setGlobalValue("updates.announced", version)
+            toasts.show(qsTr("Skyrix Code %1 is available. Settings → Updates.").arg(version), "info")
+        }
+    }
 
     SxDialog {
         id: about

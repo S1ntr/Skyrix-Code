@@ -118,6 +118,8 @@ add_library(skyrix_core STATIC
   src/app/ProvidersController.cpp src/app/ProvidersController.h
   src/app/StatsController.cpp src/app/StatsController.h
   src/app/VoiceController.cpp src/app/VoiceController.h
+  src/app/UpdatesController.cpp src/app/UpdatesController.h
+  src/core/Updates.cpp src/core/Updates.h
   src/core/voice/SpeechModels.cpp src/core/voice/SpeechModels.h
   src/core/voice/Transcriber.cpp src/core/voice/Transcriber.h
   src/platform/AudioCapture.cpp src/platform/AudioCapture.h
@@ -297,6 +299,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/PermissionsPage.qml
     src/ui/qml/settings/AdvancedPage.qml
     src/ui/qml/settings/VoicePage.qml
+    src/ui/qml/settings/UpdatesPage.qml
     src/ui/qml/chat/MarkdownView.qml
     src/ui/qml/chat/CodeBlock.qml
     src/ui/qml/state/Workspace.qml

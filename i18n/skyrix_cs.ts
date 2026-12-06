@@ -1315,6 +1315,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Skyrix Code %1 is available. Settings → Updates.</source>
+        <translation>Je dostupný Skyrix Code %1. Nastavení → Aktualizace.</translation>
+    </message>
+    <message>
         <source>Nothing to compact in this session</source>
         <translation>V této relaci není co zhutnit</translation>
     </message>
@@ -3413,6 +3417,38 @@
 <context>
     <name>Settings</name>
     <message>
+        <source>Updates</source>
+        <translation>Aktualizace</translation>
+    </message>
+    <message>
+        <source>update</source>
+        <translation>aktualizace</translation>
+    </message>
+    <message>
+        <source>version</source>
+        <translation>verze</translation>
+    </message>
+    <message>
+        <source>release</source>
+        <translation>vydání</translation>
+    </message>
+    <message>
+        <source>beta</source>
+        <translation>beta</translation>
+    </message>
+    <message>
+        <source>what's new</source>
+        <translation>co je nového</translation>
+    </message>
+    <message>
+        <source>Update channel</source>
+        <translation>Kanál aktualizací</translation>
+    </message>
+    <message>
+        <source>stable</source>
+        <translation>stabilní</translation>
+    </message>
+    <message>
         <source>Your name</source>
         <translation>Tvoje jméno</translation>
     </message>
@@ -3551,6 +3587,10 @@
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <source>Updates</source>
+        <translation>Aktualizace</translation>
+    </message>
     <message>
         <source>Your name</source>
         <translation>Tvoje jméno</translation>
@@ -7251,6 +7291,148 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Next</source>
         <translation>Další</translation>
+    </message>
+</context>
+<context>
+    <name>UpdatesPage</name>
+    <message>
+        <source>Updates</source>
+        <translation>Aktualizace</translation>
+    </message>
+    <message>
+        <source>New versions come from the project's releases on GitHub. Nothing is installed without your click.</source>
+        <translation>Nové verze pocházejí z vydání projektu na GitHubu. Nic se nenainstaluje bez tvého kliknutí.</translation>
+    </message>
+    <message>
+        <source>Skyrix Code %1 is available</source>
+        <translation>Je dostupný Skyrix Code %1</translation>
+    </message>
+    <message>
+        <source>Skyrix Code %1</source>
+        <translation>Skyrix Code %1</translation>
+    </message>
+    <message>
+        <source>Checking for updates…</source>
+        <translation>Hledají se aktualizace…</translation>
+    </message>
+    <message>
+        <source>Downloading… %1 %</source>
+        <translation>Stahuje se… %1 %</translation>
+    </message>
+    <message>
+        <source>You have %1.</source>
+        <translation>Máš verzi %1.</translation>
+    </message>
+    <message>
+        <source>You are up to date. Checked %1.</source>
+        <translation>Máš nejnovější verzi. Zkontrolováno %1.</translation>
+    </message>
+    <message>
+        <source>Not checked yet.</source>
+        <translation>Zatím nezkontrolováno.</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>Nainstalovat %1</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Check now</source>
+        <translation>Zkontrolovat</translation>
+    </message>
+    <message>
+        <source>Channel</source>
+        <translation>Kanál</translation>
+    </message>
+    <message>
+        <source>Betas too: new things first, and sometimes a bug with them.</source>
+        <translation>I bety: novinky dřív, občas i s nějakou chybou.</translation>
+    </message>
+    <message>
+        <source>Stable releases only.</source>
+        <translation>Jen stabilní verze.</translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stabilní</translation>
+    </message>
+    <message>
+        <source>Beta</source>
+        <translation>Beta</translation>
+    </message>
+    <message>
+        <source>Check automatically</source>
+        <translation>Kontrolovat automaticky</translation>
+    </message>
+    <message>
+        <source>Once a day at start; a newer version is announced, never installed on its own.</source>
+        <translation>Jednou denně při spuštění; nová verze se jen oznámí, sama se nikdy nenainstaluje.</translation>
+    </message>
+    <message>
+        <source>Releases</source>
+        <translation>Vydání</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Načítá se…</translation>
+    </message>
+    <message>
+        <source>No releases to show.</source>
+        <translation>Žádná vydání k zobrazení.</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Nainstalováno</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>Nové</translation>
+    </message>
+    <message>
+        <source>Hide what is new</source>
+        <translation>Skrýt novinky</translation>
+    </message>
+    <message>
+        <source>What is new</source>
+        <translation>Co je nového</translation>
+    </message>
+    <message>
+        <source>No notes for this release.</source>
+        <translation>K tomuto vydání nejsou poznámky.</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Nainstalovat</translation>
+    </message>
+    <message>
+        <source>Open on GitHub</source>
+        <translation>Otevřít na GitHubu</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::UpdatesController</name>
+    <message>
+        <source>No public releases yet.</source>
+        <translation>Zatím žádná veřejná vydání.</translation>
+    </message>
+    <message>
+        <source>Could not reach GitHub: %1</source>
+        <translation>GitHub není dostupný: %1</translation>
+    </message>
+    <message>
+        <source>This release has no installer for this system.</source>
+        <translation>Toto vydání nemá instalátor pro tento systém.</translation>
+    </message>
+    <message>
+        <source>Cannot save the installer to %1.</source>
+        <translation>Instalátor nejde uložit do %1.</translation>
+    </message>
+    <message>
+        <source>The download failed: %1</source>
+        <translation>Stahování selhalo: %1</translation>
     </message>
 </context>
 </TS>

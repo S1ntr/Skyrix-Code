@@ -21,6 +21,7 @@ skyrix_add_test(test_tools)
 skyrix_add_test(test_accounts)
 skyrix_add_test(test_language)
 skyrix_add_test(test_voice)
+skyrix_add_test(test_updates)
 
 # UI smoke test: loads the full QML app offscreen, fails on any QML warning.
 add_test(NAME ui_selftest
