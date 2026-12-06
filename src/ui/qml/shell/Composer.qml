@@ -143,8 +143,13 @@ Rectangle {
             root.voiceLevels = next.length > 48 ? next.slice(next.length - 48) : next
         }
     }
+    // From the command palette: the composer in view.
+    Connections {
+        target: Commands
+        function onTriggered(id) { if (id === "voice.toggle" && root.visible) root.toggleVoice() }
+    }
     Shortcut {
-        sequence: "Ctrl+M"
+        sequence: Commands.shortcuts["voice.toggle"] || ""
         enabled: input.activeFocus || root.voiceActive
         onActivated: root.toggleVoice()
     }

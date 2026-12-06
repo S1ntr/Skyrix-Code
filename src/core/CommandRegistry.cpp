@@ -1,5 +1,7 @@
 #include "core/CommandRegistry.h"
 
+#include <QKeySequence>
+
 #include "core/FuzzyMatcher.h"
 
 #include <algorithm>
@@ -13,7 +15,12 @@ bool CommandRegistry::add(const Command &command)
     if (command.id.isEmpty() || contains(command.id))
         return false;
     m_all.append(command);
+    m_defaults.insert(command.id, command.shortcut);
+    if (m_load)
+        if (const QVariant v = m_load(command.id); !v.isNull())
+            m_all.last().shortcut = v.toString();
     refilter();
+    emit shortcutsChanged();
     return true;
 }
 
@@ -101,6 +108,87 @@ void CommandRegistry::refilter()
     endResetModel();
     if (oldCount != m_visible.size())
         emit countChanged();
+}
+
+QVariantMap CommandRegistry::shortcuts() const
+{
+    QVariantMap out;
+    for (const Command &c : m_all)
+        out.insert(c.id, c.shortcut);
+    return out;
+}
+
+QVariantList CommandRegistry::commandList() const
+{
+    QVariantList out;
+    for (const Command &c : m_all)
+        out.append(QVariantMap{{"id", c.id},
+                               {"title", c.title},
+                               {"category", c.category},
+                               {"shortcut", c.shortcut},
+                               {"defaultShortcut", m_defaults.value(c.id)}});
+    return out;
+}
+
+void CommandRegistry::assign(const QString &id, const QString &sequence, bool store)
+{
+    const QString seq = QKeySequence(sequence).toString(QKeySequence::PortableText);
+    for (Command &c : m_all) {
+        if (c.id == id) {
+            c.shortcut = seq;
+            if (store && m_save)
+                m_save(c.id, seq == m_defaults.value(c.id) ? QVariant() : QVariant(seq));
+        } else if (!seq.isEmpty() && c.shortcut == seq) {
+            c.shortcut.clear(); // one sequence, one command
+            if (m_save)
+                m_save(c.id, QString());
+        }
+    }
+}
+
+void CommandRegistry::setShortcut(const QString &id, const QString &sequence)
+{
+    if (!contains(id))
+        return;
+    assign(id, sequence, true);
+    refilter();
+    emit shortcutsChanged();
+}
+
+void CommandRegistry::resetShortcut(const QString &id) { setShortcut(id, m_defaults.value(id)); }
+
+void CommandRegistry::resetAllShortcuts()
+{
+    for (Command &c : m_all) {
+        c.shortcut = m_defaults.value(c.id);
+        if (m_save)
+            m_save(c.id, QVariant());
+    }
+    refilter();
+    emit shortcutsChanged();
+}
+
+QString CommandRegistry::sequenceFor(int key, int modifiers)
+{
+    switch (key) {
+    case Qt::Key_Control:
+    case Qt::Key_Shift:
+    case Qt::Key_Alt:
+    case Qt::Key_Meta:
+    case Qt::Key_unknown:
+        return {};
+    default:
+        break;
+    }
+    return QKeySequence(QKeyCombination(Qt::KeyboardModifiers(modifiers), Qt::Key(key)))
+        .toString(QKeySequence::PortableText);
+}
+
+void CommandRegistry::setStorage(std::function<QVariant(const QString &)> load,
+                                 std::function<void(const QString &, const QVariant &)> save)
+{
+    m_load = std::move(load);
+    m_save = std::move(save);
 }
 
 } // namespace skyrix

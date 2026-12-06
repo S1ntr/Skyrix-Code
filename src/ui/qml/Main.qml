@@ -244,17 +244,27 @@ ApplicationWindow {
             case "session.compact": if (!Sessions.compact()) toasts.show(qsTr("Nothing to compact in this session"), "info"); break
             case "app.newSession": if (Workspace.currentProject) Workspace.newSession(Workspace.currentProjectId); break
             case "app.settings": settings.openPage("appearance"); break
+            case "app.palette": palette.open(); break
             case "app.statusBar": settings.openPage("statusbar"); break
             case "help.about": about.open(); break
             }
         }
     }
 
-    Shortcut { sequences: ["Ctrl+K", "Ctrl+Shift+P"]; onActivated: palette.open() }
-    Shortcut { sequence: "Ctrl+B"; onActivated: win.toggleLeft() }
-    Shortcut { sequence: "Ctrl+Alt+B"; onActivated: win.toggleRight() }
-    Shortcut { sequence: "Ctrl+N"; onActivated: Commands.trigger("app.newSession") }
-    Shortcut { sequence: "Ctrl+,"; onActivated: Commands.trigger("app.settings") }
+    // Key sequences are the user's (Settings → Keyboard shortcuts), defaults in main.cpp: every
+    // command with one gets a Shortcut. Voice input has its own in the composer (only while typing).
+    Repeater {
+        model: { Commands.shortcuts; return Commands.commandList().filter(c => c.shortcut && c.id !== "voice.toggle") }
+        delegate: Item {
+            required property var modelData
+            Shortcut { sequence: modelData.shortcut; onActivated: Commands.trigger(modelData.id) }
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+P"
+        enabled: !Object.values(Commands.shortcuts).includes("Ctrl+Shift+P")
+        onActivated: palette.open()
+    }
 
     ColumnLayout {
         anchors.fill: parent

@@ -403,6 +403,18 @@
 <context>
     <name>Commands</name>
     <message>
+        <source>Command palette</source>
+        <translation>Paleta příkazů</translation>
+    </message>
+    <message>
+        <source>Search sessions</source>
+        <translation>Hledat sessions</translation>
+    </message>
+    <message>
+        <source>Voice input</source>
+        <translation>Hlasový vstup</translation>
+    </message>
+    <message>
         <source>Toggle sidebar</source>
         <translation>Přepnout postranní panel</translation>
     </message>
@@ -3417,6 +3429,26 @@
 <context>
     <name>Settings</name>
     <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Klávesové zkratky</translation>
+    </message>
+    <message>
+        <source>keys</source>
+        <translation>klávesy</translation>
+    </message>
+    <message>
+        <source>hotkeys</source>
+        <translation>zkratky</translation>
+    </message>
+    <message>
+        <source>keybindings</source>
+        <translation>klávesové zkratky</translation>
+    </message>
+    <message>
+        <source>Ctrl</source>
+        <translation>Ctrl</translation>
+    </message>
+    <message>
         <source>Updates</source>
         <translation>Aktualizace</translation>
     </message>
@@ -3587,6 +3619,10 @@
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Klávesové zkratky</translation>
+    </message>
     <message>
         <source>Updates</source>
         <translation>Aktualizace</translation>
@@ -7433,6 +7469,37 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>The download failed: %1</source>
         <translation>Stahování selhalo: %1</translation>
+    </message>
+</context>
+<context>
+    <name>ShortcutsPage</name>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation>Klávesové zkratky</translation>
+    </message>
+    <message>
+        <source>Click a shortcut and press the new keys. Esc cancels, Backspace removes it.</source>
+        <translation>Klikni na zkratku a stiskni nové klávesy. Esc zruší, Backspace zkratku odebere.</translation>
+    </message>
+    <message>
+        <source>Reset all</source>
+        <translation>Obnovit vše</translation>
+    </message>
+    <message>
+        <source>Press keys…</source>
+        <translation>Stiskni klávesy…</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Žádná</translation>
+    </message>
+    <message>
+        <source>Back to %1</source>
+        <translation>Zpět na %1</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>žádnou</translation>
     </message>
 </context>
 </TS>

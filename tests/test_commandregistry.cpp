@@ -67,6 +67,48 @@ private slots:
         QCOMPARE(r.data(i, CommandRegistry::ShortcutRole).toString(), QStringLiteral("Ctrl+X"));
         QVERIFY(r.roleNames().values().contains("commandId"));
     }
+
+    void customShortcutsPersistAndStayUnique()
+    {
+        QHash<QString, QVariant> store{{"b", QStringLiteral("Ctrl+Y")}};
+        CommandRegistry r;
+        r.setStorage([&](const QString &id) { return store.value(id); },
+                     [&](const QString &id, const QVariant &v) {
+                         if (v.isNull())
+                             store.remove(id);
+                         else
+                             store.insert(id, v);
+                     });
+        r.add({"a", "A", "C", "Ctrl+X"});
+        r.add({"b", "B", "C", "Ctrl+B"});
+        QCOMPARE(r.shortcuts().value("b").toString(), QStringLiteral("Ctrl+Y")); // stored wins
+
+        QSignalSpy spy(&r, &CommandRegistry::shortcutsChanged);
+        r.setShortcut("b", "ctrl+x"); // taken from "a"
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(r.shortcuts().value("b").toString(), QStringLiteral("Ctrl+X"));
+        QCOMPARE(r.shortcuts().value("a").toString(), QString());
+        QCOMPARE(store.value("a").toString(), QString());
+        QVERIFY(store.contains("a"));
+
+        r.resetShortcut("b"); // back to the default: nothing stored
+        QCOMPARE(r.shortcuts().value("b").toString(), QStringLiteral("Ctrl+B"));
+        QVERIFY(!store.contains("b"));
+
+        r.resetAllShortcuts();
+        QCOMPARE(r.shortcuts().value("a").toString(), QStringLiteral("Ctrl+X"));
+        QVERIFY(store.isEmpty());
+        const QVariantList list = r.commandList();
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(list.at(0).toMap().value("defaultShortcut").toString(), QStringLiteral("Ctrl+X"));
+    }
+
+    void sequenceForIgnoresBareModifiers()
+    {
+        QCOMPARE(CommandRegistry::sequenceFor(Qt::Key_Control, Qt::ControlModifier), QString());
+        QCOMPARE(CommandRegistry::sequenceFor(Qt::Key_K, Qt::ControlModifier | Qt::ShiftModifier),
+                 QStringLiteral("Ctrl+Shift+K"));
+    }
 };
 
 QTEST_APPLESS_MAIN(TestCommandRegistry)

@@ -141,6 +141,7 @@ T.Dialog {
         { id: "mcp",           label: qsTr("MCP servers"),   icon: "plug" },
         { id: "permissions",   label: qsTr("Permissions"),   icon: "shield" },
         { id: "voice",         label: qsTr("Voice input"),   icon: "mic" },
+        { id: "shortcuts",     label: qsTr("Keyboard shortcuts"), icon: "command" },
         { id: "updates",       label: qsTr("Updates"),       icon: "download" },
         { id: "statusbar",     label: qsTr("Status bar"),    icon: "panel-bottom" },
         { id: "statistics",    label: qsTr("Usage"),         icon: "chart" },
@@ -258,6 +259,7 @@ T.Dialog {
                                : root.page === "advanced" ? advancedPage
                                : root.page === "voice" ? voicePage
                                : root.page === "updates" ? updatesPage
+                               : root.page === "shortcuts" ? shortcutsPage
                                : root.page === "statistics" ? statisticsPage : subscriptionsPage
             }
             // The found option: a soft tonal box with a signal edge that fades out.
@@ -855,6 +857,7 @@ T.Dialog {
     Component { id: advancedPage; AdvancedPage {} }
     Component { id: voicePage; VoicePage {} }
     Component { id: updatesPage; UpdatesPage {} }
+    Component { id: shortcutsPage; ShortcutsPage {} }
     Component { id: statisticsPage; StatisticsPage {} }
     Component { id: subscriptionsPage; AccountsPage {} }
 }

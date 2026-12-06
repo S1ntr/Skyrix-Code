@@ -124,6 +124,12 @@ void registerDefaultCommands(skyrix::CommandRegistry &r)
          QT_TRANSLATE_NOOP("Commands", "Theme"), ""},
         {"app.newSession", QT_TRANSLATE_NOOP("Commands", "New session"),
          QT_TRANSLATE_NOOP("Commands", "Session"), "Ctrl+N"},
+        {"app.palette", QT_TRANSLATE_NOOP("Commands", "Command palette"),
+         QT_TRANSLATE_NOOP("Commands", "View"), "Ctrl+K"},
+        {"session.search", QT_TRANSLATE_NOOP("Commands", "Search sessions"),
+         QT_TRANSLATE_NOOP("Commands", "Session"), "Ctrl+P"},
+        {"voice.toggle", QT_TRANSLATE_NOOP("Commands", "Voice input"),
+         QT_TRANSLATE_NOOP("Commands", "Session"), "Ctrl+M"},
         {"session.compact", QT_TRANSLATE_NOOP("Commands", "Compact conversation"),
          QT_TRANSLATE_NOOP("Commands", "Session"), ""},
         {"app.settings", QT_TRANSLATE_NOOP("Commands", "Open settings"),
@@ -231,6 +237,16 @@ int main(int argc, char *argv[])
     skyrix::LanguageController language(database.connectionName());
     language.install(parser.value(langOpt));
     skyrix::qml::LanguageSingleton::instance = &language;
+    // The user's own key sequences live in ~/.skyrix-code/layout.ini (shortcut.<id>).
+    commands.setStorage(
+        [&layoutState](const QString &id) {
+            const QVariant v = layoutState.globalValue(QStringLiteral("shortcut.") + id);
+            return v.isValid() && v.toString() != QLatin1String("@default") ? v : QVariant();
+        },
+        [&layoutState](const QString &id, const QVariant &seq) {
+            layoutState.setGlobalValue(QStringLiteral("shortcut.") + id,
+                                       seq.isNull() ? QStringLiteral("@default") : seq.toString());
+        });
     registerDefaultCommands(commands);
     QNetworkAccessManager nam;
     auto secrets = skyrix::createPlatformSecretStore();

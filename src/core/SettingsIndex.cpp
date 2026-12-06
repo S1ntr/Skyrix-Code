@@ -29,6 +29,7 @@ constexpr Page kPages[] = {
     {"plugins", QT_TRANSLATE_NOOP("Settings", "Plugins")},
     {"mcp", QT_TRANSLATE_NOOP("Settings", "MCP servers")},
     {"voice", QT_TRANSLATE_NOOP("Settings", "Voice input")},
+    {"shortcuts", QT_TRANSLATE_NOOP("Settings", "Keyboard shortcuts")},
     {"updates", QT_TRANSLATE_NOOP("Settings", "Updates")},
     {"statusbar", QT_TRANSLATE_NOOP("Settings", "Status bar")},
     {"statistics", QT_TRANSLATE_NOOP("Settings", "Usage")},
@@ -145,6 +146,8 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
                {tr("nickname"), tr("name"), tr("what agents call me")})
       << entry("appearance", "settings:onboarding", tr("Introduction"),
                {tr("onboarding"), tr("tour"), tr("welcome"), tr("tutorial")})
+      << entry("shortcuts", "", tr("Keyboard shortcuts"),
+               {tr("keys"), tr("hotkeys"), tr("keybindings"), tr("Ctrl")})
       << entry("updates", "", tr("Updates"),
                {tr("update"), tr("version"), tr("release"), tr("beta"), tr("what's new")})
       << entry("updates", "settings:updates-channel", tr("Update channel"),

@@ -93,7 +93,7 @@ Rectangle {
                     }
                     SxKeycap {
                         id: newKeys
-                        sequence: "Ctrl+N"
+                        sequence: Commands.shortcuts["app.newSession"] || ""
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         opacity: newBtn.hovered ? 1 : 0
@@ -116,10 +116,13 @@ Rectangle {
                 Layout.fillWidth: true
                 iconName: "search"
                 placeholderText: qsTr("Search sessions")
-                shortcut: "Ctrl+P"
+                shortcut: Commands.shortcuts["session.search"] || ""
                 Keys.onEscapePressed: { text = ""; focus = false }
                 onTextChanged: searchTimer.restart()
-                Shortcut { sequence: "Ctrl+P"; onActivated: { searchField.forceActiveFocus(); searchField.selectAll() } }
+                Connections {
+                    target: Commands
+                    function onTriggered(id) { if (id === "session.search") { searchField.forceActiveFocus(); searchField.selectAll() } }
+                }
             }
         }
 
@@ -321,7 +324,7 @@ Rectangle {
             Layout.margins: Theme.spaceSm
             iconName: "settings"
             text: qsTr("Settings")
-            shortcut: "Ctrl+,"
+            shortcut: Commands.shortcuts["app.settings"] || ""
             onClicked: root.settingsRequested()
         }
     }

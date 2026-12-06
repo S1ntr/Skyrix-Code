@@ -317,7 +317,7 @@ Rectangle {
             implicitWidth: keys.implicitWidth + 2 * Theme.spaceXs
             hoverEnabled: true
             onClicked: root.paletteRequested()
-            contentItem: Item { SxKeycap { id: keys; anchors.centerIn: parent; sequence: "Ctrl+K" } }
+            contentItem: Item { SxKeycap { id: keys; anchors.centerIn: parent; sequence: Commands.shortcuts["app.palette"] || "" } }
             background: Rectangle { radius: Theme.radiusXs; color: parent.hovered ? Theme.bgHover : "transparent" }
             SxToolTip { visible: parent.hovered; text: qsTr("Command palette") }
         }
