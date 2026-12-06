@@ -292,6 +292,10 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
                              targetProvider == QLatin1String("opencode-subscription");
     QJsonArray out;
     for (const MessageRecord &m : messages) {
+        // A turn that never finished is history once the user wrote after it; as the last
+        // message (Retry) the model answers again instead.
+        if (&m == &messages.last() && isPartialTurn(m))
+            continue;
         const bool foreign = m.role == QLatin1String("assistant") && !targetProvider.isEmpty() &&
                              m.provider != targetProvider;
         QJsonArray content;
@@ -476,8 +480,12 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 TranscriptModel::Item t = cliToolItem(
                     b.value("name").toString(), b.value("input").toObject(), tools, projectRoot);
                 t.failed = b.value("is_error").toBool();
-                if (t.failed) // otherwise the lines an edit changed (cliToolItem)
+                if (b.value("interrupted").toBool()) { // the turn stopped while it ran
+                    t.failed = false;
+                    t.meta = tr("interrupted");
+                } else if (t.failed) { // otherwise the lines an edit changed (cliToolItem)
                     t.meta = tr("error");
+                }
                 t.text = b.value("result").toString().left(4000);
                 items.append(t);
             } else if (type == QLatin1String("tool_use")) {
@@ -498,6 +506,10 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
         }
         if (m.stopReason == QLatin1String("max_tokens"))
             items.append({QStringLiteral("notice"), tr("The response reached the output limit.")});
+        else if (m.stopReason == QLatin1String("interrupted"))
+            items.append({QStringLiteral("notice"), tr("Stopped.")});
+        else if (m.stopReason == QLatin1String("failed"))
+            items.append({QStringLiteral("notice"), tr("The response ended unexpectedly.")});
     }
     closeTurn();
     return items;
@@ -805,7 +817,9 @@ bool SessionManager::canRetry() const
 {
     if (m_currentSession.isEmpty() || m_runs.contains(m_currentSession))
         return false;
-    const QList<MessageRecord> history = m_store.messages(m_currentSession);
+    QList<MessageRecord> history = m_store.messages(m_currentSession);
+    if (!history.isEmpty() && isPartialTurn(history.last()))
+        history.removeLast();
     return !history.isEmpty() && history.last().role == QLatin1String("user") &&
            !isCompactBoundary(history.last());
 }
@@ -1254,6 +1268,7 @@ void SessionManager::interrupt(const QString &sessionId)
     if (it == m_runs.end())
         return;
     it->sawError = true; // reported by the caller's notice
+    it->interrupted = true;
     if (it->inTools) {
         if (QPointer<ToolJob> job = it->job) {
             job->disconnect(this);
@@ -1359,7 +1374,9 @@ void SessionManager::retry()
     const QString id = m_currentSession;
     if (id.isEmpty() || m_runs.contains(id))
         return;
-    const QList<MessageRecord> history = m_store.messages(id);
+    QList<MessageRecord> history = m_store.messages(id);
+    if (!history.isEmpty() && isPartialTurn(history.last()))
+        history.removeLast(); // what the failed turn said stays; the model answers again
     if (history.isEmpty() || history.last().role != QLatin1String("user") ||
         isCompactBoundary(history.last()))
         return;
@@ -1615,6 +1632,8 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     run.mode = mode;
     run.cliTools = cliTools;
     run.cliToolRows.clear();
+    run.cliToolCalls.clear();
+    run.interrupted = false;
     run.ctx = {QDir::cleanPath(proj->path), sessionId};
     ProviderStream *stream = provider->stream(req, this);
     run.stream = stream;
@@ -1675,6 +1694,8 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                 cliToolItem(e.toolName, e.input, m_tools.get(), run.ctx.projectRoot);
             item.streaming = true;
             run.cliToolRows.insert(e.toolId, t->append(item));
+            run.cliToolCalls.insert(e.toolId,
+                                    QJsonObject{{"name", e.toolName}, {"input", e.input}});
             run.status = toolLabel(e.toolName).live;
             if (run.status.isEmpty())
                 run.status = tr("Working");
@@ -1798,6 +1819,54 @@ void SessionManager::recordUsage(const QString &sessionId, const Run &run)
         emit contextChanged();
 }
 
+bool SessionManager::isPartialTurn(const MessageRecord &m)
+{
+    return m.role == QLatin1String("assistant") && (m.stopReason == QLatin1String("interrupted") ||
+                                                    m.stopReason == QLatin1String("failed"));
+}
+
+QJsonArray SessionManager::partialTurn(const QString &sessionId, const Run &run)
+{
+    // The rows this stream showed, in the order they appeared.
+    QList<int> rows = run.rows.values();
+    QHash<int, QString> toolAt; // row → CLI tool call id
+    for (auto c = run.cliToolRows.cbegin(); c != run.cliToolRows.cend(); ++c) {
+        rows << c.value();
+        toolAt.insert(c.value(), c.key());
+    }
+    std::sort(rows.begin(), rows.end());
+    const TranscriptModel *t = transcriptFor(sessionId);
+    QJsonArray out;
+    for (int row : rows) {
+        if (row < 0 || row >= t->rowCount())
+            continue;
+        const TranscriptModel::Item &item = t->at(row);
+        if (const auto id = toolAt.constFind(row); id != toolAt.constEnd()) {
+            // A call the CLI ran itself: kept for display, as a finished turn keeps it.
+            const QJsonObject call = run.cliToolCalls.value(*id);
+            const bool unanswered = item.meta == tr("interrupted");
+            out.append(QJsonObject{{"type", "skyrix_tool"},
+                                   {"id", *id},
+                                   {"name", call.value("name")},
+                                   {"input", call.value("input")},
+                                   {"result", item.text},
+                                   {"is_error", item.failed},
+                                   {"interrupted", unanswered}});
+        } else if (item.kind == QLatin1String("assistant") && !item.text.trimmed().isEmpty()) {
+            out.append(QJsonObject{{"type", "text"}, {"text", item.text}});
+        } else if (item.kind == QLatin1String("thinking") && run.cliTools &&
+                   !item.text.trimmed().isEmpty()) {
+            // Unsigned, as a CLI's turn stores it; an API would refuse it without a signature.
+            out.append(QJsonObject{{"type", "thinking"}, {"thinking", item.text}});
+        }
+    }
+    // Only thinking is no answer worth keeping.
+    for (const auto &b : out)
+        if (b.toObject().value("type").toString() != QLatin1String("thinking"))
+            return out;
+    return {};
+}
+
 void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonArray &content,
                                 const QString &stopReason)
 {
@@ -1816,13 +1885,17 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     t->flush();
     recordUsage(sessionId, *it);
 
-    if (ok) {
+    // A stopped or failed turn keeps what it said and did: without it the history would
+    // jump from one message of the user to the next, and the model would forget it too.
+    if (const QJsonArray kept = ok ? content : partialTurn(sessionId, *it); !kept.isEmpty()) {
         MessageRecord m;
         m.sessionId = sessionId;
         m.role = QStringLiteral("assistant");
         m.provider = it->provider;
-        m.content = content;
-        m.stopReason = stopReason;
+        m.content = kept;
+        m.stopReason = ok                ? stopReason
+                       : it->interrupted ? QStringLiteral("interrupted")
+                                         : QStringLiteral("failed");
         m_store.appendMessage(m);
     }
     if (ok && stopReason == QLatin1String("tool_use")) {

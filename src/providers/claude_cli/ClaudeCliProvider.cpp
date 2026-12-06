@@ -472,6 +472,8 @@ void Stream::cancel()
     m_done = true;
     if (m_bridge)
         m_bridge->denyAll(tr("The user stopped the turn."));
+    if (m_outcomeSink)
+        m_outcomeSink({false, m_sawOutput, m_decoder.sessionId(), {}, true});
     CliProcess *cli = std::exchange(m_cli, nullptr);
     cli->release(0);
     emit finished(false, {}, {});
@@ -603,8 +605,15 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     const QStringList stored =
         (m_getSession ? m_getSession(key) : QString()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
     const qsizetype before = request.messages.size() - 1; // everything but the new message
-    const bool resume =
-        stored.size() == 2 && before > 0 && stored[1] == historyKey(request.messages, before);
+    // A turn that was stopped or failed after it began is in the CLI's session, and Skyrix
+    // keeps what it showed of it as the message before the new one: resume past it.
+    const bool afterPartial = stored.size() == 3 && stored[2] == QLatin1String("partial") &&
+                              before >= 2 &&
+                              request.messages[before - 1].toObject().value("role").toString() ==
+                                  QLatin1String("assistant") &&
+                              stored[1] == historyKey(request.messages, before - 1);
+    const bool resume = afterPartial || (stored.size() == 2 && before > 0 &&
+                                         stored[1] == historyKey(request.messages, before));
     const QString cliSession =
         resume ? stored[0] : QUuid::createUuid().toString(QUuid::WithoutBraces);
 
@@ -618,7 +627,12 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             after.append(QJsonObject{{"role", "assistant"}, {"content", o.content}});
             const QString id = o.cliSession.isEmpty() ? cliSession : o.cliSession;
             setSession(key, id + QLatin1Char(' ') + historyKey(after, after.size()));
-        } else if (resume && !o.sawOutput) {
+        } else if (o.sawOutput) {
+            // Stopped or failed midway: the CLI saved what it got to.
+            const QString id = o.cliSession.isEmpty() ? cliSession : o.cliSession;
+            setSession(key, id + QLatin1Char(' ') + historyKey(messages, messages.size()) +
+                                QStringLiteral(" partial"));
+        } else if (resume && !o.cancelled) {
             setSession(key, QString()); // the CLI could not resume it: start over next time
         }
     };

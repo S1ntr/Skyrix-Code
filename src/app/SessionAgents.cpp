@@ -452,7 +452,7 @@ void SessionManager::agentTurnEnded(const QString &childId)
     const bool finished = a->stoppedBy.isEmpty() && !history.isEmpty() &&
                           history.last().role == QLatin1String("assistant") &&
                           history.last().stopReason != QLatin1String("tool_use") &&
-                          !report.isEmpty();
+                          !isPartialTurn(history.last()) && !report.isEmpty();
     const qint64 secs = a->started.isValid() ? a->started.elapsed() / 1000 : 0;
     const QString took =
         secs >= 60 ? tr("%1 min %2 s").arg(secs / 60).arg(secs % 60) : tr("%1 s").arg(secs);

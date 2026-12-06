@@ -345,6 +345,8 @@ private:
         // Model source runs its own tools (official CLI): rows of the calls it reports.
         bool cliTools = false;
         QHash<QString, int> cliToolRows;
+        QHash<QString, QJsonObject> cliToolCalls; // its calls: id → {name, input}
+        bool interrupted = false; // stopped by the user (Stop, sending now), not failed
         // Claude Code prompts waiting for the user (Ask mode via the MCP bridge), oldest first.
         struct CliApproval {
             QString id;
@@ -553,6 +555,12 @@ private:
     // Agent-to-agent messages since the user last wrote in the pair (by main session id).
     QHash<QString, int> m_relayHops;
     static constexpr int kMaxRelayHops = 6;
+    // What a turn that was stopped or failed had shown so far, as an assistant message to
+    // store (its text and the CLI's tool calls), so the history keeps it.
+    QJsonArray partialTurn(const QString &sessionId, const Run &run);
+    // An assistant message kept from a turn that never finished (stop reason
+    // "interrupted" or "failed").
+    static bool isPartialTurn(const MessageRecord &m);
     void applyCliTodos(const QString &sessionId, const QJsonObject &input);
     void forgetTodos(const QString &sessionId);
     void seedDemoTodos(const QString &sessionId);

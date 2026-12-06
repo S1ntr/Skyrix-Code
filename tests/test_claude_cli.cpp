@@ -443,6 +443,36 @@ private slots:
         QVERIFY(sessions.value("claude:acc-2:s2").isEmpty());
     }
 
+    // A turn stopped midway is in the CLI's session and before the next message in Skyrix's
+    // history: the next turn resumes the session past it.
+    void resumesPastAStoppedTurn()
+    {
+        AccountRef acc;
+        acc.id = "acc-3";
+        acc.executable = fakeCli(QByteArray());
+        acc.signedIn = true;
+        acc.env = QProcessEnvironment::systemEnvironment();
+        QHash<QString, QString> sessions;
+        Provider p;
+        p.setAccountSource([acc] { return acc; });
+        p.setSessionMap([&](const QString &k) { return sessions.value(k); },
+                        [&](const QString &k, const QString &v) { sessions.insert(k, v); });
+        ChatRequest r;
+        r.model = "sub:claude:opus";
+        r.sessionKey = "s3";
+        r.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "long task"}},
+                                QJsonObject{{"role", "assistant"}, {"content", "half of it"}},
+                                QJsonObject{{"role", "user"}, {"content", "urgent"}}};
+        sessions.insert("claude:acc-3:s3",
+                        "cli-7 " + Provider::historyKey(r.messages, 1) + " partial");
+        ProviderStream *s = p.stream(r, this);
+        QSignalSpy finished(s, &ProviderStream::finished);
+        QVERIFY(finished.wait(15000));
+        QVERIFY(readFile("args.txt").contains("--resume cli-7"));
+        QCOMPARE(readFile("stdin.txt"), QString("urgent"));
+        delete s;
+    }
+
     void bridgeSpeaksMcpAndWaitsForTheUser()
     {
         PermissionBridge bridge;

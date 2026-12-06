@@ -1898,6 +1898,79 @@ private slots:
         QVERIFY(sm.queue().isEmpty());
     }
 
+    // Sending now while the agent writes keeps what it wrote: in the store, in the reopened
+    // transcript between the two messages of the user, and in what the model gets next.
+    void interruptedTurnStaysInHistory()
+    {
+        Env env;
+        FakeHttpServer::Response stalled = sse("anthropic_text_turn.sse");
+        stalled.body = stalled.body.left(
+            stalled.body.indexOf("event: content_block_stop", stalled.body.indexOf("there.")));
+        stalled.stall = true;
+        env.server.enqueue(stalled);
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("long"));
+        const QString sid = sm.currentSessionId();
+        QTRY_VERIFY_WITH_TIMEOUT(sm.transcript()->rowCount() >= 3, 5000); // text streams
+        QVERIFY(sm.sendNow("urgent"));
+        QVERIFY(waitIdle(sm));
+
+        // The model got its unfinished answer back between the two messages.
+        const QJsonArray sent = sentMessages(env.server, 1);
+        QCOMPARE(sent.size(), 3);
+        QCOMPARE(sent[1].toObject()["role"].toString(), QStringLiteral("assistant"));
+        const QJsonArray partial = sent[1].toObject()["content"].toArray();
+        QCOMPARE(partial.size(), 1); // the text; unsigned thinking is never resent
+        QCOMPARE(partial[0].toObject()["text"].toString(), QStringLiteral("Hello there."));
+
+        SessionStore store(env.db.connectionName());
+        const QList<MessageRecord> msgs = store.messages(sid);
+        QCOMPARE(msgs.size(), 4); // long, its unfinished answer, urgent, the answer
+        QCOMPARE(msgs[1].role, QStringLiteral("assistant"));
+        QCOMPARE(msgs[1].stopReason, QStringLiteral("interrupted"));
+
+        SessionManager again(env.db.connectionName(), &env.registry, &env.stats);
+        again.openSession(sid);
+        auto *t = again.transcript();
+        QStringList kinds;
+        for (int r = 0; r < t->rowCount(); ++r)
+            kinds << t->data(t->index(r, 0), TranscriptModel::KindRole).toString();
+        QCOMPARE(kinds,
+                 QStringList({"user", "assistant", "notice", "user", "thinking", "assistant"}));
+        QCOMPARE(t->data(t->index(1, 0), TranscriptModel::TextRole).toString(),
+                 QStringLiteral("Hello there."));
+    }
+
+    // A failed turn keeps its text too, and Retry still answers the message again.
+    void failedTurnKeepsTextAndRetries()
+    {
+        Env env;
+        FakeHttpServer::Response cut = sse("anthropic_text_turn.sse");
+        cut.body = cut.body.left(cut.body.indexOf("event: content_block_stop",
+                                                  cut.body.indexOf("there."))); // then closes
+        env.server.enqueue(cut);
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("hi"));
+        QVERIFY(waitIdle(sm));
+        const QString sid = sm.currentSessionId();
+        SessionStore store(env.db.connectionName());
+        QCOMPARE(store.messages(sid).size(), 2);
+        QCOMPARE(store.messages(sid).last().stopReason, QStringLiteral("failed"));
+        QVERIFY(sm.canRetry());
+        sm.retry();
+        QVERIFY(waitIdle(sm));
+        // The retry asks with the message alone: the unfinished answer is not prefilled.
+        QCOMPARE(sentMessages(env.server, 1).size(), 1);
+        QCOMPARE(store.messages(sid).size(), 3);
+        QCOMPARE(store.messages(sid).last().stopReason, QStringLiteral("end_turn"));
+    }
+
     void stopPausesQueue()
     {
         Env env;

@@ -83,6 +83,7 @@ struct Outcome {
     bool sawOutput = false; // the CLI printed at least one line
     QString cliSession;     // as the CLI reported it (empty if it never did)
     QJsonArray content;     // stored assistant turn when ok
+    bool cancelled = false; // the user stopped it
 };
 
 // The CLI process and its process tree. Outlives the stream when the turn ends
