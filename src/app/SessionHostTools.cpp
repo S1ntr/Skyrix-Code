@@ -1,6 +1,6 @@
 // SessionManager: Skyrix's own tools for an official CLI model source (the Claude plan).
 // The CLI calls them over Skyrix's MCP bridge as mcp__skyrix__<name>: the side chat's
-// messages, the browser, the language servers (lsp) and Skyrix's subagents (agent /
+// messages, the to-do list, the browser, the language servers (lsp) and Skyrix's subagents (agent /
 // agent_control). Skyrix decides about
 // them with the user's permission mode and rules, as for its own agent; what would ask waits
 // in the same approval card as the CLI's own prompts. The CLI's own subagent tool is off:
@@ -43,6 +43,8 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
     if (title)
         names << QStringLiteral("session_title");
     if (!side) {
+        // The to-do list the user follows beside the chat (shown above the composer).
+        names << QStringLiteral("todo");
         // The browser (only while it is there) and, for the main agent, Skyrix's subagents.
         // Plan mode offers what only reads (ToolRegistry::specs).
         for (const ToolSpec &t : m_tools->specs(mode == QLatin1String("plan")))

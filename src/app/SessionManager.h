@@ -287,7 +287,7 @@ public:
     // The line every agent gets about the user's name ("" without one).
     static QString nicknamePrompt(const QString &name);
     // Asks the agent to keep its to-do list (the native todo tool, or a CLI's own).
-    static QString todoPrompt(bool cliTools);
+    static QString todoPrompt(const QString &tool); // tool: how the prompt names it
     // The mode a run gets: "full" only while the user allows it, Auto-edit otherwise.
     QString effectiveMode(const QString &mode) const;
 

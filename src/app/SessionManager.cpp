@@ -920,7 +920,7 @@ void SessionManager::ensureModel()
 
 // --- Agent loop --------------------------------------------------------------
 
-QString SessionManager::todoPrompt(bool cliTools)
+QString SessionManager::todoPrompt(const QString &tool)
 {
     return QStringLiteral(
                "The user follows your work in the to-do list shown beside the chat. Whenever you "
@@ -928,8 +928,7 @@ QString SessionManager::todoPrompt(bool cliTools)
                "first write the steps with %1, keep exactly one step in progress and check each "
                "one off as soon as it is done, adding steps you discover on the way. Skip it only "
                "for a plain answer or a one-line change.")
-        .arg(cliTools ? QStringLiteral("your to-do tool (TodoWrite, or your plan tool)")
-                      : QStringLiteral("the todo tool"));
+        .arg(tool);
 }
 
 QString SessionManager::systemPrompt(const ProjectRecord &p, const QString &mode) const
@@ -1530,7 +1529,13 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     }
     // The user follows the work in the to-do list beside the chat: every agent keeps one.
     if (!side && !session->isAgent()) {
-        const QString todos = todoPrompt(cliTools);
+        // A CLI that takes Skyrix's tools gets Skyrix's list (Claude Code no longer has
+        // TodoWrite when it runs headless); one that does not keeps its own.
+        const QString todos = todoPrompt(!cliTools ? QStringLiteral("the todo tool")
+                                         : provider->acceptsHostTools()
+                                             ? QStringLiteral("the mcp__skyrix__todo tool")
+                                             : QStringLiteral("your to-do tool (TodoWrite, or your "
+                                                              "plan tool)"));
         req.system += QStringLiteral("\n\n") + todos;
         if (cliTools)
             req.appendSystem +=

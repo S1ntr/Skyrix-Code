@@ -134,6 +134,26 @@ private slots:
         QCOMPARE(texts(TodoList::replay({stored})), texts(l));
     }
 
+    // Claude Code over Skyrix's bridge calls Skyrix's own tool (mcp__skyrix__todo); a failed
+    // call leaves the list as it was.
+    void bridgedTodoReplays()
+    {
+        const auto bridged = [](const QJsonObject &input, bool error) {
+            return QJsonArray{QJsonObject{{"type", "skyrix_tool"},
+                                          {"id", "b"},
+                                          {"name", "mcp__skyrix__todo"},
+                                          {"input", input},
+                                          {"is_error", error}}};
+        };
+        const QList<QJsonArray> history{
+            bridged(set({"Read", "Fix"}), false),
+            bridged({{"action", "update"}, {"id", 1}, {"status", "completed"}}, false),
+            bridged({{"action", "add"}, {"text", "Never"}}, true),
+        };
+        QCOMPARE(texts(TodoList::replay(history)),
+                 QStringList({"1:Read:completed", "2:Fix:pending"}));
+    }
+
     void toolAnswersThroughItsHandler()
     {
         TodoList l;

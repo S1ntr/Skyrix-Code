@@ -186,9 +186,13 @@ TodoList TodoList::replay(const QList<QJsonArray> &messages)
             if (type == QLatin1String("tool_use") && name == QLatin1String("todo") &&
                 answered.contains(b.value(QStringLiteral("id")).toString()))
                 list.apply(input);
-            else if (type == QLatin1String("skyrix_tool") && name == QLatin1String("TodoWrite") &&
-                     !b.value(QStringLiteral("is_error")).toBool())
-                list.applyTodoWrite(input);
+            else if (type == QLatin1String("skyrix_tool") &&
+                     !b.value(QStringLiteral("is_error")).toBool()) {
+                if (name == QLatin1String("TodoWrite"))
+                    list.applyTodoWrite(input);
+                else if (name == QLatin1String("mcp__skyrix__todo")) // a CLI over the bridge
+                    list.apply(input);
+            }
         }
     return list;
 }
