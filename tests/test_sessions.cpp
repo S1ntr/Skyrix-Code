@@ -721,6 +721,40 @@ private slots:
         QVERIFY(plans.count() >= 2);
     }
 
+    void agentNamesTheSessionOnItsFirstTurn()
+    {
+        Env env;
+        env.server.enqueue(
+            toolTurn("toolu_t", "session_title", {{"title", "„Fix login redirect loop.”"}}));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("the login page keeps redirecting to itself, can you look?"));
+        QVERIFY(waitIdle(sm));
+        auto offered = [&](int i) {
+            const QJsonObject body =
+                QJsonDocument::fromJson(env.server.requests()[i].body).object();
+            bool tool = false;
+            for (const auto &t : body["tools"].toArray())
+                tool = tool || t.toObject()["name"].toString() == QLatin1String("session_title");
+            return std::pair{tool, QString::fromUtf8(env.server.requests()[i].body)
+                                       .contains(QLatin1String("call session_title once"))};
+        };
+        QCOMPARE(env.server.requests().size(), 2);
+        QCOMPARE(offered(0), std::pair(true, true));  // asked to name it before answering
+        QCOMPARE(offered(1), std::pair(true, false)); // the call stays valid, no more asking
+        SessionStore store(env.db.connectionName());
+        QCOMPARE(store.session(sm.currentSessionId())->title, QString("Fix login redirect loop"));
+
+        // Later turns neither offer nor ask.
+        QVERIFY(sm.send("thanks"));
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(offered(2), std::pair(false, false));
+        QCOMPARE(store.session(sm.currentSessionId())->title, QString("Fix login redirect loop"));
+    }
+
     void subagentRunsAndReportsBack()
     {
         Env env;
@@ -938,8 +972,8 @@ private slots:
                      .object()["tools"]
                      .toArray()
                      .size(),
-                 23); // + multi_edit, notebook_edit, shell_output, shell_kill, todo, agent,
-                      // agent_control, 6 git
+                 24); // + multi_edit, notebook_edit, shell_output, shell_kill, todo, agent,
+                      // agent_control, 6 git, session_title (first turn)
 
         SessionStore store(env.db.connectionName());
         const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
@@ -1241,12 +1275,12 @@ private slots:
         sm.setPermission("plan");
         QVERIFY(sm.send("change it"));
         QVERIFY(waitIdle(sm));
-        QCOMPARE(
-            QJsonDocument::fromJson(env.server.requests()[0].body)
-                .object()["tools"]
-                .toArray()
-                .size(),
-            15); // read tools, web, ask_user, shell_output, todo, submit_plan, agents, git reads
+        QCOMPARE(QJsonDocument::fromJson(env.server.requests()[0].body)
+                     .object()["tools"]
+                     .toArray()
+                     .size(),
+                 16); // read tools, web, ask_user, shell_output, todo, submit_plan, agents, git
+                      // reads, session_title
         QVERIFY(!QFile::exists(env.projectDir + "/x.txt"));
         SessionStore store(env.db.connectionName());
         QVERIFY(

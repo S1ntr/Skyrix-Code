@@ -86,6 +86,8 @@ const QHash<QString, Entry> &table()
         add({"submit_plan", "exitplanmode"},
             {QT_TRANSLATE_NOOP("skyrix", "Proposed a plan"),
              QT_TRANSLATE_NOOP("skyrix", "Proposing a plan"), false});
+        add({"session_title"}, {QT_TRANSLATE_NOOP("skyrix", "Named the session"),
+                                QT_TRANSLATE_NOOP("skyrix", "Naming the session"), false});
         add({"send_to_side_chat"},
             {QT_TRANSLATE_NOOP("skyrix", "Wrote to the side chat"),
              QT_TRANSLATE_NOOP("skyrix", "Writing to the side chat"), false});

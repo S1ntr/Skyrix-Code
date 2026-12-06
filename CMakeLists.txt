@@ -85,6 +85,7 @@ add_library(skyrix_core STATIC
   src/app/SessionHostTools.cpp
   src/app/SessionRules.cpp
   src/app/SessionPlan.cpp
+  src/app/SessionTitle.cpp
   src/app/SessionTodos.cpp
   src/app/SessionBrowser.cpp
   src/app/SessionMcp.cpp

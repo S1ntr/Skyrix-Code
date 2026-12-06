@@ -238,6 +238,8 @@ public:
     static QString relativeTime(const QDateTime &t, const QDateTime &now);
     static QString readBranch(const QString &projectPath);
     static QString titleFrom(const QString &text);
+    // A title the agent gave (session_title): no quotes or full stop around it, at most 60 chars.
+    static QString cleanTitle(const QString &raw);
     // History to resend to `targetProvider`. Its own turns go verbatim (thinking
     // signatures stay bound to it); turns of another provider keep only text and
     // tool calls, since signatures and provider block types are not portable.
@@ -463,6 +465,12 @@ private:
     void installTodoTool();
     void installSideTools(); // send_to_side_chat / send_to_main
     void installPlanTool();  // submit_plan
+    // The agent names its session on the first turn (SessionTitle.cpp).
+    QSet<QString> m_titled;  // named by the agent in this run of the app
+    void installTitleTool(); // session_title
+    static bool isTitleTool(const QString &name);
+    bool needsTitle(const QString &sessionId) const; // the first turn of a main session
+    QString titlePrompt(const QString &sessionId, const QString &toolName) const;
     // Subagents (SessionAgents.cpp): the `agent` tool runs a task in a session under this one.
     class AgentJob;
     struct AgentRun {

@@ -159,6 +159,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     installTodoTool();
     installSideTools();
     installPlanTool();
+    installTitleTool();
     installAgentTool();
     for (auto &tool : gitTools()) // git_status, git_diff, git_log, git_commit, …
         m_tools->add(std::move(tool));
@@ -1449,13 +1450,21 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
         for (const ToolSpec &t : m_tools->specs(true))
             if (const ITool *tool = m_tools->find(t.name);
                 tool && tool->kind() == ToolKind::Read && t.name != QLatin1String("ask_user") &&
-                t.name != QLatin1String("todo") && !isRelayTool(t.name) && !isPlanTool(t.name))
+                t.name != QLatin1String("todo") && !isRelayTool(t.name) && !isPlanTool(t.name) &&
+                !isTitleTool(t.name))
                 req.tools.append(t);
         if (const ITool *toMain = m_tools->find(QStringLiteral("send_to_main")))
             req.tools.append(toMain->spec());
     } else if (!cliTools) {
         req.system += mcpPrompt(proj->path); // reads the MCP configuration again
         req.tools = toolSpecs(proj->path, mode);
+        // The first turn: the agent names the session before it answers.
+        if (needsTitle(sessionId))
+            if (const ITool *t = m_tools->find(QLatin1String("session_title"))) {
+                req.tools.prepend(t->spec());
+                if (const QString ask = titlePrompt(sessionId, t->name()); !ask.isEmpty())
+                    req.system += QStringLiteral("\n\n") + ask;
+            }
         // The user opened a side chat: the agents can write to each other.
         if (!sideIdOf(sessionId).isEmpty())
             if (const ITool *toSide = m_tools->find(QStringLiteral("send_to_side_chat"))) {

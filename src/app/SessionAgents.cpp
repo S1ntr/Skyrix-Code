@@ -363,7 +363,7 @@ void SessionManager::adaptAgentRequest(const QString &sessionId, ChatRequest &re
     QList<ToolSpec> tools;
     for (const ToolSpec &t : req.tools) {
         if (isAgentTool(t.name) || t.name == QLatin1String("agent_control") || isPlanTool(t.name) ||
-            isRelayTool(t.name) || t.name == QLatin1String("ask_user") ||
+            isTitleTool(t.name) || isRelayTool(t.name) || t.name == QLatin1String("ask_user") ||
             t.name == QLatin1String("todo"))
             continue;
         if (!allowed.isEmpty() && !allowed.contains(t.name))

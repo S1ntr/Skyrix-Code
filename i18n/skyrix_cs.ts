@@ -4526,6 +4526,14 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <translation>Navrhuje plán</translation>
     </message>
     <message>
+        <source>Named the session</source>
+        <translation>Pojmenoval session</translation>
+    </message>
+    <message>
+        <source>Naming the session</source>
+        <translation>Pojmenovává session</translation>
+    </message>
+    <message>
         <source>Wrote to the side chat</source>
         <translation>Napsal do vedlejšího chatu</translation>
     </message>

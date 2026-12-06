@@ -38,6 +38,10 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
         names << QStringLiteral("send_to_main");
     else if (!sideIdOf(sessionId).isEmpty())
         names << QStringLiteral("send_to_side_chat");
+    // The first turn: the agent names the session before it answers.
+    const bool title = !side && !agent && needsTitle(sessionId);
+    if (title)
+        names << QStringLiteral("session_title");
     if (!side) {
         // The browser (only while it is there) and, for the main agent, Skyrix's subagents.
         // Plan mode offers what only reads (ToolRegistry::specs).
@@ -64,6 +68,11 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
     };
 
     QStringList notes;
+    if (const QString ask =
+            title ? titlePrompt(sessionId, QStringLiteral("mcp__skyrix__session_title"))
+                  : QString();
+        !ask.isEmpty())
+        notes << ask;
     if (names.contains(QStringLiteral("send_to_side_chat")))
         notes << QStringLiteral(
             "The user has a side chat open next to this session (another agent that reads the "

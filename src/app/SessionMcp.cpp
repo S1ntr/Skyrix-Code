@@ -66,7 +66,8 @@ QList<ToolSpec> SessionManager::toolSpecs(const QString &root, const QString &mo
     // The side chat's messages: only where a pair exists (startTurn adds them).
     out.erase(std::remove_if(out.begin(), out.end(),
                              [plan](const ToolSpec &t) {
-                                 return isRelayTool(t.name) || (isPlanTool(t.name) && !plan);
+                                 return isRelayTool(t.name) || isTitleTool(t.name) ||
+                                        (isPlanTool(t.name) && !plan);
                              }),
               out.end());
     // MCP tools may do anything (they ask every time): not in plan mode.
