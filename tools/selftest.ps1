@@ -5,9 +5,9 @@
 # -Demo: separate demo.db with sample usage, projects, sessions and messages.
 # Screenshots render offscreen too: no window pops up and nothing takes the user's focus.
 # -Visible: a real window instead (WebEngine pages, native drag).
-param([string]$Shot = "", [string]$Size = "", [string]$Theme = "", [string]$Open = "", [switch]$Demo, [int]$Delay = 0, [string]$Script = "", [switch]$Visible, [string]$Lang = "")
+param([string]$Shot = "", [string]$Size = "", [string]$Theme = "", [string]$Open = "", [switch]$Demo, [int]$Delay = 0, [string]$Script = "", [switch]$Visible, [string]$Lang = "", [string]$Build = "dev")
 $root = Split-Path -Parent $PSScriptRoot
-$bin = Join-Path $root "build\dev"
+$bin = Join-Path $root ("build\" + $Build) # -Build agent: a copy that builds while the app runs
 $env:PATH = "C:\Qt\6.8.3\msvc2022_64\bin;$env:PATH"
 $env:QT_FORCE_STDERR_LOGGING = "1"
 if (-not $Visible) { $env:QT_QPA_PLATFORM = "offscreen" } else { Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue }

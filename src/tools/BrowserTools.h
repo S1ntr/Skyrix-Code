@@ -16,6 +16,10 @@ class IBrowser;
 //   browser_click {ref}           Execute: clicks an element from the last snapshot
 //   browser_type {ref, text, submit?}  Execute: types into a field
 //   browser_eval {script}         Execute: runs JavaScript in the page, returns the result
+//   browser_storage {area?, key?} Read: cookies (not HttpOnly), localStorage, sessionStorage
+//   browser_storage_set {area, op, key?, value?}  Execute: sets, removes or clears them
+//   browser_viewport {width, height | preset}     Read: lays the page out at a window size
+//   browser_network {url?}        Read: requests; with url, fetch/XHR response bodies
 // Clicking, typing and scripts are asked for (and refused in Plan mode).
 class BrowserTool : public ITool {
 public:
@@ -34,7 +38,10 @@ public:
         Select,
         Wait,
         Navigate,
-        Tabs
+        Tabs,
+        Storage,
+        StorageSet,
+        Viewport
     };
     using Source = std::function<IBrowser *()>;
     BrowserTool(Action action, Source browser);

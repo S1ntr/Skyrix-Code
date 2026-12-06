@@ -110,6 +110,12 @@ QString BrowserTool::name() const
         return QStringLiteral("browser_navigate");
     case Action::Tabs:
         return QStringLiteral("browser_tabs");
+    case Action::Storage:
+        return QStringLiteral("browser_storage");
+    case Action::StorageSet:
+        return QStringLiteral("browser_storage_set");
+    case Action::Viewport:
+        return QStringLiteral("browser_viewport");
     }
     return {};
 }
@@ -146,7 +152,9 @@ QString BrowserTool::description() const
     case Action::Network:
         return QStringLiteral(
             "List the requests the page open in the browser made (documents, scripts, styles, "
-            "images, fetch/XHR): HTTP status, type, size and time, failed ones first.");
+            "images, fetch/XHR): HTTP status, type, size and time, failed ones first. With "
+            "`url` (part of an address), the bodies of the matching fetch/XHR requests and "
+            "responses instead, newest first (recorded since the page loaded).");
     case Action::Screenshot:
         return QStringLiteral(
             "Take a screenshot of the page in the browser and see it: layout, colours, what is "
@@ -179,6 +187,21 @@ QString BrowserTool::description() const
             "The browser's tabs: list them, open a new one (with `url`), switch to one "
             "(`index` from the list) or close one. The other browser tools act on the agent's "
             "tab.");
+    case Action::Storage:
+        return QStringLiteral(
+            "Read the page's cookies (the ones scripts can see; HttpOnly cookies are not "
+            "visible), localStorage and sessionStorage. `area`: cookies, local, session or all "
+            "(default); `key` for one entry.");
+    case Action::StorageSet:
+        return QStringLiteral(
+            "Change the page's cookies, localStorage or sessionStorage: `op` set (with `key` and "
+            "`value`), remove (`key`) or clear (the whole area). E.g. log out a test user or set "
+            "a feature flag, then reload the page.");
+    case Action::Viewport:
+        return QStringLiteral(
+            "Emulate a window size: the page lays out at `width`×`height` CSS pixels (shrunk to "
+            "fit the panel if larger), e.g. to check a responsive layout. `preset`: mobile "
+            "(390×844), tablet (820×1180), laptop (1280×800) or reset (the panel's own size).");
     }
     return {};
 }
@@ -212,7 +235,25 @@ QJsonObject BrowserTool::inputSchema() const
         props.insert("errors_only", prop("boolean", "Only errors"));
         break;
     case Action::Network:
+        props.insert("url", prop("string", "Part of an address: show those response bodies"));
+        break;
     case Action::Screenshot:
+        break;
+    case Action::Storage:
+        props.insert("area", prop("string", "cookies, local, session or all (default)"));
+        props.insert("key", prop("string", "Only this entry"));
+        break;
+    case Action::StorageSet:
+        props.insert("area", prop("string", "cookies, local or session"));
+        props.insert("op", prop("string", "set, remove or clear"));
+        props.insert("key", prop("string", "The entry (set, remove)"));
+        props.insert("value", prop("string", "The value (set)"));
+        required = {"area", "op"};
+        break;
+    case Action::Viewport:
+        props.insert("width", prop("integer", "Width in CSS pixels"));
+        props.insert("height", prop("integer", "Height in CSS pixels"));
+        props.insert("preset", prop("string", "mobile, tablet, laptop or reset"));
         break;
     case Action::Scroll:
         props.insert("pixels", prop("integer", "How far to scroll (negative: up)"));
@@ -267,12 +308,15 @@ ToolKind BrowserTool::kind() const
     case Action::Scroll:
     case Action::Hover:
     case Action::Wait:
+    case Action::Storage:
+    case Action::Viewport:
         return ToolKind::Read; // looks, changes nothing
     case Action::Navigate:
     case Action::Tabs:
         return ToolKind::Network;
     case Action::Press:
     case Action::Select:
+    case Action::StorageSet:
         return ToolKind::Execute; // acts in the page: asked for, refused in Plan
     case Action::Click:
     case Action::Type:
@@ -304,7 +348,28 @@ QString BrowserTool::title(const QJsonObject &input) const
     case Action::Console:
         return QObject::tr("Read the console");
     case Action::Network:
-        return QObject::tr("Read the network requests");
+        return input.value(QStringLiteral("url")).toString().trimmed().isEmpty()
+                   ? QObject::tr("Read the network requests")
+                   : QObject::tr("Read the responses of %1")
+                         .arg(input.value(QStringLiteral("url")).toString().trimmed().left(80));
+    case Action::Storage:
+        return QObject::tr("Read the page's storage");
+    case Action::StorageSet: {
+        const QString op = input.value(QStringLiteral("op")).toString();
+        const QString key = input.value(QStringLiteral("key")).toString().left(60);
+        const QString area = input.value(QStringLiteral("area")).toString();
+        return op == QLatin1String("clear")    ? QObject::tr("Clear %1").arg(area)
+               : op == QLatin1String("remove") ? QObject::tr("Remove %1 “%2”").arg(area, key)
+                                               : QObject::tr("Set %1 “%2”").arg(area, key);
+    }
+    case Action::Viewport: {
+        const QString preset = input.value(QStringLiteral("preset")).toString();
+        if (!preset.isEmpty())
+            return preset;
+        return QStringLiteral("%1 × %2")
+            .arg(input.value(QStringLiteral("width")).toInt())
+            .arg(input.value(QStringLiteral("height")).toInt());
+    }
     case Action::Screenshot:
         return QObject::tr("Looked at the page");
     case Action::Scroll:
@@ -400,7 +465,55 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
         break;
     case Action::Network:
         action = QStringLiteral("network");
+        args.insert("url", input.value(QStringLiteral("url")).toString().trimmed());
         break;
+    case Action::Storage: {
+        action = QStringLiteral("storage");
+        const QString area = input.value(QStringLiteral("area")).toString(QStringLiteral("all"));
+        args.insert("area", area.isEmpty() ? QStringLiteral("all") : area);
+        args.insert("key", input.value(QStringLiteral("key")).toString());
+        if (!QStringList{"all", "cookies", "local", "session", ""}.contains(area))
+            invalid = QStringLiteral("`area` is cookies, local, session or all.");
+        break;
+    }
+    case Action::StorageSet: {
+        action = QStringLiteral("storage_set");
+        const QString area = input.value(QStringLiteral("area")).toString();
+        const QString op = input.value(QStringLiteral("op")).toString();
+        const QString key = input.value(QStringLiteral("key")).toString();
+        args.insert("area", area);
+        args.insert("op", op);
+        args.insert("key", key);
+        args.insert("value", input.value(QStringLiteral("value")).toVariant().toString());
+        if (!QStringList{"cookies", "local", "session"}.contains(area))
+            invalid = QStringLiteral("`area` is cookies, local or session.");
+        else if (!QStringList{"set", "remove", "clear"}.contains(op))
+            invalid = QStringLiteral("`op` is set, remove or clear.");
+        else if (op != QLatin1String("clear") && key.isEmpty())
+            invalid = QStringLiteral("Give the entry's name in `key`.");
+        break;
+    }
+    case Action::Viewport: {
+        action = QStringLiteral("viewport");
+        const QString preset = input.value(QStringLiteral("preset")).toString().toLower();
+        int w = input.value(QStringLiteral("width")).toInt();
+        int h = input.value(QStringLiteral("height")).toInt();
+        if (preset == QLatin1String("mobile"))
+            w = 390, h = 844;
+        else if (preset == QLatin1String("tablet"))
+            w = 820, h = 1180;
+        else if (preset == QLatin1String("laptop"))
+            w = 1280, h = 800;
+        else if (preset == QLatin1String("reset") || preset == QLatin1String("desktop"))
+            w = 0, h = 0;
+        else if (!preset.isEmpty())
+            invalid = QStringLiteral("`preset` is mobile, tablet, laptop or reset.");
+        else if (w < 200 || h < 200 || w > 4000 || h > 4000)
+            invalid = QStringLiteral("Give `width` and `height` (200–4000 px) or a `preset`.");
+        args.insert("width", w);
+        args.insert("height", h);
+        break;
+    }
     case Action::Screenshot:
         action = QStringLiteral("screenshot");
         break;
@@ -473,10 +586,10 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
 std::vector<std::unique_ptr<ITool>> BrowserTool::all(const Source &browser)
 {
     std::vector<std::unique_ptr<ITool>> out;
-    for (Action a :
-         {Action::Open, Action::Snapshot, Action::Click, Action::Type, Action::Eval,
-          Action::Console, Action::Network, Action::Screenshot, Action::Scroll, Action::Press,
-          Action::Hover, Action::Select, Action::Wait, Action::Navigate, Action::Tabs})
+    for (Action a : {Action::Open, Action::Snapshot, Action::Click, Action::Type, Action::Eval,
+                     Action::Console, Action::Network, Action::Screenshot, Action::Scroll,
+                     Action::Press, Action::Hover, Action::Select, Action::Wait, Action::Navigate,
+                     Action::Tabs, Action::Storage, Action::StorageSet, Action::Viewport})
         out.push_back(std::make_unique<BrowserTool>(a, browser));
     return out;
 }

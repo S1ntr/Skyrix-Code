@@ -71,6 +71,12 @@ const QHash<QString, Entry> &table()
                                    QT_TRANSLATE_NOOP("skyrix", "Navigating"), false});
         add({"browser_tabs"},
             {QT_TRANSLATE_NOOP("skyrix", "Tabs"), QT_TRANSLATE_NOOP("skyrix", "Tabs"), false});
+        add({"browser_storage"}, {QT_TRANSLATE_NOOP("skyrix", "Read the storage"),
+                                  QT_TRANSLATE_NOOP("skyrix", "Reading the storage"), false});
+        add({"browser_storage_set"}, {QT_TRANSLATE_NOOP("skyrix", "Changed the storage"),
+                                      QT_TRANSLATE_NOOP("skyrix", "Changing the storage"), false});
+        add({"browser_viewport"}, {QT_TRANSLATE_NOOP("skyrix", "Resized the page"),
+                                   QT_TRANSLATE_NOOP("skyrix", "Resizing the page"), false});
         add({"browser_console"}, {QT_TRANSLATE_NOOP("skyrix", "Read the console"),
                                   QT_TRANSLATE_NOOP("skyrix", "Reading the console"), false});
         add({"browser_network"}, {QT_TRANSLATE_NOOP("skyrix", "Read the requests"),

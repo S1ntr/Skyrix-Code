@@ -126,7 +126,10 @@ Item {
         else if (action === "type") pg.view.agentType(args.ref, args.text, args.submit === true, reply)
         else if (action === "eval") pg.view.agentEval(args.script, reply)
         else if (action === "console") pg.view.agentConsole(args.errorsOnly === true, reply)
-        else if (action === "network") pg.view.agentNetwork(reply)
+        else if (action === "network") { if (args.url) pg.view.agentResponses(args.url, reply); else pg.view.agentNetwork(reply) }
+        else if (action === "storage") pg.view.agentStorage(args.area || "all", args.key || "", reply)
+        else if (action === "storage_set") pg.view.agentStorageSet(args.area, args.op, args.key || "", args.value, reply)
+        else if (action === "viewport") pg.emulate(args.width || 0, args.height || 0, reply)
         else if (action === "screenshot") { reply.id = id; pg.view.agentScreenshot(reply) }
         else if (action === "scroll") pg.view.agentScroll(args.ref || 0, args.pixels || 0, args.to || "", reply)
         else if (action === "press") pg.view.agentPress(args.keys, reply)
@@ -169,8 +172,13 @@ Item {
             case 10: ask("hover", { ref: 2 }); break
             case 11: ask("wait", { text: "Thanks", seconds: 2 }); break
             case 12: ask("tabs", { action: "list" }); break
-            case 13: ask("navigate", { action: "reload" }); break
-            case 14: ask("click", { ref: 9 }); break
+            case 13: ask("storage_set", { area: "local", op: "set", key: "theme", value: "dark" }); break
+            case 14: ask("storage", { area: "all" }); break
+            case 15: ask("eval", { script: "fetch('data:application/json,%7B%22ok%22%3A1%7D'); 1" }); break
+            case 16: ask("network", { url: "data:" }); break
+            case 17: ask("viewport", { width: 390, height: 844 }); break
+            case 18: ask("navigate", { action: "reload" }); break
+            case 19: ask("click", { ref: 9 }); break
             default: stop()
             }
         }
@@ -354,18 +362,86 @@ Item {
                             for (const id of ids) Sessions.browser.reply(id, ok, text)
                         }
                     }
+                    // Window size emulation (browser_viewport): the page lays out at this size;
+                    // shrunk to fit the panel when it is larger. 0 = the panel's own size.
+                    property int emuW: 0
+                    property int emuH: 0
+                    readonly property bool emulating: emuW > 0 && emuH > 0
+                    function emulate(w, h, done) {
+                        emuW = w > 0 && h > 0 ? w : 0
+                        emuH = w > 0 && h > 0 ? h : 0
+                        if (!emulating) { done(true, "The page uses the panel's own size again."); return }
+                        const pct = Math.round(loader.scale * 100)
+                        done(true, "The page now lays out at " + w + "×" + h + " CSS px" +
+                             (pct < 100 ? " (shown at " + pct + " % to fit the panel)" : "") +
+                             ". Take a browser_snapshot or browser_screenshot to see it.")
+                    }
                     // Created on first use only: WebEngine is heavy and starts a process.
+                    // While emulating, the size chip has its own strip above the page.
+                    Item {
+                        id: stage
+                        anchors.fill: parent
+                        anchors.topMargin: tab.emulating && loader.active ? Theme.sizeControlSm + 2 * Theme.spaceXs : 0
+                    }
                     Loader {
                         id: loader
-                        anchors.fill: parent
+                        x: stage.x + (stage.width - width) / 2
+                        y: stage.y + (stage.height - height) / 2
+                        width: tab.emulating ? tab.emuW : stage.width
+                        height: tab.emulating ? tab.emuH : stage.height
+                        scale: tab.emulating ? Math.min(1, stage.width / tab.emuW, stage.height / tab.emuH) : 1
                         active: tab.url.length > 0 && root.available
                         source: "WebView.qml"
                         onLoaded: item.url = tab.url
+                    }
+                    // The emulated window's edge (a white page on a light panel has none).
+                    Rectangle {
+                        visible: tab.emulating && loader.active
+                        width: loader.width * loader.scale + 2
+                        height: loader.height * loader.scale + 2
+                        x: loader.x + (loader.width - width) / 2
+                        y: loader.y + (loader.height - height) / 2
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Theme.border
                     }
                     EmptyState {
                         anchors.fill: parent
                         visible: !loader.active
                         lookedFor: tab.lookedFor
+                    }
+                    // The emulated size, and the way back to the panel's own.
+                    Rectangle {
+                        visible: tab.emulating && loader.active
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: Theme.spaceXs
+                        height: Theme.sizeControlSm
+                        width: sizeRow.implicitWidth + Theme.spaceSm + Theme.spaceXxs
+                        radius: height / 2
+                        color: Theme.bgElevated
+                        border.width: 1
+                        border.color: Theme.border
+                        Row {
+                            id: sizeRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: Theme.spaceSm
+                            spacing: Theme.spaceXxs
+                            SxLabel {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: tab.emuW + " × " + tab.emuH + (loader.scale < 1 ? "  ·  " + Math.round(loader.scale * 100) + " %" : "")
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.textSecondary
+                            }
+                            SxIconButton {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconName: "x"
+                                size: Theme.sizeControlSm - 4; iconSize: Theme.sizeIconSm - 2
+                                tooltip: qsTr("Back to the panel's size")
+                                onClicked: { tab.emuW = 0; tab.emuH = 0 }
+                            }
+                        }
                     }
                 }
             }

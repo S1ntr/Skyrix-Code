@@ -232,6 +232,10 @@
 <context>
     <name>BrowserPanel</name>
     <message>
+        <source>Back to the panel's size</source>
+        <translation>Zpět na velikost panelu</translation>
+    </message>
+    <message>
         <source>Browser</source>
         <translation>Prohlížeč</translation>
     </message>
@@ -4524,6 +4528,30 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>Proposing a plan</source>
         <translation>Navrhuje plán</translation>
+    </message>
+    <message>
+        <source>Read the storage</source>
+        <translation>Přečetl úložiště</translation>
+    </message>
+    <message>
+        <source>Reading the storage</source>
+        <translation>Čte úložiště</translation>
+    </message>
+    <message>
+        <source>Changed the storage</source>
+        <translation>Změnil úložiště</translation>
+    </message>
+    <message>
+        <source>Changing the storage</source>
+        <translation>Mění úložiště</translation>
+    </message>
+    <message>
+        <source>Resized the page</source>
+        <translation>Změnil velikost stránky</translation>
+    </message>
+    <message>
+        <source>Resizing the page</source>
+        <translation>Mění velikost stránky</translation>
     </message>
     <message>
         <source>Named the session</source>

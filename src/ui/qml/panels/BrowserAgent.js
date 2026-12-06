@@ -261,3 +261,108 @@ var network = "(function () {\n" +
 "  if (rows.length > 80) out.push('… ' + (rows.length - 80) + ' more');\n" +
 "  return out.join('\\n');\n" +
 "})()";
+
+// Records the bodies of the page's fetch and XHR responses (text only, the latest 40, at
+// most 20 000 characters each) for browser_network {url}. Injected into the page's own
+// world when a document is created (WebView.qml userScripts); the original response is
+// untouched (fetch reads a clone).
+var recorder = "(function () {\n" +
+"  if (window.__skyrixBodies) return;\n" +
+"  var list = [];\n" +
+"  Object.defineProperty(window, '__skyrixBodies', { value: list, enumerable: false });\n" +
+"  var textual = function (type) { return !type || /text|json|xml|javascript|graphql|x-www-form-urlencoded/i.test(type); };\n" +
+"  var keep = function (e) { list.push(e); if (list.length > 40) list.shift(); };\n" +
+"  var cut = function (t) { t = String(t); return t.length > 20000 ? t.slice(0, 20000) + '\\n… (' + t.length + ' characters in all)' : t; };\n" +
+"  var of = window.fetch;\n" +
+"  if (of) window.fetch = function (input, init) {\n" +
+"    var t0 = Date.now();\n" +
+"    var method = (init && init.method) || (input && input.method) || 'GET';\n" +
+"    var url = typeof input === 'string' ? input : (input && input.url) || String(input);\n" +
+"    var sent = init && typeof init.body === 'string' ? cut(init.body) : '';\n" +
+"    return of.apply(this, arguments).then(function (res) {\n" +
+"      var type = res.headers.get('content-type') || '';\n" +
+"      var e = { kind: 'fetch', method: method.toUpperCase(), url: res.url || url, status: res.status, type: type, ms: Date.now() - t0, sent: sent, body: '' };\n" +
+"      keep(e);\n" +
+"      if (textual(type)) res.clone().text().then(function (b) { e.body = cut(b); }, function () {});\n" +
+"      else e.body = '(binary: ' + type + ')';\n" +
+"      return res;\n" +
+"    }, function (err) {\n" +
+"      keep({ kind: 'fetch', method: method.toUpperCase(), url: url, status: 0, type: '', ms: Date.now() - t0, sent: sent, body: 'failed: ' + err });\n" +
+"      throw err;\n" +
+"    });\n" +
+"  };\n" +
+"  var X = window.XMLHttpRequest;\n" +
+"  if (X) {\n" +
+"    var open = X.prototype.open, send = X.prototype.send;\n" +
+"    X.prototype.open = function (m, u) { this.__sx = { method: String(m).toUpperCase(), url: String(u) }; return open.apply(this, arguments); };\n" +
+"    X.prototype.send = function (b) {\n" +
+"      var x = this, info = x.__sx || { method: 'GET', url: '' }, t0 = Date.now();\n" +
+"      x.addEventListener('loadend', function () {\n" +
+"        var type = x.getResponseHeader('content-type') || '';\n" +
+"        var body = '';\n" +
+"        try { body = x.responseType === '' || x.responseType === 'text' ? x.responseText : x.responseType === 'json' ? JSON.stringify(x.response) : '(' + x.responseType + ')'; } catch (e) {}\n" +
+"        keep({ kind: 'xhr', method: info.method, url: x.responseURL || info.url, status: x.status, type: type, ms: Date.now() - t0, sent: typeof b === 'string' ? cut(b) : '', body: textual(type) ? cut(body) : '(binary: ' + type + ')' });\n" +
+"      });\n" +
+"      return send.apply(this, arguments);\n" +
+"    };\n" +
+"  }\n" +
+"})();";
+
+// The recorded fetch/XHR responses whose address contains `filter`, newest first.
+function responses(filter) {
+    return "(function () {\n" +
+        "  var f = " + JSON.stringify(String(filter || "").toLowerCase()) + ";\n" +
+        "  var all = (window.__skyrixBodies || []).filter(function (e) { return e.url.toLowerCase().indexOf(f) >= 0; }).reverse();\n" +
+        "  if (all.length === 0) return (window.__skyrixBodies ? 'No fetch/XHR response' + (f ? ' matching \"' + f + '\"' : '') + ' since the page loaded.' : 'Responses are recorded from the next page load on: reload the page first.');\n" +
+        "  var out = all.slice(0, 5).map(function (e) {\n" +
+        "    return e.status + ' ' + e.method + ' ' + e.url + ' (' + e.kind + ', ' + (e.type || 'no type') + ', ' + e.ms + ' ms)' +\n" +
+        "      (e.sent ? '\\nRequest body:\\n' + e.sent : '') + '\\nResponse body:\\n' + (e.body || '(empty)');\n" +
+        "  });\n" +
+        "  if (all.length > 5) out.push('… ' + (all.length - 5) + ' older matching responses; narrow `url`.');\n" +
+        "  return out.join('\\n\\n');\n" +
+        "})()"
+}
+
+// Cookies (those JavaScript can see: not HttpOnly) and the page's local and session storage.
+function storageRead(area, key) {
+    return "(function () {\n" +
+        "  var area = " + JSON.stringify(area || "all") + ", key = " + JSON.stringify(key || "") + ";\n" +
+        "  var cut = function (t) { t = String(t); return t.length > 2000 ? t.slice(0, 2000) + '… (' + t.length + ' characters)' : t; };\n" +
+        "  var out = [];\n" +
+        "  var dump = function (name, pairs) {\n" +
+        "    if (key) pairs = pairs.filter(function (p) { return p[0] === key; });\n" +
+        "    out.push(name + ' (' + pairs.length + '):' + (pairs.length ? '\\n' + pairs.map(function (p) { return '  ' + p[0] + ' = ' + cut(p[1]); }).join('\\n') : ' none'));\n" +
+        "  };\n" +
+        "  var store = function (name, get) {\n" +
+        "    var s, p = [];\n" +
+        "    try { s = get(); } catch (e) { out.push(name + ': not available on this page (' + e.message + ')'); return; }\n" +
+        "    for (var i = 0; i < s.length; ++i) { var k = s.key(i); p.push([k, s.getItem(k)]); }\n" +
+        "    dump(name, p);\n" +
+        "  };\n" +
+        "  var plain = function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } };\n" +
+        "  if (area === 'all' || area === 'cookies') {\n" +
+        "    var jar = []; try { jar = document.cookie ? document.cookie.split(/;\\s*/) : []; } catch (e) {}\n" +
+        "    dump('Cookies of ' + (location.host || location.protocol) + ' (HttpOnly ones are not visible to scripts)', jar.map(function (c) { var i = c.indexOf('='); return [plain(c.slice(0, i)), plain(c.slice(i + 1))]; }));\n" +
+        "  }\n" +
+        "  if (area === 'all' || area === 'local') store('localStorage', function () { return window.localStorage; });\n" +
+        "  if (area === 'all' || area === 'session') store('sessionStorage', function () { return window.sessionStorage; });\n" +
+        "  return out.join('\\n\\n');\n" +
+        "})()"
+}
+
+function storageWrite(area, op, key, value) {
+    return "(function () {\n" +
+        "  var area = " + JSON.stringify(area) + ", op = " + JSON.stringify(op) + ", key = " + JSON.stringify(key || "") + ", value = " + JSON.stringify(value === undefined ? "" : String(value)) + ";\n" +
+        "  try {\n" +
+        "    if (area === 'cookies') {\n" +
+        "      var names = op === 'clear' ? (document.cookie ? document.cookie.split(/;\\s*/).map(function (c) { return c.split('=')[0]; }) : []) : [key];\n" +
+        "      if (op === 'set') document.cookie = encodeURIComponent(key) + '=' + encodeURIComponent(value) + '; path=/';\n" +
+        "      else names.forEach(function (n) { document.cookie = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'; });\n" +
+        "    } else {\n" +
+        "      var s = area === 'session' ? window.sessionStorage : window.localStorage;\n" +
+        "      if (op === 'set') s.setItem(key, value); else if (op === 'remove') s.removeItem(key); else s.clear();\n" +
+        "    }\n" +
+        "    return 'ok';\n" +
+        "  } catch (e) { return 'Error: ' + e; }\n" +
+        "})()"
+}

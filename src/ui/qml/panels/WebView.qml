@@ -12,8 +12,7 @@ WebEngineView {
     implicitHeight: 0
     // Logins to the user's dev servers persist in Skyrix's own profile.
     profile: WebEngineProfile {
-        storageName: "skyrix"
-        offTheRecord: false
+        storageName: "skyrix" // a named profile keeps its data on disk
         httpCacheType: WebEngineProfile.DiskHttpCache
         // Downloads are not saved by the panel.
         onDownloadRequested: (download) => download.cancel()
@@ -23,6 +22,18 @@ WebEngineView {
     onNewWindowRequested: (request) => view.url = request.requestedUrl
     // Camera, microphone, location, notifications: denied.
     onPermissionRequested: (permission) => permission.deny()
+
+    // fetch/XHR response bodies for browser_network {url}: recorded in the page's own world
+    // from the moment each document is created.
+    Component.onCompleted: {
+        const script = WebEngine.script()
+        script.name = "skyrix-recorder"
+        script.sourceCode = Agent.recorder
+        script.injectionPoint = WebEngineScript.DocumentCreation
+        script.worldId = WebEngineScript.MainWorld
+        script.runsOnSubFrames = false
+        userScripts.insert(script)
+    }
 
     // The page's console, latest last, for the agent's snapshot.
     property var consoleLines: []
@@ -149,6 +160,27 @@ WebEngineView {
         runJavaScript(Agent.network, WebEngineScript.MainWorld, (r) => {
             if (r === undefined || r === null) { done(false, "The page could not be read (it may still be loading)."); return }
             done(true, String(r))
+        })
+    }
+    function agentResponses(filter, done) {
+        runJavaScript(Agent.responses(filter), WebEngineScript.MainWorld, (r) => {
+            if (r === undefined || r === null) { done(false, "The page could not be read (it may still be loading)."); return }
+            done(true, String(r))
+        })
+    }
+    function agentStorage(area, key, done) {
+        runJavaScript(Agent.storageRead(area, key), WebEngineScript.MainWorld, (r) => {
+            if (r === undefined || r === null) { done(false, "The page could not be read (it may still be loading)."); return }
+            done(true, String(r))
+        })
+    }
+    function agentStorageSet(area, op, key, value, done) {
+        runJavaScript(Agent.storageWrite(area, op, key, value), WebEngineScript.MainWorld, (r) => {
+            if (r !== "ok") { done(false, r ? String(r) : "The page could not be changed (it may still be loading)."); return }
+            const where = area === "cookies" ? "cookie" : area + "Storage"
+            done(true, op === "clear" ? "Cleared " + (area === "cookies" ? "the cookies scripts can see" : where) + "."
+                     : op === "remove" ? "Removed " + where + " “" + key + "”."
+                     : "Set " + where + " “" + key + "”. Reload the page if the app reads it only on start.")
         })
     }
     function agentEval(script, done) {
