@@ -28,6 +28,8 @@ T.TextField {
         width: root.width - root.leftPadding - root.rightPadding
         height: root.height
         text: root.placeholderText
+        horizontalAlignment: root.horizontalAlignment
+        verticalAlignment: Text.AlignVCenter
         color: root.placeholderTextColor
         font: root.font
         visible: !root.length && !root.preeditText

@@ -90,8 +90,6 @@ T.Popup {
     T.Overlay.modal: Rectangle {
         color: Theme.bgApp
         opacity: 0.5
-        // The window still moves by its top edge (own title bar).
-        SxWindowDragArea { width: parent.width; height: Theme.sizeTitleBar }
     }
     enter: Transition {
         ParallelAnimation {
@@ -127,7 +125,7 @@ T.Popup {
 
             // Heading
             RowLayout {
-                visible: root.current.id !== "hello"
+                visible: root.current.id !== "hello" && root.current.id !== "welcome"
                 Layout.fillWidth: true
                 spacing: Theme.spaceMd
                 Rectangle {
@@ -169,7 +167,7 @@ T.Popup {
                 }
             }
             SxLabel {
-                visible: root.current.id !== "hello"
+                visible: root.current.id !== "hello" && root.current.id !== "welcome"
                 Layout.fillWidth: true
                 text: root.current.text
                 secondary: true
@@ -284,27 +282,88 @@ T.Popup {
                     }
                 }
 
-                // Welcome: the name the agents use.
+                // Welcome: the logo, what Skyrix is, and the name the agents use.
                 Column {
                     visible: root.current.id === "welcome"
-                    width: Math.min(parent.width, 420)
-                    spacing: Theme.spaceSm
-                    SxLabel { text: qsTr("What should the agents call you?"); font.weight: Theme.fontWeightMedium }
-                    SxTextField {
-                        id: nameField
-                        width: parent.width
-                        text: root.nickname
-                        placeholderText: qsTr("Your name or nickname")
-                        onTextChanged: root.nickname = text
-                        Keys.onReturnPressed: root.step += 1
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, 520)
+                    spacing: Theme.spaceXl
+                    Item {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 72
+                        height: 72
+                        // The same soft glow in the signal colours as on the next page.
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 128; height: 128; radius: 64
+                            gradient: Gradient {
+                                GradientStop { position: 0; color: Qt.rgba(Theme.signalStart.r, Theme.signalStart.g, Theme.signalStart.b, 0.3) }
+                                GradientStop { position: 1; color: Qt.rgba(Theme.signalEnd.r, Theme.signalEnd.g, Theme.signalEnd.b, 0.0) }
+                            }
+                            layer.enabled: true
+                            layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 48 }
+                        }
+                        Image {
+                            anchors.fill: parent
+                            source: "qrc:/qt/qml/Skyrix/assets/icon/icon-256.png"
+                            sourceSize: Qt.size(144, 144)
+                            smooth: true
+                            mipmap: true
+                        }
                     }
-                    SxLabel {
+                    Column {
                         width: parent.width
-                        text: qsTr("They greet you and ask you by it. Leave it empty to stay anonymous; change it any time in Settings → Appearance.")
-                        muted: true
-                        font.pixelSize: Theme.fontSizeSm
-                        wrapMode: Text.Wrap
-                        elide: Text.ElideNone
+                        spacing: Theme.spaceSm
+                        SxLabel {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("Welcome to Skyrix Code")
+                            font.pixelSize: Theme.fontSize3xl
+                            font.weight: Theme.fontWeightSemibold
+                        }
+                        SxLabel {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: root.steps[0].text
+                            secondary: true
+                            font.pixelSize: Theme.fontSizeLg
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                            lineHeight: 1.2
+                        }
+                    }
+                    // The name: one question, a roomy field, Enter goes on.
+                    Column {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.min(parent.width, 380)
+                        spacing: Theme.spaceSm
+                        SxLabel {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("What should the agents call you?")
+                            font.weight: Theme.fontWeightMedium
+                        }
+                        SxTextField {
+                            id: nameField
+                            width: parent.width
+                            implicitHeight: Theme.sizeControlLg + Theme.spaceXs
+                            horizontalAlignment: TextInput.AlignHCenter
+                            font.pixelSize: Theme.fontSizeLg
+                            text: root.nickname
+                            placeholderText: qsTr("Your name or nickname")
+                            onTextChanged: root.nickname = text
+                            Keys.onReturnPressed: root.step += 1
+                            Keys.onEnterPressed: root.step += 1
+                        }
+                        SxLabel {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("They greet you and ask you by it. Leave it empty to stay anonymous; change it any time in Settings → Appearance.")
+                            muted: true
+                            font.pixelSize: Theme.fontSizeSm
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                        }
                     }
                 }
 

@@ -443,11 +443,11 @@ ApplicationWindow {
                                    : win.startupOverlay.substring(win.startupOverlay.indexOf(":") + 1)) }
     Timer { id: sessionHookTimer; interval: 300; onTriggered: Workspace.devOpen(win.startupOverlay.split(":")[2]) }
     CommandPalette { id: palette }
-    SettingsDialog { id: settings }
+    // Above the introduction, which opens settings pages from its steps.
+    SettingsDialog { id: settings; z: 1 }
     // First run (and Settings → Appearance → Show the introduction).
     Onboarding {
         id: onboarding
-        z: -1 // settings opened from it come on top
         onSettingsRequested: (page) => settings.openPage(page)
     }
     Connections {
