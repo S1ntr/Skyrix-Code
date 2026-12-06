@@ -4918,6 +4918,18 @@
         <source>Ended early</source>
         <translation>Skončil předčasně</translation>
     </message>
+    <message>
+        <source>Background task</source>
+        <translation>Úloha na pozadí</translation>
+    </message>
+    <message>
+        <source>failed</source>
+        <translation>selhala</translation>
+    </message>
+    <message>
+        <source>succeeded</source>
+        <translation>proběhla</translation>
+    </message>
 </context>
 <context>
     <name>UpdatesPage</name>
@@ -6726,12 +6738,12 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <translation>Spuštěno na pozadí: %1</translation>
     </message>
     <message>
-        <source>Background task did not finish</source>
-        <translation>Úloha na pozadí nedoběhla</translation>
+        <source>Background task failed</source>
+        <translation>Úloha na pozadí selhala</translation>
     </message>
     <message>
-        <source>Background task finished</source>
-        <translation>Úloha na pozadí doběhla</translation>
+        <source>Background task succeeded</source>
+        <translation>Úloha na pozadí proběhla</translation>
     </message>
 </context>
 <context>

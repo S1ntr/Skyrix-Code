@@ -151,6 +151,24 @@ private slots:
         m.append(tool("shell", "exit 0"));
         m.append({QStringLiteral("assistant"), QStringLiteral("Ok.")});
         QVERIFY(!role(4, TranscriptModel::GroupFirstRole).toBool());
+        // A background task that ended folds with the work around it instead of splitting it.
+        TranscriptModel::Item task{QStringLiteral("notice")};
+        task.icon = QStringLiteral("background");
+        task.title = QStringLiteral("Background task failed");
+        task.failed = true;
+        m.append(tool("read_file", "")); // 6
+        m.append(task);                  // 7
+        m.append(tool("shell", "exit 0"));
+        m.append({QStringLiteral("assistant"), QStringLiteral("Built.")});
+        QVERIFY(role(6, TranscriptModel::GroupFirstRole).toBool());
+        QVERIFY(role(7, TranscriptModel::GroupHiddenRole).toBool());
+        QVERIFY(role(8, TranscriptModel::GroupHiddenRole).toBool());
+        QCOMPARE(role(6, TranscriptModel::SummaryRole).toString(),
+                 QStringLiteral("Ran 1 command, read 1 file"));
+        QCOMPARE(role(6, TranscriptModel::GroupFailedRole).toInt(), 1); // the failed task
+        // Other notices still stand on their own.
+        m.append({QStringLiteral("notice"), QStringLiteral("Model switched")});
+        QVERIFY(!role(10, TranscriptModel::JoinPrevRole).toBool());
     }
 };
 

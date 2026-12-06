@@ -743,54 +743,72 @@ ListView {
             // A background task that ended: its icon, what happened, the task in one line.
             readonly property bool task: nr.d ? nr.d.icon === "background" : false
             readonly property bool failed: nr.d ? nr.d.failed : false
-            implicitHeight: Theme.sizeControlSm
+            // A task is a step of the agent's work: on the thread, and folded with the run.
+            readonly property bool hasHead: nr.task && nr.d.groupFirst
+            readonly property bool collapsed: hasHead && !nr.d.groupOpen
+            readonly property real headH: hasHead ? Theme.sizeControlMd : 0
+            readonly property real lineH: nr.task ? Theme.sizeControlMd : Theme.sizeControlSm
+            readonly property real fullHeight: headH + (collapsed ? 0 : lineH)
+            implicitHeight: fullHeight - (nr.task && nr.d.joinNext && !collapsed ? root.rowGap : 0)
+            RunHead { d: nr.d; visible: nr.hasHead; width: parent.width }
             // Always one line in its row height: a longer notice is cut and shown whole on hover.
-            // A task's icon sits in the column of the work thread's nodes, its text where a
-            // tool row's starts.
+            // A task's icon is a node of the work thread, its text where a tool row's starts.
             Item {
-                visible: nr.task
-                width: Theme.sizeControlSm
-                height: parent.height
-                SxIcon {
-                    anchors.centerIn: parent
-                    name: nr.failed ? "alert" : "activity"
-                    size: Theme.sizeIconSm
-                    color: nr.failed ? Theme.danger : Theme.textMuted
+                id: noticeBody
+                y: nr.headH
+                width: parent.width
+                height: nr.lineH
+                visible: !nr.collapsed
+                WorkRail {
+                    visible: nr.task
+                    height: parent.height
+                    joinPrev: nr.task && (nr.d.joinPrev || nr.hasHead)
+                    joinNext: nr.task && nr.d.joinNext
+                    iconName: nr.failed ? "alert" : "activity"
+                    iconColor: nr.failed ? Theme.danger : Theme.textMuted
                 }
-            }
-            Row {
-                id: noticeLine
-                x: nr.task ? Theme.sizeControlSm + Theme.spaceXs : 0
-                anchors.verticalCenter: parent.verticalCenter
-                width: nr.width - x
-                spacing: Theme.spaceSm
-                SxLabel {
-                    id: noticeLabel
+                Row {
+                    id: noticeLine
+                    x: nr.task ? Theme.sizeControlSm + Theme.spaceXs : 0
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, noticeLine.width)
-                    text: nr.task ? nr.d.title : nr.full.split("\n")[0]
-                    maximumLineCount: 1
-                    color: nr.task ? (nr.failed ? Theme.danger : Theme.textSecondary) : Theme.textMuted
-                    font.pixelSize: Theme.fontSizeSm
+                    width: nr.width - x
+                    spacing: Theme.spaceSm
+                    SxLabel {
+                        id: noticeLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, noticeLine.width)
+                        // A task: what it is, then how it ended in one word; the command after.
+                        text: nr.task ? qsTr("Background task") : nr.full.split("\n")[0]
+                        maximumLineCount: 1
+                        color: nr.task ? Theme.textSecondary : Theme.textMuted
+                        font.pixelSize: Theme.fontSizeSm
+                    }
+                    SxLabel {
+                        visible: nr.task
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: nr.failed ? qsTr("failed") : qsTr("succeeded")
+                        color: nr.failed ? Theme.danger : Theme.success
+                        font.pixelSize: Theme.fontSizeSm
+                    }
+                    SxLabel {
+                        id: noticeTask
+                        visible: nr.task && text.length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(0, Math.min(implicitWidth, noticeLine.width - x))
+                        text: nr.task ? nr.d.meta : ""
+                        maximumLineCount: 1
+                        mono: true
+                        muted: true
+                        font.pixelSize: Theme.fontSizeSm
+                        elide: Text.ElideMiddle
+                    }
                 }
-                SxLabel {
-                    id: noticeTask
-                    visible: nr.task && text.length > 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, Math.min(implicitWidth, noticeLine.width - x))
-                    text: nr.task ? nr.d.meta : ""
-                    maximumLineCount: 1
-                    mono: true
-                    muted: true
-                    font.pixelSize: Theme.fontSizeSm
-                    elide: Text.ElideMiddle
+                HoverHandler {
+                    id: noticeHover
+                    enabled: noticeLabel.truncated || noticeTask.truncated || nr.full.includes("\n")
                 }
+                SxToolTip { visible: noticeHover.hovered; text: nr.full.length > 600 ? nr.full.slice(0, 600) + "…" : nr.full }
             }
-            HoverHandler {
-                id: noticeHover
-                enabled: noticeLabel.truncated || noticeTask.truncated || nr.full.includes("\n")
-            }
-            SxToolTip { visible: noticeHover.hovered; text: nr.full.length > 600 ? nr.full.slice(0, 600) + "…" : nr.full }
         }
     }
 

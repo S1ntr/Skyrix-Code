@@ -1498,7 +1498,7 @@ void SessionManager::addTaskNotice(const QString &sessionId, const QString &task
     TranscriptModel::Item item;
     item.kind = QStringLiteral("notice");
     item.icon = QStringLiteral("background");
-    item.title = failed ? tr("Background task did not finish") : tr("Background task finished");
+    item.title = failed ? tr("Background task failed") : tr("Background task succeeded");
     item.meta = oneLine(task);
     item.text = task.trimmed();
     item.failed = failed;

@@ -124,8 +124,11 @@ bool TranscriptModel::isWork(int row) const
 {
     if (row < 0 || row >= m_items.size())
         return false;
-    const QString &k = m_items.at(row).kind;
-    return k == QLatin1String("tool") || k == QLatin1String("thinking");
+    // A background task that ended is a step of the work too: it folds with the run instead
+    // of splitting it.
+    const Item &it = m_items.at(row);
+    return it.kind == QLatin1String("tool") || it.kind == QLatin1String("thinking") ||
+           (it.kind == QLatin1String("notice") && it.icon == QLatin1String("background"));
 }
 
 void TranscriptModel::setText(int row, const QString &text)
@@ -214,8 +217,15 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
         if (!r.folded || index.row() != r.first)
             return role == SummaryRole ? QVariant(QString()) : QVariant(0);
         QList<WorkStep> steps;
+        int failedTasks = 0;
         for (int i = r.first; i <= r.last; ++i) {
             const Item &w = m_items.at(i);
+            if (w.kind == QLatin1String("notice")) {
+                // A task's end, not a call: the summary counts the calls; a failed task still
+                // shows in the run's "failed" while it is folded.
+                failedTasks += w.failed;
+                continue;
+            }
             steps.append(
                 {w.kind == QLatin1String("tool") ? w.tool : QString(), w.title, w.meta, w.failed});
         }
@@ -228,7 +238,7 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
         case RemovedRole:
             return sum.removed;
         default:
-            return sum.failed;
+            return sum.failed + failedTasks;
         }
     }
     default:
