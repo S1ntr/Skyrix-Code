@@ -273,8 +273,12 @@ Rectangle {
         id: contextItem
         Row {
             id: ctx
-            readonly property real tokens: Sessions.contextTokens
-            readonly property real window: Sessions.contextWindow
+            // The agent's own count when it gave one, as the composer's meter and Info show.
+            readonly property var info: Sessions.contextInfo
+            readonly property var detail: info.detail || ({})
+            readonly property bool hasDetail: detail.categories !== undefined
+            readonly property real tokens: hasDetail ? detail.total : info.tokens !== undefined ? info.tokens : -1
+            readonly property real window: hasDetail && detail.window > 0 ? detail.window : info.window || 0
             readonly property bool known: tokens >= 0 && window > 0
             readonly property real fraction: known ? Math.min(1, tokens / window) : 0
             function compact(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n) }

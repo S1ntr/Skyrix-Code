@@ -200,9 +200,15 @@ private slots:
         LineDecoder d;
         // Two model calls in one turn: the context is the latest call's input + cache, not
         // the turn's totals; the window comes from the per-model usage of the result.
-        d.consume(R"({"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5",)"
-                  R"("content":[],"usage":{"input_tokens":10,"cache_read_input_tokens":20000,)"
-                  R"("cache_creation_input_tokens":500,"output_tokens":1}}})");
+        // Each call reports its context as it comes, so the meter follows the turn.
+        const QList<AgentEvent> first =
+            d.consume(R"({"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5",)"
+                      R"("content":[],"usage":{"input_tokens":10,"cache_read_input_tokens":20000,)"
+                      R"("cache_creation_input_tokens":500,"output_tokens":1}}})");
+        QCOMPARE(first.size(), 1);
+        QCOMPARE(first[0].type, AgentEvent::Type::ContextUpdate);
+        QCOMPARE(first[0].usage.inputTokens, 10 + 20000 + 500);
+        QCOMPARE(first[0].contextWindow, 0);
         d.consume(R"({"type":"assistant","message":{"id":"m2","model":"claude-opus-5-5",)"
                   R"("content":[],"usage":{"input_tokens":30,"cache_read_input_tokens":20500,)"
                   R"("cache_creation_input_tokens":900,"output_tokens":1}}})");
@@ -225,6 +231,38 @@ private slots:
             e.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
         QCOMPARE(none.size(), 1);
         QCOMPARE(none[0].type, AgentEvent::Type::MessageStop);
+    }
+
+    void reportsContextAtTheStartOfEachCall()
+    {
+        // The partial stream's message_start already tells what the call read: an
+        // interrupted turn (no result) still leaves the meter with a figure.
+        LineDecoder d;
+        const QList<AgentEvent> ev = d.consume(
+            R"({"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_start",)"
+            R"("message":{"id":"m1","model":"claude-opus-5-5","content":[],)"
+            R"("usage":{"input_tokens":5,"cache_read_input_tokens":41000,)"
+            R"("cache_creation_input_tokens":300,"output_tokens":1}}}})");
+        QList<AgentEvent> context;
+        for (const AgentEvent &e : ev)
+            if (e.type == AgentEvent::Type::ContextUpdate)
+                context << e;
+        QCOMPARE(context.size(), 1);
+        QCOMPARE(context[0].usage.inputTokens, 5 + 41000 + 300);
+        QCOMPARE(context[0].model, QStringLiteral("claude-opus-5-5"));
+        // The same figure again in the final assistant message: not reported twice.
+        const QList<AgentEvent> again =
+            d.consume(R"({"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5",)"
+                      R"("content":[],"usage":{"input_tokens":5,"cache_read_input_tokens":41000,)"
+                      R"("cache_creation_input_tokens":300,"output_tokens":1}}})");
+        for (const AgentEvent &e : again)
+            QVERIFY(e.type != AgentEvent::Type::ContextUpdate);
+        // A subagent's calls are not the main context.
+        const QList<AgentEvent> nested = d.consume(
+            R"({"type":"stream_event","parent_tool_use_id":"tu9","event":{"type":"message_start",)"
+            R"("message":{"id":"m9","model":"claude-haiku-5-5","content":[],)"
+            R"("usage":{"input_tokens":900,"output_tokens":1}}}})");
+        QVERIFY(nested.isEmpty());
     }
 
     void reportsDenialsAndErrors()

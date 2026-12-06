@@ -9,12 +9,15 @@ import Skyrix
 ColumnLayout {
     id: root
     property var info: Sessions.contextInfo
+    // Its own "Context" title; off where a section head above already names it.
+    property bool showTitle: true
     readonly property var detail: info.detail || ({})
     readonly property bool hasDetail: detail.categories !== undefined
     readonly property real window: hasDetail && detail.window > 0 ? detail.window : (info.window || 0)
     readonly property real used: hasDetail ? detail.total : (info.tokens !== undefined ? info.tokens : -1)
     readonly property real compactAt: hasDetail ? detail.compactAt : (info.autoCompactAt || 0)
-    readonly property bool known: used >= 0 && window > 0
+    readonly property bool sent: used >= 0
+    readonly property bool known: sent && window > 0
     readonly property real fraction: known ? Math.min(1, used / window) : 0
     readonly property var parts: hasDetail ? detail.categories.filter(c => c.kind === "used" && c.tokens > 0)
                                                 .sort((a, b) => b.tokens - a.tokens) : []
@@ -54,6 +57,7 @@ ColumnLayout {
 
     // Title and the model it describes.
     RowLayout {
+        visible: root.showTitle
         Layout.fillWidth: true
         spacing: Theme.spaceSm
         SxLabel { text: qsTr("Context"); secondary: true; Layout.fillWidth: true }
@@ -67,8 +71,9 @@ ColumnLayout {
 
     // The figure, and the three amounts that make up the window.
     RowLayout {
+        visible: root.sent
         Layout.fillWidth: true
-        Layout.topMargin: Theme.spaceSm
+        Layout.topMargin: root.showTitle ? Theme.spaceSm : 0
         spacing: Theme.spaceLg
         SxLabel {
             Layout.alignment: Qt.AlignBottom
@@ -295,8 +300,9 @@ ColumnLayout {
 
     SxLabel {
         Layout.fillWidth: true
-        Layout.topMargin: Theme.spaceMd
-        text: root.hasDetail ? qsTr("Counted by %1 · %2").arg(root.detail.by || qsTr("the agent")).arg(root.ago(root.detail.at))
+        Layout.topMargin: root.sent ? Theme.spaceMd : 0
+        text: !root.sent ? qsTr("Nothing sent yet. The meter fills as the conversation grows.")
+            : root.hasDetail ? qsTr("Counted by %1 · %2").arg(root.detail.by || qsTr("the agent")).arg(root.ago(root.detail.at))
             : root.info.ownContext ? qsTr("What fills it appears after the next turn.")
             : qsTr("This source reports the total only.")
         muted: true

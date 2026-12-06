@@ -56,6 +56,10 @@ public:
     LimitReport limits() const { return m_limits; }
 
 private:
+    // Remembers the context a model call read (input + cache) and, when it changed, reports
+    // it (ContextUpdate) so the meter follows the turn instead of waiting for its end.
+    void noteContext(const QJsonObject &usage, const QString &model, QList<AgentEvent> &out);
+
     std::unique_ptr<anthropic::Decoder> m_call;
     int m_offset = 0; // block index offset of the current model call
     int m_maxIndex = -1;
@@ -69,8 +73,8 @@ private:
     QStringList m_denials;
     Usage m_usage;
     LimitReport m_limits;
-    qint64 m_lastContext = 0; // input + cache of the latest model call (its assistant message)
-    QString m_model;          // model of the latest assistant message
+    qint64 m_lastContext = 0; // input + cache of the latest model call
+    QString m_model;          // model of the latest model call
 };
 
 // How a turn ended, for the provider's CLI session bookkeeping.

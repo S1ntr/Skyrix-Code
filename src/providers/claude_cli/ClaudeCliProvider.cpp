@@ -74,6 +74,12 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             m_call = std::make_unique<anthropic::Decoder>();
             m_offset = m_maxIndex + 1;
         }
+        // Each model call says at its start what it read: the meter follows the turn live,
+        // and a turn that is interrupted (no `result`) still reports its context.
+        if (evType == QLatin1String("message_start")) {
+            const QJsonObject msg = ev.value("message").toObject();
+            noteContext(msg.value("usage").toObject(), msg.value("model").toString(), out);
+        }
         SseEvent sse;
         sse.event = evType;
         sse.data = QJsonDocument(ev).toJson(QJsonDocument::Compact);
@@ -99,14 +105,7 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
         // messages are a placeholder, and the result's totals add up every call of the turn.
         {
             const QJsonObject msg = o.value("message").toObject();
-            const QJsonObject u = msg.value("usage").toObject();
-            const qint64 ctx = u.value("input_tokens").toInteger() +
-                               u.value("cache_read_input_tokens").toInteger() +
-                               u.value("cache_creation_input_tokens").toInteger();
-            if (ctx > 0)
-                m_lastContext = ctx;
-            if (const QString model = msg.value("model").toString(); !model.isEmpty())
-                m_model = model;
+            noteContext(msg.value("usage").toObject(), msg.value("model").toString(), out);
         }
         for (const auto &v : o.value("message").toObject().value("content").toArray()) {
             QJsonObject b = v.toObject();
@@ -248,6 +247,24 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
         out << e;
     }
     return out;
+}
+
+void LineDecoder::noteContext(const QJsonObject &usage, const QString &model,
+                              QList<AgentEvent> &out)
+{
+    if (!model.isEmpty())
+        m_model = model;
+    const qint64 ctx = usage.value("input_tokens").toInteger() +
+                       usage.value("cache_read_input_tokens").toInteger() +
+                       usage.value("cache_creation_input_tokens").toInteger();
+    if (ctx <= 0 || ctx == m_lastContext)
+        return;
+    m_lastContext = ctx;
+    AgentEvent c;
+    c.type = AgentEvent::Type::ContextUpdate;
+    c.usage.inputTokens = ctx;
+    c.model = m_model;
+    out << c;
 }
 
 QJsonArray LineDecoder::assistantContent() const

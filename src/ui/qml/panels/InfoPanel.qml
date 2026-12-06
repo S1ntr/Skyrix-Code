@@ -26,7 +26,21 @@ Item {
     }
     onRenamingAgentChanged: if (renamingAgent.length === 0) agents = Sessions.agents
     readonly property var background: Sessions.backgroundCommands
-    readonly property bool hasContext: Workspace.currentSessionId.length > 0 && root.tokens >= 0
+    readonly property bool hasContext: Workspace.currentSessionId.length > 0
+    readonly property var contextInfo: Sessions.contextInfo
+    // The agent's own count when it gave one, as in the composer's meter and the details.
+    readonly property var contextDetail: contextInfo.detail || ({})
+    readonly property bool contextCounted: contextDetail.categories !== undefined
+    readonly property real contextUsed: contextCounted ? contextDetail.total : root.tokens
+    readonly property real contextWindow: contextCounted && contextDetail.window > 0 ? contextDetail.window : contextInfo.window || 0
+    // The details stay open or closed across restarts.
+    property bool contextOpen: LayoutState.globalValue("info.contextOpen", "false") === "true"
+    onContextOpenChanged: LayoutState.setGlobalValue("info.contextOpen", contextOpen ? "true" : "false")
+    function count(n) {
+        return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M"
+             : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, "") + "k"
+             : String(Math.round(n))
+    }
     readonly property var mcpServers: Mcp.servers
     readonly property bool hasMcp: mcpServers.length > 0 || Mcp.configErrors.length > 0
     // "" = the overview; "changes" = the changed files, with a way back.
@@ -194,11 +208,62 @@ Item {
                 }
             }
 
-            // --- Context window ------------------------------------------------------------
-            ContextDetail {
+            // --- Context window: how full it is at a glance; the details unfold below -----
+            T.AbstractButton {
+                id: contextHead
                 visible: root.hasContext
                 Layout.fillWidth: true
-                Layout.topMargin: Theme.spaceXl
+                Layout.topMargin: Theme.spaceXl - Theme.spaceXs
+                implicitHeight: Theme.sizeControlSm + 2
+                hoverEnabled: true
+                onClicked: root.contextOpen = !root.contextOpen
+                readonly property real fraction: root.contextUsed >= 0 && root.contextWindow > 0 ? Math.min(1, root.contextUsed / root.contextWindow) : -1
+                // The hover fill reaches a little past the text, which stays in line with the
+                // other section titles.
+                background: Rectangle {
+                    x: -Theme.spaceXs
+                    width: parent.width + 2 * Theme.spaceXs
+                    radius: Theme.radiusSm
+                    color: contextHead.hovered ? Theme.bgHover : "transparent"
+                }
+                contentItem: RowLayout {
+                    spacing: Theme.spaceSm
+                    SxLabel {
+                        Layout.fillWidth: true
+                        text: qsTr("Context window")
+                        color: contextHead.hovered ? Theme.textPrimary : Theme.textSecondary
+                    }
+                    SxProgressRing {
+                        visible: contextHead.fraction >= 0
+                        size: 12
+                        thickness: 2
+                        value: contextHead.fraction
+                    }
+                    SxLabel {
+                        text: root.contextUsed < 0 ? qsTr("nothing sent yet")
+                            : contextHead.fraction >= 0
+                              ? qsTr("%1 · %2 of %3").arg(contextHead.fraction > 0 && contextHead.fraction < 0.01 ? "<1%" : Math.round(contextHead.fraction * 100) + "%")
+                                                       .arg(root.count(root.contextUsed)).arg(root.count(root.contextWindow))
+                            : root.count(root.contextUsed)
+                        font.pixelSize: Theme.fontSizeSm
+                        font.features: { "tnum": 1 }
+                        color: contextHead.fraction >= 0.95 ? Theme.danger : contextHead.fraction >= 0.8 ? Theme.warning : Theme.textMuted
+                    }
+                    SxIcon {
+                        name: "chevron-down"
+                        size: Theme.sizeIconSm
+                        color: contextHead.hovered ? Theme.textSecondary : Theme.textMuted
+                        rotation: root.contextOpen ? 180 : 0
+                        Behavior on rotation { NumberAnimation { duration: Theme.motionFast; easing.type: Easing.OutCubic } }
+                    }
+                }
+            }
+            ContextDetail {
+                visible: root.hasContext && root.contextOpen
+                showTitle: false
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spaceXs
+                Layout.bottomMargin: Theme.spaceSm
             }
 
             // --- Subagents: the main agent's helpers, with the same controls it has ---------
