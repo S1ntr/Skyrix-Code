@@ -37,6 +37,15 @@ ColumnLayout {
                     required property var modelData
                     objectName: "settings:service:" + modelData.id
                     readonly property bool available: modelData.supported && modelData.installed
+                    // Folded: only the account in use, with its usage; open: every account to pick.
+                    property bool open: false
+                    readonly property var accounts: modelData.accounts || []
+                    readonly property bool foldable: accounts.length > 1
+                    readonly property var shown: {
+                        if (open || !foldable) return accounts
+                        const a = accounts.filter(x => x.active)
+                        return a.length > 0 ? a : accounts.slice(0, 1)
+                    }
                     width: list.width
                     implicitHeight: svcCol.implicitHeight + 2 * Theme.spaceMd
                     radius: Theme.radiusLg
@@ -53,8 +62,12 @@ ColumnLayout {
                         spacing: Theme.spaceSm
 
                         RowLayout {
+                            id: svcHead
                             Layout.fillWidth: true
                             spacing: Theme.spaceMd
+                            // The header opens and folds the list of accounts.
+                            TapHandler { enabled: svc.foldable; onTapped: svc.open = !svc.open }
+                            HoverHandler { id: headHover; enabled: svc.foldable; cursorShape: Qt.PointingHandCursor }
                             ProviderLogo {
                                 logo: svc.modelData.logo
                                 monogram: svc.modelData.name.substring(0, 2).toUpperCase()
@@ -72,6 +85,14 @@ ColumnLayout {
                                         : qsTr("%n accounts", "", svc.modelData.accounts.length || 0)
                                 }
                             }
+                            SxIcon {
+                                visible: svc.foldable
+                                name: "chevron-down"
+                                size: Theme.sizeIconSm
+                                color: headHover.hovered ? Theme.textSecondary : Theme.textMuted
+                                rotation: svc.open ? 180 : 0
+                                Behavior on rotation { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.motionFast } }
+                            }
                             Item { Layout.fillWidth: true }
                             SxButton {
                                 visible: svc.available
@@ -82,13 +103,31 @@ ColumnLayout {
                         }
 
                         Repeater {
-                            model: svc.modelData.accounts
+                            model: svc.shown
                             delegate: AccountRow {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 account: modelData
                                 limits: svc.modelData.limits
-                                single: svc.modelData.accounts.length === 1
+                                single: svc.accounts.length === 1
+                                onPicked: svc.open = false // picked: folds back to it
+                            }
+                        }
+                        // Folded: how many more there are, one click away.
+                        T.AbstractButton {
+                            id: more
+                            visible: svc.foldable && !svc.open
+                            Layout.fillWidth: true
+                            implicitHeight: Theme.sizeControlSm
+                            hoverEnabled: true
+                            onClicked: svc.open = true
+                            background: Rectangle { radius: Theme.radiusSm; color: more.hovered ? Theme.bgHover : "transparent" }
+                            contentItem: SxLabel {
+                                leftPadding: Theme.spaceMd
+                                verticalAlignment: Text.AlignVCenter
+                                text: qsTr("%n other accounts", "", svc.accounts.length - 1)
+                                font.pixelSize: Theme.fontSizeSm
+                                color: more.hovered ? Theme.textPrimary : Theme.textMuted
                             }
                         }
                     }
@@ -147,6 +186,7 @@ ColumnLayout {
         property bool editing: false
         property bool confirming: false
         readonly property string busy: account.busy
+        signal picked()
 
         implicitHeight: rowCol.implicitHeight + 2 * Theme.spaceSm
         radius: Theme.radiusMd
@@ -175,7 +215,7 @@ ColumnLayout {
                     implicitHeight: 18
                     enabled: !row.account.active && row.account.signedIn
                     hoverEnabled: true
-                    onClicked: Accounts.setActive(row.account.id)
+                    onClicked: { Accounts.setActive(row.account.id); row.picked() }
                     Accessible.name: qsTr("Use this account")
                     contentItem: Item {}
                     background: Rectangle {

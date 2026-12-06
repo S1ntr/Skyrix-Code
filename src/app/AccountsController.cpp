@@ -50,7 +50,7 @@ QList<AgentService> AccountsController::serviceSpecs()
     {
         AgentService c{QStringLiteral("codex"),
                        QStringLiteral("ChatGPT (Codex)"),
-                       QString(),
+                       QStringLiteral("openai"),
                        QStringLiteral("codex"),
                        QStringLiteral("CODEX_HOME"),
                        {QStringLiteral("login")},
@@ -645,7 +645,12 @@ void AccountsController::seedDemo()
     // A ChatGPT plan (Codex), its models as `model/list` reports them.
     {
         QJsonArray codexModels;
-        for (const char *m : {"gpt-6.2-sol|GPT-6.2-Sol", "gpt-6.2-astra|GPT-6.2-Astra"})
+        // As `model/list` of Codex CLI 0.174 answers (hidden models left out).
+        for (const char *m :
+             {"gpt-6.2-sol|GPT-6.2-Sol", "gpt-6.2-astra|GPT-6.2-Astra",
+              "gpt-6.1-terra|GPT-6.1 Terra", "gpt-6.1-sol|GPT-6.1-Sol", "gpt-6-astra|GPT-6-Astra",
+              "gpt-6-sol|GPT-6-Sol", "gpt-6-luna|GPT-6-Luna", "gpt-5.6-sol|GPT-5.6-Sol",
+              "gpt-5.6-terra|GPT-5.6-Terra", "gpt-5.6-luna|GPT-5.6-Luna", "gpt-5.5|GPT-5.5"})
             codexModels.append(
                 QJsonObject{{"model", QString::fromLatin1(m).section(QLatin1Char('|'), 0, 0)},
                             {"displayName", QString::fromLatin1(m).section(QLatin1Char('|'), 1)},
