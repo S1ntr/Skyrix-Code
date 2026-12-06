@@ -45,8 +45,8 @@ private slots:
                                         << "anthropic";
         QTest::newRow("router slug") << "openrouter" << "deepseek/deepseek-r1" << "deepseek"
                                      << "deepseek";
-        QTest::newRow("router meta") << "openrouter" << "meta-llama/llama-3.3-70b" << "meta" << "";
-        QTest::newRow("o series") << "openai" << "o3" << "openai" << "";
+        QTest::newRow("router meta") << "openrouter" << "meta-llama/llama-3.3-70b" << "meta" << "meta";
+        QTest::newRow("o series") << "openai" << "o3" << "openai" << "openai";
         QTest::newRow("gemma on ollama") << "ollama" << "gemma3:4b" << "google" << "googlegemini";
         QTest::newRow("unknown model, ollama") << "ollama" << "my-finetune" << "ollama" << "ollama";
         QTest::newRow("provider only") << "claude-subscription" << "" << "anthropic" << "anthropic";
