@@ -279,8 +279,16 @@ listed in [`NOTICE.md`](NOTICE.md).
 Skyrix Code is provided "as is", without warranty of any kind (GPL-3.0, sections 15 and 16).
 AI agents can change and delete files and run commands with the permissions you give them.
 Use version control, review what the agent does, and choose the permission mode that fits the
-task. You are responsible for how you use it and for following the terms of the AI providers
-and subscriptions you connect.
+task. You are responsible for how you use it.
 
-Skyrix Code is an independent project and is not affiliated with Anthropic, OpenAI, Google or
-any other AI provider. Product names belong to their owners.
+**Independence.** Skyrix Code is an independent open-source project, not affiliated with,
+endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, ChatGPT, Codex and Gemini are
+trademarks of their owners.
+
+**Subscriptions.** Claude, ChatGPT and Gemini subscriptions are used only through the
+providers' official, unmodified command-line tools and their own sign-in. Skyrix Code never
+reads, copies or reuses their credentials or tokens.
+
+**Provider terms.** You are responsible for following the terms of each provider and
+subscription you connect. Providers may limit or suspend accounts that are used in ways their
+terms do not allow. API keys are the fully supported way to connect a model.

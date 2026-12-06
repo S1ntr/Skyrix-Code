@@ -123,6 +123,10 @@
             <numerusform>%n dalších účtů</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Runs through the provider&apos;s official CLI. Your use is subject to the provider&apos;s terms.</source>
+        <translation>Běží přes oficiální CLI poskytovatele. Na používání se vztahují podmínky poskytovatele.</translation>
+    </message>
 </context>
 <context>
     <name>ActivityHeatmap</name>
@@ -1440,6 +1444,10 @@
     <message>
         <source>Update</source>
         <translation>Aktualizovat</translation>
+    </message>
+    <message>
+        <source>An independent open-source project, not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, ChatGPT, Codex and Gemini are trademarks of their owners.</source>
+        <translation>Nezávislý open-source projekt, který není spojen s Anthropic, OpenAI ani Google, ani jimi podporován či sponzorován. Claude, ChatGPT, Codex a Gemini jsou ochranné známky svých vlastníků.</translation>
     </message>
 </context>
 <context>

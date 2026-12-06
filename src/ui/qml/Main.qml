@@ -494,6 +494,14 @@ ApplicationWindow {
             secondary: true
             text: qsTr("Native AI coding environment. Qt %1.").arg("6")
         }
+        SxLabel {
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            muted: true
+            font.pixelSize: Theme.fontSizeSm
+            text: qsTr("An independent open-source project, not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, ChatGPT, Codex and Gemini are trademarks of their owners.")
+        }
         footerActions: [
             SxButton { text: qsTr("Close"); variant: "primary"; onClicked: about.close() }
         ]

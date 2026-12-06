@@ -23,6 +23,16 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Theme.spaceXs
         SxLabel { text: qsTr("Subscriptions"); font.pixelSize: Theme.fontSizeXl; font.weight: Theme.fontWeightSemibold }
+        // Quiet, but always there: whose terms apply to a subscription used here.
+        SxLabel {
+            objectName: "settings:subscriptions-terms"
+            width: parent.width
+            text: qsTr("Runs through the provider's official CLI. Your use is subject to the provider's terms.")
+            muted: true
+            font.pixelSize: Theme.fontSizeSm
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+        }
     }
 
     Flickable {
