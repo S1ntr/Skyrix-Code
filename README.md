@@ -14,7 +14,7 @@ terminals and a browser right beside it.
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 ![Qt 6](https://img.shields.io/badge/Qt-6.8%2B-41CD52)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C)
-![Status: early](https://img.shields.io/badge/status-early%20development-orange)
+![Version: 0.1.0](https://img.shields.io/badge/version-0.1.0-orange)
 ![Vibe coded](https://img.shields.io/badge/vibe-coded-ff69b4)
 
 </div>
@@ -57,8 +57,9 @@ Skyrix Code is neither:
 - **Native.** Qt 6 and QML for the interface, C++20 for everything else. No Electron and no
   web view for the UI, so it starts fast, stays responsive and uses little memory.
 - **One harness for all your models.** Your own API keys, local models, and the
-  subscriptions you already pay for (Claude, ChatGPT, Gemini) through their official,
-  unmodified command-line tools, all in the same window with the same tools.
+  subscriptions you already pay for (Claude, ChatGPT, Gemini) or free plans (OpenCode,
+  Antigravity) through their official, unmodified command-line tools, all in the same window
+  with the same tools.
 - **You stay in control.** Every edit is a checkpoint you can undo, every risky action can
   ask first, and you see exactly what the agent does while it does it.
 
@@ -93,9 +94,11 @@ Skyrix Code is neither:
 - **API keys:** Anthropic, OpenAI (Responses API), Google Gemini, LM Studio and any
   OpenAI- or Anthropic-compatible endpoint you add. Keys live in the system keychain, never
   in plain text.
-- **Subscriptions:** Claude (Claude Code CLI), ChatGPT (Codex CLI), Gemini CLI and OpenCode
-  (Agent Client Protocol). Each runs through its own official CLI and its own sign-in. Skyrix
-  never touches their credentials.
+- **Subscriptions:** Claude (Claude Code CLI), ChatGPT (Codex CLI), Gemini CLI, Antigravity
+  CLI and OpenCode (both over the Agent Client Protocol). Each runs through its own official
+  CLI and its own sign-in. Skyrix never touches their credentials.
+- **Free plans:** OpenCode's free models need no account at all, and Antigravity runs on the
+  free tier of a personal Google account.
 - **Effort and thinking levels** per model, and a context-window meter that shows what fills
   the context.
 
@@ -143,8 +146,9 @@ Skyrix Code is neither:
 
 ## Status
 
-Skyrix Code is in **early development** (version 0.1.0). It is used every day, but expect
-rough edges.
+Version **0.1.0** is the first stable release. It is used every day, but it is still young
+software: you may run into bugs. If you do, please
+[report them](https://github.com/S1ntr/Skyrix-Code/issues/new/choose).
 
 | Platform | State |
 |---|---|
@@ -282,10 +286,10 @@ Use version control, review what the agent does, and choose the permission mode 
 task. You are responsible for how you use it.
 
 **Independence.** Skyrix Code is an independent open-source project, not affiliated with,
-endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, ChatGPT, Codex and Gemini are
-trademarks of their owners.
+endorsed by or sponsored by Anthropic, OpenAI, Google or OpenCode. Claude, ChatGPT, Codex,
+Gemini, Antigravity and OpenCode are trademarks of their owners.
 
-**Subscriptions.** Claude, ChatGPT and Gemini subscriptions are used only through the
+**Subscriptions.** Claude, ChatGPT, Gemini, Antigravity and OpenCode plans are used only through the
 providers' official, unmodified command-line tools and their own sign-in. Skyrix Code never
 reads, copies or reuses their credentials or tokens.
 
