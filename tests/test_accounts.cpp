@@ -185,6 +185,27 @@ private slots:
             QVERIFY2(v.toMap()["supported"].toBool(), qPrintable(v.toMap()["id"].toString()));
     }
 
+    // Antigravity keeps one sign-in for the whole system: one account, nothing to sign out.
+    void antigravityHasOneAccount()
+    {
+        Database db(m_dir.filePath("agy.db"), "acc-agy");
+        AccountsController c(db.connectionName(), m_dir.filePath("data"));
+        c.setInfoEnabled(false);
+        c.setLoginInNewConsole(false);
+        // A path that does not start: the sign-in it would open fails quietly.
+        c.setExecutableOverride("antigravity", m_dir.filePath("no-agy.exe"));
+        bool single = false;
+        for (const QVariant &v : c.services())
+            if (v.toMap()["id"] == QLatin1String("antigravity"))
+                single = v.toMap()["single"].toBool() && v.toMap()["supported"].toBool();
+        QVERIFY(single);
+        const QString id = c.addAccount("antigravity");
+        QVERIFY(!id.isEmpty());
+        QVERIFY(c.addAccount("antigravity").isEmpty());
+        c.removeAccount(id);
+        QVERIFY(AccountStore(db.connectionName()).accounts("antigravity").isEmpty());
+    }
+
     void emailsCanBeHidden()
     {
         // Fixed-length stars: neither the name, the domain nor their lengths show.

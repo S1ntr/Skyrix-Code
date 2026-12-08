@@ -17,18 +17,24 @@ class PermissionBridge;
 } // namespace skyrix::claudecli
 
 // Agent Client Protocol (agentclientprotocol.com, v1): JSON-RPC on the agent's stdin/stdout.
-// Gemini CLI (`gemini --acp`) and OpenCode (`opencode acp`) speak it; Skyrix is the client.
+// Gemini CLI (`gemini --acp`), OpenCode (`opencode acp`) and Antigravity CLI (`agy acp`) speak
+// it; Skyrix is the client.
 namespace skyrix::acp {
 
 // One agent that speaks ACP: how to start it and how its models are named in Skyrix.
 struct AgentSpec {
-    QString service;     // account service: gemini | opencode
-    QString providerId;  // gemini-subscription | opencode-subscription
+    QString service;     // account service: gemini | opencode | antigravity
+    QString providerId;  // gemini-subscription | opencode-subscription | …
     QString displayName; // shown as the model source
     QString prefix;      // model ids: "sub:gemini:" + the agent's model value
     QStringList args;    // arguments that start ACP mode
+    // The option that points the agent at the account's folder (its settings, skills and
+    // history), when it takes one instead of a variable: `agy --gemini-dir <dir>`.
+    QString homeArg;
+    QStringList argsFor(const QString &configDir) const;
     static AgentSpec gemini();
     static AgentSpec opencode();
+    static AgentSpec antigravity();
 };
 
 struct AccountRef {
@@ -42,8 +48,12 @@ struct AccountRef {
 };
 
 // The model selector a session reports (a config option of category "model"): its options,
-// groups flattened, as [{value, name, description}].
+// groups flattened, as [{value, name, description}]. With a thinking level option
+// (category "thought_level") every model carries its values as "efforts": [value].
 QJsonArray modelOptions(const QJsonArray &configOptions);
+// The plan a session runs on, when the agent says (Antigravity: `_meta.antigravity.tier`,
+// {id, name}): "free" for a free tier, else the tier's name; empty = not said.
+QString planFrom(const QJsonObject &sessionResult);
 // `plan` "free": an OpenCode account without sign-in, every model of OpenCode's own is free.
 QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec,
                             const QString &plan = {});
@@ -100,6 +110,7 @@ public:
         AccountRef account;
         QString workingDir;
         QString model;     // the agent's model value
+        QString effort;    // the agent's thinking level value, empty = its default
         QString mode;      // Skyrix permission mode
         QString sessionId; // continue this session; empty = a new one
         QString prompt;
@@ -144,7 +155,8 @@ private:
     QJsonObject m_caps;    // the agent's capabilities
     QJsonObject m_session; // the session's answer (config options, modes)
     qint64 m_nextId = 1;
-    qint64 m_initId = -1, m_sessionReq = -1, m_modelReq = -1, m_modeReq = -1, m_promptReq = -1;
+    qint64 m_initId = -1, m_sessionReq = -1, m_modelReq = -1, m_effortReq = -1, m_modeReq = -1,
+           m_promptReq = -1;
     bool m_loading = false; // session/load replays history: not this turn's
     bool m_resumed = false;
     QString m_sessionId;
@@ -163,6 +175,11 @@ public:
     ~InfoRequest() override;
     void start();
 
+    // After finished(): the plan the session reported (planFrom), and whether the agent
+    // refused to open one for want of a sign-in.
+    QString plan() const { return m_plan; }
+    bool authRequired() const { return m_authRequired; }
+
 signals:
     void finished(bool ok, const QJsonArray &models, const QString &error); // once
 
@@ -179,10 +196,12 @@ private:
     QByteArray m_buffer;
     QJsonObject m_caps;
     QJsonArray m_models;
+    QString m_plan;
+    bool m_authRequired = false;
     bool m_done = false;
 };
 
-// Gemini or OpenCode as a model source, through its own CLI in ACP mode.
+// Gemini, OpenCode or Antigravity as a model source, through its own CLI in ACP mode.
 class Provider : public IProvider {
 public:
     using AccountSource = std::function<AccountRef()>;

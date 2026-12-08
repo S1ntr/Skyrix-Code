@@ -33,9 +33,12 @@ struct AgentService {
     // Works without signing in too (OpenCode's free models): a new account is usable at
     // once, signing in (a paid plan) is the user's choice.
     bool loginOptional = false;
+    // The CLI keeps its sign-in for the whole system (Antigravity: the OS keychain), not in
+    // the account's folder: one account, signing out is left to the CLI itself.
+    bool sharedLogin = false;
     // How Skyrix learns an account's state: `claude auth status` + its control protocol,
     // `codex app-server`, or the files the CLI keeps in the account's folder.
-    enum class Probe { Claude, Codex, Gemini, OpenCode } probe = Probe::Claude;
+    enum class Probe { Claude, Codex, Gemini, OpenCode, Antigravity } probe = Probe::Claude;
 };
 
 // Settings → Agent accounts. Several accounts per service, one active; signing in

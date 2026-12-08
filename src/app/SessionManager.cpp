@@ -304,7 +304,8 @@ QJsonArray SessionManager::buildHistory(const QList<MessageRecord> &allMessages,
     const bool cliPictures = targetProvider == QLatin1String("claude-subscription") ||
                              targetProvider == QLatin1String("codex-subscription") ||
                              targetProvider == QLatin1String("gemini-subscription") ||
-                             targetProvider == QLatin1String("opencode-subscription");
+                             targetProvider == QLatin1String("opencode-subscription") ||
+                             targetProvider == QLatin1String("antigravity-subscription");
     QJsonArray out;
     for (const MessageRecord &m : messages) {
         // A turn that never finished is history once the user wrote after it; as the last

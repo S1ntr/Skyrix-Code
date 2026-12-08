@@ -67,13 +67,52 @@ AgentSpec AgentSpec::opencode()
             {QStringLiteral("acp")}};
 }
 
+AgentSpec AgentSpec::antigravity()
+{
+    AgentSpec s{QStringLiteral("antigravity"),
+                QStringLiteral("antigravity-subscription"),
+                QStringLiteral("Antigravity"),
+                QStringLiteral("sub:antigravity:"),
+                {QStringLiteral("acp")}};
+    s.homeArg = QStringLiteral("--gemini-dir");
+    return s;
+}
+
+QStringList AgentSpec::argsFor(const QString &configDir) const
+{
+    QStringList out = args;
+    if (!homeArg.isEmpty() && !configDir.isEmpty())
+        out << homeArg << QDir::toNativeSeparators(configDir + QStringLiteral("/.gemini"));
+    return out;
+}
+
+QString planFrom(const QJsonObject &sessionResult)
+{
+    const QJsonObject tier = sessionResult.value("_meta")
+                                 .toObject()
+                                 .value("antigravity")
+                                 .toObject()
+                                 .value("tier")
+                                 .toObject();
+    const QString id = tier.value("id").toString();
+    if (id == QLatin1String("free-tier"))
+        return QStringLiteral("free");
+    return tier.value("name").toString(id);
+}
+
 QJsonArray modelOptions(const QJsonArray &configOptions)
 {
     QJsonArray out;
+    QJsonArray efforts;
     for (const auto &v : configOptions) {
         const QJsonObject o = v.toObject();
-        if (o.value("category").toString() != QLatin1String("model") &&
-            o.value("id").toString() != QLatin1String("model"))
+        if (o.value("category").toString() == QLatin1String("thought_level")) {
+            for (const auto &opt : o.value("options").toArray())
+                efforts.append(opt.toObject().value("value"));
+            continue;
+        }
+        if (!out.isEmpty() || (o.value("category").toString() != QLatin1String("model") &&
+                               o.value("id").toString() != QLatin1String("model")))
             continue;
         for (const auto &opt : o.value("options").toArray()) {
             const QJsonObject x = opt.toObject();
@@ -83,8 +122,13 @@ QJsonArray modelOptions(const QJsonArray &configOptions)
             else
                 out.append(x);
         }
-        break;
     }
+    if (!efforts.isEmpty())
+        for (auto &&v : out) {
+            QJsonObject o = v.toObject();
+            o.insert("efforts", efforts);
+            v = o;
+        }
     return out;
 }
 
@@ -100,6 +144,9 @@ QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec, co
         m.id = spec.prefix + value;
         m.provider = spec.providerId;
         m.displayName = o.value("name").toString(value);
+        for (const auto &e : o.value("efforts").toArray())
+            m.effortLevels << e.toString();
+        m.supportsEffort = !m.effortLevels.isEmpty();
         // OpenCode: which plan a model comes with, said next to its name (its own provider
         // prefix stays off the name).
         if (spec.service == QLatin1String("opencode")) {
@@ -532,6 +579,18 @@ void Stream::afterSession(const QJsonObject &result)
                               {"value", m_setup.model}});
         return;
     }
+    // The thinking level the user picked, when the session runs another one.
+    for (const auto &v : options) {
+        const QJsonObject o = v.toObject();
+        if (o.value("category").toString() != QLatin1String("thought_level") ||
+            m_setup.effort.isEmpty() || o.value("currentValue").toString() == m_setup.effort)
+            continue;
+        m_effortReq = request(QStringLiteral("session/set_config_option"),
+                              {{"sessionId", m_sessionId},
+                               {"configId", o.value("id").toString()},
+                               {"value", m_setup.effort}});
+        return;
+    }
     // Plan mode: the agent's own plan mode, when it has one by that name.
     if (m_setup.mode == QLatin1String("plan"))
         for (const auto &v : result.value("modes").toObject().value("availableModes").toArray())
@@ -583,6 +642,10 @@ void Stream::onMessage(const QJsonObject &m)
                 return fail(QStringLiteral("cli_error"), error);
             m_modelReq = -1;
             m_setup.model.clear(); // set: on to the mode and the prompt
+            afterSession(m_session);
+        } else if (id == m_effortReq) {
+            m_effortReq = -1;
+            m_setup.effort.clear(); // set, or refused (its default then): on to the prompt
             afterSession(m_session);
         } else if (id == m_modeReq) {
             prompt(); // without its plan mode the permission answers still keep it read-only
@@ -768,9 +831,16 @@ void InfoRequest::onReadyRead()
                   {"params", QJsonObject{{"cwd", QDir::toNativeSeparators(m_cwd)},
                                          {"mcpServers", QJsonArray()}}}});
         } else if (id == 2) {
-            if (!error.isEmpty())
+            if (!error.isEmpty()) {
+                // ACP's "auth_required" (-32000), or an agent that says so in words.
+                m_authRequired = m.value("error").toObject().value("code").toInt() == -32000 ||
+                                 error.contains(QLatin1String("auth"), Qt::CaseInsensitive) ||
+                                 error.contains(QLatin1String("login"), Qt::CaseInsensitive) ||
+                                 error.contains(QLatin1String("sign in"), Qt::CaseInsensitive);
                 return done(false, error);
+            }
             const QJsonObject r = m.value("result").toObject();
+            m_plan = planFrom(r);
             m_models = modelOptions(r.value("configOptions").toArray());
             // An agent without a model selector runs its own default model.
             if (m_models.isEmpty())
@@ -843,11 +913,25 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
 
     Stream::Setup setup;
     setup.spec = m_spec;
+    setup.spec.args = m_spec.argsFor(acc.configDir);
     setup.account = acc;
     setup.workingDir = request.workingDirectory;
     setup.model = request.model.startsWith(m_spec.prefix) ? request.model.mid(m_spec.prefix.size())
                                                           : request.model;
     setup.mode = request.permissionMode;
+    // The thinking level this model takes: the requested one, else the nearest lower one.
+    for (const ModelInfo &m : models()) {
+        if (m.id != request.model || !m.supportsEffort || request.effort.isEmpty())
+            continue;
+        static const QStringList order{QStringLiteral("minimal"), QStringLiteral("low"),
+                                       QStringLiteral("medium"),  QStringLiteral("high"),
+                                       QStringLiteral("xhigh"),   QStringLiteral("max"),
+                                       QStringLiteral("ultra")};
+        qsizetype i = order.indexOf(request.effort);
+        while (i >= 0 && !m.effortLevels.contains(order[i]))
+            --i;
+        setup.effort = i >= 0 ? order[i] : QString();
+    }
     setup.sessionId = resume ? stored[0] : QString();
     QString prompt = QString::fromUtf8(claudecli::Provider::promptFor(request, !resume));
     // ACP has no extra instructions for every agent: they lead the message.

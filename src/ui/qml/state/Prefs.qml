@@ -16,6 +16,7 @@ QtObject {
         { id: "codex",   label: qsTr("ChatGPT usage"),     hint: qsTr("Limits of the active ChatGPT account"), windows: true },
         { id: "gemini",  label: qsTr("Gemini usage"),      hint: qsTr("Limits of the active Gemini account"), windows: true },
         { id: "opencode", label: qsTr("OpenCode usage"),   hint: qsTr("Limits of the active OpenCode account"), windows: true },
+        { id: "antigravity", label: qsTr("Antigravity usage"), hint: qsTr("Limits of the active Antigravity account"), windows: true },
         { id: "spend",   label: qsTr("Tokens today"),      hint: qsTr("Tokens used by all requests today") },
         { id: "palette", label: qsTr("Command palette"),   hint: qsTr("Shortcut hint, opens the palette") }
     ]
@@ -26,6 +27,7 @@ QtObject {
         { id: "codex", visible: false, fiveHour: true, weekly: true },
         { id: "gemini", visible: false, fiveHour: true, weekly: true },
         { id: "opencode", visible: false, fiveHour: true, weekly: true },
+        { id: "antigravity", visible: false, fiveHour: true, weekly: true },
         { id: "spend", visible: true }, { id: "agent", visible: false },
         { id: "palette", visible: true }
     ]

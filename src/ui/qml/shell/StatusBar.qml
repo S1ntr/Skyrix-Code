@@ -18,7 +18,7 @@ Rectangle {
     // API key, the plan used last.
     readonly property string modelService: {
         const m = Sessions.model || ""
-        for (const s of ["claude", "codex", "gemini", "opencode"])
+        for (const s of ["claude", "codex", "gemini", "opencode", "antigravity"])
             if (m.startsWith("sub:" + s + ":")) return s
         return ""
     }
@@ -30,7 +30,7 @@ Rectangle {
     Component.onCompleted: if (modelService.length > 0) planService = modelService
     function planName(service) {
         return service === "codex" ? "ChatGPT" : service === "gemini" ? "Gemini"
-             : service === "opencode" ? "OpenCode" : "Claude"
+             : service === "opencode" ? "OpenCode" : service === "antigravity" ? "Antigravity" : "Claude"
     }
     signal paletteRequested()
     signal customizeRequested()
@@ -137,6 +137,7 @@ Rectangle {
                     case "codex": return codexItem
                     case "gemini": return geminiItem
                     case "opencode": return opencodeItem
+                    case "antigravity": return antigravityItem
                     case "spend": return spendItem
                     case "palette": return paletteItem
                     }
@@ -235,7 +236,7 @@ Rectangle {
         readonly property string who: account ? (account.label || account.email || name) : ""
         function hint(value, resets) {
             if (!account) return qsTr("No %1 account. Add one in Settings → Subscriptions.").arg(name)
-            if (value < 0 && (service === "gemini" || service === "opencode"))
+            if (value < 0 && (service === "gemini" || service === "opencode" || service === "antigravity"))
                 return qsTr("%1: %2 does not report plan limits").arg(who).arg(name)
             if (value < 0) return qsTr("%1: not reported yet").arg(who)
             return resets ? qsTr("%1 · resets %2").arg(who).arg(new Date(resets).toLocaleString(Qt.locale(), Locale.ShortFormat)) : who
@@ -323,6 +324,7 @@ Rectangle {
     Component { id: codexItem; PlanUsage { service: "codex"; name: "ChatGPT"; options: parent ? parent.modelData : null } }
     Component { id: geminiItem; PlanUsage { service: "gemini"; name: "Gemini"; options: parent ? parent.modelData : null } }
     Component { id: opencodeItem; PlanUsage { service: "opencode"; name: "OpenCode"; options: parent ? parent.modelData : null } }
+    Component { id: antigravityItem; PlanUsage { service: "antigravity"; name: "Antigravity"; options: parent ? parent.modelData : null } }
     Component {
         id: spendItem
         Seg {

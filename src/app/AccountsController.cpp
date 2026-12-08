@@ -102,6 +102,29 @@ QList<AgentService> AccountsController::serviceSpecs()
         o.loginOptional = true; // its free models run without an account
         s.append(o);
     }
+    // Antigravity CLI 1.5 (`agy`), Google's successor of Gemini CLI for personal accounts,
+    // free tier included. `agy acp --login` signs in (Google, in the browser); the sign-in is
+    // kept in the OS keychain, so there is one account. Whether it is signed in and its plan
+    // come from an ACP session (`_meta.antigravity.tier`); `--gemini-dir` gives it the
+    // account's folder for its settings, skills and history.
+    {
+        AgentService a{QStringLiteral("antigravity"),
+                       QStringLiteral("Antigravity (Google)"),
+                       QString(),
+                       QStringLiteral("agy"),
+                       QString(),
+                       {QStringLiteral("acp"), QStringLiteral("--login")},
+                       {},
+                       {},
+                       true,
+                       {QStringLiteral("GEMINI_API_KEY"), QStringLiteral("GOOGLE_API_KEY"),
+                        QStringLiteral("GOOGLE_GENAI_USE_VERTEXAI"),
+                        QStringLiteral("GOOGLE_GENAI_USE_GCA"),
+                        QStringLiteral("GOOGLE_APPLICATION_CREDENTIALS")}};
+        a.probe = AgentService::Probe::Antigravity;
+        a.sharedLogin = true;
+        s.append(a);
+    }
     return s;
 }
 
@@ -233,6 +256,7 @@ QVariantList AccountsController::services() const
             {"installed", !executable(s.id).isEmpty()},
             {"supported", s.supported},
             {"loginOptional", s.loginOptional},
+            {"single", s.sharedLogin},
             // Plan limits come only from Claude's and Codex's CLI.
             {"limits",
              s.probe == AgentService::Probe::Claude || s.probe == AgentService::Probe::Codex},
@@ -255,6 +279,8 @@ QString AccountsController::addAccount(const QString &service)
     const auto s = spec(service);
     if (!s || !s->supported || executable(service).isEmpty())
         return {};
+    if (s->sharedLogin && !m_store.accounts(service).isEmpty())
+        return {}; // one sign-in for the whole system: one account
     AgentAccount a;
     a.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     a.service = service;
@@ -321,6 +347,10 @@ void AccountsController::refresh(const QString &id)
     case AgentService::Probe::Gemini:
     case AgentService::Probe::OpenCode:
         return probeFiles(id, s->probe);
+    case AgentService::Probe::Antigravity:
+        if (m_infoEnabled)
+            setBusy(id, QStringLiteral("checking"));
+        return requestInfo(id, true); // its session says (signed in, plan)
     case AgentService::Probe::Claude:
         break;
     }
@@ -401,20 +431,43 @@ void AccountsController::requestInfo(const QString &id, bool force)
         m_infoAt.insert(id, now);
         return probeCodex(id, false);
     }
-    if (a->service == QLatin1String("gemini") || a->service == QLatin1String("opencode")) {
+    if (a->service == QLatin1String("gemini") || a->service == QLatin1String("opencode") ||
+        a->service == QLatin1String("antigravity")) {
         // The models: from a session the agent opens over ACP (no prompt, nothing used).
+        // Antigravity's session also says whether it is signed in, and its plan.
+        const bool status = a->service == QLatin1String("antigravity");
         const QString exe = executable(a->service);
-        if (exe.isEmpty() || !a->signedIn)
+        if (exe.isEmpty() || (!a->signedIn && !status)) {
+            setBusy(id, {});
             return;
+        }
         m_infoAt.insert(id, now);
-        auto *r =
-            new acp::InfoRequest(a->service == QLatin1String("gemini") ? acp::AgentSpec::gemini()
-                                                                       : acp::AgentSpec::opencode(),
-                                 exe, environmentFor(*a), a->configDir, this);
+        acp::AgentSpec spec = a->service == QLatin1String("gemini") ? acp::AgentSpec::gemini()
+                              : a->service == QLatin1String("opencode")
+                                  ? acp::AgentSpec::opencode()
+                                  : acp::AgentSpec::antigravity();
+        QDir().mkpath(a->configDir);
+        spec.args = spec.argsFor(a->configDir);
+        auto *r = new acp::InfoRequest(spec, exe, environmentFor(*a), a->configDir, this);
         connect(r, &acp::InfoRequest::finished, this,
-                [this, r, id](bool ok, const QJsonArray &models, const QString &) {
+                [this, r, id, status](bool ok, const QJsonArray &models, const QString &) {
                     QTimer::singleShot(3000, r, &QObject::deleteLater);
                     auto acc = m_store.account(id);
+                    if (status) {
+                        setBusy(id, {});
+                        if (acc && (ok || r->authRequired())) {
+                            const bool was = acc->signedIn;
+                            const QString plan = acc->plan;
+                            acc->signedIn = ok;
+                            acc->plan = ok ? r->plan() : QString();
+                            acc->checkedAt = QDateTime::currentDateTime();
+                            if (!ok)
+                                acc->models.clear();
+                            m_store.update(*acc);
+                            if (was != acc->signedIn || plan != acc->plan)
+                                emit changed();
+                        }
+                    }
                     if (!ok || !acc || models.isEmpty())
                         return;
                     const QString json =
@@ -726,6 +779,22 @@ void AccountsController::seedDemo()
             "Flash Free\"}]");
         m_store.add(f);
     }
+    // Antigravity on its free tier, its model and thinking levels as its ACP session lists them.
+    {
+        AgentAccount g;
+        g.id = QStringLiteral("demo-antigravity");
+        g.service = QStringLiteral("antigravity");
+        g.email = QStringLiteral("dev@gmail.example");
+        g.plan = QStringLiteral("free");
+        g.configDir = QDir::cleanPath(m_dataDir + QStringLiteral("/accounts/antigravity/") + g.id);
+        g.signedIn = true;
+        g.active = true;
+        g.createdAt = now.addSecs(7);
+        g.models =
+            QStringLiteral("[{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\","
+                           "\"efforts\":[\"low\",\"medium\",\"high\",\"xhigh\"]}]");
+        m_store.add(g);
+    }
     emit changed();
 }
 
@@ -808,7 +877,7 @@ PlanUse usageOf(const AgentAccount &a, double threshold, const QDateTime &now)
 bool AccountsController::reportsUsage(const QString &service)
 {
     // Claude Code (control protocol) and Codex (app-server) report plan windows; the
-    // Gemini and OpenCode CLIs report none.
+    // Gemini, OpenCode and Antigravity CLIs report none.
     return service == QLatin1String("claude") || service == QLatin1String("codex");
 }
 

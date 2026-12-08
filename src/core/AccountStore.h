@@ -14,7 +14,7 @@ namespace skyrix {
 // that folder; status comes from the CLI's own `auth status` output.
 struct AgentAccount {
     QString id;
-    QString service;   // claude | codex | gemini | opencode
+    QString service;   // claude | codex | gemini | opencode | antigravity
     QString label;     // user's description, e.g. "Work (Max)"
     QString configDir; // absolute
     QString email;     // as reported by the CLI

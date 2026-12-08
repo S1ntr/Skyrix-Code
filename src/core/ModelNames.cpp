@@ -83,7 +83,8 @@ ModelVendor modelVendor(const QString &provider, const QString &model)
         return toVendor(*byId(QStringLiteral("anthropic")));
     if (m.startsWith(QLatin1String("sub:codex:")))
         return toVendor(*byId(QStringLiteral("openai")));
-    if (m.startsWith(QLatin1String("sub:gemini:")))
+    if (m.startsWith(QLatin1String("sub:gemini:")) ||
+        m.startsWith(QLatin1String("sub:antigravity:")))
         return toVendor(*byId(QStringLiteral("google")));
     if (m.startsWith(QLatin1String("sub:opencode:")))
         m = m.mid(13); // the agent's own provider/model
@@ -111,7 +112,7 @@ ModelVendor modelVendor(const QString &provider, const QString &model)
         return toVendor(*byId(QStringLiteral("anthropic")));
     if (p == QLatin1String("codex-subscription"))
         return toVendor(*byId(QStringLiteral("openai")));
-    if (p == QLatin1String("gemini-subscription"))
+    if (p == QLatin1String("gemini-subscription") || p == QLatin1String("antigravity-subscription"))
         return toVendor(*byId(QStringLiteral("google")));
     if (const VendorEntry *e = byId(p))
         return toVendor(*e);
@@ -140,6 +141,8 @@ QString modelNameFromId(const QString &model)
         s = s.mid(11);
     else if (s.startsWith(QLatin1String("sub:opencode:")))
         s = s.mid(13);
+    else if (s.startsWith(QLatin1String("sub:antigravity:")))
+        s = s.mid(16);
     s = s.mid(s.lastIndexOf(QLatin1Char('/')) + 1);
     static const QRegularExpression bracket(QStringLiteral("\\[[^\\]]*\\]$"));
     s.remove(bracket); // "claude-opus-4-1[1m]"

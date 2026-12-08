@@ -226,6 +226,8 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
       << entry("statusbar", "status:gemini", tr("Gemini usage"), {tr("status bar"), tr("limits")})
       << entry("statusbar", "status:opencode", tr("OpenCode usage"),
                {tr("status bar"), tr("limits")})
+      << entry("statusbar", "status:antigravity", tr("Antigravity usage"),
+               {tr("status bar"), tr("limits"), tr("Gemini")})
       << entry("statusbar", "status:spend", tr("Tokens today"), {tr("status bar"), tr("spend")})
       << entry("statusbar", "status:palette", tr("Command palette shortcut"),
                {tr("status bar"), tr("Ctrl+K"), tr("keyboard")})

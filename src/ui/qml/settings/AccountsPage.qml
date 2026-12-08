@@ -113,7 +113,8 @@ ColumnLayout {
                             }
                             Item { Layout.fillWidth: true }
                             SxButton {
-                                visible: svc.available
+                                // Antigravity keeps one sign-in for the whole system: one account.
+                                visible: svc.available && !(svc.modelData.single && svc.modelData.accounts.length > 0)
                                 // OpenCode runs without an account: adding one does not sign in.
                                 text: svc.modelData.accounts.length === 0 && !svc.modelData.loginOptional
                                       ? qsTr("Sign in") : qsTr("Add account")

@@ -351,9 +351,11 @@ int main(int argc, char *argv[])
         codexPlan->setTurnsDisabled(parser.isSet(demoUsageOpt));
         registry.add(std::move(codexPlan));
     }
-    // Gemini and OpenCode: turns through their own CLI in ACP mode, as the active account.
+    // Gemini, OpenCode and Antigravity: turns through their own CLI in ACP mode, as the active
+    // account.
     for (const skyrix::acp::AgentSpec &spec :
-         {skyrix::acp::AgentSpec::gemini(), skyrix::acp::AgentSpec::opencode()}) {
+         {skyrix::acp::AgentSpec::gemini(), skyrix::acp::AgentSpec::opencode(),
+          skyrix::acp::AgentSpec::antigravity()}) {
         auto agent = std::make_unique<skyrix::acp::Provider>(spec);
         const QString service = spec.service;
         agent->setAccountSource([&accounts, service] {

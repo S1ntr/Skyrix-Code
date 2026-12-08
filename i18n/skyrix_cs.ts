@@ -2503,6 +2503,14 @@
         <source>Limits of the active OpenCode account</source>
         <translation>Limity aktivního účtu OpenCode</translation>
     </message>
+    <message>
+        <source>Antigravity usage</source>
+        <translation>Využití Antigravity</translation>
+    </message>
+    <message>
+        <source>Limits of the active Antigravity account</source>
+        <translation>Limity aktivního účtu Antigravity</translation>
+    </message>
 </context>
 <context>
     <name>ProjectDiffView</name>
@@ -7539,6 +7547,14 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>threshold</source>
         <translation>hranice</translation>
+    </message>
+    <message>
+        <source>Antigravity usage</source>
+        <translation>Využití Antigravity</translation>
+    </message>
+    <message>
+        <source>Gemini</source>
+        <translation>Gemini</translation>
     </message>
 </context>
 <context>

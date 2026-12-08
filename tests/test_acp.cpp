@@ -61,15 +61,31 @@ int fakeAgent()
                               {"agentCapabilities",
                                QJsonObject{{"loadSession", true},
                                            {"mcpCapabilities", QJsonObject{{"http", true}}}}}}}});
+        } else if (method == QLatin1String("session/new") &&
+                   qEnvironmentVariableIsSet("SKYRIX_FAKE_AUTH")) {
+            say({{"id", id},
+                 {"error", QJsonObject{{"code", -32000}, {"message", "Authentication required"}}}});
         } else if (method == QLatin1String("session/new")) {
+            const QJsonObject thinking{{"id", "thought_level"},
+                                       {"category", "thought_level"},
+                                       {"type", "select"},
+                                       {"currentValue", "high"},
+                                       {"options", QJsonArray{QJsonObject{{"value", "low"}},
+                                                              QJsonObject{{"value", "high"}},
+                                                              QJsonObject{{"value", "xhigh"}}}}};
             say({{"id", id},
                  {"result",
-                  QJsonObject{{"sessionId", "s1"},
-                              {"configOptions", QJsonArray{models}},
-                              {"modes", QJsonObject{{"currentModeId", "build"},
-                                                    {"availableModes",
-                                                     QJsonArray{QJsonObject{{"id", "build"}},
-                                                                QJsonObject{{"id", "plan"}}}}}}}}});
+                  QJsonObject{
+                      {"sessionId", "s1"},
+                      {"_meta",
+                       QJsonObject{{"antigravity",
+                                    QJsonObject{{"tier", QJsonObject{{"id", "free-tier"},
+                                                                     {"name", "Starter"}}}}}}},
+                      {"configOptions", QJsonArray{models, thinking}},
+                      {"modes", QJsonObject{{"currentModeId", "build"},
+                                            {"availableModes",
+                                             QJsonArray{QJsonObject{{"id", "build"}},
+                                                        QJsonObject{{"id", "plan"}}}}}}}}});
         } else if (method == QLatin1String("session/load")) {
             say(update({{"sessionUpdate", "agent_message_chunk"},
                         {"content", QJsonObject{{"type", "text"}, {"text", "OLD HISTORY"}}}}));
@@ -194,6 +210,102 @@ private slots:
         QCOMPARE(anon[0].displayName, QString("Big Pickle"));
         QCOMPARE(anon[0].note, QString("Free"));
         QCOMPARE(m[1].provider, QString("opencode-subscription"));
+    }
+
+    // Antigravity: the account's folder by option, the plan from the session's _meta, the
+    // thinking levels with every model.
+    void antigravity()
+    {
+        const AgentSpec a = AgentSpec::antigravity();
+        QCOMPARE(a.providerId, QString("antigravity-subscription"));
+        const QStringList args = a.argsFor("C:/acc");
+        QCOMPARE(args.first(), QString("acp"));
+        QCOMPARE(QDir::fromNativeSeparators(args.last()), QString("C:/acc/.gemini"));
+        QCOMPARE(args.at(1), QString("--gemini-dir"));
+        QCOMPARE(AgentSpec::opencode().argsFor("C:/acc"), QStringList{"acp"});
+
+        const auto tier = [](const char *id, const char *name) {
+            return QJsonObject{
+                {"_meta",
+                 QJsonObject{{"antigravity",
+                              QJsonObject{{"tier", QJsonObject{{"id", id}, {"name", name}}}}}}}};
+        };
+        QCOMPARE(planFrom(tier("free-tier", "Antigravity Starter Quota")), QString("free"));
+        QCOMPARE(planFrom(tier("g1-pro-tier", "Google AI Pro")), QString("Google AI Pro"));
+        QCOMPARE(planFrom({}), QString());
+
+        const QJsonArray options = modelOptions(
+            QJsonDocument::fromJson(
+                "[{\"id\":\"model\",\"category\":\"model\",\"options\":[{\"value\":\"g4\","
+                "\"name\":\"Gemini 4\"}]},{\"id\":\"thought_level\",\"category\":"
+                "\"thought_level\",\"options\":[{\"value\":\"low\"},{\"value\":\"high\"}]}]")
+                .array());
+        const QList<ModelInfo> m = modelsFrom(options, a);
+        QCOMPARE(m.size(), 1);
+        QCOMPARE(m[0].id, QString("sub:antigravity:g4"));
+        QVERIFY(m[0].supportsEffort);
+        QCOMPARE(m[0].effortLevels, (QStringList{"low", "high"}));
+    }
+
+    // The probe: models with their thinking levels and the plan; a session refused for want
+    // of a sign-in says so.
+    void infoRequestPlanAndSignIn()
+    {
+        QTemporaryDir tmp;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("SKYRIX_FAKE_LOG", tmp.filePath("info.log"));
+        InfoRequest r(fakeSpec(), QCoreApplication::applicationFilePath(), env, tmp.path());
+        QSignalSpy done(&r, &InfoRequest::finished);
+        r.start();
+        QVERIFY(done.wait(15000));
+        QVERIFY(done.first().at(0).toBool());
+        const QJsonArray models = done.first().at(1).toJsonArray();
+        QCOMPARE(models.size(), 2);
+        QCOMPARE(models[0].toObject().value("efforts").toArray().size(), 3);
+        QCOMPARE(r.plan(), QString("free"));
+        QVERIFY(!r.authRequired());
+
+        env.insert("SKYRIX_FAKE_AUTH", "1");
+        InfoRequest out(fakeSpec(), QCoreApplication::applicationFilePath(), env, tmp.path());
+        QSignalSpy done2(&out, &InfoRequest::finished);
+        out.start();
+        QVERIFY(done2.wait(15000));
+        QVERIFY(!done2.first().at(0).toBool());
+        QVERIFY(out.authRequired());
+    }
+
+    // The effort picked: the nearest thinking level the model has, set before the prompt.
+    void effortSetsThinkingLevel()
+    {
+        QTemporaryDir tmp;
+        const QString log = tmp.filePath("agent.log");
+        AccountRef acc;
+        acc.id = "a1";
+        acc.executable = QCoreApplication::applicationFilePath();
+        acc.signedIn = true;
+        acc.models = "[{\"value\":\"fast\",\"name\":\"Fast\",\"efforts\":[\"low\",\"high\","
+                     "\"xhigh\"]}]";
+        acc.env = QProcessEnvironment::systemEnvironment();
+        acc.env.insert("SKYRIX_FAKE_LOG", log);
+        Provider p(fakeSpec());
+        p.setAccountSource([&] { return acc; });
+        ChatRequest req;
+        req.model = "sub:opencode:fast";
+        req.effort = "max"; // the model goes up to xhigh
+        req.permissionMode = "full";
+        req.sessionKey = "e";
+        req.workingDirectory = QDir::cleanPath(tmp.path());
+        req.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", "hi"}}};
+        ProviderStream *s = p.stream(req, this);
+        QSignalSpy finished(s, &ProviderStream::finished);
+        QVERIFY(finished.wait(15000));
+        QFile f(log);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray sent = f.readAll();
+        QVERIFY2(sent.contains("\"configId\":\"thought_level\""), sent.constData());
+        QVERIFY(sent.contains("\"value\":\"xhigh\""));
+        delete s;
+        QTest::qWait(300);
     }
 
     void decodes()
