@@ -14,7 +14,7 @@ terminals and a browser right beside it.
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 ![Qt 6](https://img.shields.io/badge/Qt-6.8%2B-41CD52)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C)
-![Version: 0.1.0](https://img.shields.io/badge/version-0.1.0-orange)
+![Version: 0.1.1](https://img.shields.io/badge/version-0.1.1-orange)
 ![Vibe coded](https://img.shields.io/badge/vibe-coded-ff69b4)
 
 </div>
@@ -146,7 +146,7 @@ Skyrix Code is neither:
 
 ## Status
 
-Version **0.1.0** is the first stable release. It is used every day, but it is still young
+Version **0.1.1** is the latest stable release. It is used every day, but it is still young
 software: you may run into bugs. If you do, please
 [report them](https://github.com/S1ntr/Skyrix-Code/issues/new/choose).
 
