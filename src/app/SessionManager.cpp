@@ -24,6 +24,7 @@
 #include <QJsonObject>
 #include <QLinearGradient>
 #include <QLocale>
+#include <QTimer>
 
 #include <QPainter>
 #include <QRegularExpression>
@@ -48,6 +49,25 @@ namespace skyrix {
 namespace {
 
 QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+
+// "850", "1.2k", "34k": a token count in the status line.
+QString compactCount(qint64 n)
+{
+    if (n < 1000)
+        return QString::number(n);
+    if (n < 10000)
+        return QLocale().toString(static_cast<double>(n) / 1000.0, 'f', 1) + QLatin1Char('k');
+    return QString::number(n / 1000) + QLatin1Char('k');
+}
+
+// "45 s", "5:30": how long something took, for the status line.
+QString minutesSeconds(qint64 ms)
+{
+    const qint64 s = ms / 1000;
+    if (s < 60)
+        return QObject::tr("%1 s").arg(s);
+    return QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
+}
 
 // One line for a notice or the status: a background task's text is often the whole
 // (multi-line) command when it has no description.
@@ -892,6 +912,23 @@ QString SessionManager::status() const
     return running() ? m_runs.value(m_currentSession).status : QString();
 }
 
+qint64 SessionManager::quietMs() const
+{
+    const auto run = m_runs.constFind(m_currentSession);
+    if (m_currentSession.isEmpty() || run == m_runs.constEnd())
+        return 0;
+    return run->heard.isValid() ? run->heard.elapsed() : 0;
+}
+
+bool SessionManager::waitingForModel() const
+{
+    const auto run = m_runs.constFind(m_currentSession);
+    if (m_currentSession.isEmpty() || run == m_runs.constEnd())
+        return false;
+    return run->awaitingModel && !run->awaitingApproval && !run->awaitingAnswer &&
+           !run->awaitingPlan;
+}
+
 // --- Run settings ------------------------------------------------------------
 
 void SessionManager::persistRunSettings()
@@ -1727,6 +1764,8 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     run.model = model;
     run.provider = provider->id();
     run.status = tr("Waiting for the model");
+    run.awaitingModel = true;
+    run.heard.start();
     run.mode = mode;
     run.cliTools = cliTools;
     run.cliToolRows.clear();
@@ -1756,8 +1795,31 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     Run &run = *it;
     TranscriptModel *t = transcriptFor(sessionId);
     const QString before = run.status;
+    const bool awaitedBefore = run.awaitingModel;
+    run.heard.start();
     using T = AgentEvent::Type;
     switch (e.type) {
+    case T::Requesting:
+        run.status = tr("Waiting for the model");
+        run.awaitingModel = true;
+        break;
+    case T::ThinkingProgress:
+        run.status = e.usage.outputTokens > 0
+                         ? tr("Thinking · %1 tokens").arg(compactCount(e.usage.outputTokens))
+                         : tr("Thinking");
+        run.awaitingModel = true;
+        break;
+    case T::Retrying: {
+        const QString attempt = e.maxAttempts > 0
+                                    ? tr("attempt %1 of %2").arg(e.attempt).arg(e.maxAttempts)
+                                    : tr("attempt %1").arg(e.attempt);
+        run.status = e.waitedMs > 0 ? tr("No response from the model for %1, trying again (%2)")
+                                          .arg(minutesSeconds(e.waitedMs), attempt)
+                                    : tr("The model's API failed (%1), trying again (%2)")
+                                          .arg(e.text.isEmpty() ? tr("error") : e.text, attempt);
+        run.awaitingModel = true;
+        break;
+    }
     case T::MessageStart:
         if (!e.model.isEmpty())
             run.servedModel = e.model;
@@ -1797,6 +1859,7 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
             run.status = toolLabel(e.toolName).live;
             if (run.status.isEmpty())
                 run.status = tr("Working");
+            run.awaitingModel = false; // the CLI runs the tool, however long it takes
         }
         break;
     case T::ToolResult:
@@ -1863,12 +1926,16 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         run.usage = e.usage;
         // The agent answered but its background tasks still run: the turn goes on
         // when they end (the agent is told and continues by itself).
-        if (e.stopReason == QLatin1String("background_wait"))
+        if (e.stopReason == QLatin1String("background_wait")) {
             run.status = tr("Waiting for a background task: %1").arg(oneLine(e.text));
+            run.awaitingModel = false;
+        }
         break;
     case T::TaskSpawned:
-        if (!e.text.isEmpty())
+        if (!e.text.isEmpty()) {
             run.status = tr("Started in the background: %1").arg(oneLine(e.text));
+            run.awaitingModel = false;
+        }
         break;
     case T::TaskFinished:
         addTaskNotice(sessionId, e.text, e.isError);
@@ -1896,7 +1963,7 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     default:
         break;
     }
-    if (run.status != before) {
+    if (run.status != before || run.awaitingModel != awaitedBefore) {
         if (sessionId == m_currentSession)
             emit runningChanged();
         else if (sessionId == m_watchedAgent)
@@ -2072,6 +2139,7 @@ void SessionManager::startTools(const QString &sessionId, const QJsonArray &cont
     Run &run = m_runs[sessionId];
     run.stream.clear();
     run.inTools = true;
+    run.awaitingModel = false;
     run.calls.clear();
     run.results = {};
     run.callIndex = -1;
@@ -3174,6 +3242,46 @@ void SessionManager::seedDemo()
     run.status = tr("Writing");
     run.sawError = true; // no "ended unexpectedly" error when stopped
     m_runs.insert(live, run);
+    // Thinking that streams for a few seconds and then goes quiet: the thinking row follows
+    // its end, and the status line says how long the model has been silent.
+    {
+        const QString thinking = QStringLiteral("s-stripe");
+        add(thinking, "user",
+            textContent(QStringLiteral("Why do the webhook retries pile up after a deploy?")));
+        TranscriptModel *tt = transcriptFor(thinking);
+        TranscriptModel::Item thk{QStringLiteral("thinking"),
+                                  QStringLiteral("The retries start right after the deploy, so "
+                                                 "something in the rollout changes how fast "
+                                                 "events are acknowledged.")};
+        thk.streaming = true;
+        const int row = tt->append(thk);
+        Run run2;
+        run2.model = QStringLiteral("claude-opus-5-5");
+        run2.provider = QStringLiteral("anthropic");
+        run2.status = tr("Thinking");
+        run2.sawError = true;
+        run2.heard.start();
+        m_runs.insert(thinking, run2);
+        auto *feed = new QTimer(this);
+        feed->setInterval(250);
+        connect(feed, &QTimer::timeout, this, [this, feed, thinking, row, n = 0]() mutable {
+            auto it = m_runs.find(thinking);
+            if (++n > 45 || it == m_runs.end()) {
+                feed->deleteLater();
+                return;
+            }
+            transcriptFor(thinking)->appendText(
+                row, QStringLiteral("\n\nStep %1: the worker pool restarts, in-flight events "
+                                    "time out and Stripe sends them again; each retry lands on "
+                                    "a cold instance.")
+                         .arg(n));
+            it->heard.start();
+            it->status = tr("Thinking · %1 tokens").arg(compactCount(120 + n * 48));
+            if (thinking == m_currentSession)
+                emit runningChanged();
+        });
+        feed->start();
+    }
     m_queues[live] = {{newId(), QStringLiteral("Also add a unit test for an unknown model id.")},
                       {newId(), QStringLiteral("Then update the handoff doc.")}};
     // Background commands: one finished, one still running (ends with the app).
@@ -3315,6 +3423,7 @@ void SessionManager::seedDemo()
         pending.provider = QStringLiteral("anthropic");
         pending.status = tr("Waiting for your approval");
         pending.inTools = true;
+        pending.awaitingModel = false;
         pending.awaitingApproval = true;
         pending.mode = QStringLiteral("ask");
         pending.ctx = {QStringLiteral("/demo/skyrix"), tools};
@@ -3357,6 +3466,7 @@ void SessionManager::seedDemo()
         pending.provider = QStringLiteral("anthropic");
         pending.status = tr("Waiting for your review of the plan");
         pending.inTools = true;
+        pending.awaitingModel = false;
         pending.awaitingPlan = true;
         pending.mode = QStringLiteral("plan");
         pending.ctx = {QStringLiteral("/demo/web"), planning};
@@ -3400,6 +3510,7 @@ void SessionManager::seedDemo()
         pending.provider = QStringLiteral("anthropic");
         pending.status = tr("Waiting for your answer");
         pending.inTools = true;
+        pending.awaitingModel = false;
         pending.awaitingAnswer = true;
         pending.mode = QStringLiteral("ask");
         pending.ctx = {QStringLiteral("/demo/web"), asking};

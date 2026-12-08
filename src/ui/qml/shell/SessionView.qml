@@ -7,17 +7,31 @@ import Skyrix
 Item {
     id: root
 
+    // How long the model has been silent (see Transcript.quietFor), asked once a second
+    // only while it owes an answer.
+    Timer {
+        id: quietClock
+        property real quiet: 0
+        interval: 1000
+        repeat: true
+        running: Sessions.running && Sessions.waitingForModel
+        onTriggered: quiet = Sessions.quietMs()
+        onRunningChanged: quiet = 0
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
         Transcript {
+            id: transcript
             objectName: "sessionTranscript"
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: Sessions.transcript
             running: Sessions.running
             status: Sessions.status
+            quietFor: quietClock.quiet
             canRetry: Sessions.canRetry
             onRetryRequested: Sessions.retry()
             onRewound: (message) => { composer.editMessage(message, true); composer.focusInput() }

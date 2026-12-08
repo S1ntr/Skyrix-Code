@@ -48,6 +48,7 @@ class SessionManager : public QObject {
     // State of the current session's agent turn.
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(QString status READ status NOTIFY runningChanged)
+    Q_PROPERTY(bool waitingForModel READ waitingForModel NOTIFY runningChanged)
     // The history ends with an unanswered user turn and nothing runs.
     Q_PROPERTY(bool canRetry READ canRetry NOTIFY runningChanged)
     // Messages written while the agent works: [{id, text}], oldest first. They are
@@ -112,6 +113,9 @@ public:
     // Sessions whose agent is working now (all of them, not just the current one).
     Q_INVOKABLE int activeRunCount() const { return int(m_runs.size()); }
     QString status() const;
+    bool waitingForModel() const;
+    // Milliseconds since the current session's run last heard from its source (0: not running).
+    Q_INVOKABLE qint64 quietMs() const;
     bool canRetry() const;
     QVariantList queue() const;
     QVariantList backgroundCommands() const;
@@ -333,6 +337,10 @@ private:
         bool blindNoticeShown = false; // "cannot see pictures" said once per turn
         QString provider;
         QString status;
+        // The model owes an answer (a call is out, it thinks or writes): a status that stops
+        // changing then means no response, unlike a long tool run.
+        bool awaitingModel = true;
+        QElapsedTimer heard; // since the source last sent anything
         Usage usage;
         bool sawError = false;
         // Tool phase: calls of the last assistant turn, executed one by one.

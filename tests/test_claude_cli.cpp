@@ -265,6 +265,47 @@ private slots:
         QVERIFY(nested.isEmpty());
     }
 
+    void reportsProgressWhileTheModelIsQuiet()
+    {
+        // Hidden thinking streams no text, and the CLI retries a stalled call by itself: the
+        // status line shows both instead of an unchanging "Thinking".
+        using T = AgentEvent::Type;
+        LineDecoder d;
+        QList<AgentEvent> ev = d.consume(
+            R"({"type":"system","subtype":"status","status":"requesting","session_id":"s"})");
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].type, T::Requesting);
+
+        ev = d.consume(R"({"type":"system","subtype":"thinking_tokens","estimated_tokens":1250,)"
+                       R"("estimated_tokens_delta":100,"session_id":"s"})");
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].type, T::ThinkingProgress);
+        QCOMPARE(ev[0].usage.outputTokens, 1250);
+
+        ev = d.consume(R"({"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,)"
+                       R"("retry_delay_ms":1200,"error_status":null,"error":"unknown",)"
+                       R"("no_response":{"waited_ms":300000,"retry_wait_ms":1200}})");
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].type, T::Retrying);
+        QCOMPARE(ev[0].attempt, 2);
+        QCOMPARE(ev[0].maxAttempts, 10);
+        QCOMPARE(ev[0].delayMs, 1200);
+        QCOMPARE(ev[0].waitedMs, 300000);
+        QCOMPARE(ev[0].text, QString("unknown"));
+
+        ev = d.consume(R"({"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,)"
+                       R"("retry_delay_ms":500,"error_status":529,"error":"server_error"})");
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].waitedMs, 0);
+        QCOMPARE(ev[0].text, QString("529 server_error"));
+
+        // A subagent's progress stays inside its tool call.
+        ev = d.consume(R"({"type":"system","subtype":"thinking_tokens","estimated_tokens":50,)"
+                       R"("parent_tool_use_id":"toolu_1"})");
+        QVERIFY(ev.isEmpty());
+        QVERIFY(!d.finished());
+    }
+
     void reportsDenialsAndErrors()
     {
         LineDecoder d;

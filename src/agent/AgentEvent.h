@@ -36,6 +36,10 @@ struct AgentEvent {
         ContextUpdate, // usage.inputTokens = context of the latest model call; contextWindow
         TaskSpawned,
         TaskFinished,
+        Requesting,       // a model call was sent; nothing has come back yet
+        ThinkingProgress, // usage.outputTokens = estimated thinking tokens so far (hidden thinking)
+        Retrying,         // a model call failed or stalled and is retried: attempt, maxAttempts,
+                          // delayMs, waitedMs (> 0: no response for that long), text = error
     };
 
     Type type = Type::Error;
@@ -54,6 +58,10 @@ struct AgentEvent {
     bool retryable = false;
     bool isError = false;
     qint64 contextWindow = 0; // ContextUpdate: the model's window as its source reports it
+    int attempt = 0;          // Retrying
+    int maxAttempts = 0;
+    qint64 delayMs = 0;
+    qint64 waitedMs = 0;
 };
 
 } // namespace skyrix

@@ -1548,6 +1548,98 @@ private slots:
         QCOMPARE(h[1].toObject()["content"].toArray().size(), 1);
     }
 
+    void statusSaysWhatTheModelIsDoing()
+    {
+        // Hidden thinking and a stalled call the CLI retries: the status line says so, and
+        // "waiting for the model" is off while a tool runs (a quiet tool is not a stall).
+        struct CliStream : ProviderStream {
+            using ProviderStream::ProviderStream;
+            void cancel() override {}
+        };
+        struct CliProvider : IProvider {
+            QPointer<CliStream> s;
+            QString id() const override { return "cli-status"; }
+            QString displayName() const override { return "CLI"; }
+            QList<ModelInfo> models() const override
+            {
+                ModelInfo m;
+                m.id = "sub:status:a";
+                m.provider = "cli-status";
+                return {m};
+            }
+            bool isConfigured() const override { return true; }
+            void setApiKey(const QString &) override {}
+            void setModels(QList<ModelInfo>) override {}
+            void setBaseUrl(const QString &) override {}
+            bool runsOwnTools() const override { return true; }
+            void testConnection(std::function<void(bool, QString)> done) override
+            {
+                done(true, {});
+            }
+            ProviderStream *stream(const ChatRequest &, QObject *parent) override
+            {
+                s = new CliStream(parent);
+                return s;
+            }
+        };
+        QTemporaryDir dir;
+        Database db(dir.filePath("st.db"), "sessions-status");
+        ProviderRegistry registry;
+        auto owned = std::make_unique<CliProvider>();
+        CliProvider *cli = owned.get();
+        registry.add(std::move(owned));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        sm.ensureModel();
+        sm.addProject(dir.filePath("proj"));
+        QVERIFY(sm.send("think hard"));
+        QTRY_VERIFY(cli->s);
+        QVERIFY(sm.running());
+        QVERIFY(sm.waitingForModel());
+        QCOMPARE(sm.status(), QString("Waiting for the model"));
+        QVERIFY(sm.quietMs() >= 0);
+
+        using T = AgentEvent::Type;
+        AgentEvent e;
+        e.type = T::ThinkingProgress;
+        e.usage.outputTokens = 1250;
+        emit cli->s->event(e);
+        QVERIFY(sm.status().startsWith("Thinking"));
+        QVERIFY(sm.status().contains("tokens"));
+        QVERIFY(sm.waitingForModel());
+
+        AgentEvent r;
+        r.type = T::Retrying;
+        r.attempt = 2;
+        r.maxAttempts = 10;
+        r.waitedMs = 300000;
+        emit cli->s->event(r);
+        QVERIFY(sm.status().contains("5:00"));
+        QVERIFY(sm.status().contains("2 of 10"));
+
+        AgentEvent tool;
+        tool.type = T::BlockStop;
+        tool.blockKind = "tool_use";
+        tool.toolId = "tu1";
+        tool.toolName = "Bash";
+        tool.input = QJsonObject{{"command", "make"}};
+        emit cli->s->event(tool);
+        QVERIFY(!sm.waitingForModel());
+
+        AgentEvent req;
+        req.type = T::Requesting;
+        emit cli->s->event(req);
+        QVERIFY(sm.waitingForModel());
+        QCOMPARE(sm.status(), QString("Waiting for the model"));
+
+        emit cli->s->finished(true, QJsonArray{QJsonObject{{"type", "text"}, {"text", "ok"}}},
+                              "end_turn");
+        QVERIFY(waitIdle(sm));
+        QVERIFY(!sm.waitingForModel());
+        QCOMPARE(sm.quietMs(), 0);
+    }
+
     void cliGetsSkyrixToolsNotItsOwnSubagents()
     {
         // The Claude plan: Skyrix's subagents and browser over the MCP bridge, the CLI's own

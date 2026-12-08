@@ -12,6 +12,14 @@ ListView {
     id: root
     property bool running: false
     property string status: ""
+    // How long the model has owed an answer without sending anything (ms; 0 = it is
+    // not the model's turn, e.g. a tool runs): said in the status line once it is long.
+    property real quietFor: 0
+    readonly property bool quiet: running && quietFor >= 20000
+    function clock(ms) {
+        const s = Math.floor(ms / 1000)
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+    }
     property bool canRetry: false
     // Someone else's conversation (a subagent being watched): no rewind, retry, reverts.
     property bool readOnly: false
@@ -187,9 +195,11 @@ ListView {
             SxLabel {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, root.chatWidth - x)
-                text: root.status
+                text: root.quiet ? qsTr("%1 · no response for %2").arg(root.status)
+                                                                  .arg(root.clock(root.quietFor))
+                                 : root.status
                 maximumLineCount: 1
-                secondary: true
+                color: root.quietFor >= 60000 && root.quiet ? Theme.warning : Theme.textSecondary
             }
         }
     }
@@ -523,16 +533,34 @@ ListView {
         property string text
         property bool code: true
         property bool markdown: false // a subagent's finished report: headings, bold, lists
+        // Still streaming (thinking): the end stays in view until the user scrolls up, and
+        // the button below brings it back and follows again.
+        property bool follow: false
+        property bool stuck: true
+        property bool endButton: false
         readonly property real bodyHeight: markdown ? detailMd.implicitHeight : detailText.implicitHeight
         radius: Theme.radiusSm
         color: code ? Theme.codeBg : "transparent"
         height: Math.min(bodyHeight + (code ? 2 * Theme.spaceSm : 0), 280)
         Flickable {
+            id: detailFlick
             anchors.fill: parent
             anchors.margins: parent.code ? Theme.spaceSm : 0
             contentHeight: detail.bodyHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            readonly property real endY: Math.max(0, contentHeight - height)
+            readonly property bool atEnd: contentY >= endY - 2
+            property bool placing: false
+            function toEnd() {
+                placing = true
+                contentY = Math.max(0, contentHeight - height)
+                placing = false
+            }
+            onContentHeightChanged: if (detail.follow && detail.stuck) toEnd()
+            onHeightChanged: if (detail.follow && detail.stuck) toEnd()
+            // Only the user moves it otherwise: up lets go of the end, back down holds it.
+            onContentYChanged: if (!placing) detail.stuck = atEnd
             SxLabel {
                 id: detailText
                 visible: !detail.markdown
@@ -554,6 +582,30 @@ ListView {
                 markdown: detail.markdown ? detail.text : ""
                 fontSize: Theme.fontSizeMd
                 textColor: Theme.textSecondary
+            }
+        }
+        // Back to the end (and following it again while it streams).
+        Rectangle {
+            objectName: "detailToEnd"
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Theme.spaceXs
+            width: Theme.sizeControlSm
+            height: Theme.sizeControlSm
+            radius: Theme.radiusSm
+            color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.border
+            visible: opacity > 0
+            opacity: detail.endButton && detailFlick.endY > 0 && !detailFlick.atEnd ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
+            SxIconButton {
+                anchors.fill: parent
+                iconName: "chevron-down"
+                size: Theme.sizeControlSm
+                iconSize: Theme.sizeIconSm
+                tooltip: detail.follow ? qsTr("Jump to the end and follow") : qsTr("Jump to the end")
+                onClicked: { detail.stuck = true; detailFlick.toEnd() }
             }
         }
     }
@@ -682,6 +734,8 @@ ListView {
                     y: thHead.height + Theme.spaceXs
                     width: parent.width - x
                     code: false
+                    follow: th.live
+                    endButton: true
                     text: th.d ? th.d.text : ""
                 }
             }

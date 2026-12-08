@@ -64,6 +64,32 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             e.type = AgentEvent::Type::MessageStart;
             e.model = o.value("model").toString();
             out << e;
+        } else if (!nested && subtype == QLatin1String("status") &&
+                   o.value("status").toString() == QLatin1String("requesting")) {
+            // (A subagent's progress belongs to its tool call, not to the turn's status.)
+            AgentEvent e;
+            e.type = AgentEvent::Type::Requesting;
+            out << e;
+        } else if (!nested && subtype == QLatin1String("thinking_tokens")) {
+            // Hidden thinking (display "omitted") streams no text, only this estimate.
+            AgentEvent e;
+            e.type = AgentEvent::Type::ThinkingProgress;
+            e.usage.outputTokens = o.value("estimated_tokens").toInteger();
+            out << e;
+        } else if (!nested && subtype == QLatin1String("api_retry")) {
+            // The CLI retries a failed or stalled model call by itself; the turn goes on.
+            AgentEvent e;
+            e.type = AgentEvent::Type::Retrying;
+            e.attempt = o.value("attempt").toInt();
+            e.maxAttempts = o.value("max_retries").toInt();
+            e.delayMs = o.value("retry_delay_ms").toInteger();
+            e.waitedMs = o.value("no_response").toObject().value("waited_ms").toInteger();
+            const int status = o.value("error_status").toInt();
+            e.text = o.value("error").toString();
+            if (status > 0)
+                e.text = e.text.isEmpty() ? QString::number(status)
+                                          : QStringLiteral("%1 %2").arg(status).arg(e.text);
+            out << e;
         } else if (subtype == QLatin1String("background_tasks_changed")) {
             m_tasks.clear();
             for (const auto &v : o.value("tasks").toArray()) {

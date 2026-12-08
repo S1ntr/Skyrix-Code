@@ -3822,6 +3822,10 @@
         <source>Set %1 “%2”</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -4968,6 +4972,18 @@
     <message>
         <source>Copied</source>
         <translation>Zkopírováno</translation>
+    </message>
+    <message>
+        <source>%1 · no response for %2</source>
+        <translation>%1 · bez odezvy %2</translation>
+    </message>
+    <message>
+        <source>Jump to the end and follow</source>
+        <translation>Skočit na konec a sledovat</translation>
+    </message>
+    <message>
+        <source>Jump to the end</source>
+        <translation>Skočit na konec</translation>
     </message>
 </context>
 <context>
@@ -6783,6 +6799,26 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Background task succeeded</source>
         <translation>Úloha na pozadí proběhla</translation>
+    </message>
+    <message>
+        <source>Thinking · %1 tokens</source>
+        <translation>Přemýšlí · %1 tokenů</translation>
+    </message>
+    <message>
+        <source>attempt %1 of %2</source>
+        <translation>pokus %1 z %2</translation>
+    </message>
+    <message>
+        <source>attempt %1</source>
+        <translation>pokus %1</translation>
+    </message>
+    <message>
+        <source>No response from the model for %1, trying again (%2)</source>
+        <translation>Model neodpovídá už %1, zkouším znovu (%2)</translation>
+    </message>
+    <message>
+        <source>The model&apos;s API failed (%1), trying again (%2)</source>
+        <translation>API modelu selhalo (%1), zkouším znovu (%2)</translation>
     </message>
 </context>
 <context>
