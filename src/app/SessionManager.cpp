@@ -790,6 +790,8 @@ void SessionManager::deleteSession(const QString &id)
     }
     stopAgentsOf(id); // its subagents end with it
     interrupt(id);
+    if (m_browser)
+        m_browser->closeSession(id); // its own browser goes with it
     m_background.killSession(id);
     m_runs.remove(id);
     if (m_queues.remove(id) > 0)
@@ -1081,6 +1083,8 @@ bool SessionManager::send(const QString &rawText, const QVariantList &attachment
         if (!m_store.addSession(s))
             return false;
         transcriptFor(s.id);
+        if (m_browser)
+            m_browser->adoptDraft(s.id); // pages opened in the draft stay with it
         setCurrent(m_currentProject, s.id);
     }
 

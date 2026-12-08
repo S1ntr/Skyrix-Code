@@ -339,10 +339,6 @@
 <context>
     <name>BrowserPanel</name>
     <message>
-        <source>Back to the panel&apos;s size</source>
-        <translation>Zpět na velikost panelu</translation>
-    </message>
-    <message>
         <source>Browser</source>
         <translation>Prohlížeč</translation>
     </message>
@@ -406,6 +402,13 @@
         <source>Close tab</source>
         <translation>Zavřít kartu</translation>
     </message>
+</context>
+<context>
+    <name>BrowserSession</name>
+    <message>
+        <source>Back to the panel&apos;s size</source>
+        <translation>Zpět na velikost panelu</translation>
+    </message>
     <message>
         <source>Browse with Skyrix</source>
         <translation>Prohlížení ve Skyrixu</translation>
@@ -415,12 +418,16 @@
         <translation>Toto sestavení nemá prohlížeč</translation>
     </message>
     <message>
-        <source>Open your app here. The agent can read and use the page while you watch.</source>
-        <translation>Otevřete tu svou aplikaci. Agent může stránku číst a ovládat, zatímco se díváte.</translation>
+        <source>This session&apos;s own browser. Open your app here: the agent can read and use the page while you watch.</source>
+        <translation>Vlastní prohlížeč této relace. Otevřete tu svou aplikaci: agent může stránku číst a ovládat, zatímco se díváte.</translation>
     </message>
     <message>
         <source>Looking…</source>
         <translation>Hledá se…</translation>
+    </message>
+    <message>
+        <source>Detect dev server</source>
+        <translation>Najít vývojový server</translation>
     </message>
     <message>
         <source>No dev server is running. Start one, or type its address above.</source>

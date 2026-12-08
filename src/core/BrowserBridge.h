@@ -1,10 +1,12 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QStringList>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -20,7 +22,8 @@ struct BrowserReply {
 };
 
 // The side panel's browser as the agent sees it. Actions: open {url}, snapshot {},
-// click {ref}, type {ref, text, submit}, eval {script}.
+// click {ref}, type {ref, text, submit}, eval {script}. Every session has a browser of its
+// own: `session` is the session whose agent asks.
 class IBrowser {
 public:
     virtual ~IBrowser() = default;
@@ -28,19 +31,23 @@ public:
     // exists). Without one the browser tools answer with an error.
     virtual bool available() const = 0;
     // Asynchronous; `done` runs once, on the caller's thread.
-    virtual void request(const QString &action, const QJsonObject &args,
+    virtual void request(const QString &session, const QString &action, const QJsonObject &args,
                          std::function<void(const BrowserReply &)> done) = 0;
 };
 
 // IBrowser for the QML browser panel. The panel attaches itself, receives each request
-// as `requested(id, action, args)`, does it on the agent's tab (runJavaScript in an
-// isolated world) and answers with reply(id, …). A request the panel does not answer
-// in time fails. `active` is true while the agent uses the browser and a moment after,
-// for the signal line and the top bar's indicator.
+// as `requested(id, session, action, args)`, does it in that session's own browser (its
+// tabs and its own clean profile; sessions never see each other's pages, and several work
+// at once) and answers with reply(id, …). A request the panel does not answer in time
+// fails. A session is active while its agent uses the browser and a moment after, for the
+// signal line and the top bar's indicator.
 class BrowserBridge : public QObject, public IBrowser {
     Q_OBJECT
     Q_PROPERTY(bool attached READ attached WRITE setAttached NOTIFY attachedChanged)
+    // Any session's agent at work in the browser.
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    // The sessions whose agent is at work in the browser ("" = the draft).
+    Q_PROPERTY(QStringList activeSessions READ activeSessions NOTIFY activeChanged)
     // The app can show a browser (Qt WebEngine is there): a closed panel is opened for the
     // agent, so its tools stay available after the user closed it.
     Q_PROPERTY(bool openable READ openable WRITE setOpenable NOTIFY attachedChanged)
@@ -49,12 +56,24 @@ public:
     explicit BrowserBridge(QObject *parent = nullptr);
 
     bool available() const override { return m_attached || m_openable; }
-    void request(const QString &action, const QJsonObject &args,
+    void request(const QString &session, const QString &action, const QJsonObject &args,
                  std::function<void(const BrowserReply &)> done) override;
+
+    // Which session's browser a session uses: a subagent and a side chat work in the one of
+    // the session they belong to. Unset = the session itself.
+    void setSessionResolver(std::function<QString(const QString &)> resolve)
+    {
+        m_resolve = std::move(resolve);
+    }
+    // The draft became session `id` (its first message): its browser goes with it.
+    void adoptDraft(const QString &id);
+    // Session `id` was deleted: its browser closes, its pending requests fail.
+    void closeSession(const QString &id);
 
     bool attached() const { return m_attached; }
     void setAttached(bool attached);
-    bool active() const { return m_active; }
+    bool active() const { return !m_activeSessions.isEmpty(); }
+    QStringList activeSessions() const { return m_activeSessions; }
     bool openable() const { return m_openable; }
     void setOpenable(bool openable);
 
@@ -65,33 +84,39 @@ public:
     void setImageDir(const QString &dir) { m_imageDir = dir; }
     // Dev (--open panel:browser:agent): a request through the same path the tools use,
     // the answer printed to the log. pendingCount() lets the demo wait for it.
-    Q_INVOKABLE void devRequest(const QString &action, const QVariantMap &args);
+    Q_INVOKABLE void devRequest(const QString &session, const QString &action,
+                                const QVariantMap &args);
     Q_INVOKABLE int pendingCount() const { return int(m_pending.size()); }
 
     int timeoutMs = 20000;     // opening a page may take a while
     int openTimeoutMs = 15000; // the panel coming up for a request while it was closed
-    int activeLingerMs = 3000; // `active` stays on this long after the last request
+    int activeLingerMs = 3000; // a session stays active this long after its last request
 
 signals:
     void attachedChanged();
     void activeChanged();
-    void requested(int id, const QString &action, const QVariantMap &args);
+    void requested(int id, const QString &session, const QString &action, const QVariantMap &args);
     // A request came while no panel is attached: the UI opens the browser (minimized).
     void openRequested();
+    void sessionRenamed(const QString &from, const QString &to);
+    void sessionClosed(const QString &session);
 
 private:
     void finish(int id, const BrowserReply &reply);
     void updateActive();
 
     struct Pending {
+        QString session;
         std::function<void(const BrowserReply &)> done;
         QTimer *timer = nullptr;
     };
     QHash<int, Pending> m_pending;
     int m_nextId = 1;
     bool m_openable = false;
+    std::function<QString(const QString &)> m_resolve;
     // Requests waiting for the panel to come up (openRequested).
     struct Waiting {
+        QString session;
         QString action;
         QJsonObject args;
         std::function<void(const BrowserReply &)> done;
@@ -99,7 +124,9 @@ private:
     QList<Waiting> m_waiting;
     QTimer m_openWait;
     bool m_attached = false;
-    bool m_active = false;
+    QStringList m_activeSessions;
+    QHash<QString, qint64> m_lingerUntil; // session → until when it stays active (clock ms)
+    QElapsedTimer m_clock;
     QTimer m_linger;
     QString m_imageDir;
 };

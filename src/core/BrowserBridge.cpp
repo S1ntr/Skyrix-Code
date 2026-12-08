@@ -13,6 +13,7 @@ namespace skyrix {
 
 BrowserBridge::BrowserBridge(QObject *parent) : QObject(parent)
 {
+    m_clock.start();
     m_linger.setSingleShot(true);
     connect(&m_linger, &QTimer::timeout, this, &BrowserBridge::updateActive);
     m_openWait.setSingleShot(true);
@@ -44,13 +45,44 @@ void BrowserBridge::setAttached(bool attached)
         m_openWait.stop();
         const QList<Waiting> waiting = std::exchange(m_waiting, {});
         for (const Waiting &w : waiting)
-            request(w.action, w.args, w.done);
+            request(w.session, w.action, w.args, w.done);
     }
 }
 
-void BrowserBridge::request(const QString &action, const QJsonObject &args,
-                            std::function<void(const BrowserReply &)> done)
+void BrowserBridge::adoptDraft(const QString &id)
 {
+    if (id.isEmpty())
+        return;
+    for (Pending &p : m_pending)
+        if (p.session.isEmpty())
+            p.session = id;
+    for (Waiting &w : m_waiting)
+        if (w.session.isEmpty())
+            w.session = id;
+    if (m_lingerUntil.contains(QString()))
+        m_lingerUntil.insert(id, m_lingerUntil.take(QString()));
+    emit sessionRenamed(QString(), id);
+    updateActive();
+}
+
+void BrowserBridge::closeSession(const QString &id)
+{
+    for (int pid : m_pending.keys())
+        if (m_pending.value(pid).session == id)
+            finish(pid, {false, {}, QStringLiteral("The session was closed.")});
+    for (qsizetype i = m_waiting.size() - 1; i >= 0; --i)
+        if (m_waiting.at(i).session == id)
+            m_waiting.takeAt(i).done({false, {}, QStringLiteral("The session was closed.")});
+    m_lingerUntil.remove(id);
+    emit sessionClosed(id);
+    updateActive();
+}
+
+void BrowserBridge::request(const QString &requester, const QString &action,
+                            const QJsonObject &args, std::function<void(const BrowserReply &)> done)
+{
+    // A subagent or a side chat: the browser of the session it belongs to.
+    const QString session = m_resolve ? m_resolve(requester) : requester;
     if (!m_attached) {
         if (!m_openable) {
             done({false,
@@ -59,7 +91,7 @@ void BrowserBridge::request(const QString &action, const QJsonObject &args,
             return;
         }
         // Closed by the user: open it again for the agent, the request goes once it is up.
-        m_waiting.append({action, args, std::move(done)});
+        m_waiting.append({session, action, args, std::move(done)});
         if (!m_openWait.isActive()) {
             m_openWait.start(openTimeoutMs);
             emit openRequested();
@@ -74,17 +106,21 @@ void BrowserBridge::request(const QString &action, const QJsonObject &args,
                {false, {}, QStringLiteral("The browser did not finish “%1” in time.").arg(action)});
     });
     timer->start(timeoutMs);
-    m_pending.insert(id, {std::move(done), timer});
+    m_pending.insert(id, {session, std::move(done), timer});
     updateActive();
-    emit requested(id, action, args.toVariantMap());
+    emit requested(id, session, action, args.toVariantMap());
 }
 
-void BrowserBridge::devRequest(const QString &action, const QVariantMap &args)
+void BrowserBridge::devRequest(const QString &session, const QString &action,
+                               const QVariantMap &args)
 {
-    request(action, QJsonObject::fromVariantMap(args), [action](const BrowserReply &r) {
-        qInfo().noquote() << "bridge" << action << (r.ok ? "ok" : "failed") << ":"
-                          << (r.ok ? r.text : r.error);
-    });
+    request(session, action, QJsonObject::fromVariantMap(args),
+            [session, action](const BrowserReply &r) {
+                qInfo().noquote() << "bridge"
+                                  << (session.isEmpty() ? QStringLiteral("(draft)") : session)
+                                  << action << (r.ok ? "ok" : "failed") << ":"
+                                  << (r.ok ? r.text : r.error);
+            });
 }
 
 void BrowserBridge::reply(int id, bool ok, const QString &text)
@@ -134,16 +170,37 @@ void BrowserBridge::finish(int id, const BrowserReply &reply)
     Pending p = std::move(*it);
     m_pending.erase(it);
     p.timer->deleteLater();
-    m_linger.start(activeLingerMs);
+    m_lingerUntil.insert(p.session, m_clock.elapsed() + activeLingerMs);
+    updateActive();
     if (p.done)
         p.done(reply);
 }
 
 void BrowserBridge::updateActive()
 {
-    const bool active = !m_pending.isEmpty() || m_linger.isActive();
-    if (active != m_active) {
-        m_active = active;
+    // Busy: a request waits for an answer, or one ended a moment ago.
+    const qint64 now = m_clock.elapsed();
+    QStringList active;
+    qint64 next = -1;
+    for (auto it = m_lingerUntil.begin(); it != m_lingerUntil.end();) {
+        if (it.value() <= now) {
+            it = m_lingerUntil.erase(it);
+            continue;
+        }
+        active << it.key();
+        next = next < 0 ? it.value() : qMin(next, it.value());
+        ++it;
+    }
+    for (const Pending &p : std::as_const(m_pending))
+        if (!active.contains(p.session))
+            active << p.session;
+    active.sort();
+    if (next >= 0)
+        m_linger.start(int(next - now) + 1);
+    else
+        m_linger.stop();
+    if (active != m_activeSessions) {
+        m_activeSessions = active;
         emit activeChanged();
     }
 }

@@ -351,6 +351,8 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/panels/SideChatPanel.qml
     src/ui/qml/panels/EditorPanel.qml
     src/ui/qml/panels/BrowserPanel.qml
+    src/ui/qml/panels/BrowserSession.qml
+    src/ui/qml/panels/BrowserProfile.qml
     src/ui/qml/panels/TerminalPanel.qml
     src/ui/qml/panels/WebView.qml
     src/ui/qml/panels/BrowserAgent.js

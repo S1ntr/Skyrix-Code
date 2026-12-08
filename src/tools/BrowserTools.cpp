@@ -16,11 +16,12 @@ namespace {
 // emitted before the agent loop has connected to it.
 class BrowserJob : public ToolJob {
 public:
-    BrowserJob(IBrowser *browser, const QString &action, const QJsonObject &args, QObject *parent)
+    BrowserJob(IBrowser *browser, const QString &session, const QString &action,
+               const QJsonObject &args, QObject *parent)
         : ToolJob(parent)
     {
         QPointer<BrowserJob> self(this);
-        QTimer::singleShot(0, this, [self, browser, action, args] {
+        QTimer::singleShot(0, this, [self, browser, session, action, args] {
             if (!self || self->m_cancelled)
                 return;
             if (!browser) {
@@ -29,7 +30,7 @@ public:
                      QObject::tr("unavailable")});
                 return;
             }
-            browser->request(action, args, [self](const BrowserReply &r) {
+            browser->request(session, action, args, [self](const BrowserReply &r) {
                 if (!self || self->m_cancelled)
                     return;
                 if (r.ok)
@@ -580,7 +581,7 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
     }
     if (!invalid.isEmpty())
         return new ImmediateJob({invalid, true, QObject::tr("error")}, parent);
-    return new BrowserJob(m_browser ? m_browser() : nullptr, action, args, parent);
+    return new BrowserJob(m_browser ? m_browser() : nullptr, ctx.sessionId, action, args, parent);
 }
 
 std::vector<std::unique_ptr<ITool>> BrowserTool::all(const Source &browser)

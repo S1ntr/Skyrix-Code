@@ -10,13 +10,7 @@ WebEngineView {
     // The pane decides the size; a page must not widen the side panel.
     implicitWidth: 0
     implicitHeight: 0
-    // Logins to the user's dev servers persist in Skyrix's own profile.
-    profile: WebEngineProfile {
-        storageName: "skyrix" // a named profile keeps its data on disk
-        httpCacheType: WebEngineProfile.DiskHttpCache
-        // Downloads are not saved by the panel.
-        onDownloadRequested: (download) => download.cancel()
-    }
+    // `profile`: its session's own (BrowserProfile.qml), given when the page is created.
     settings.focusOnNavigationEnabled: false
     // New windows (target=_blank) open in the same view.
     onNewWindowRequested: (request) => view.url = request.requestedUrl

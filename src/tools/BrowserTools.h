@@ -10,7 +10,8 @@ namespace skyrix {
 
 class IBrowser;
 
-// The agent's hands in the side panel's browser (its own tab, so the user's page stays):
+// The agent's hands in the side panel's browser: the browser of its session (sessions never
+// share one), in a tab of its own so the user's page stays:
 //   browser_open {url}            Network: opens a page
 //   browser_snapshot {}           Read: page text, interactive elements with refs, console
 //   browser_click {ref}           Execute: clicks an element from the last snapshot

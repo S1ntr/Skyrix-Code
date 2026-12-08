@@ -13,11 +13,13 @@ class FakeBrowser : public IBrowser {
 public:
     bool up = true;
     QList<QPair<QString, QJsonObject>> requests;
+    QStringList sessions;
     BrowserReply next{true, QStringLiteral("ok"), {}};
     bool available() const override { return up; }
-    void request(const QString &action, const QJsonObject &args,
+    void request(const QString &session, const QString &action, const QJsonObject &args,
                  std::function<void(const BrowserReply &)> done) override
     {
+        sessions.append(session);
         requests.append({action, args});
         const BrowserReply r = next;
         QTimer::singleShot(0, [done, r] { done(r); });
@@ -148,7 +150,7 @@ private slots:
         BrowserReply got;
         bool done = false;
         // Not attached: fails at once.
-        bridge.request("snapshot", {}, [&](const BrowserReply &r) {
+        bridge.request("s1", "snapshot", {}, [&](const BrowserReply &r) {
             got = r;
             done = true;
         });
@@ -158,15 +160,17 @@ private slots:
         QSignalSpy requested(&bridge, &BrowserBridge::requested);
         QSignalSpy active(&bridge, &BrowserBridge::activeChanged);
         done = false;
-        bridge.request("click", {{"ref", 2}}, [&](const BrowserReply &r) {
+        bridge.request("s1", "click", {{"ref", 2}}, [&](const BrowserReply &r) {
             got = r;
             done = true;
         });
         QCOMPARE(requested.size(), 1);
         QVERIFY(bridge.active());
         const int id = requested[0][0].toInt();
-        QCOMPARE(requested[0][1].toString(), QStringLiteral("click"));
-        QCOMPARE(requested[0][2].toMap()["ref"].toInt(), 2);
+        QCOMPARE(requested[0][1].toString(), QStringLiteral("s1"));
+        QCOMPARE(requested[0][2].toString(), QStringLiteral("click"));
+        QCOMPARE(requested[0][3].toMap()["ref"].toInt(), 2);
+        QCOMPARE(bridge.activeSessions(), QStringList{"s1"});
         bridge.reply(id, true, "clicked");
         QVERIFY(done && got.ok);
         QCOMPARE(got.text, QStringLiteral("clicked"));
@@ -177,7 +181,7 @@ private slots:
         // Unanswered: times out.
         bridge.timeoutMs = 50;
         done = false;
-        bridge.request("open", {{"url", "http://x"}}, [&](const BrowserReply &r) {
+        bridge.request("s1", "open", {{"url", "http://x"}}, [&](const BrowserReply &r) {
             got = r;
             done = true;
         });
@@ -188,12 +192,62 @@ private slots:
         // Panel gone while a request waits: it fails.
         bridge.timeoutMs = 5000;
         done = false;
-        bridge.request("snapshot", {}, [&](const BrowserReply &r) {
+        bridge.request("s1", "snapshot", {}, [&](const BrowserReply &r) {
             got = r;
             done = true;
         });
         bridge.setAttached(false);
         QVERIFY(done && !got.ok);
+    }
+
+    // Every session has its own browser: requests carry the session (a subagent's goes to
+    // its parent's), several sessions work at once, the draft's browser goes with the
+    // session it becomes, a deleted session's requests fail.
+    void browserPerSession()
+    {
+        BrowserBridge bridge;
+        bridge.activeLingerMs = 50;
+        bridge.setSessionResolver([](const QString &id) {
+            return id == QLatin1String("child") ? QStringLiteral("a") : id;
+        });
+        bridge.setAttached(true);
+        QSignalSpy requested(&bridge, &BrowserBridge::requested);
+        int answers = 0;
+        BrowserReply last;
+        auto done = [&](const BrowserReply &r) {
+            last = r;
+            ++answers;
+        };
+        bridge.request("a", "open", {{"url", "http://a"}}, done);
+        bridge.request("b", "open", {{"url", "http://b"}}, done);
+        bridge.request("child", "snapshot", {}, done);
+        QCOMPARE(requested.size(), 3);
+        QCOMPARE(requested[0][1].toString(), QStringLiteral("a"));
+        QCOMPARE(requested[1][1].toString(), QStringLiteral("b"));
+        QCOMPARE(requested[2][1].toString(), QStringLiteral("a"));  // the subagent: its parent's
+        QCOMPARE(bridge.activeSessions(), (QStringList{"a", "b"})); // both at once
+        bridge.reply(requested[1][0].toInt(), true, "b opened");
+        QCOMPARE(answers, 1);
+        QTRY_COMPARE(bridge.activeSessions(), QStringList{"a"}); // b lingers, then rests
+
+        // Deleting a session fails its pending requests and closes its browser.
+        QSignalSpy closed(&bridge, &BrowserBridge::sessionClosed);
+        bridge.closeSession("a");
+        QCOMPARE(answers, 3);
+        QVERIFY(!last.ok);
+        QCOMPARE(closed.size(), 1);
+        QTRY_VERIFY(bridge.activeSessions().isEmpty());
+
+        // The draft's browser becomes the new session's.
+        QSignalSpy renamed(&bridge, &BrowserBridge::sessionRenamed);
+        bridge.request("", "open", {{"url", "http://d"}}, done);
+        QCOMPARE(bridge.activeSessions(), QStringList{""});
+        bridge.adoptDraft("new");
+        QCOMPARE(renamed.size(), 1);
+        QCOMPARE(renamed[0][1].toString(), QStringLiteral("new"));
+        QCOMPARE(bridge.activeSessions(), QStringList{"new"});
+        bridge.closeSession("new"); // its pending request goes with it
+        QCOMPARE(answers, 4);
     }
 
     void closedBrowserOpensForTheAgent()
@@ -210,14 +264,14 @@ private slots:
             got = r;
             ++answers;
         };
-        bridge.request("open", {{"url", "http://x"}}, done);
-        bridge.request("snapshot", {}, done);
+        bridge.request("s1", "open", {{"url", "http://x"}}, done);
+        bridge.request("s1", "snapshot", {}, done);
         QCOMPARE(open.size(), 1); // one opening for both
         QCOMPARE(answers, 0);
         QCOMPARE(requested.size(), 0);
         bridge.setAttached(true); // the panel came up
         QCOMPARE(requested.size(), 2);
-        QCOMPARE(requested[0][1].toString(), QStringLiteral("open"));
+        QCOMPARE(requested[0][2].toString(), QStringLiteral("open"));
         bridge.reply(requested[0][0].toInt(), true, "opened");
         bridge.reply(requested[1][0].toInt(), true, "page");
         QCOMPARE(answers, 2);
@@ -227,7 +281,7 @@ private slots:
         bridge.setAttached(false);
         bridge.openTimeoutMs = 50;
         answers = 0;
-        bridge.request("snapshot", {}, done);
+        bridge.request("s1", "snapshot", {}, done);
         QTRY_COMPARE(answers, 1);
         QVERIFY(!got.ok);
         QVERIFY(got.error.contains("did not open"));

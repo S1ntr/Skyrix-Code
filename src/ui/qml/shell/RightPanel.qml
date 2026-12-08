@@ -77,7 +77,7 @@ Rectangle {
                 function onDevOpen(what) {
                     if (what !== "browser:reopen") return
                     browserFrame.closeForGood()
-                    Qt.callLater(() => Sessions.browser.devRequest("open", { url: "data:text/html,<title>Reopened</title><p>ok</p>" }))
+                    Qt.callLater(() => Sessions.browser.devRequest(Sessions.currentSessionId, "open", { url: "data:text/html,<title>Reopened</title><p>ok</p>" }))
                 }
             }
         }
