@@ -185,6 +185,14 @@ private slots:
         QCOMPARE(plan[0].note, QString("Go"));
         QCOMPARE(plan[1].displayName, QString("Pickle"));
         QCOMPARE(plan[1].note, QString("Free"));
+        // No account (OpenCode's free plan): only free models are listed, whatever their name.
+        const QList<ModelInfo> anon = modelsFrom(
+            QJsonDocument::fromJson("[{\"value\":\"opencode/big-pickle\",\"name\":\"opencode/Big "
+                                    "Pickle\"}]")
+                .array(),
+            AgentSpec::opencode(), QStringLiteral("free"));
+        QCOMPARE(anon[0].displayName, QString("Big Pickle"));
+        QCOMPARE(anon[0].note, QString("Free"));
         QCOMPARE(m[1].provider, QString("opencode-subscription"));
     }
 

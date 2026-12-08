@@ -30,6 +30,9 @@ struct AgentService {
     // names are touched, never the values.
     QStringList clearEnv;
     QString configSub; // …or at this folder inside it ("" = the folder itself)
+    // Works without signing in too (OpenCode's free models): a new account is usable at
+    // once, signing in (a paid plan) is the user's choice.
+    bool loginOptional = false;
     // How Skyrix learns an account's state: `claude auth status` + its control protocol,
     // `codex app-server`, or the files the CLI keeps in the account's folder.
     enum class Probe { Claude, Codex, Gemini, OpenCode } probe = Probe::Claude;

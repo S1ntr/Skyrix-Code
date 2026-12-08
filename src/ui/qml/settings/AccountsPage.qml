@@ -114,7 +114,9 @@ ColumnLayout {
                             Item { Layout.fillWidth: true }
                             SxButton {
                                 visible: svc.available
-                                text: svc.modelData.accounts.length === 0 ? qsTr("Sign in") : qsTr("Add account")
+                                // OpenCode runs without an account: adding one does not sign in.
+                                text: svc.modelData.accounts.length === 0 && !svc.modelData.loginOptional
+                                      ? qsTr("Sign in") : qsTr("Add account")
                                 iconName: "plus"
                                 onClicked: Accounts.addAccount(svc.modelData.id)
                             }
@@ -126,6 +128,8 @@ ColumnLayout {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 account: modelData
+                                service: svc.modelData.id
+                                loginOptional: svc.modelData.loginOptional
                                 limits: svc.modelData.limits
                                 single: svc.accounts.length === 1
                                 onPicked: page.setOpen(svc.modelData.id, false) // picked: folds back to it
@@ -199,7 +203,11 @@ ColumnLayout {
     component AccountRow: Rectangle {
         id: row
         property var account
+        property string service
+        property bool loginOptional: false // usable without signing in (OpenCode's free models)
         property bool limits: true // the CLI reports plan limits (Claude, Codex)
+        // OpenCode with no account: its free models; signing in (Zen, Go) stays on offer.
+        readonly property bool anonymous: loginOptional && account.plan === "free"
         property bool single: false
         property bool editing: false
         property bool confirming: false
@@ -254,7 +262,8 @@ ColumnLayout {
                         visible: !row.editing
                         SxLabel {
                             text: row.account.label.length > 0 ? row.account.label
-                                : row.account.email.length > 0 ? row.account.email : qsTr("New account")
+                                : row.account.email.length > 0 ? row.account.email
+                                : row.anonymous ? qsTr("No account") : qsTr("New account")
                             font.weight: Theme.fontWeightMedium
                         }
                         // Plan badge: a filled tone with whole-pixel geometry (a hairline
@@ -262,7 +271,7 @@ ColumnLayout {
                         Rectangle {
                             id: planBadge
                             // Free cannot run Claude Code: said in the warning colour.
-                            readonly property bool free: row.account.plan === "free"
+                            readonly property bool free: row.account.plan === "free" && row.service === "claude"
                             visible: row.account.plan.length > 0
                             radius: Theme.radiusXs
                             color: free ? Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.14) : Theme.bgHover
@@ -280,8 +289,10 @@ ColumnLayout {
                             }
                             HoverHandler { id: planHover }
                             SxToolTip {
-                                visible: planBadge.free && planHover.hovered
-                                text: qsTr("Claude Code needs a Pro or Max plan. This account is not used for sessions until it has one.")
+                                visible: (planBadge.free || row.anonymous) && planHover.hovered
+                                text: row.anonymous
+                                      ? qsTr("OpenCode's free models, no account needed. Sign in to use Zen or Go.")
+                                      : qsTr("Claude Code needs a Pro or Max plan. This account is not used for sessions until it has one.")
                             }
                         }
                         SxLabel {
@@ -311,6 +322,7 @@ ColumnLayout {
                             : row.busy === "checking" ? qsTr("Checking…")
                             : row.busy === "removing" ? qsTr("Signing out…")
                             : !row.account.signedIn ? qsTr("Not signed in")
+                            : row.anonymous ? qsTr("Free models · sign in for Zen or Go")
                             : row.account.label.length > 0 ? row.account.email : qsTr("Signed in")
                     }
                 }
@@ -329,7 +341,7 @@ ColumnLayout {
                 }
 
                 SxButton {
-                    visible: !row.account.signedIn && row.busy.length === 0
+                    visible: (!row.account.signedIn || row.anonymous) && row.busy.length === 0
                     text: qsTr("Sign in")
                     onClicked: Accounts.signIn(row.account.id)
                 }

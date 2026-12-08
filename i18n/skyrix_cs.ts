@@ -127,6 +127,18 @@
         <source>Runs through the provider&apos;s official CLI. Your use is subject to the provider&apos;s terms.</source>
         <translation>Běží přes oficiální CLI poskytovatele. Na používání se vztahují podmínky poskytovatele.</translation>
     </message>
+    <message>
+        <source>No account</source>
+        <translation>Bez účtu</translation>
+    </message>
+    <message>
+        <source>OpenCode&apos;s free models, no account needed. Sign in to use Zen or Go.</source>
+        <translation>Free modely OpenCode, účet není potřeba. Pro Zen nebo Go se přihlas.</translation>
+    </message>
+    <message>
+        <source>Free models · sign in for Zen or Go</source>
+        <translation>Free modely · pro Zen nebo Go se přihlas</translation>
+    </message>
 </context>
 <context>
     <name>ActivityHeatmap</name>

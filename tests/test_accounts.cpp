@@ -157,7 +157,13 @@ private slots:
         QVERIFY(s.add(g) && s.add(o));
         c.refresh("g1");
         c.refresh("o1");
-        QVERIFY(!s.account("g1")->signedIn && !s.account("o1")->signedIn);
+        QVERIFY(!s.account("g1")->signedIn);
+        // OpenCode without an account still runs its free models.
+        QVERIFY(s.account("o1")->signedIn);
+        QCOMPARE(s.account("o1")->plan, QString("free"));
+        for (const QVariant &v : c.services())
+            if (v.toMap()["id"] == QLatin1String("opencode"))
+                QVERIFY(v.toMap()["loginOptional"].toBool());
         auto write = [](const QString &path, const QByteArray &data) {
             QDir().mkpath(QFileInfo(path).absolutePath());
             QFile f(path);

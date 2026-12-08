@@ -88,7 +88,7 @@ QJsonArray modelOptions(const QJsonArray &configOptions)
     return out;
 }
 
-QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec)
+QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec, const QString &plan)
 {
     QList<ModelInfo> out;
     for (const auto &v : options) {
@@ -112,8 +112,11 @@ QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec)
             if (slug == QLatin1String("opencode-go")) {
                 m.note = QStringLiteral("Go");
             } else if (slug == QLatin1String("opencode")) {
-                const bool free =
-                    value.endsWith(QLatin1String("-free")) || name.endsWith(QLatin1String(" Free"));
+                // Without an account OpenCode lists only its free models (Big Pickle has no
+                // "Free" in its name).
+                const bool free = plan == QLatin1String("free") ||
+                                  value.endsWith(QLatin1String("-free")) ||
+                                  name.endsWith(QLatin1String(" Free"));
                 m.note = free ? QStringLiteral("Free") : QStringLiteral("Zen");
                 if (name.endsWith(QLatin1String(" Free")))
                     name.chop(5);
@@ -810,9 +813,10 @@ QList<ModelInfo> Provider::models() const
     const AccountRef acc = m_account();
     if (acc.models.isEmpty())
         return {};
-    if (acc.models != m_modelsKey) {
-        m_modelsKey = acc.models;
-        m_models = modelsFrom(QJsonDocument::fromJson(acc.models.toUtf8()).array(), m_spec);
+    if (const QString key = acc.plan + QLatin1Char('\n') + acc.models; key != m_modelsKey) {
+        m_modelsKey = key;
+        m_models =
+            modelsFrom(QJsonDocument::fromJson(acc.models.toUtf8()).array(), m_spec, acc.plan);
     }
     return m_models;
 }

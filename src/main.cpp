@@ -363,6 +363,7 @@ int main(int argc, char *argv[])
                 ref.executable = accounts.executable(service);
                 ref.env = accounts.environmentFor(*a);
                 ref.signedIn = a->signedIn;
+                ref.plan = a->plan;
                 ref.models = a->models;
                 ref.configDir = a->configDir;
             }

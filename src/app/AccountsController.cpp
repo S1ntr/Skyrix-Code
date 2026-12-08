@@ -89,7 +89,7 @@ QList<AgentService> AccountsController::serviceSpecs()
     {
         AgentService o{
             QStringLiteral("opencode"),
-            QStringLiteral("OpenCode (Go / Zen)"),
+            QStringLiteral("OpenCode (Free / Go / Zen)"),
             QString(),
             QStringLiteral("opencode"),
             QStringLiteral("XDG_DATA_HOME"),
@@ -99,6 +99,7 @@ QList<AgentService> AccountsController::serviceSpecs()
             true};
         o.configSub = QStringLiteral("data");
         o.probe = AgentService::Probe::OpenCode;
+        o.loginOptional = true; // its free models run without an account
         s.append(o);
     }
     return s;
@@ -231,6 +232,7 @@ QVariantList AccountsController::services() const
                  : QStringLiteral("qrc:/qt/qml/Skyrix/assets/providers/%1.svg").arg(s.logo)},
             {"installed", !executable(s.id).isEmpty()},
             {"supported", s.supported},
+            {"loginOptional", s.loginOptional},
             // Plan limits come only from Claude's and Codex's CLI.
             {"limits",
              s.probe == AgentService::Probe::Claude || s.probe == AgentService::Probe::Codex},
@@ -264,7 +266,10 @@ QString AccountsController::addAccount(const QString &service)
     if (!m_store.add(a))
         return {};
     emit changed();
-    signIn(a.id);
+    if (s->loginOptional)
+        refresh(a.id); // usable as it is; signing in stays a button on its row
+    else
+        signIn(a.id);
     return a.id;
 }
 
@@ -532,8 +537,10 @@ void AccountsController::probeFiles(const QString &id, AgentService::Probe probe
                       : k == QLatin1String("opencode")  ? QStringLiteral("zen")
                                                         : k);
         }
-        acc->signedIn = !plans.isEmpty();
-        acc->plan = plans.join(QStringLiteral(", "));
+        // Without any, OpenCode still runs its free models (no account needed): usable, plan
+        // "free".
+        acc->signedIn = true;
+        acc->plan = plans.isEmpty() ? QStringLiteral("free") : plans.join(QStringLiteral(", "));
     }
     acc->checkedAt = QDateTime::currentDateTime();
     m_store.update(*acc);
@@ -588,7 +595,10 @@ void AccountsController::removeAccount(const QString &id)
         }
         emit changed();
     };
-    if (!s || s->logoutArgs.isEmpty() || executable(a->service).isEmpty() || !a->signedIn) {
+    // A free OpenCode account has no sign-in to undo.
+    const bool nothingToSignOut =
+        !a->signedIn || (s && s->loginOptional && a->plan == QLatin1String("free"));
+    if (!s || s->logoutArgs.isEmpty() || executable(a->service).isEmpty() || nothingToSignOut) {
         finish();
         return;
     }
@@ -702,6 +712,19 @@ void AccountsController::seedDemo()
             "Flash Free\"},"
             "{\"value\":\"opencode-go/kimi-k3\",\"name\":\"opencode-go/Kimi K3\"}]");
         m_store.add(o);
+        // …and one with no account: OpenCode's free models only.
+        AgentAccount f;
+        f.id = QStringLiteral("demo-opencode-free");
+        f.service = o.service;
+        f.plan = QStringLiteral("free");
+        f.configDir = QDir::cleanPath(m_dataDir + QStringLiteral("/accounts/opencode/") + f.id);
+        f.signedIn = true;
+        f.createdAt = now.addSecs(6);
+        f.models = QStringLiteral(
+            "[{\"value\":\"opencode/big-pickle\",\"name\":\"opencode/Big Pickle\"},"
+            "{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"opencode/DeepSeek V4.1 "
+            "Flash Free\"}]");
+        m_store.add(f);
     }
     emit changed();
 }

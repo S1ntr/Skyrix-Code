@@ -36,6 +36,7 @@ struct AccountRef {
     QString executable;
     QProcessEnvironment env;
     bool signedIn = false;
+    QString plan;      // as the account shows it: "free" = OpenCode without an account
     QString models;    // JSON array of the agent's model options, empty = not asked yet
     QString configDir; // the account's folder (the agent's home)
 };
@@ -43,7 +44,9 @@ struct AccountRef {
 // The model selector a session reports (a config option of category "model"): its options,
 // groups flattened, as [{value, name, description}].
 QJsonArray modelOptions(const QJsonArray &configOptions);
-QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec);
+// `plan` "free": an OpenCode account without sign-in, every model of OpenCode's own is free.
+QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec,
+                            const QString &plan = {});
 
 // How the user's permission mode answers an agent's permission request for a tool of this
 // ACP kind: "allow", "reject" or "ask" (the user decides).
