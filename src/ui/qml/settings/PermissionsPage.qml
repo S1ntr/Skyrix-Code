@@ -38,6 +38,7 @@ Item {
     function kind(id) { return kinds.find(k => k.id === id) || { id: id, label: id, hint: "*" } }
 
     Flickable {
+        contentWidth: width - Theme.sizeScrollGutter // the scroll bar keeps its own lane
         anchors.fill: parent
         contentHeight: body.implicitHeight
         clip: true

@@ -112,7 +112,7 @@ Item {
                         id: choice
                         required property var modelData
                         readonly property bool supported: modelData.unsupported.length === 0
-                        width: choiceList.width
+                        width: choiceList.width - (choiceList.contentHeight > choiceList.height ? Theme.sizeScrollGutter : 0)
                         height: choiceList.rowH
                         radius: Theme.radiusMd
                         color: choiceHover.hovered && supported ? Theme.bgHover : "transparent"
@@ -210,6 +210,7 @@ Item {
 
         // Installed plugins.
         Flickable {
+            contentWidth: width - Theme.sizeScrollGutter // the scroll bar keeps its own lane
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentHeight: listCol.implicitHeight

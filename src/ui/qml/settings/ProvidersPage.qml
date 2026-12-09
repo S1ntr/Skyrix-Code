@@ -72,7 +72,7 @@ ColumnLayout {
 
         Column {
             id: list
-            width: flick.width
+            width: flick.width - Theme.sizeScrollGutter // the scroll bar keeps its own lane
             spacing: Theme.spaceXxs
 
             SxLabel {
@@ -165,7 +165,7 @@ ColumnLayout {
             T.ScrollBar.vertical: SxScrollBar {}
             Column {
                 id: fields
-                width: Math.min(formFlick.width - Theme.spaceSm, 620)
+                width: Math.min(formFlick.width - Theme.sizeScrollGutter, 620)
                 spacing: Theme.spaceXl
 
                 // A titled card of fields.

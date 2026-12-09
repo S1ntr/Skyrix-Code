@@ -45,7 +45,7 @@ ColumnLayout {
 
         Column {
             id: list
-            width: flick.width
+            width: flick.width - Theme.sizeScrollGutter // the scroll bar keeps its own lane
             spacing: Theme.spaceMd
 
             Repeater {

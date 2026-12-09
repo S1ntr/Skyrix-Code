@@ -105,7 +105,7 @@ Item {
                     T.ScrollBar.vertical: SxScrollBar {}
                     delegate: SidebarRow {
                         required property var modelData
-                        width: choiceList.width
+                        width: choiceList.width - (choiceList.contentHeight > choiceList.height ? Theme.sizeScrollGutter : 0)
                         height: choiceList.rowH
                         iconName: "sparkle"
                         text: modelData.name
@@ -196,6 +196,7 @@ Item {
 
         // The skills, by where they come from.
         Flickable {
+            contentWidth: width - Theme.sizeScrollGutter // the scroll bar keeps its own lane
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentHeight: listCol.implicitHeight
@@ -285,6 +286,7 @@ Item {
                 border.color: Theme.border
                 Flickable {
                     id: fileFlick
+                    contentWidth: width - Theme.sizeScrollGutter // the scroll bar keeps its own lane
                     anchors.fill: parent
                     anchors.margins: Theme.spaceLg
                     contentHeight: viewer.height

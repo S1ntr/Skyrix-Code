@@ -206,10 +206,6 @@
         <translation>Přepínat účty podle využití</translation>
     </message>
     <message>
-        <source>When the account in use reaches the limit you set (5-hour or weekly window), Skyrix moves to the least used signed-in account of the same subscription. It applies from your next message: an answer in progress is never cut off, and the conversation carries on.</source>
-        <translation>Když používaný účet dosáhne nastavené hranice (5hodinové nebo týdenní okno), Skyrix přejde na nejméně využitý přihlášený účet téhož předplatného. Platí od vaší další zprávy: rozpracovaná odpověď se nikdy nepřeruší a konverzace pokračuje.</translation>
-    </message>
-    <message>
         <source>Its official app does not report plan usage, so Skyrix cannot switch by it.</source>
         <translation>Jeho oficiální aplikace nehlásí využití plánu, takže podle něj Skyrix přepínat nemůže.</translation>
     </message>
@@ -252,6 +248,10 @@
     <message>
         <source>no other account is under %1% now</source>
         <translation>žádný jiný účet teď není pod %1 %</translation>
+    </message>
+    <message>
+        <source>When the account in use reaches the limit you set (5-hour or weekly window), Skyrix moves to the least used signed-in account of the same subscription. It applies from your next message; if the limit runs out in the middle of an answer, the next account takes over at once and the answer goes on by itself.</source>
+        <translation>Když používaný účet dosáhne nastaveného limitu (5hodinové nebo týdenní okno), Skyrix přejde na nejméně využitý přihlášený účet stejného předplatného. Platí od další zprávy; když limit dojde uprostřed odpovědi, převezme ji hned další účet a odpověď sama pokračuje.</translation>
     </message>
 </context>
 <context>
@@ -3826,6 +3826,18 @@
         <source>%1 s</source>
         <translation>%1 s</translation>
     </message>
+    <message>
+        <source>Usage limit reached</source>
+        <translation>Limit využití vyčerpán</translation>
+    </message>
+    <message>
+        <source>This account&apos;s plan limit is used up.</source>
+        <translation>Limit plánu tohoto účtu je vyčerpaný.</translation>
+    </message>
+    <message>
+        <source>To go on with another signed-in account by itself, turn on Settings → Advanced → Switch accounts by usage.</source>
+        <translation>Aby práce sama pokračovala s dalším přihlášeným účtem, zapněte Nastavení → Pokročilé → Přepínat účty podle využití.</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -4168,10 +4180,6 @@
         <translation>Hustota</translation>
     </message>
     <message>
-        <source>Spacing and the height of rows and controls.</source>
-        <translation>Mezery a výška řádků a ovládacích prvků.</translation>
-    </message>
-    <message>
         <source>Reduce motion</source>
         <translation>Omezit animace</translation>
     </message>
@@ -4229,6 +4237,62 @@
     <message>
         <source>A collapsed project in the sidebar still lists the sessions where an agent is working or waiting for you.</source>
         <translation>Sbalený projekt v postranním panelu dál ukazuje relace, ve kterých agent pracuje nebo čeká na vás.</translation>
+    </message>
+    <message>
+        <source>How Skyrix looks and reads. Every change applies at once.</source>
+        <translation>Jak Skyrix vypadá a jak se čte. Každá změna platí hned.</translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation>Barvy</translation>
+    </message>
+    <message>
+        <source>Dark or light. Every theme has both.</source>
+        <translation>Tmavý, nebo světlý. Každý motiv má obojí.</translation>
+    </message>
+    <message>
+        <source>High contrast is on and replaces the theme.</source>
+        <translation>Je zapnutý vysoký kontrast, který motiv nahrazuje.</translation>
+    </message>
+    <message>
+        <source>The colors of the whole app, in the mode above.</source>
+        <translation>Barvy celé aplikace v režimu výše.</translation>
+    </message>
+    <message>
+        <source>Text and layout</source>
+        <translation>Text a rozvržení</translation>
+    </message>
+    <message>
+        <source>How large the text is everywhere in Skyrix.</source>
+        <translation>Velikost textu všude ve Skyrixu.</translation>
+    </message>
+    <message>
+        <source>Spacing and the height of rows and controls; the text stays the same size.</source>
+        <translation>Mezery a výška řádků a ovládacích prvků; velikost textu se nemění.</translation>
+    </message>
+    <message>
+        <source>Behavior</source>
+        <translation>Chování</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>Vy</translation>
+    </message>
+    <message>
+        <source>Language and privacy</source>
+        <translation>Jazyk a soukromí</translation>
+    </message>
+    <message>
+        <source>The language of the interface.</source>
+        <translation>Jazyk rozhraní.</translation>
+    </message>
+    <message>
+        <source>Terminal text size</source>
+        <translation type="unfinished">Velikost textu terminálu</translation>
+    </message>
+    <message>
+        <source>Only the terminal panel; the rest follows Text size above.</source>
+        <translation>Jen panel terminálu; zbytek se řídí velikostí textu výše.</translation>
     </message>
 </context>
 <context>
@@ -5841,6 +5905,46 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <source>Tabs</source>
         <translation>Záložky</translation>
     </message>
+    <message>
+        <source>Title</source>
+        <translation>Název</translation>
+    </message>
+    <message>
+        <source>To-do</source>
+        <translation>Úkoly</translation>
+    </message>
+    <message>
+        <source>Agent</source>
+        <translation>Agent</translation>
+    </message>
+    <message>
+        <source>Agent control</source>
+        <translation>Správa agentů</translation>
+    </message>
+    <message>
+        <source>Language server</source>
+        <translation>Jazykový server</translation>
+    </message>
+    <message>
+        <source>Approval</source>
+        <translation>Schválení</translation>
+    </message>
+    <message>
+        <source>Message to the main agent</source>
+        <translation>Zpráva hlavnímu agentovi</translation>
+    </message>
+    <message>
+        <source>Message to the side chat</source>
+        <translation>Zpráva do vedlejšího chatu</translation>
+    </message>
+    <message>
+        <source>Browser script</source>
+        <translation>Skript v prohlížeči</translation>
+    </message>
+    <message>
+        <source>Browser storage edit</source>
+        <translation>Úprava úložiště prohlížeče</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::BackgroundProcesses</name>
@@ -6819,6 +6923,18 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>The model&apos;s API failed (%1), trying again (%2)</source>
         <translation>API modelu selhalo (%1), zkouším znovu (%2)</translation>
+    </message>
+    <message>
+        <source>Switching to %1</source>
+        <translation>Přepínám na %1</translation>
+    </message>
+    <message>
+        <source>Continuing on %1</source>
+        <translation>Pokračuji na %1</translation>
+    </message>
+    <message>
+        <source>The plan limit ran out. Switched to %1 and continuing.</source>
+        <translation>Limit plánu došel. Přepnuto na %1, práce pokračuje.</translation>
     </message>
 </context>
 <context>

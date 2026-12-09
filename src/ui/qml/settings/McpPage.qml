@@ -40,6 +40,7 @@ Item {
 
     // --- List --------------------------------------------------------------------
     Flickable {
+        contentWidth: width - Theme.sizeScrollGutter // the scroll bar keeps its own lane
         anchors.fill: parent
         visible: page.editing === null
         contentHeight: list.implicitHeight
@@ -133,6 +134,7 @@ Item {
 
     // --- Form --------------------------------------------------------------------
     Flickable {
+        contentWidth: width - Theme.sizeScrollGutter // the scroll bar keeps its own lane
         anchors.fill: parent
         visible: page.editing !== null
         contentHeight: form.implicitHeight

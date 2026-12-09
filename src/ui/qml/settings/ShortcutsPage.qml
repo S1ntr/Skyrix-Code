@@ -23,7 +23,7 @@ Flickable {
 
     Column {
         id: col
-        width: Math.min(page.width, 640)
+        width: Math.min(page.width - Theme.sizeScrollGutter, 640) // the scroll bar keeps its own lane
         spacing: Theme.spaceXl
 
         RowLayout {
