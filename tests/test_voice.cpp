@@ -65,6 +65,59 @@ private slots:
                  QString("Call foo (the helper) first."));
     }
 
+    void dropsSubtitleHallucinations()
+    {
+        // Alone (silence), glued to real speech, with and without punctuation.
+        QCOMPARE(WhisperTranscriber::cleanText({" Titulky vytvořil JohnyX"}), QString());
+        QCOMPARE(WhisperTranscriber::cleanText({" Titulky vytvořil Johny X."}), QString());
+        QCOMPARE(WhisperTranscriber::cleanText(
+                     {" Oprav ten bug v Composer.", " Titulky vytvořil JohnyX"}),
+                 QString("Oprav ten bug v Composer."));
+        QCOMPARE(WhisperTranscriber::cleanText({" Oprav ten bug Titulky vytvořil JohnyX"}),
+                 QString("Oprav ten bug"));
+        QCOMPARE(WhisperTranscriber::cleanText({" České titulky vytvořila Jana."}), QString());
+        QCOMPARE(WhisperTranscriber::cleanText({" Titulky preložil Peter."}), QString());
+        QCOMPARE(WhisperTranscriber::cleanText({" www.titulky.com"}), QString());
+        QCOMPARE(WhisperTranscriber::cleanText({" Subtitles by the Amara.org community"}),
+                 QString());
+        QCOMPARE(WhisperTranscriber::cleanText({" Fix the build.", " Thanks for watching!"}),
+                 QString("Fix the build."));
+        QCOMPARE(WhisperTranscriber::cleanText({" Děkuji za pozornost."}), QString());
+        QCOMPARE(WhisperTranscriber::cleanText({" Untertitel im Auftrag des ZDF, 2021"}),
+                 QString());
+        QCOMPARE(WhisperTranscriber::cleanText({" Napisy stworzone przez społeczność Amara.org"}),
+                 QString());
+        // The user's own words stay: the phrases inside a sentence of theirs.
+        QCOMPARE(WhisperTranscriber::cleanText({" Přidej titulky do videa a děkuji za pomoc."}),
+                 QString("Přidej titulky do videa a děkuji za pomoc."));
+        QCOMPARE(WhisperTranscriber::cleanText({" Napiš test, který řekne thanks for watching."}),
+                 QString("Napiš test, který řekne thanks for watching."));
+        QVERIFY(!WhisperTranscriber::isHallucination("Titulky jsou rozbité, oprav je."));
+    }
+
+    void trimsSilenceAroundSpeech()
+    {
+        // Silence only (a faint hiss): nothing to transcribe.
+        std::vector<float> quiet(16000 * 3);
+        for (size_t i = 0; i < quiet.size(); ++i)
+            quiet[i] = 0.0005f * float(std::sin(double(i) * 0.37));
+        QVERIFY(WhisperTranscriber::trimSilence(quiet).empty());
+        // A click is not speech.
+        std::vector<float> click = quiet;
+        for (size_t i = 16000; i < 16000 + 640; ++i)
+            click[i] = 0.3f;
+        QVERIFY(WhisperTranscriber::trimSilence(click).empty());
+        // One second of "speech" in the middle of four: about it and its margins are kept.
+        std::vector<float> pcm(16000 * 4);
+        for (size_t i = 0; i < pcm.size(); ++i)
+            pcm[i] = 0.0005f * float(std::sin(double(i) * 0.37));
+        for (size_t i = 16000 * 2; i < 16000 * 3; ++i)
+            pcm[i] = 0.1f * float(std::sin(double(i) * 0.05));
+        const std::vector<float> speech = WhisperTranscriber::trimSilence(pcm);
+        QVERIFY(speech.size() > 16000);
+        QVERIFY(speech.size() < size_t(16000 * 2.1));
+    }
+
     void languagesHaveNativeNames()
     {
         const QList<speech::Language> all = speech::languages();
@@ -124,6 +177,28 @@ private slots:
         QCOMPARE(r.language, file.startsWith("en") ? QString("en") : QString("cs"));
         for (const QString &w : words)
             QVERIFY2(r.text.contains(w, Qt::CaseInsensitive), qPrintable(w + " in: " + r.text));
+    }
+
+    // With the model downloaded: a recording of the room only gives no text (Whisper alone
+    // writes "Titulky vytvořil JohnyX" there).
+    void silenceGivesNoText()
+    {
+        const SpeechModel m = speech::model(speech::defaultModelId());
+        if (!speech::installed(m))
+            QSKIP("Needs the speech model");
+        WhisperTranscriber t;
+        t.setModelPath(speech::pathOf(m));
+        std::vector<float> room(16000 * 8);
+        quint32 seed = 7;
+        for (float &s : room) {
+            seed = seed * 1664525u + 1013904223u;
+            s = (float(seed >> 8) / float(1u << 24) - 0.5f) * 0.003f;
+        }
+        for (const QString &language : {QString("cs"), QString("auto")}) {
+            const Transcript r = t.transcribe(room, language, nullptr);
+            QVERIFY2(r.error.isEmpty(), qPrintable(r.error));
+            QVERIFY2(r.text.isEmpty(), qPrintable(r.text));
+        }
     }
 
     void listsInputDevices()

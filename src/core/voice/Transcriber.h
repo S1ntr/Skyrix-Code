@@ -45,7 +45,16 @@ public:
 
     // Joins Whisper's segments, drops its markers for silence and noise ("[BLANK_AUDIO]",
     // "(music)", "*laughs*") and the stray spaces between them.
+    // Also drops what Whisper makes up where nobody speaks: lines it learnt from subtitles
+    // ("Titulky vytvořil JohnyX", "Subtitles by the Amara.org community", "Thanks for
+    // watching!").
     static QString cleanText(const QStringList &segments);
+    // Whether a sentence is one of those made-up lines.
+    static bool isHallucination(const QString &sentence);
+    // The recording without the silence before and after the speech (a little margin
+    // kept); empty when nothing louder than the room was said. Whisper invents text in
+    // silence, so it only ever hears speech.
+    static std::vector<float> trimSilence(const std::vector<float> &pcm);
 
 private:
     QMutex m_mutex;
