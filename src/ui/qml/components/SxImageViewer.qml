@@ -2,29 +2,51 @@ import QtQuick
 import QtQuick.Templates as T
 import Skyrix
 
-// A picture over the whole window: fitted to it, a click shows it at its real size
-// (drag or scroll to look around), another click fits it again. × in the corner,
-// Esc or a click beside the picture closes it.
+// A picture over the whole window, fitted to it. Zoom with the wheel (around the pointer),
+// the bar below or + / − / 0 / 1; a click toggles fitted / real size, drag looks around.
+// Copy puts the picture on the clipboard. × in the corner, Esc or a click beside the
+// picture closes it.
 T.Popup {
     id: root
     property url source
     property string name: ""
-    // The picture is larger than the window: a click toggles fitted / real size.
-    readonly property bool canZoom: img.implicitWidth > fitW || img.implicitHeight > fitH
-    property bool actualSize: false
+    // Fitted to the window (follows its size), or a zoom of its own.
+    property bool fitted: true
+    property real zoom: 1
+    readonly property real minZoom: Math.min(0.1, fitScale)
+    readonly property real maxZoom: 8
+    readonly property real zoomStep: 1.25
 
     readonly property real fitW: Math.max(1, width - 4 * Theme.spaceXl)
-    readonly property real fitH: Math.max(1, height - Math.max(Theme.sizeTitleBar, Theme.sizeControlMd) - Theme.sizeControlMd - 2 * Theme.spaceXl)
+    readonly property real fitH: Math.max(1, view.height - 2 * Theme.spaceMd)
     readonly property real fitScale: img.implicitWidth > 0
         ? Math.min(1, fitW / img.implicitWidth, fitH / img.implicitHeight) : 1
-    readonly property real shownScale: actualSize ? 1 : fitScale
+    readonly property real shownScale: fitted ? fitScale : zoom
+    readonly property bool ready: img.status === Image.Ready
 
     function show(url, title) {
-        actualSize = false
+        fitted = true
+        zoom = 1
         source = url
         name = title || ""
         open()
     }
+    // Zooms to `scale` keeping the point (px, py) of the view where it is (the view's middle
+    // when not given).
+    function zoomTo(scale, px, py) {
+        if (!ready) return
+        if (px === undefined) { px = view.width / 2; py = view.height / 2 }
+        const rx = (view.contentX + px - frame.x) / frame.width
+        const ry = (view.contentY + py - frame.y) / frame.height
+        zoom = Math.max(minZoom, Math.min(maxZoom, scale))
+        fitted = false
+        view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, rx * frame.width + frame.x - px))
+        view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, ry * frame.height + frame.y - py))
+    }
+    function zoomIn(px, py) { zoomTo(shownScale * zoomStep, px, py) }
+    function zoomOut(px, py) { zoomTo(shownScale / zoomStep, px, py) }
+    function fit() { fitted = true; view.contentX = 0; view.contentY = 0 }
+    function copy() { if (ready) Attachments.copyImage(source) }
 
     parent: T.Overlay.overlay
     x: 0
@@ -47,24 +69,47 @@ T.Popup {
     }
 
     contentItem: Item {
+        focus: true
+        Keys.onPressed: (event) => {
+            const ctrl = event.modifiers & Qt.ControlModifier
+            if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) root.zoomIn()
+            else if (event.key === Qt.Key_Minus) root.zoomOut()
+            else if (event.key === Qt.Key_0) root.fit()
+            else if (event.key === Qt.Key_1) root.zoomTo(1)
+            else if (ctrl && event.key === Qt.Key_C) root.copy()
+            else return
+            event.accepted = true
+        }
+
         // A click beside the picture closes it.
-        TapHandler { onTapped: if (!overPicture.hovered) root.close() }
+        TapHandler { onTapped: if (!overPicture.hovered && !bar.hovered) root.close() }
 
         Flickable {
             id: view
             anchors.fill: parent
             anchors.topMargin: Math.max(Theme.sizeTitleBar, Theme.sizeControlMd) + Theme.spaceXl
-            anchors.bottomMargin: Theme.sizeControlMd + Theme.spaceXl
+            anchors.bottomMargin: bar.height + 2 * Theme.spaceLg
             contentWidth: Math.max(width, frame.width)
             contentHeight: Math.max(height, frame.height)
-            interactive: root.actualSize
+            interactive: frame.width > width || frame.height > height
             boundsBehavior: Flickable.StopAtBounds
             clip: true
 
+            // The wheel zooms around the pointer (a touchpad's two-finger scroll too).
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: (event) => {
+                    const dy = event.angleDelta.y !== 0 ? event.angleDelta.y : event.pixelDelta.y
+                    if (dy === 0) return
+                    const p = view.mapFromItem(null, point.scenePosition.x, point.scenePosition.y)
+                    root.zoomTo(root.shownScale * Math.pow(root.zoomStep, dy / 120), p.x, p.y)
+                }
+            }
+
             Item {
                 id: frame
-                width: img.implicitWidth * root.shownScale
-                height: img.implicitHeight * root.shownScale
+                width: Math.max(1, img.implicitWidth * root.shownScale)
+                height: Math.max(1, img.implicitHeight * root.shownScale)
                 x: Math.max(0, (view.width - width) / 2)
                 y: Math.max(0, (view.height - height) / 2)
                 Image {
@@ -72,24 +117,35 @@ T.Popup {
                     anchors.fill: parent
                     source: root.source
                     asynchronous: true
-                    smooth: true
+                    smooth: root.shownScale < 2 // zoomed far in: real pixels, not a blur
                     mipmap: true
                     fillMode: Image.PreserveAspectFit
                 }
                 TapHandler {
-                    enabled: root.canZoom
+                    enabled: root.ready
                     onTapped: (point) => {
-                        // Keep the clicked spot under the mouse when zooming in.
-                        const fx = point.position.x / frame.width, fy = point.position.y / frame.height
-                        root.actualSize = !root.actualSize
-                        if (root.actualSize) {
-                            view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, fx * img.implicitWidth - view.width / 2))
-                            view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, fy * img.implicitHeight - view.height / 2))
-                        }
+                        // Fitted → real size (more when it is small), around the clicked spot.
+                        const p = frame.mapToItem(view, point.position.x, point.position.y)
+                        if (root.fitted) root.zoomTo(Math.max(1, root.fitScale * 2), p.x, p.y)
+                        else root.fit()
                     }
                 }
-                HoverHandler { id: overPicture; cursorShape: !root.canZoom ? Qt.ArrowCursor : root.actualSize ? Qt.SizeAllCursor : Qt.PointingHandCursor }
+                HoverHandler {
+                    id: overPicture
+                    cursorShape: view.interactive ? Qt.SizeAllCursor : Qt.PointingHandCursor
+                }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: pictureMenu.popup()
+                }
             }
+        }
+
+        SxMenu {
+            id: pictureMenu
+            SxMenuItem { text: qsTr("Copy image"); iconName: "copy"; shortcutText: "Ctrl+C"; onTriggered: root.copy() }
+            SxMenuItem { text: qsTr("Fit to window"); iconName: "fit"; shortcutText: "0"; enabled: !root.fitted; onTriggered: root.fit() }
+            SxMenuItem { text: qsTr("Actual size"); shortcutText: "1"; onTriggered: root.zoomTo(1) }
         }
 
         SxLabel {
@@ -98,10 +154,7 @@ T.Popup {
             anchors.right: closeBtn.left
             anchors.rightMargin: Theme.spaceMd
             anchors.verticalCenter: closeBtn.verticalCenter
-            text: root.name + (img.status === Image.Ready
-                    ? "  ·  " + img.implicitWidth + "×" + img.implicitHeight
-                      + (root.shownScale < 1 ? "  ·  " + Math.round(root.shownScale * 100) + " %" : "")
-                    : "")
+            text: root.name + (root.ready ? "  ·  " + img.implicitWidth + "×" + img.implicitHeight : "")
             secondary: true
             elide: Text.ElideMiddle
         }
@@ -116,14 +169,102 @@ T.Popup {
             tooltip: qsTr("Close (Esc)")
             onClicked: root.close()
         }
-        SxLabel {
-            visible: root.canZoom
+
+        // Zoom and copy: a quiet bar under the picture.
+        Rectangle {
+            id: bar
+            readonly property bool hovered: barHover.hovered
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Theme.spaceMd + (Theme.sizeControlMd - height) / 2
-            text: root.actualSize ? qsTr("Click to fit the window") : qsTr("Click to see it at full size")
-            muted: true
-            font.pixelSize: Theme.fontSizeSm
+            anchors.bottomMargin: Theme.spaceLg
+            width: barRow.implicitWidth + 2 * Theme.spaceXs
+            height: barRow.implicitHeight + 2 * Theme.spaceXs
+            radius: height / 2
+            color: Theme.bgElevated
+            border.width: 1
+            border.color: Theme.border
+            opacity: root.ready ? 1 : 0
+            HoverHandler { id: barHover }
+
+            Row {
+                id: barRow
+                anchors.centerIn: parent
+                spacing: 2
+                SxIconButton {
+                    objectName: "imageViewer:zoomOut"
+                    iconName: "zoom-out"
+                    tooltip: qsTr("Zoom out (−)")
+                    enabled: root.shownScale > root.minZoom + 0.001
+                    onClicked: root.zoomOut()
+                }
+                // The zoom level; a click goes back to fitted.
+                T.AbstractButton {
+                    id: pct
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: Math.max(Theme.sizeControlMd * 1.6, pctText.implicitWidth + 2 * Theme.spaceSm)
+                    implicitHeight: Theme.sizeControlMd
+                    onClicked: root.fitted ? root.zoomTo(1) : root.fit()
+                    background: Rectangle {
+                        radius: Theme.radiusMd
+                        color: pct.hovered ? Theme.bgHover : "transparent"
+                    }
+                    contentItem: SxLabel {
+                        id: pctText
+                        text: Math.round(root.shownScale * 100) + " %"
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        font.features: { "tnum": 1 }
+                        secondary: true
+                    }
+                    SxToolTip {
+                        visible: pct.hovered
+                        text: root.fitted ? qsTr("Actual size (1)") : qsTr("Fit to window (0)")
+                    }
+                }
+                SxIconButton {
+                    objectName: "imageViewer:zoomIn"
+                    iconName: "zoom-in"
+                    tooltip: qsTr("Zoom in (+)")
+                    enabled: root.shownScale < root.maxZoom - 0.001
+                    onClicked: root.zoomIn()
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: Theme.sizeControlMd * 0.55
+                    color: Theme.border
+                }
+                SxIconButton {
+                    iconName: "fit"
+                    tooltip: qsTr("Fit to window (0)")
+                    active: root.fitted
+                    onClicked: root.fit()
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: Theme.sizeControlMd * 0.55
+                    color: Theme.border
+                }
+                SxIconButton {
+                    id: copyBtn
+                    objectName: "imageViewer:copy"
+                    property bool copied: false
+                    iconName: copied ? "check" : "copy"
+                    tooltip: copied ? qsTr("Copied") : qsTr("Copy image (Ctrl+C)")
+                    onClicked: root.copy()
+                    Timer { id: copiedTimer; interval: 1500; onTriggered: copyBtn.copied = false }
+                }
+            }
+        }
+
+        Connections {
+            target: Attachments
+            function onImageCopied(ok) {
+                if (!root.opened) return
+                copyBtn.copied = ok
+                if (ok) copiedTimer.restart()
+            }
         }
     }
 }

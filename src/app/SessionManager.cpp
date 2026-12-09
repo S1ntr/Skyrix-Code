@@ -3551,7 +3551,31 @@ void SessionManager::seedDemo()
     // A question from the agent waiting for an answer.
     {
         const QString asking = QStringLiteral("s-hero");
-        add(asking, "user", textContent(QStringLiteral("Redo the landing page hero.")));
+        // With a picture of the current hero (opens in the viewer, right-click copies it).
+        const QString hero = demoRoot + QStringLiteral("/hero.png");
+        {
+            QImage img(1280, 720, QImage::Format_RGB32);
+            QPainter p(&img);
+            QLinearGradient g(0, 0, 1280, 720);
+            g.setColorAt(0, QColor(0x1d, 0x4e, 0xd8));
+            g.setColorAt(1, QColor(0x9d, 0x2b, 0xd9));
+            p.fillRect(img.rect(), g);
+            p.setPen(Qt::white);
+            QFont f = p.font();
+            f.setPixelSize(72);
+            f.setBold(true);
+            p.setFont(f);
+            p.drawText(img.rect(), Qt::AlignCenter, QStringLiteral("Ship faster"));
+            p.end();
+            img.save(hero);
+        }
+        QJsonArray heroMsg = textContent(QStringLiteral("Redo the landing page hero."));
+        heroMsg.append(QJsonObject{
+            {"type", "image"},
+            {"source", QJsonObject{{"type", "base64"}, {"media_type", "image/png"}, {"data", ""}}},
+            {"skyrix_file", hero},
+            {"skyrix_mention", hero + QStringLiteral("\t\timage\t\thero.png")}});
+        add(asking, "user", heroMsg);
         transcriptFor(asking);
         const QJsonObject ask{
             {"question",

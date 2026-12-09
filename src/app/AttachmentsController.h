@@ -32,12 +32,17 @@ public:
     // file:// URL of a stored attachment, for Image.source.
     Q_INVOKABLE QUrl fileUrl(const QString &path) const { return QUrl::fromLocalFile(path); }
 
+    // Puts a picture (file URL or path) on the clipboard, as a picture other apps can paste.
+    // Read off the UI thread; `imageCopied` tells how it went.
+    Q_INVOKABLE void copyImage(const QVariant &source);
+
     static bool looksLikeImage(const QString &path);
 
 signals:
     // items: [{path, name, kind: image | file, mediaType, width, height, bytes}]
     void prepared(int ticket, const QVariantList &items);
     void failed(int ticket, const QStringList &errors);
+    void imageCopied(bool ok);
 
 private:
     int run(std::function<void(QVariantList &, QStringList &)> work);

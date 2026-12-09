@@ -73,6 +73,28 @@ int AttachmentsController::add(const QVariantList &urls)
     });
 }
 
+void AttachmentsController::copyImage(const QVariant &source)
+{
+    const QString path = localPath(source);
+    if (path.isEmpty()) {
+        emit imageCopied(false);
+        return;
+    }
+    QThreadPool::globalInstance()->start([this, path] {
+        QImageReader reader(path);
+        reader.setAutoTransform(true);
+        const QImage image = reader.read();
+        QMetaObject::invokeMethod(
+            this,
+            [this, image] {
+                if (!image.isNull())
+                    QGuiApplication::clipboard()->setImage(image);
+                emit imageCopied(!image.isNull());
+            },
+            Qt::QueuedConnection);
+    });
+}
+
 bool AttachmentsController::clipboardHasImage() const
 {
     const QMimeData *m = QGuiApplication::clipboard()->mimeData();

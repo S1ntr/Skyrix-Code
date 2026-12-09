@@ -475,6 +475,10 @@ ApplicationWindow {
         target: Workspace
         function onImageRequested(source, name) { imageViewer.show(source, name) }
     }
+    Connections {
+        target: Attachments
+        function onImageCopied(ok) { if (!ok) toasts.show(qsTr("Couldn't copy the image"), "danger") }
+    }
     // Above the introduction, which opens settings pages from its steps.
     SettingsDialog { id: settings; z: 1 }
     // First run (and Settings → Appearance → Show the introduction).

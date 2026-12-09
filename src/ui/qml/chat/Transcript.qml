@@ -166,6 +166,38 @@ ListView {
         }
     }
 
+    // Right-click on a picture in a message: open it, or copy it for another app.
+    SxMenu {
+        id: imageMenu
+        property Item target: null
+        property Item copying: null
+        function ask(item, at) {
+            target = item
+            popup(item, at.x, at.y)
+        }
+        SxMenuItem {
+            text: qsTr("Open")
+            iconName: "eye"
+            onTriggered: if (imageMenu.target) Workspace.imageRequested(imageMenu.target.source, imageMenu.target.modelData.name)
+        }
+        SxMenuItem {
+            text: qsTr("Copy image")
+            iconName: "copy"
+            onTriggered: {
+                if (!imageMenu.target) return
+                imageMenu.copying = imageMenu.target
+                Attachments.copyImage(imageMenu.target.source)
+            }
+        }
+    }
+    Connections {
+        target: Attachments
+        function onImageCopied(ok) {
+            if (imageMenu.copying && ok) imageMenu.copying.flashCopied()
+            imageMenu.copying = null
+        }
+    }
+
     // Hover action beside a message: copies all of it and shows a check for a moment.
     component CopyMessageButton: SxIconButton {
         id: copyBtn
@@ -291,7 +323,13 @@ ListView {
             HoverHandler { id: userHover }
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                onTapped: (point) => messageMenu.ask(u, point.position.x, point.position.y, u.d ? u.d.text : "")
+                onTapped: (point) => {
+                    // On a picture: its own menu (Open, Copy image).
+                    const inPics = pictureFlow.mapFromItem(u, point.position.x, point.position.y)
+                    const pic = pictureFlow.visible ? pictureFlow.childAt(inPics.x, inPics.y) : null
+                    if (pic && pic.modelData !== undefined) imageMenu.ask(pic, pic.mapFromItem(u, point.position.x, point.position.y))
+                    else messageMenu.ask(u, point.position.x, point.position.y, u.d ? u.d.text : "")
+                }
             }
             readonly property bool actionsShown: userHover.hovered || rewindBtn.hovered || copyUserBtn.hovered
             // Copy the whole message, left of the bubble (left of Rewind when that shows).
@@ -344,7 +382,25 @@ ListView {
                         background: Theme.bgApp
                         HoverHandler { id: picHover; cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: Workspace.imageRequested(pic.source, pic.modelData.name) }
-                        SxToolTip { visible: picHover.hovered; text: pic.modelData.name }
+                        SxToolTip { visible: picHover.hovered && !imageMenu.opened; text: pic.modelData.name }
+                        // Copied: a check on the picture for a moment.
+                        property bool copied: false
+                        Timer { id: copiedTimer; interval: 1200; onTriggered: pic.copied = false }
+                        function flashCopied() { copied = true; copiedTimer.restart() }
+                        Rectangle {
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: Theme.spaceXs
+                            width: Theme.sizeControlSm
+                            height: width
+                            radius: width / 2
+                            color: Theme.bgElevated
+                            border.width: 1
+                            border.color: Theme.border
+                            opacity: pic.copied ? 1 : 0
+                            Behavior on opacity { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.motionFast } }
+                            SxIcon { anchors.centerIn: parent; name: "check"; size: Theme.sizeIconSm; color: Theme.textPrimary }
+                        }
                     }
                 }
             }
