@@ -138,6 +138,54 @@ QString ownName(const QString &name)
 }
 } // namespace
 
+QString toolDisplayName(const QString &nameIn)
+{
+    const QString name = nameIn.trimmed();
+    // "browser_click" → "Browser click"; "WebSearch" → "Web search".
+    auto words = [](QString s) {
+        s.replace(QLatin1Char('_'), QLatin1Char(' '));
+        static const QRegularExpression camel(QStringLiteral("([a-z0-9])([A-Z])"));
+        s.replace(camel, QStringLiteral("\\1 \\2"));
+        s = s.simplified();
+        if (s.isEmpty())
+            return s;
+        // Lower case after the first word, except acronyms ("MCP", "LSP").
+        QStringList parts = s.split(QLatin1Char(' '));
+        for (qsizetype i = 1; i < parts.size(); ++i)
+            if (parts[i].size() > 1 && parts[i].at(1).isLower())
+                parts[i] = parts[i].toLower();
+        parts[0][0] = parts[0][0].toUpper();
+        return parts.join(QLatin1Char(' '));
+    };
+    if (name.startsWith(QLatin1String("mcp__skyrix__"))) {
+        const QString own = name.mid(13);
+        static const QHash<QString, QString> names{
+            {"session_title", QT_TRANSLATE_NOOP("skyrix", "Title")},
+            {"todo", QT_TRANSLATE_NOOP("skyrix", "To-do")},
+            {"agent", QT_TRANSLATE_NOOP("skyrix", "Agent")},
+            {"agent_control", QT_TRANSLATE_NOOP("skyrix", "Agent control")},
+            {"lsp", QT_TRANSLATE_NOOP("skyrix", "Language server")},
+            {"approve", QT_TRANSLATE_NOOP("skyrix", "Approval")},
+            {"send_to_main", QT_TRANSLATE_NOOP("skyrix", "Message to the main agent")},
+            {"send_to_side_chat", QT_TRANSLATE_NOOP("skyrix", "Message to the side chat")},
+            {"browser_eval", QT_TRANSLATE_NOOP("skyrix", "Browser script")},
+            {"browser_storage_set", QT_TRANSLATE_NOOP("skyrix", "Browser storage edit")}};
+        const auto it = names.constFind(own);
+        return QStringLiteral("Skyrix ") +
+               (it != names.constEnd()
+                    ? QCoreApplication::translate("skyrix", it->toUtf8().constData())
+                    : words(own));
+    }
+    if (name.startsWith(QLatin1String("mcp__"))) { // mcp__server__tool → "server › tool"
+        const QStringList parts = name.mid(5).split(QLatin1String("__"));
+        if (parts.size() >= 2)
+            return parts.first() + QStringLiteral(" › ") +
+                   words(parts.mid(1).join(QLatin1Char('_'))).toLower();
+        return name.mid(5);
+    }
+    return words(name);
+}
+
 ToolLabel toolLabel(const QString &nameIn)
 {
     const QString name = ownName(nameIn);
@@ -174,16 +222,16 @@ QString cliToolTarget(const QString &nameIn, const QJsonObject &input, const QSt
     if (n == QLatin1String("toolsearch")) {
         // "select:WebSearch,WebFetch" → "WebSearch, WebFetch"; a keyword search as typed.
         QString q = input.value("query").toString().simplified();
-        if (q.startsWith(QLatin1String("select:"), Qt::CaseInsensitive))
-            q = q.mid(7).split(QLatin1Char(','), Qt::SkipEmptyParts).join(QLatin1String(", "));
+        if (q.startsWith(QLatin1String("select:"), Qt::CaseInsensitive)) {
+            QStringList names = q.mid(7).split(QLatin1Char(','), Qt::SkipEmptyParts);
+            for (QString &n : names)
+                n = toolDisplayName(n);
+            q = names.join(QLatin1String(", "));
+        }
         return q.left(120);
     }
-    if (name.startsWith(QLatin1String("mcp__"))) { // mcp__server__tool → "server › tool"
-        const QStringList parts = name.mid(5).split(QLatin1String("__"));
-        return parts.size() >= 2
-                   ? parts.first() + QStringLiteral(" › ") + parts.mid(1).join(QLatin1String("__"))
-                   : name.mid(5);
-    }
+    if (name.startsWith(QLatin1String("mcp__"))) // mcp__server__tool → "server › tool"
+        return toolDisplayName(name);
     if (n == QLatin1String("task") || n == QLatin1String("agent")) {
         const QString d = input.value("description").toString().simplified();
         return (d.isEmpty() ? input.value("subagent_type").toString() : d).left(120);

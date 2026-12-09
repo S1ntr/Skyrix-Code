@@ -55,7 +55,18 @@ private slots:
     void cliTargets()
     {
         QCOMPARE(cliToolTarget("ToolSearch", {{"query", "select:WebSearch,WebFetch"}}),
-                 QStringLiteral("WebSearch, WebFetch"));
+                 QStringLiteral("Web search, Web fetch"));
+        // Skyrix's own tools by their names, not the bridge's ids.
+        QCOMPARE(cliToolTarget("ToolSearch",
+                               {{"query", "select:mcp__skyrix__session_title,mcp__skyrix__todo,"
+                                          "mcp__skyrix__agent,WebSearch"}}),
+                 QStringLiteral("Skyrix Title, Skyrix To-do, Skyrix Agent, Web search"));
+        QCOMPARE(toolDisplayName("mcp__skyrix__browser_click"),
+                 QStringLiteral("Skyrix Browser click"));
+        QCOMPARE(toolDisplayName("mcp__github__create_issue"),
+                 QStringLiteral("github › create issue"));
+        QCOMPARE(toolDisplayName("NotebookEdit"), QStringLiteral("Notebook edit"));
+        QCOMPARE(toolDisplayName("TaskStop"), QStringLiteral("Task stop"));
         QCOMPARE(cliToolTarget("ToolSearch", {{"query", "notebook jupyter"}}),
                  QStringLiteral("notebook jupyter"));
         QCOMPARE(cliToolTarget("Bash", {{"command", "ctest  --preset dev"}}),
@@ -74,7 +85,7 @@ private slots:
                  QStringLiteral("src/a.cpp"));
 #endif
         QCOMPARE(cliToolTarget("mcp__github__create_issue", {}),
-                 QStringLiteral("github › create_issue"));
+                 QStringLiteral("github › create issue"));
         QVERIFY(cliToolTarget("TodoWrite", {{"todos", QJsonArray{}}}).isEmpty());
         QCOMPARE(cliToolTarget("Task", {{"description", "Find the PTY code"}}),
                  QStringLiteral("Find the PTY code"));
