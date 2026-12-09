@@ -28,6 +28,7 @@ Item {
 
         Composer {
             id: composer
+            draftKey: "draft:" + Sessions.currentProjectId // its text and voice stay with it
             width: parent.width
             large: true
             // A prompt can be written before the project is chosen; it waits for one.

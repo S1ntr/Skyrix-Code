@@ -101,6 +101,7 @@ Item {
 
         Composer {
             id: composer
+            draftKey: Sessions.currentSessionId // its text and voice stay with it
             Layout.fillWidth: true
             Layout.maximumWidth: Theme.sizeChatMaxWidth
             Layout.alignment: Qt.AlignHCenter

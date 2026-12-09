@@ -134,6 +134,64 @@ QtObject {
         { id: "full", label: qsTr("Full auto"),        hint: qsTr("No prompts. Use in a worktree"),          icon: "zap" }
     ]
 
+    // --- What is being written, per session ----------------------------------
+    // Each session (and each project's new-session draft, "draft:<project>") keeps the text
+    // and pictures its composer had, so switching sessions never carries them along.
+    property var composerDrafts: ({})
+    function composerDraft(key) { return composerDrafts[key] || null }
+    function keepComposerDraft(key, d) {
+        if (!key) return
+        const all = Object.assign({}, composerDrafts)
+        if (!d || (d.text.length === 0 && d.attachments.length === 0)) delete all[key]
+        else all[key] = d
+        composerDrafts = all
+    }
+
+    // Voice input belongs to the session it was started in. When that session's composer
+    // leaves the screen (another session, the view replaced) the recording ends and its
+    // text goes into that session's draft, never into the composer now on screen; coming
+    // back while it is still being transcribed, the composer takes it over again.
+    property string voiceKey: ""   // the session dictating ("" = none)
+    property bool voiceHeld: false // its composer is away: the text goes to its draft
+    property int voiceAt: 0        // where the spoken text sits in that draft
+    property int voiceLen: 0
+    function holdVoice(key, at, len) {
+        if (voiceKey !== key || Voice.state === "idle") return
+        voiceAt = at
+        voiceLen = len
+        voiceHeld = true
+    }
+    function releaseVoice() {
+        voiceKey = ""
+        voiceHeld = false
+        voiceLen = 0
+    }
+    // Puts `text` in place of the held voice range of the draft (the grey preview).
+    function spliceHeldVoice(text) {
+        const d = composerDraft(voiceKey) || { text: "", cursor: 0, attachments: [] }
+        const at = Math.min(voiceAt, d.text.length)
+        let out = d.text.slice(0, at)
+        let add = text.trim()
+        if (add.length > 0 && at > 0 && !/\s/.test(out[at - 1])) add = " " + add
+        const rest = d.text.slice(Math.min(at + voiceLen, d.text.length))
+        if (add.length > 0 && rest.length > 0 && !/\s/.test(rest[0])) add += " "
+        out += add + rest
+        keepComposerDraft(voiceKey, { text: out, cursor: at + add.length, attachments: d.attachments })
+        voiceLen = 0
+    }
+    readonly property Connections voiceRouting: Connections {
+        target: Voice
+        function onTranscribed(text, language) {
+            if (ws.voiceHeld && ws.voiceKey.length > 0) ws.spliceHeldVoice(text)
+        }
+        function onFailed(message) { if (ws.voiceHeld) ws.toastRequested(message, "danger") }
+        function onStateChanged() {
+            if (Voice.state !== "idle" || !ws.voiceHeld) return
+            if (ws.voiceLen > 0) ws.spliceHeldVoice("") // cancelled: the grey preview goes
+            ws.releaseVoice()
+        }
+    }
+
     // Messages sent from the composer (newest last), for Up in an empty composer.
     property var sentPrompts: []
     function rememberPrompt(text) {

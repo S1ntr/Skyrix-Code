@@ -82,8 +82,10 @@ Rectangle {
     }
 
     // --- Voice input: the microphone records, the text lands at the cursor ----------
-    // Voice is one for the app: the composer that started it takes the text.
-    property bool voiceOwner: false
+    // Voice is one for the app and belongs to the session it was started in
+    // (Workspace.voiceKey): only that session's composer shows it and takes the text.
+    readonly property bool voiceOwner: Workspace.voiceKey.length > 0 && Workspace.voiceKey === draftKey
+                                       && !Workspace.voiceHeld
     readonly property bool listening: voiceOwner && Voice.state === "recording"
     readonly property bool transcribing: voiceOwner && Voice.state === "transcribing"
     readonly property bool voiceActive: listening || transcribing
@@ -100,9 +102,62 @@ Rectangle {
         voiceLevels = []
         voiceAt = input.cursorPosition
         voiceLen = 0
-        voiceOwner = true
+        // Another session's recording still being transcribed: the new one wins (as Voice
+        // does); that session's grey preview goes.
+        if (Workspace.voiceHeld) { Workspace.spliceHeldVoice(""); Workspace.releaseVoice() }
+        Workspace.voiceKey = draftKey
         input.forceActiveFocus() // Ctrl+V (a screenshot) works while recording
         Voice.start()
+        if (Voice.state === "idle") Workspace.releaseVoice() // the microphone did not start
+    }
+
+    // Away (Alt+Tab) and back while dictating: the recording goes on, and the composer has
+    // the keys again (Enter finishes, Esc cancels) without a click.
+    Connections {
+        target: root.Window.window
+        ignoreUnknownSignals: true
+        function onActiveChanged() {
+            if (root.Window.window && root.Window.window.active && root.voiceActive && root.visible)
+                input.forceActiveFocus()
+        }
+    }
+
+    // --- Per session: the text, the pictures and the voice stay with their session -------
+    // The view sets the key: the session's id, or "draft:<project>" for a new session.
+    property string draftKey: ""
+    property string shownKey: ""
+    property bool draftLoaded: false
+    onDraftKeyChanged: showDraft()
+    Component.onCompleted: showDraft()
+    Component.onDestruction: leaveDraft()
+    function leaveDraft() {
+        if (!draftLoaded) return
+        if (voiceOwner) {
+            // Still recording: it ends here and is written out in the background.
+            if (listening) Voice.stop()
+            Workspace.holdVoice(shownKey, voiceAt, voiceLen)
+        }
+        Workspace.keepComposerDraft(shownKey, { text: input.text, cursor: input.cursorPosition,
+                                                attachments: readyAttachments })
+    }
+    function showDraft() {
+        if (draftLoaded && draftKey === shownKey) return
+        leaveDraft()
+        shownKey = draftKey
+        draftLoaded = true
+        const d = Workspace.composerDraft(draftKey)
+        recall = -1
+        draft = ""
+        input.text = d ? d.text : ""
+        input.cursorPosition = d ? Math.min(d.cursor, input.length) : 0
+        attachments = d ? d.attachments : []
+        // Back in the session whose recording is still being written out: it lands here.
+        if (Workspace.voiceHeld && Workspace.voiceKey === draftKey) {
+            voiceAt = Math.min(Workspace.voiceAt, input.length)
+            voiceLen = Math.min(Workspace.voiceLen, input.length - voiceAt)
+            voiceLevels = []
+            Workspace.voiceHeld = false
+        }
     }
     function cancelVoice() {
         if (!voiceActive) return
@@ -137,7 +192,7 @@ Rectangle {
             if (Voice.state !== "idle" || !root.voiceOwner) return
             // Cancelled (or nothing said): the grey draft goes away.
             if (root.voiceLen > 0) { input.remove(root.voiceAt, root.voiceAt + root.voiceLen); root.voiceLen = 0 }
-            root.voiceOwner = false
+            Workspace.releaseVoice()
         }
         // The waveform: the latest levels, newest on the right.
         function onLevelChanged() {
