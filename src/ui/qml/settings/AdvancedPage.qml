@@ -17,7 +17,7 @@ Flickable {
 
     Column {
         id: col
-        width: Math.min(page.width, 640)
+        width: Math.min(page.width - Theme.sizeScrollGutter, 640) // the scroll bar keeps its own lane
         spacing: Theme.spaceXl
 
         Column {
@@ -116,7 +116,7 @@ Flickable {
                 SxLabel { text: qsTr("Switch accounts by usage"); font.weight: Theme.fontWeightMedium }
                 SxLabel {
                     width: parent.width
-                    text: qsTr("When the account in use reaches the limit you set (5-hour or weekly window), Skyrix moves to the least used signed-in account of the same subscription. It applies from your next message: an answer in progress is never cut off, and the conversation carries on.")
+                    text: qsTr("When the account in use reaches the limit you set (5-hour or weekly window), Skyrix moves to the least used signed-in account of the same subscription. It applies from your next message; if the limit runs out in the middle of an answer, the next account takes over at once and the answer goes on by itself.")
                     secondary: true
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone

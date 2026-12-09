@@ -68,6 +68,7 @@ private:
     bool m_failed = false;
     QString m_turnId;
     QString m_error;
+    bool m_usageLimit = false; // the plan's limit ran out ("usageLimitExceeded")
     QString m_model;
     Usage m_usage;
     LimitReport m_limits;

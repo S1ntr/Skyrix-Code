@@ -1548,6 +1548,113 @@ private slots:
         QCOMPARE(h[1].toObject()["content"].toArray().size(), 1);
     }
 
+    void usageLimitContinuesOnAnotherAccount()
+    {
+        // The plan's limit runs out mid-turn: another account takes over and the turn goes
+        // on from what was done, with no error and no Retry for the user.
+        struct CliStream : ProviderStream {
+            using ProviderStream::ProviderStream;
+            void cancel() override {}
+        };
+        struct CliProvider : IProvider {
+            QList<ChatRequest> requests;
+            QString id() const override { return "cli-test"; }
+            QString displayName() const override { return "CLI"; }
+            QList<ModelInfo> models() const override
+            {
+                ModelInfo m;
+                m.id = "sub:test:a";
+                m.provider = "cli-test";
+                return {m};
+            }
+            bool isConfigured() const override { return true; }
+            void setApiKey(const QString &) override {}
+            void setModels(QList<ModelInfo>) override {}
+            void setBaseUrl(const QString &) override {}
+            bool runsOwnTools() const override { return true; }
+            void testConnection(std::function<void(bool, QString)> done) override
+            {
+                done(true, {});
+            }
+            ProviderStream *stream(const ChatRequest &r, QObject *parent) override
+            {
+                requests << r;
+                auto *s = new CliStream(parent);
+                const bool first = requests.size() == 1;
+                QTimer::singleShot(0, s, [s, first] {
+                    if (!first) {
+                        emit s->finished(
+                            true, QJsonArray{QJsonObject{{"type", "text"}, {"text", "done"}}},
+                            "end_turn");
+                        return;
+                    }
+                    AgentEvent tool;
+                    tool.type = AgentEvent::Type::BlockStop;
+                    tool.blockKind = "tool_use";
+                    tool.toolId = "tu1";
+                    tool.toolName = "Read";
+                    tool.input = QJsonObject{{"file_path", "a.txt"}};
+                    emit s->event(tool);
+                    AgentEvent res;
+                    res.type = AgentEvent::Type::ToolResult;
+                    res.toolId = "tu1";
+                    res.text = "hello";
+                    emit s->event(res);
+                    AgentEvent err;
+                    err.type = AgentEvent::Type::Error;
+                    err.errorType = "usage_limit";
+                    err.text = "You've hit your 5-hour limit";
+                    emit s->event(err);
+                    emit s->finished(false, {}, {});
+                });
+                return s;
+            }
+        };
+        QTemporaryDir dir;
+        Database db(dir.filePath("f.db"), "sessions-failover");
+        ProviderRegistry registry;
+        auto owned = std::make_unique<CliProvider>();
+        CliProvider *cli = owned.get();
+        registry.add(std::move(owned));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        QStringList asked;
+        sm.setLimitFailover([&asked](const QString &provider) {
+            asked << provider;
+            return QString("second@example.com");
+        });
+        sm.ensureModel();
+        sm.addProject(dir.filePath("proj"));
+        QVERIFY(sm.send("read a.txt"));
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(asked, QStringList({"cli-test"}));
+        QCOMPARE(cli->requests.size(), 2);
+        // The second request goes on from the partial turn (a note for the model only).
+        const QJsonArray sent = cli->requests[1].messages;
+        QCOMPARE(sent[sent.size() - 2].toObject()["role"].toString(), QString("assistant"));
+        QCOMPARE(sent.last().toObject()["role"].toString(), QString("user"));
+        QVERIFY(sent.last()
+                    .toObject()["content"]
+                    .toArray()
+                    .last()
+                    .toObject()["text"]
+                    .toString()
+                    .contains("Continue exactly where you left off"));
+        QStringList kinds;
+        QAbstractItemModel *t = sm.transcript();
+        for (int r = 0; r < t->rowCount(); ++r)
+            kinds << t->data(t->index(r, 0), TranscriptModel::KindRole).toString();
+        QVERIFY2(!kinds.contains("error"), qPrintable(kinds.join(',')));
+        QVERIFY(kinds.contains("notice"));
+        QVERIFY(!sm.canRetry());
+        // The note is not stored: the history is user, partial turn, answer.
+        SessionStore store(db.connectionName());
+        const QList<MessageRecord> stored = store.messages(sm.currentSessionId());
+        QCOMPARE(stored.size(), 3);
+        QCOMPARE(stored.last().role, QString("assistant"));
+    }
+
     void statusSaysWhatTheModelIsDoing()
     {
         // Hidden thinking and a stalled call the CLI retries: the status line says so, and

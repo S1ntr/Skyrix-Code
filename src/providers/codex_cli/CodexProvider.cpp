@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTimer>
 
 #include "providers/claude_cli/ClaudeCliProvider.h"
@@ -318,8 +319,13 @@ QList<AgentEvent> EventDecoder::consume(const QJsonObject &m)
         return out;
     }
     if (method == QLatin1String("error")) {
-        if (!p.value("willRetry").toBool())
-            m_error = p.value("error").toObject().value("message").toString();
+        if (!p.value("willRetry").toBool()) {
+            const QJsonObject error = p.value("error").toObject();
+            m_error = error.value("message").toString();
+            const QJsonValue info = error.value("codexErrorInfo");
+            m_usageLimit = m_usageLimit || info.toString() == QLatin1String("usageLimitExceeded") ||
+                           info.toObject().contains(QLatin1String("usageLimitExceeded"));
+        }
         return out;
     }
     if (method == QLatin1String("turn/completed")) {
@@ -335,7 +341,18 @@ QList<AgentEvent> EventDecoder::consume(const QJsonObject &m)
             return out;
         }
         m_failed = true;
-        const QString why = turn.value("error").toObject().value("message").toString();
+        const QJsonObject error = turn.value("error").toObject();
+        const QString why = error.value("message").toString();
+        // The plan's limit is used up: "usageLimitExceeded" (a string, or an object keyed
+        // by it), or Codex's words for it.
+        const QJsonValue info = error.value("codexErrorInfo");
+        static const QRegularExpression limitWords(
+            QStringLiteral(R"(usage limit|hit your (?:[\w-]+ )?limit)"),
+            QRegularExpression::CaseInsensitiveOption);
+        const bool usageLimit = m_usageLimit ||
+                                info.toString() == QLatin1String("usageLimitExceeded") ||
+                                info.toObject().contains(QLatin1String("usageLimitExceeded")) ||
+                                limitWords.match(why.isEmpty() ? m_error : why).hasMatch();
         m_error = !why.isEmpty()       ? why
                   : !m_error.isEmpty() ? m_error
                   : status == QLatin1String("interrupted")
@@ -344,6 +361,7 @@ QList<AgentEvent> EventDecoder::consume(const QJsonObject &m)
         AgentEvent e;
         e.type = AgentEvent::Type::Error;
         e.errorType = status == QLatin1String("interrupted") ? QStringLiteral("interrupted")
+                      : usageLimit                           ? QStringLiteral("usage_limit")
                                                              : QStringLiteral("cli_error");
         e.text = m_error;
         out << e;

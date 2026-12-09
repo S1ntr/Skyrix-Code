@@ -85,6 +85,11 @@ public:
     // Turns the automatic switch of `service` on or off at `threshold` percent of the
     // 5-hour or weekly window of its active account.
     Q_INVOKABLE void setAutoSwitch(const QString &service, bool enabled, int threshold);
+    // A turn just failed because the active account's plan limit ran out: with switching by
+    // usage on, the least used other signed-in account becomes active right away (its
+    // usage not known lately counts as half used). Returns its name, empty when switching
+    // is off or no other account is left.
+    QString failOver(const QString &service);
     QVariantMap autoSwitch() const;
     // Whether the service's CLI reports plan usage (only then it can switch by it).
     static bool reportsUsage(const QString &service);

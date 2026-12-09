@@ -490,6 +490,15 @@ int main(int argc, char *argv[])
     skyrix::AttachmentsController attachments(dataDir + QStringLiteral("/attachments"));
     skyrix::qml::AttachmentsSingleton::instance = &attachments;
     sessions.setMcpHost(&mcpHost);
+    // A plan's limit used up mid-turn: the next account of that plan takes over (Settings →
+    // Advanced → Switch accounts by usage).
+    sessions.setLimitFailover([&accounts](const QString &provider) {
+        if (provider == QLatin1String("claude-subscription"))
+            return accounts.failOver(QStringLiteral("claude"));
+        if (provider == QLatin1String("codex-subscription"))
+            return accounts.failOver(QStringLiteral("codex"));
+        return QString();
+    });
     // Language servers per project (~/.skyrix-code/lsp.json adds more), started on demand.
     skyrix::LspHost lspHost(QFileInfo(userSkills).absolutePath() + QStringLiteral("/lsp.json"));
     sessions.setLspHost(&lspHost);

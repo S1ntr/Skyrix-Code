@@ -43,6 +43,17 @@ QDateTime fromEpoch(const QJsonValue &v)
 
 } // namespace
 
+bool LineDecoder::isUsageLimitText(const QString &text)
+{
+    // "You've hit your 5-hour limit · resets 11:10pm", "You've hit your limit",
+    // "Claude AI usage limit reached|1796767800", "5-hour limit reached ∙ resets 3pm".
+    static const QRegularExpression re(
+        QStringLiteral(
+            R"(hit your (?:[\w-]+ )?limit|usage limit reached|(?:5-hour|weekly|opus|session) limit reached|out of extra usage)"),
+        QRegularExpression::CaseInsensitiveOption);
+    return re.match(text).hasMatch();
+}
+
 // --- LineDecoder -------------------------------------------------------------------
 
 QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
@@ -156,6 +167,21 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
     if (type == QLatin1String("assistant")) {
         if (nested)
             return out;
+        // The plan's limit is used up: Claude Code answers with a message of its own
+        // (model "<synthetic>", error "rate_limit"), not the model's. It is not kept as an
+        // answer; the turn fails with "usage_limit".
+        {
+            const QJsonObject msg = o.value("message").toObject();
+            const bool synthetic = msg.value("model").toString() == QLatin1String("<synthetic>");
+            const QString err = o.value("error").toString();
+            if (err == QLatin1String("rate_limit") ||
+                (synthetic && isUsageLimitText(textOf(msg.value("content"))))) {
+                m_limitHit = true;
+                if (m_limitText.isEmpty())
+                    m_limitText = textOf(msg.value("content")).trimmed();
+                return out;
+            }
+        }
         // Context of this model call: what it read (input + cache). Output tokens on these
         // messages are a placeholder, and the result's totals add up every call of the turn.
         {
@@ -221,6 +247,11 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             used /= 100.0;
         const QDateTime resets =
             fromEpoch(info.contains("resetsAt") ? info.value("resetsAt") : info.value("resets_at"));
+        // "rejected": this window is used up (the request was refused).
+        if (info.value("status").toString() == QLatin1String("rejected")) {
+            m_limitHit = true;
+            used = 1.0;
+        }
         if (kind.startsWith(QLatin1String("five_hour"))) {
             m_limits.fiveHour = used;
             m_limits.fiveHourResets = resets;
@@ -258,15 +289,28 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
         const QString subtype = o.value("subtype").toString();
         m_failed = o.value("is_error").toBool() ||
                    (subtype != QLatin1String("success") && !subtype.isEmpty());
+        if (!m_failed && m_limitHit && !o.value("result").toString().isEmpty() &&
+            isUsageLimitText(o.value("result").toString()))
+            m_failed = true; // the "answer" is Claude Code's note that the limit is used up
         if (m_failed) {
             m_error = o.value("result").toString();
+            if (m_limitHit || isUsageLimitText(m_error)) {
+                m_limitHit = true;
+                if (m_error.isEmpty())
+                    m_error = m_limitText;
+                // Which window ran out (unknown: the five hours, the one that does first).
+                if (m_limits.fiveHour < 1.0 && m_limits.weekly < 1.0)
+                    m_limits.fiveHour = 1.0;
+            }
             if (m_error.isEmpty())
                 m_error = subtype == QLatin1String("error_max_turns")
                               ? QObject::tr("Claude Code stopped at its turn limit.")
                               : QObject::tr("Claude Code reported an error (%1).").arg(subtype);
             AgentEvent e;
             e.type = AgentEvent::Type::Error;
-            e.errorType = subtype.isEmpty() ? QStringLiteral("cli_error") : subtype;
+            e.errorType = m_limitHit          ? QStringLiteral("usage_limit")
+                          : subtype.isEmpty() ? QStringLiteral("cli_error")
+                                              : subtype;
             e.text = m_error;
             out << e;
             return out;
@@ -463,7 +507,10 @@ void Stream::onFinished(int code)
         err = tr("Claude Code exited (code %1) before finishing the turn.").arg(code);
     const bool auth = err.contains(QLatin1String("login"), Qt::CaseInsensitive) ||
                       err.contains(QLatin1String("auth"), Qt::CaseInsensitive);
-    fail(auth ? QStringLiteral("authentication_error") : QStringLiteral("cli_error"),
+    const bool limit = m_decoder.limitHit() || LineDecoder::isUsageLimitText(err);
+    fail(limit  ? QStringLiteral("usage_limit")
+         : auth ? QStringLiteral("authentication_error")
+                : QStringLiteral("cli_error"),
          err.right(1500));
 }
 

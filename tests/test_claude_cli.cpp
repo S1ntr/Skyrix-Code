@@ -326,6 +326,46 @@ private slots:
         QCOMPARE(err.last().errorType, QString("error_max_turns"));
     }
 
+    // The plan's limit runs out: Claude Code refuses the request and answers with a message
+    // of its own; the turn fails as "usage_limit" (not stored as an answer) and the window
+    // counts as full.
+    void reportsUsedUpPlanLimit()
+    {
+        LineDecoder d;
+        d.consume("{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"rejected\","
+                  "\"resetsAt\":1796767800,\"rateLimitType\":\"five_hour\"}}");
+        QVERIFY(d.limitHit());
+        d.consume("{\"type\":\"assistant\",\"error\":\"rate_limit\",\"message\":{\"model\":"
+                  "\"<synthetic>\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\","
+                  "\"text\":\"You've hit your 5-hour limit · resets 11:10pm (Europe/Prague)\"}]}}");
+        const QList<AgentEvent> ev = d.consume(
+            "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":"
+            "\"You've hit your 5-hour limit · resets 11:10pm (Europe/Prague)\",\"usage\":{}}");
+        QVERIFY(d.failed());
+        QCOMPARE(ev.last().type, AgentEvent::Type::Error);
+        QCOMPARE(ev.last().errorType, QString("usage_limit"));
+        QVERIFY(ev.last().text.contains("5-hour limit"));
+        QVERIFY(d.assistantContent().isEmpty());
+        QCOMPARE(d.limits().fiveHour, 1.0);
+        QVERIFY(d.limits().fiveHourResets.isValid());
+
+        // Only the result says so (older CLI wording, no event before it).
+        LineDecoder e;
+        const QList<AgentEvent> old =
+            e.consume("{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":"
+                      "\"Claude AI usage limit reached|1796767800\"}");
+        QCOMPARE(old.last().errorType, QString("usage_limit"));
+        QCOMPARE(e.limits().fiveHour, 1.0);
+
+        // Other failures stay what they are; an answer that mentions limits is an answer.
+        QVERIFY(!LineDecoder::isUsageLimitText("Rate limits of the GitHub API apply here."));
+        LineDecoder f;
+        f.consume(
+            "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,"
+            "\"result\":\"You've hit your limit of three retries in the script.\",\"usage\":{}}");
+        QVERIFY(!f.failed());
+    }
+
     // A background command outlives the first `result`: the turn stays open, the CLI is
     // told when it ends and answers again; both answers belong to the turn.
     void waitsForBackgroundTasks()

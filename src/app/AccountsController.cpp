@@ -1000,6 +1000,57 @@ void AccountsController::checkAutoSwitch(const QString &service)
                              firstFree.isValid() ? firstFree.toString(Qt::ISODate) : QString());
 }
 
+QString AccountsController::failOver(const QString &service)
+{
+    const AutoSwitchSetting cfg = m_autoSwitch.value(service);
+    if (!cfg.enabled || !reportsUsage(service))
+        return {};
+    auto active = m_store.active(service);
+    if (!active)
+        return {};
+    const QDateTime now = QDateTime::currentDateTime();
+    const double threshold = cfg.threshold / 100.0;
+    // The active account is used up, whatever it reported before (the CLI's own report
+    // with the reset time follows when the turn ends).
+    if (usageOf(*active, threshold, now).peak < 1.0) {
+        if (active->fiveHourResets.isValid() && active->fiveHourResets <= now)
+            active->fiveHourResets = {};
+        active->fiveHour = 1.0;
+        m_store.update(*active);
+    }
+    std::optional<AgentAccount> best;
+    double bestScore = 2;
+    for (const AgentAccount &a : m_store.accounts(service)) {
+        if (a.id == active->id || !a.signedIn)
+            continue;
+        const double peak = usageOf(a, threshold, now).peak;
+        if (peak >= 0.99)
+            continue; // used up as well
+        const double score = peak < 0 ? 0.5 : peak;
+        if (score < bestScore) {
+            best = a;
+            bestScore = score;
+        }
+    }
+    if (!best)
+        return {};
+    m_store.setActive(best->id);
+    m_exhaustedShown.remove(service);
+    const auto serviceSpec = spec(service);
+    const QString serviceName = serviceSpec ? serviceSpec->name : service;
+    m_lastSwitch.insert(service, QVariantMap{{"at", now.toString(Qt::ISODate)},
+                                             {"from", displayName(*active)},
+                                             {"to", displayName(*best)}});
+    emit changed();
+    emit activeChanged(service);
+    emit autoSwitched(service, serviceName, displayName(*active), displayName(*best),
+                      usageOf(*active, threshold, now).window, 100);
+    // Its usage now, for the next decision.
+    if (m_infoEnabled && !usageFresh(best->id))
+        QTimer::singleShot(kInfoStaggerMs, this, [this, id = best->id] { requestInfo(id, true); });
+    return displayName(*best);
+}
+
 QVariantMap AccountsController::autoSwitch() const
 {
     QVariantMap out;

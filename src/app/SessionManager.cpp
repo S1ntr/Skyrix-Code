@@ -116,6 +116,8 @@ QString friendlyTitle(const QString &type)
         return QObject::tr("Provider overloaded");
     if (type == QLatin1String("rate_limit_error"))
         return QObject::tr("Rate limited");
+    if (type == QLatin1String("usage_limit"))
+        return QObject::tr("Usage limit reached");
     if (type == QLatin1String("connection") || type == QLatin1String("timeout"))
         return QObject::tr("Connection problem");
     return QObject::tr("Request failed");
@@ -129,6 +131,12 @@ QString friendlyError(const QString &type, const QString &message)
         return QObject::tr("The provider is overloaded right now. Try again in a moment.");
     if (type == QLatin1String("rate_limit_error"))
         return QObject::tr("Rate limit reached. Wait a moment, then retry.");
+    if (type == QLatin1String("usage_limit"))
+        return (message.isEmpty() ? QObject::tr("This account's plan limit is used up.")
+                                  : message) +
+               QStringLiteral("\n\n") +
+               QObject::tr("To go on with another signed-in account by itself, turn on Settings → "
+                           "Advanced → Switch accounts by usage.");
     return message.isEmpty() ? QObject::tr("The request failed.") : message;
 }
 
@@ -1606,7 +1614,28 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     } else {
         req.system = systemPrompt(*proj, mode);
     }
-    req.messages = buildHistory(m_store.messages(sessionId), provider->id());
+    {
+        QList<MessageRecord> history = m_store.messages(sessionId);
+        // Another account took over mid-turn: the model goes on from what it did (the
+        // stored partial turn) instead of starting the request again. The note is for the
+        // model only; the transcript does not show it.
+        if (auto r = m_runs.find(sessionId);
+            r != m_runs.end() && std::exchange(r->resumeTurn, false))
+            if (!history.isEmpty() && isPartialTurn(history.last())) {
+                MessageRecord note;
+                note.sessionId = sessionId;
+                note.role = QStringLiteral("user");
+                note.content = QJsonArray{QJsonObject{
+                    {"type", "text"},
+                    {"text",
+                     QStringLiteral("Your previous response was cut off because the plan's usage "
+                                    "limit ran out; the conversation now continues on another "
+                                    "account. Continue exactly where you left off. Do not repeat "
+                                    "work that is already done and do not mention the switch.")}}};
+                history.append(note);
+            }
+        req.messages = buildHistory(history, provider->id());
+    }
     // A model that cannot see pictures (as its provider reports, or DeepSeek's API, which
     // takes none) gets a note instead: the request would be refused every turn.
     {
@@ -1958,6 +1987,16 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         break;
     case T::Error:
         run.sawError = true;
+        // The plan's limit ran out: another account takes over and the turn goes on there
+        // once this stream has ended (no error, nothing for the user to do).
+        if (e.errorType == QLatin1String("usage_limit") && !run.interrupted &&
+            run.failovers < kMaxFailovers && m_limitFailover) {
+            if (const QString to = m_limitFailover(run.provider); !to.isEmpty()) {
+                run.failoverTo = to;
+                run.status = tr("Switching to %1").arg(to);
+                break;
+            }
+        }
         addError(sessionId, friendlyTitle(e.errorType), friendlyError(e.errorType, e.text));
         break;
     default:
@@ -2085,6 +2124,8 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
         startTools(sessionId, content); // the run continues
         return;
     }
+    if (!ok && continueOnOtherAccount(sessionId))
+        return; // the run continues on another account
 
     const bool hadPrompt = !it->cliApprovals.isEmpty();
     const Run run = std::move(*it);
@@ -2130,6 +2171,37 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     // one pauses the queue until the user acts.
     if (ok && !m_queues.value(sessionId).isEmpty())
         QTimer::singleShot(0, this, [this, sessionId] { drainQueue(sessionId); });
+}
+
+bool SessionManager::continueOnOtherAccount(const QString &sessionId)
+{
+    auto it = m_runs.find(sessionId);
+    if (it == m_runs.end() || it->failoverTo.isEmpty() || it->interrupted)
+        return false;
+    const QString to = std::exchange(it->failoverTo, QString());
+    ++it->failovers;
+    // What this stream showed is stored (the partial turn): the next one starts afresh.
+    it->stream.clear();
+    it->rows.clear();
+    it->cliToolRows.clear();
+    it->cliToolCalls.clear();
+    it->usage = {};
+    it->failoverPending = true;
+    it->resumeTurn = true;
+    it->status = tr("Continuing on %1").arg(to);
+    addNotice(sessionId, tr("The plan limit ran out. Switched to %1 and continuing.").arg(to));
+    if (sessionId == m_currentSession)
+        emit runningChanged();
+    // After the failed stream is gone; Stop in between ends the run as usual.
+    QTimer::singleShot(0, this, [this, sessionId] {
+        auto r = m_runs.find(sessionId);
+        if (r == m_runs.end() || !r->failoverPending)
+            return;
+        r->failoverPending = false;
+        r->sawError = false;
+        startTurn(sessionId);
+    });
+    return true;
 }
 
 // --- Tools -------------------------------------------------------------------

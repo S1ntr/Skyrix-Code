@@ -298,6 +298,14 @@ public:
     void setFullAutoAllowed(bool on);
     QString nickname() const;
     void setNickname(const QString &name);
+    // A plan's limit ran out mid-turn (error "usage_limit"): asked for another account of
+    // that provider's service; its name when one took over (the turn then goes on there),
+    // empty when none did.
+    void setLimitFailover(std::function<QString(const QString &provider)> failover)
+    {
+        m_limitFailover = std::move(failover);
+    }
+    static constexpr int kMaxFailovers = 3; // accounts tried per turn
     // The line every agent gets about the user's name ("" without one).
     static QString nicknamePrompt(const QString &name);
     // Asks the agent to keep its to-do list (the native todo tool, or a CLI's own).
@@ -367,6 +375,11 @@ private:
         QHash<QString, int> cliToolRows;
         QHash<QString, QJsonObject> cliToolCalls; // its calls: id → {name, input}
         bool interrupted = false; // stopped by the user (Stop, sending now), not failed
+        // The plan's limit ran out and another account took over: the turn goes on there.
+        QString failoverTo; // that account, until the failed stream has ended
+        bool failoverPending = false;
+        bool resumeTurn = false; // the next request goes on from the stored partial turn
+        int failovers = 0;
         // Claude Code prompts waiting for the user (Ask mode via the MCP bridge), oldest first.
         struct CliApproval {
             QString id;
@@ -408,6 +421,7 @@ private:
     QString commandsDir() const;
     void interrupt(const QString &sessionId);
     void startTurn(const QString &sessionId, bool allowCompact = true);
+    bool continueOnOtherAccount(const QString &sessionId);
     // Starts the summary request; on success stores the boundary, then continues the
     // turn when `continueTurn` (automatic compaction).
     // `source`: the rows to summarise (in history order, from sinceCompaction()).
@@ -493,6 +507,7 @@ private:
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault(&m_background);
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;
+    std::function<QString(const QString &)> m_limitFailover;
     McpHost *m_mcp = nullptr;
     LspHost *m_lsp = nullptr;
     // A tool by name: the built-in ones, then the MCP tools of the session's project.

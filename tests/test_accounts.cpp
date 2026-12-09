@@ -338,6 +338,45 @@ private slots:
         QVERIFY(again.autoSwitch()["codex"].toMap()["supported"].toBool());
     }
 
+    // The plan's limit ran out mid-turn: the least used other account takes over at once,
+    // also one whose usage is not known lately; none left (or switching off) → empty.
+    void failOverWhenTheLimitRunsOut()
+    {
+        Database db(m_dir.filePath("fail.db"), "acc-fail");
+        {
+            AccountStore s(db.connectionName());
+            const QDateTime t = QDateTime::currentDateTime();
+            int n = 0;
+            for (const char *id : {"a", "b", "c"}) {
+                AgentAccount a{id, "claude", id, m_dir.filePath(id)};
+                a.createdAt = t.addSecs(n++);
+                a.signedIn = true;
+                a.active = QByteArray(id) == "a";
+                QVERIFY(s.add(a));
+            }
+        }
+        AccountsController c(db.connectionName(), m_dir.filePath("data"));
+        c.setInfoEnabled(false);
+        QSignalSpy switched(&c, &AccountsController::autoSwitched);
+        const QDateTime later = QDateTime::currentDateTime().addSecs(3600);
+        c.reportUsage("a", 0.60, 0.10, later, later.addDays(3)); // under any threshold
+        c.reportUsage("b", 0.70, 0.20, later, later.addDays(3));
+        c.reportUsage("c", 0.30, 0.20, later, later.addDays(3));
+
+        QCOMPARE(c.failOver("claude"), QString()); // switching off: nothing changes
+        QCOMPARE(c.activeAccount("claude")->id, QString("a"));
+
+        c.setAutoSwitch("claude", true, 95);
+        QCOMPARE(c.failOver("claude"), QString("c"));
+        QCOMPARE(c.activeAccount("claude")->id, QString("c"));
+        QCOMPARE(switched.count(), 1);
+        QCOMPARE(switched[0][5].toInt(), 100);
+        // "a" counts as used up now.
+        QCOMPARE(c.failOver("claude"), QString("b"));
+        QCOMPARE(c.failOver("claude"), QString()); // "a" and "c" are full: none left
+        QCOMPARE(c.activeAccount("claude")->id, QString("b"));
+    }
+
     void addSignInSwitchRemove()
     {
         Database db(m_dir.filePath("b.db"), "acc-ctl");

@@ -60,6 +60,10 @@ public:
     Usage usage() const { return m_usage; }
     // Rate limit utilisation seen in this turn (fills only known fields).
     LimitReport limits() const { return m_limits; }
+    // The plan's limit ran out in this turn (the turn fails with error type "usage_limit").
+    bool limitHit() const { return m_limitHit; }
+    // Claude Code's words for a used-up plan limit ("You've hit your 5-hour limit · …").
+    static bool isUsageLimitText(const QString &text);
 
 private:
     // Remembers the context a model call read (input + cache) and, when it changed, reports
@@ -82,6 +86,8 @@ private:
     QStringList m_denials;
     Usage m_usage;
     LimitReport m_limits;
+    bool m_limitHit = false;
+    QString m_limitText;
     qint64 m_lastContext = 0; // input + cache of the latest model call
     QString m_model;          // model of the latest model call
 };
