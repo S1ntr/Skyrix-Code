@@ -91,6 +91,18 @@ private slots:
                  QStringLiteral("Find the PTY code"));
     }
 
+    void titlesAreOneLine()
+    {
+        QCOMPARE(oneLineTitle(QStringLiteral("D=x; mkdir -p \"$D\"; echo \"\ntest ok\n$D\"")),
+                 QStringLiteral("D=x; mkdir -p \"$D\"; echo \" test ok $D\""));
+        QCOMPARE(oneLineTitle(QStringLiteral("  a\r\n\tb  ")), QStringLiteral("a b"));
+        QCOMPARE(oneLineTitle(QString()), QString());
+        const QString cut = oneLineTitle(QString(500, QLatin1Char('x')), 10);
+        QCOMPARE(cut.size(), 10);
+        QVERIFY(cut.endsWith(QChar(0x2026)));
+        QVERIFY(!oneLineTitle(QStringLiteral("cat <<EOF\nline\nEOF")).contains(QLatin1Char('\n')));
+    }
+
     void cliEditsCountLines()
     {
         QCOMPARE(cliEditMeta("Edit", {{"old_string", "a\nb\nc\n"}, {"new_string", "a\nB\nc\nd\n"}}),

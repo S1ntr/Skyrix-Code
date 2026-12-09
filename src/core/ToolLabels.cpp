@@ -260,6 +260,18 @@ QString cliToolTarget(const QString &nameIn, const QJsonObject &input, const QSt
     return {};
 }
 
+QString oneLineTitle(const QString &title, int max)
+{
+    QString line = title.simplified();
+    if (line.size() > max) {
+        line.truncate(max - 1);
+        if (!line.isEmpty() && line.back().isHighSurrogate())
+            line.chop(1);
+        line = line.trimmed() + QChar(0x2026);
+    }
+    return line;
+}
+
 QString cliEditMeta(const QString &name, const QJsonObject &input)
 {
     const QString n = name.toLower();

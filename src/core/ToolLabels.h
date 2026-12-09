@@ -28,6 +28,11 @@ QString toolDisplayName(const QString &name);
 QString cliToolTarget(const QString &name, const QJsonObject &input,
                       const QString &projectRoot = {});
 
+// A call's title as one line of its row: line breaks and runs of spaces become one space
+// ("D=x; mkdir \"$D\"\n echo ok" → "D=x; mkdir \"$D\" echo ok"), cut to `max` characters
+// with "…" so a huge heredoc never lays out as one long line.
+QString oneLineTitle(const QString &title, int max = 240);
+
 // Lines an official CLI's edit adds and removes, from its input, as a status ("+3 −1");
 // "" for other tools.
 QString cliEditMeta(const QString &name, const QJsonObject &input);

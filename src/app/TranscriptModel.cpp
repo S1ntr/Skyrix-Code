@@ -173,7 +173,9 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
     case StreamingRole:
         return it.streaming;
     case TitleRole:
-        return it.title;
+        // A call's title is one line in its row: a multi-line command (a heredoc, `cmd; \n cmd`)
+        // would spill over the rows below it. The whole command stays in the row's details.
+        return it.kind == QLatin1String("tool") ? oneLineTitle(it.title) : it.title;
     case MetaRole:
         return it.meta;
     case IconRole:
@@ -226,8 +228,8 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
                 failedTasks += w.failed;
                 continue;
             }
-            steps.append(
-                {w.kind == QLatin1String("tool") ? w.tool : QString(), w.title, w.meta, w.failed});
+            steps.append({w.kind == QLatin1String("tool") ? w.tool : QString(),
+                          oneLineTitle(w.title), w.meta, w.failed});
         }
         const WorkSummary sum = summarizeWork(steps);
         switch (role) {
