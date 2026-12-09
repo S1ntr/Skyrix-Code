@@ -46,6 +46,8 @@ public:
 
 signals:
     void finished(const skyrix::ToolResult &result);
+    // Output while it runs (a shell command's stdout and stderr), raw bytes as they come.
+    void output(const QByteArray &chunk);
 };
 
 // Completes on the next event loop turn with a precomputed result (file tools).

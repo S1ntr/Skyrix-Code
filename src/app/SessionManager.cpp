@@ -1799,6 +1799,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     run.mode = mode;
     run.cliTools = cliTools;
     run.cliToolRows.clear();
+    run.cliOutput.clear();
     run.cliToolCalls.clear();
     run.interrupted = false;
     run.ctx = {QDir::cleanPath(proj->path), sessionId};
@@ -1892,7 +1893,18 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
             run.awaitingModel = false; // the CLI runs the tool, however long it takes
         }
         break;
+    case T::ToolOutput:
+        // A command the CLI runs prints: the row shows it as it comes (the result replaces it).
+        if (const int row = run.cliToolRows.value(e.toolId, -1); row >= 0) {
+            std::shared_ptr<CommandOutput> &live = run.cliOutput[e.toolId];
+            if (!live || e.replace)
+                live = std::make_shared<CommandOutput>();
+            live->feed(e.text);
+            t->setLiveText(row, live->text());
+        }
+        break;
     case T::ToolResult:
+        run.cliOutput.remove(e.toolId);
         if (const int row = run.cliToolRows.value(e.toolId, -1); row >= 0) {
             t->setText(row, e.text.left(4000));
             if (e.isError) // otherwise the status stays (an edit's "+3 −1")
@@ -2185,6 +2197,7 @@ bool SessionManager::continueOnOtherAccount(const QString &sessionId)
     it->stream.clear();
     it->rows.clear();
     it->cliToolRows.clear();
+    it->cliOutput.clear();
     it->cliToolCalls.clear();
     it->usage = {};
     it->failoverPending = true;
@@ -2391,6 +2404,14 @@ void SessionManager::runTool(const QString &sessionId)
     ToolJob *job = isAgentTool(call.name) ? agentJob(sessionId, call.id, call.input)
                                           : tool->start(call.input, ctx, this);
     run.job = job;
+    // A shell command prints while it runs: its row shows the output as a terminal would.
+    connect(job, &ToolJob::output, this,
+            [t = QPointer<TranscriptModel>(transcriptFor(sessionId)), row = call.row,
+             live = std::make_shared<CommandOutput>()](const QByteArray &chunk) {
+                live->feed(chunk);
+                if (t)
+                    t->setLiveText(row, live->text());
+            });
     // After a file changed: what a language server that already runs for it now reports, so
     // the agent sees a broken build at once (nothing is started just for this).
     QString changed;

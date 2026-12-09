@@ -922,6 +922,10 @@ ListView {
                     x: Theme.sizeControlSm + Theme.spaceXs
                     y: head.height + Theme.spaceXs
                     width: parent.width - x
+                    // A running command's output comes in live: it keeps to the newest line,
+                    // like a terminal, until scrolled up (the button goes back to the end).
+                    follow: t.live
+                    endButton: true
                     text: t.d ? t.d.text : ""
                 }
             }

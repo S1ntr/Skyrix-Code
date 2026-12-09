@@ -191,6 +191,19 @@ QList<AgentEvent> EventDecoder::consume(const QJsonObject &m)
         out << e;
         return out;
     }
+    // A command prints while it runs: shown live in its row (item/completed has it all).
+    if (method == QLatin1String("item/commandExecution/outputDelta")) {
+        const QString id = p.value("itemId").toString();
+        if (!m_toolBlock.contains(id))
+            return out;
+        AgentEvent e;
+        e.type = AgentEvent::Type::ToolOutput;
+        e.toolId = id;
+        e.text = p.value("delta").toString();
+        if (!e.text.isEmpty())
+            out << e;
+        return out;
+    }
     if (method == QLatin1String("item/reasoning/summaryTextDelta") ||
         method == QLatin1String("item/reasoning/textDelta")) {
         const int i = blockFor(p.value("itemId").toString(), QStringLiteral("thinking"), out);

@@ -201,7 +201,11 @@ ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QO
 {
     m_proc.setWorkingDirectory(cwd);
     m_proc.setProcessChannelMode(QProcess::MergedChannels);
-    connect(&m_proc, &QProcess::readyRead, this, [this] { m_output += m_proc.readAll(); });
+    connect(&m_proc, &QProcess::readyRead, this, [this] {
+        const QByteArray chunk = m_proc.readAll();
+        m_output += chunk;
+        emit output(chunk); // the row shows it live
+    });
     connect(&m_proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         m_output += m_proc.readAll();
         QString out = ShellTool::truncateOutput(QString::fromUtf8(m_output).trimmed());

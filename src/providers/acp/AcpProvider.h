@@ -94,6 +94,7 @@ private:
     QHash<QString, int> m_toolBlock;
     QHash<QString, Tool> m_tools;
     QHash<QString, QJsonObject> m_toolState; // merged tool_call + updates
+    QHash<QString, QString> m_liveOutput;    // output of a running call last reported
     bool m_started = false;
     bool m_finished = false;
     bool m_failed = false;

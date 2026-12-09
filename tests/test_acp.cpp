@@ -308,6 +308,34 @@ private slots:
         QTest::qWait(300);
     }
 
+    void runningCallReportsItsOutput()
+    {
+        Decoder d("C:/proj");
+        d.consume({{"sessionUpdate", "tool_call"},
+                   {"toolCallId", "x"},
+                   {"title", "npm test"},
+                   {"kind", "execute"},
+                   {"status", "in_progress"}});
+        const auto progress = [&](const char *text) {
+            return d.consume(
+                {{"sessionUpdate", "tool_call_update"},
+                 {"toolCallId", "x"},
+                 {"content", QJsonArray{QJsonObject{
+                                 {"type", "content"},
+                                 {"content", QJsonObject{{"type", "text"}, {"text", text}}}}}}});
+        };
+        QList<AgentEvent> out = progress("1 passing");
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out.first().type, AgentEvent::Type::ToolOutput);
+        QVERIFY(out.first().replace); // each update carries all of it
+        QCOMPARE(out.first().text, QString("1 passing"));
+        QVERIFY(progress("1 passing").isEmpty()); // nothing new
+        out = d.consume(
+            {{"sessionUpdate", "tool_call_update"}, {"toolCallId", "x"}, {"status", "completed"}});
+        QCOMPARE(out.last().type, AgentEvent::Type::ToolResult);
+        QCOMPARE(out.last().text, QString("1 passing"));
+    }
+
     void decodes()
     {
         Decoder d("C:/proj");

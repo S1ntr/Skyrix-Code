@@ -345,8 +345,8 @@ QList<AgentEvent> Decoder::consume(const QJsonObject &update)
             out << e;
         }
         const QString status = state.value("status").toString();
-        if (status != QLatin1String("completed") && status != QLatin1String("failed"))
-            return out;
+        const bool finished =
+            status == QLatin1String("completed") || status == QLatin1String("failed");
         QStringList parts;
         for (const auto &v : state.value("content").toArray()) {
             const QJsonObject c = v.toObject();
@@ -362,6 +362,20 @@ QList<AgentEvent> Decoder::consume(const QJsonObject &update)
                                            raw.toObject().value("content").toString()));
         }
         const QString text = parts.join(QLatin1Char('\n')).trimmed();
+        if (!finished) {
+            // Still running: what it printed so far (each update carries all of it).
+            if (!text.isEmpty() && text != m_liveOutput.value(id)) {
+                m_liveOutput.insert(id, text);
+                AgentEvent e;
+                e.type = AgentEvent::Type::ToolOutput;
+                e.toolId = id;
+                e.text = text;
+                e.replace = true;
+                out << e;
+            }
+            return out;
+        }
+        m_liveOutput.remove(id);
         const bool isError = status == QLatin1String("failed");
         QJsonObject b = m_blocks[m_toolBlock.value(id)].toObject();
         b.insert("input", t.input);

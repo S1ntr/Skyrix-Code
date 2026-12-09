@@ -15,6 +15,7 @@
 #include "core/AgentTodos.h"
 #include "core/BrowserBridge.h"
 #include "core/CheckpointStore.h"
+#include "core/CommandOutput.h"
 #include "core/Hooks.h"
 #include "core/PermissionService.h"
 #include "core/SessionStore.h"
@@ -376,6 +377,8 @@ private:
         // Model source runs its own tools (official CLI): rows of the calls it reports.
         bool cliTools = false;
         QHash<QString, int> cliToolRows;
+        // Output of the calls still running, as a terminal shows it: id → text so far.
+        QHash<QString, std::shared_ptr<CommandOutput>> cliOutput;
         QHash<QString, QJsonObject> cliToolCalls; // its calls: id → {name, input}
         bool interrupted = false; // stopped by the user (Stop, sending now), not failed
         // The plan's limit ran out and another account took over: the turn goes on there.

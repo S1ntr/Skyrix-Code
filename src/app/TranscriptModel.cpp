@@ -141,6 +141,19 @@ void TranscriptModel::setText(int row, const QString &text)
     emit dataChanged(i, i, {TextRole});
 }
 
+void TranscriptModel::setLiveText(int row, const QString &text)
+{
+    if (row < 0 || row >= m_items.size())
+        return;
+    Item &it = m_items[row];
+    if (it.kind != QLatin1String("tool") || !it.streaming || it.text == text)
+        return;
+    it.text = text;
+    m_dirty.insert(row);
+    if (!m_flush.isActive())
+        m_flush.start();
+}
+
 void TranscriptModel::flush()
 {
     m_flush.stop();

@@ -154,7 +154,12 @@ private slots:
 #else
         const QString cmd = "ls marker.txt; echo 'žluťoučký'; exit 3";
 #endif
-        const ToolResult r = wait(shell.start({{"command", cmd}}, ctx(), this));
+        ToolJob *job = shell.start({{"command", cmd}}, ctx(), this);
+        QByteArray live; // what it printed while running, as the transcript row shows it
+        connect(job, &ToolJob::output, this, [&live](const QByteArray &chunk) { live += chunk; });
+        const ToolResult r = wait(job);
+        QVERIFY2(QString::fromUtf8(live).contains(QString::fromUtf8("žluťoučký")),
+                 live.constData());
         QVERIFY2(r.content.contains("marker.txt"), qPrintable(r.content));
         QVERIFY2(r.content.contains(QString::fromUtf8("žluťoučký")), qPrintable(r.content));
         QVERIFY(r.isError);

@@ -176,6 +176,26 @@ private slots:
         QCOMPARE(stored[2].toObject().value("text").toString(), QString("Hello"));
     }
 
+    void commandOutputComesLive()
+    {
+        EventDecoder d;
+        // Output of an item that was never announced is not shown anywhere.
+        QVERIFY(d.consume(note("item/commandExecution/outputDelta",
+                               {{"itemId", "nope"}, {"delta", "x"}}))
+                    .isEmpty());
+        d.consume(note("item/started", {{"item", QJsonObject{{"type", "commandExecution"},
+                                                             {"id", "c"},
+                                                             {"command", "npm i"},
+                                                             {"status", "inProgress"}}}}));
+        const QList<AgentEvent> out = d.consume(
+            note("item/commandExecution/outputDelta", {{"itemId", "c"}, {"delta", " 40%\r"}}));
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out.first().type, AgentEvent::Type::ToolOutput);
+        QCOMPARE(out.first().toolId, QString("c"));
+        QCOMPARE(out.first().text, QString(" 40%\r"));
+        QVERIFY(!out.first().replace);
+    }
+
     void failedTurnAndTools()
     {
         EventDecoder d;

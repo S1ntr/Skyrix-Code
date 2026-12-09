@@ -31,6 +31,8 @@ struct AgentEvent {
         Error,       // errorType, text = message, retryable
         // Emitted by the agent loop / CLI adapters, not by API decoders:
         ToolResult, // toolId, text, isError
+        ToolOutput, // toolId, text = output of the running call so far: a chunk to add, or
+                    // (replace) all of it; the ToolResult that follows has the final text
         PermissionRequest,
         FileDiff,
         ContextUpdate, // usage.inputTokens = context of the latest model call; contextWindow
@@ -57,6 +59,7 @@ struct AgentEvent {
     QString errorType;  // provider error type, e.g. overloaded_error
     bool retryable = false;
     bool isError = false;
+    bool replace = false;     // ToolOutput: text is the whole output, not a chunk
     qint64 contextWindow = 0; // ContextUpdate: the model's window as its source reports it
     int attempt = 0;          // Retrying
     int maxAttempts = 0;

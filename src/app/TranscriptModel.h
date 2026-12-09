@@ -58,6 +58,9 @@ public:
     void setStreaming(int row, bool streaming);
     void setMeta(int row, const QString &meta, bool failed = false);
     void setText(int row, const QString &text);
+    // Replaces the text of a running tool call's row (its live output); batched like
+    // appendText. Rows that are not a running call are left alone.
+    void setLiveText(int row, const QString &text);
     void setLink(int row, const QString &link);
     void flush();
     const Item &at(int row) const { return m_items.at(row); }
