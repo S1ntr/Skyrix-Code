@@ -48,7 +48,8 @@ void SessionManager::applyCliTodos(const QString &sessionId, const QJsonObject &
         emit todosChanged();
 }
 
-// --demo-usage: a plan with steps done, one in progress (with a long one that wraps).
+// --demo-usage: a plan with steps done, one in progress (a long one that wraps); longer
+// than the list shows, so it scrolls to the step in progress.
 void SessionManager::seedDemoTodos(const QString &sessionId)
 {
     const auto step = [](const char *text, const char *status) {
@@ -58,10 +59,15 @@ void SessionManager::seedDemoTodos(const QString &sessionId)
         {"action", "set"},
         {"items",
          QJsonArray{step("Read how the agent loop picks a provider", "completed"),
-                    step("Add ProviderRegistry with providerForModel()", "in_progress"),
+                    step("List the providers and the models each one serves", "completed"),
+                    step("Sketch the registry interface", "completed"),
+                    step("Add ProviderRegistry with providerForModel()", "completed"),
+                    step("Register Anthropic, OpenAI and Google at startup", "completed"),
+                    step("Move the model list to the registry", "completed"),
+                    step("Drop the old provider switch", "completed"),
                     step("Route the agent loop and the model picker through the registry so "
                          "that every model id resolves to exactly one provider",
-                         "pending"),
+                         "in_progress"),
                     step("Unit test: unknown model id", "pending"),
                     step("Update the handoff doc", "pending")}}};
     MessageRecord call;

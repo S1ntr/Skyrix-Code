@@ -29,6 +29,29 @@ Rectangle {
     }
     // A list that was finished before (a session opened later) starts folded.
     Component.onCompleted: if (allDone) expanded = false
+    // The step to keep in view: the one in progress, else the first not done yet.
+    readonly property int focusIndex: {
+        const i = items.findIndex(t => t.status === "in_progress")
+        if (i >= 0) return i
+        const next = items.findIndex(t => t.status !== "completed")
+        return next >= 0 ? next : items.length - 1
+    }
+    // A longer list follows the work: as steps get checked off it scrolls so the step in
+    // progress sits near the top (one done step above it for context) and the steps after
+    // it show, instead of a view full of crossed-out ones. Scrolling by hand stays until the
+    // list changes again.
+    function followFocus(animate) {
+        if (!expanded || focusIndex < 0 || flick.contentHeight <= flick.height) return
+        const above = stepRepeater.itemAt(Math.max(0, focusIndex - 1))
+        if (!above) return
+        const target = Math.max(0, Math.min(above.y, flick.contentHeight - flick.height))
+        if (Math.abs(target - flick.contentY) < 1) return
+        followAnim.stop()
+        if (animate) { followAnim.to = target; followAnim.start() }
+        else flick.contentY = target
+    }
+    onItemsChanged: Qt.callLater(followFocus, true)
+    onExpandedChanged: if (expanded) Qt.callLater(followFocus, false)
     Timer {
         id: autoFold
         interval: root.foldDelay
@@ -126,12 +149,23 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
             T.ScrollBar.vertical: SxScrollBar { }
+            // Rows wrap once the width is known: place the step again when the height settles.
+            onContentHeightChanged: Qt.callLater(root.followFocus, false)
+            onHeightChanged: Qt.callLater(root.followFocus, false)
+            NumberAnimation {
+                id: followAnim
+                target: flick
+                property: "contentY"
+                duration: Theme.motionNormal
+                easing.type: Easing.OutCubic
+            }
 
             Column {
                 id: steps
                 width: flick.width
                 bottomPadding: Theme.spaceXs
                 Repeater {
+                    id: stepRepeater
                     model: root.items
                     delegate: Item {
                         id: step
