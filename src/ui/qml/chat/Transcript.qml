@@ -10,6 +10,11 @@ import Skyrix
 // screenful, not the whole conversation, so switching sessions stays instant.
 ListView {
     id: root
+    // Rows kept made well beyond the view. With a small buffer a row of a very different
+    // height at its edge changes the content height as it is made, which moves the view so
+    // the row falls out again, and back: the view never finished laying out (the app hung on
+    // opening some conversations).
+    cacheBuffer: 4000
     property bool running: false
     property string status: ""
     // How long the model has owed an answer without sending anything (ms; 0 = it is
@@ -83,9 +88,23 @@ ListView {
         easing.type: Easing.OutCubic
     }
     // A bar to grab and drag; while held it lets go of the end, and sticks again if let go there.
-    T.ScrollBar.vertical: SxScrollBar {
+    // Not attached (T.ScrollBar.vertical): an attached bar writes contentY back whenever its
+    // size changes, and rows of different heights then change the size again while the view
+    // lays them out, so some conversations never finished loading (the app hung). This one
+    // only shows where the view is and moves it while it is dragged.
+    SxScrollBar {
+        id: vbar
         objectName: "transcriptScrollBar"
+        parent: root
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        orientation: Qt.Vertical
         autoScroll: false // the transcript's own below, which also keeps `pinned` right
+        size: root.visibleArea.heightRatio
+        position: root.visibleArea.yPosition
+        active: hovered || pressed || wheelGlide.running || root.autoScroller.active
+        onPositionChanged: if (pressed) root.scrollTo(root.originY + position * root.contentHeight)
         onPressedChanged: root.pinned = pressed ? false : root.atYEnd
     }
     // Autoscroll with the wheel button; it lets go of the end while it runs and sticks again
