@@ -171,7 +171,15 @@ QString AccountsController::executable(const QString &service) const
     if (cached != m_exeCache.cend() && cached->second.isValid() && cached->second.elapsed() < 60000)
         return cached->first;
     const auto s = spec(service);
-    const QString path = s ? QStandardPaths::findExecutable(s->binary) : QString();
+    QString path = s ? QStandardPaths::findExecutable(s->binary) : QString();
+    // Installed, but this process's PATH predates it (installed by Skyrix, or Skyrix started
+    // before the installer updated PATH): the folders its installer uses.
+    if (s && path.isEmpty()) {
+        const QStringList dirs = CliInstaller::binDirs(service, InstallHost::current());
+        path = QStandardPaths::findExecutable(s->binary, dirs);
+        if (!path.isEmpty())
+            CliInstaller::addToPath(dirs);
+    }
     QElapsedTimer t;
     t.start();
     m_exeCache.insert(service, {path, t});
@@ -255,6 +263,7 @@ QVariantList AccountsController::services() const
                  : QStringLiteral("qrc:/qt/qml/Skyrix/assets/providers/%1.svg").arg(s.logo)},
             {"installed", !executable(s.id).isEmpty()},
             {"supported", s.supported},
+            {"setup", m_setup.value(s.id)},
             {"loginOptional", s.loginOptional},
             {"single", s.sharedLogin},
             // Plan limits come only from Claude's and Codex's CLI.
@@ -263,6 +272,49 @@ QVariantList AccountsController::services() const
             {"accounts", accounts}});
     }
     return out;
+}
+
+void AccountsController::install(const QString &service)
+{
+    const auto s = spec(service);
+    if (!s || m_setup.value(service).value("state") == QLatin1String("installing"))
+        return;
+    const InstallHost host = InstallHost::current();
+    const InstallPlan plan = CliInstaller::plan(service, host);
+    m_setup.insert(service, {{"state", "installing"}, {"message", QString()}});
+    emit changed();
+    m_installer.install(
+        plan,
+        [this, service](const QString &label) {
+            m_setup.insert(service, {{"state", "installing"}, {"message", label}});
+            emit changed();
+        },
+        [this, service, plan](bool ok, const QString &message) {
+            CliInstaller::addToPath(plan.binDirs);
+            m_exeCache.remove(service);
+            if (ok && executable(service).isEmpty()) {
+                ok = false;
+                m_exeCache.remove(service); // look again next time
+            }
+            if (!ok) {
+                m_setup.insert(service,
+                               {{"state", "failed"},
+                                {"message", message.isEmpty()
+                                                ? tr("The installer finished, but the app wasn't "
+                                                     "found. Restart Skyrix and try again.")
+                                                : message}});
+                emit changed();
+                return;
+            }
+            m_setup.remove(service);
+            emit changed();
+            // Ready to use: an account to sign in to (nothing to do when there is one).
+            if (m_store.accounts(service).isEmpty())
+                addAccount(service);
+            else
+                for (const AgentAccount &a : m_store.accounts(service))
+                    refresh(a.id);
+        });
 }
 
 void AccountsController::setBusy(const QString &id, const QString &state)
@@ -794,6 +846,19 @@ void AccountsController::seedDemo()
             QStringLiteral("[{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\","
                            "\"efforts\":[\"low\",\"medium\",\"high\",\"xhigh\"]}]");
         m_store.add(g);
+    }
+    // Screenshots of installing a CLI: SKYRIX_DEMO_SETUP=1 shows Gemini not installed,
+    // OpenCode installing and Codex after a failed install.
+    if (qEnvironmentVariableIsSet("SKYRIX_DEMO_SETUP")) {
+        for (const char *id : {"gemini", "opencode", "codex"})
+            m_overrides.insert(QString::fromLatin1(id), QString());
+        m_setup.insert(QStringLiteral("opencode"),
+                       {{"state", "installing"}, {"message", tr("Installing Node.js…")}});
+        m_setup.insert(
+            QStringLiteral("codex"),
+            {{"state", "failed"},
+             {"message", QStringLiteral("npm error code EACCES\nnpm error "
+                                        "permission denied, mkdir '/usr/lib/node_modules'")}});
     }
     emit changed();
 }

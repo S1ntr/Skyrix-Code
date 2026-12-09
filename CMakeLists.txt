@@ -196,6 +196,7 @@ add_library(skyrix_core STATIC
   src/mcp/McpDemoServer.cpp src/mcp/McpDemoServer.h
   src/core/Skills.cpp src/core/Skills.h
   src/core/SkillInstaller.cpp src/core/SkillInstaller.h
+  src/core/CliInstaller.cpp src/core/CliInstaller.h
   src/tools/SkillTool.cpp src/tools/SkillTool.h
   src/platform/DirWatcher.cpp src/platform/DirWatcher.h
   src/app/AccountsController.cpp src/app/AccountsController.h

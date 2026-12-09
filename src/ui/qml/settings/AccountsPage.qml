@@ -55,6 +55,9 @@ ColumnLayout {
                     required property var modelData
                     objectName: "settings:service:" + modelData.id
                     readonly property bool available: modelData.supported && modelData.installed
+                    // Installing the official CLI from here: "" | installing | failed.
+                    readonly property string setupState: (modelData.setup && modelData.setup.state) || ""
+                    readonly property string setupMessage: (modelData.setup && modelData.setup.message) || ""
                     // Folded: only the account in use, with its usage; open: every account to pick.
                     readonly property bool open: page.openServices[modelData.id] === true
                     readonly property var accounts: modelData.accounts || []
@@ -87,31 +90,57 @@ ColumnLayout {
                             TapHandler { enabled: svc.foldable; onTapped: page.setOpen(svc.modelData.id, !svc.open) }
                             HoverHandler { id: headHover; enabled: svc.foldable; cursorShape: Qt.PointingHandCursor }
                             ProviderLogo {
+                                id: logo
                                 logo: svc.modelData.logo
                                 monogram: svc.modelData.name.substring(0, 2).toUpperCase()
                                 dimmed: !svc.available
                             }
                             ColumnLayout {
                                 spacing: 2
+                                // Not installed: the line about installing gets the room (and wraps).
+                                Layout.fillWidth: !svc.modelData.installed
                                 SxLabel { text: svc.modelData.name; font.weight: Theme.fontWeightMedium }
                                 SxLabel {
+                                    Layout.fillWidth: !svc.modelData.installed
                                     font.pixelSize: Theme.fontSizeSm
                                     muted: true
+                                    wrapMode: Text.Wrap
+                                    elide: Text.ElideNone
                                     text: !svc.modelData.supported ? qsTr("Coming soon")
-                                        : !svc.modelData.installed ? qsTr("Install the official app first")
+                                        : svc.setupState === "installing" ? (svc.setupMessage || qsTr("Installing…"))
+                                        : !svc.modelData.installed ? qsTr("Not installed. Install sets it up and opens sign-in.")
                                         : svc.modelData.accounts.length === 0 ? qsTr("No account yet")
                                         : qsTr("%n accounts", "", svc.modelData.accounts.length || 0)
                                 }
                             }
                             SxIcon {
-                                visible: svc.foldable
+                                visible: svc.foldable && svc.modelData.installed
                                 name: "chevron-down"
                                 size: Theme.sizeIconSm
                                 color: headHover.hovered ? Theme.textSecondary : Theme.textMuted
                                 rotation: svc.open ? 180 : 0
                                 Behavior on rotation { enabled: !Theme.reduceMotion; NumberAnimation { duration: Theme.motionFast } }
                             }
-                            Item { Layout.fillWidth: true }
+                            Item { visible: svc.modelData.installed; Layout.fillWidth: true }
+                            SxProgressRing {
+                                visible: svc.setupState === "installing"
+                                size: Theme.sizeIconMd
+                                value: 0.3
+                                fillColor: Theme.textSecondary
+                                RotationAnimator on rotation {
+                                    running: svc.setupState === "installing"
+                                    from: 0; to: 360; duration: 900; loops: Animation.Infinite
+                                }
+                            }
+                            // Not installed: one click installs the official CLI and opens sign-in.
+                            SxButton {
+                                objectName: "settings:install:" + svc.modelData.id
+                                visible: svc.modelData.supported && !svc.modelData.installed && svc.setupState !== "installing"
+                                text: svc.setupState === "failed" ? qsTr("Try again") : qsTr("Install")
+                                iconName: "download"
+                                variant: "primary"
+                                onClicked: Accounts.install(svc.modelData.id)
+                            }
                             SxButton {
                                 // Antigravity keeps one sign-in for the whole system: one account.
                                 visible: svc.available && !(svc.modelData.single && svc.modelData.accounts.length > 0)
@@ -121,6 +150,18 @@ ColumnLayout {
                                 iconName: "plus"
                                 onClicked: Accounts.addAccount(svc.modelData.id)
                             }
+                        }
+
+                        // Why installing failed: what the installer said last.
+                        SxLabel {
+                            visible: svc.setupState === "failed" && !svc.modelData.installed
+                            Layout.fillWidth: true
+                            Layout.leftMargin: logo.width + svcHead.spacing // under the name
+                            text: qsTr("Couldn't install it: %1").arg(svc.setupMessage)
+                            color: Theme.danger
+                            font.pixelSize: Theme.fontSizeSm
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
                         }
 
                         Repeater {

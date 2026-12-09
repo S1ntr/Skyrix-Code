@@ -11,6 +11,7 @@
 #include <QVariantList>
 
 #include "core/AccountStore.h"
+#include "core/CliInstaller.h"
 
 namespace skyrix {
 
@@ -46,7 +47,8 @@ struct AgentService {
 // folder. Status (signed in, email, plan) comes from the CLI's `auth status`.
 class AccountsController : public QObject {
     Q_OBJECT
-    // [{id, name, logo, installed, supported, accounts: [{id, label, email, plan,
+    // [{id, name, logo, installed, supported, setup: {state: "" | installing | failed,
+    //   message}, accounts: [{id, label, email, plan,
     //   signedIn, active, busy, fiveHour, weekly, fiveHourResets, weeklyResets}]}]
     Q_PROPERTY(QVariantList services READ services NOTIFY changed)
     // Active account per service (status bar): {service: {id, label, email, plan,
@@ -97,6 +99,9 @@ public:
     // forth around it); usage older than kUsageFreshMs is asked again first.
     static constexpr int kSwitchMarginPercent = 5;
     static constexpr int kUsageFreshMs = 20 * 60 * 1000;
+    // Installs the service's official CLI (and Node.js when its npm package needs it), then
+    // starts signing in, so the service is ready to use. Progress is in services[].setup.
+    Q_INVOKABLE void install(const QString &service);
     Q_INVOKABLE void rename(const QString &id, const QString &label);
     // Signs the CLI out of this account (official logout) and deletes its folder.
     Q_INVOKABLE void removeAccount(const QString &id);
@@ -166,6 +171,8 @@ private:
     QString m_dataDir;
     QHash<QString, QString> m_busy; // account id → signing-in | checking | removing
     QHash<QString, QString> m_overrides;
+    CliInstaller m_installer;
+    QHash<QString, QVariantMap> m_setup; // service → {state, message} while / after installing
     bool m_newConsole = true;
     bool m_hideEmails = false;
     bool m_infoEnabled = true;
