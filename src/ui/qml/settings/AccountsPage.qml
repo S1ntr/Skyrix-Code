@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
 
-// Settings → Subscriptions: subscription plans per service, several accounts
+// Settings â†’ Subscriptions: subscription plans per service, several accounts
 // each, one active. Sign-in runs the service's official app in its own window.
 ColumnLayout {
     id: page
@@ -107,7 +107,7 @@ ColumnLayout {
                                     wrapMode: Text.Wrap
                                     elide: Text.ElideNone
                                     text: !svc.modelData.supported ? qsTr("Coming soon")
-                                        : svc.setupState === "installing" ? (svc.setupMessage || qsTr("Installing…"))
+                                        : svc.setupState === "installing" ? (svc.setupMessage || qsTr("Installingâ€¦"))
                                         : !svc.modelData.installed ? qsTr("Not installed. Install sets it up and opens sign-in.")
                                         : svc.modelData.accounts.length === 0 ? qsTr("No account yet")
                                         : qsTr("%n accounts", "", svc.modelData.accounts.length || 0)
@@ -206,16 +206,18 @@ ColumnLayout {
         property real value: -1
         property string resets
         spacing: 3
-        // Fixed width so the meters line up in a column across accounts.
+        // Same width in every row so the meters line up across accounts; narrower when the
+        // window is, so the name and the actions keep their room.
+        Layout.fillWidth: true
         Layout.preferredWidth: 120
-        Layout.minimumWidth: 120
+        Layout.minimumWidth: 64
         Layout.maximumWidth: 120
         RowLayout {
             spacing: Theme.spaceXs
             SxLabel { text: meter.label; muted: true; font.pixelSize: Theme.fontSizeXs }
             Item { Layout.fillWidth: true }
             SxLabel {
-                text: meter.value >= 0 ? Math.round(meter.value * 100) + "%" : "–"
+                text: meter.value >= 0 ? Math.round(meter.value * 100) + "%" : "â€“"
                 font.pixelSize: Theme.fontSizeXs
                 font.features: { "tnum": 1 }
                 secondary: true
@@ -298,11 +300,21 @@ ColumnLayout {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    // The name with its badges keeps its room; the meters get narrower first.
+                    Layout.minimumWidth: Math.min(nameRow.implicitWidth, Theme.sizeControlMd * 5)
                     spacing: 1
                     RowLayout {
+                        id: nameRow
+                        Layout.fillWidth: true
                         spacing: Theme.spaceSm
                         visible: !row.editing
                         SxLabel {
+                            // A long name gives way (elided) before the badges and the actions do.
+                            // Whole pixels: a layout rounds a fractional width down, which elides.
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: Math.ceil(implicitWidth)
+                            Layout.maximumWidth: Math.ceil(implicitWidth)
+                            elide: Text.ElideRight
                             text: row.account.label.length > 0 ? row.account.label
                                 : row.account.email.length > 0 ? row.account.email
                                 : row.anonymous ? qsTr("No account") : qsTr("New account")
@@ -343,6 +355,7 @@ ColumnLayout {
                             font.pixelSize: Theme.fontSizeXs
                             muted: true
                         }
+                        Item { Layout.fillWidth: true }
                     }
                     SxTextField {
                         id: labelField
@@ -356,15 +369,16 @@ ColumnLayout {
                         // fillWidth lets this column (and with it the row) take the free
                         // width, so meters and actions line up across accounts.
                         Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font.pixelSize: Theme.fontSizeSm
                         muted: !row.busy.length
                         color: row.busy.length > 0 ? Theme.textSecondary
                              : !row.account.signedIn ? Theme.warning : Theme.textMuted
-                        text: row.busy === "signing-in" ? qsTr("Finish signing in in the window that opened…")
-                            : row.busy === "checking" ? qsTr("Checking…")
-                            : row.busy === "removing" ? qsTr("Signing out…")
+                        text: row.busy === "signing-in" ? qsTr("Finish signing in in the window that openedâ€¦")
+                            : row.busy === "checking" ? qsTr("Checkingâ€¦")
+                            : row.busy === "removing" ? qsTr("Signing outâ€¦")
                             : !row.account.signedIn ? qsTr("Not signed in")
-                            : row.anonymous ? qsTr("Free models · sign in for Zen or Go")
+                            : row.anonymous ? qsTr("Free models Â· sign in for Zen or Go")
                             : row.account.label.length > 0 ? row.account.email : qsTr("Signed in")
                     }
                 }
