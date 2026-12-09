@@ -12,10 +12,6 @@
         <translation>Již brzy</translation>
     </message>
     <message>
-        <source>Install the official app first</source>
-        <translation>Nejdřív nainstalujte oficiální aplikaci</translation>
-    </message>
-    <message>
         <source>No account yet</source>
         <translation>Zatím žádný účet</translation>
     </message>
@@ -138,6 +134,26 @@
     <message>
         <source>Free models · sign in for Zen or Go</source>
         <translation>Free modely · pro Zen nebo Go se přihlas</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>Instaluje se…</translation>
+    </message>
+    <message>
+        <source>Not installed. Install sets it up and opens sign-in.</source>
+        <translation>Není nainstalováno. Instalace vše připraví a otevře přihlášení.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Zkusit znovu</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Nainstalovat</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t install it: %1</source>
+        <translation>Instalace se nepovedla: %1</translation>
     </message>
 </context>
 <context>
@@ -1535,6 +1551,10 @@
     <message>
         <source>Subscriptions</source>
         <translation>Předplatná</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t copy the image</source>
+        <translation>Obrázek se nepodařilo zkopírovat</translation>
     </message>
 </context>
 <context>
@@ -3838,6 +3858,22 @@
         <source>To go on with another signed-in account by itself, turn on Settings → Advanced → Switch accounts by usage.</source>
         <translation>Aby práce sama pokračovala s dalším přihlášeným účtem, zapněte Nastavení → Pokročilé → Přepínat účty podle využití.</translation>
     </message>
+    <message>
+        <source>Installing %1…</source>
+        <translation>Instaluje se %1…</translation>
+    </message>
+    <message>
+        <source>Skyrix can&apos;t install %1 by itself.</source>
+        <translation>Skyrix neumí %1 nainstalovat sám.</translation>
+    </message>
+    <message>
+        <source>Installing Node.js…</source>
+        <translation>Instaluje se Node.js…</translation>
+    </message>
+    <message>
+        <source>%1 is installed with npm. Install Node.js from nodejs.org, then try again.</source>
+        <translation>%1 se instaluje přes npm. Nainstalujte Node.js z nodejs.org a zkuste to znovu.</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -4718,12 +4754,40 @@
         <translation>Zavřít (Esc)</translation>
     </message>
     <message>
-        <source>Click to fit the window</source>
-        <translation>Kliknutím přizpůsobíte oknu</translation>
+        <source>Copy image</source>
+        <translation>Kopírovat obrázek</translation>
     </message>
     <message>
-        <source>Click to see it at full size</source>
-        <translation>Kliknutím zobrazíte ve skutečné velikosti</translation>
+        <source>Fit to window</source>
+        <translation>Přizpůsobit oknu</translation>
+    </message>
+    <message>
+        <source>Actual size</source>
+        <translation>Skutečná velikost</translation>
+    </message>
+    <message>
+        <source>Zoom out (−)</source>
+        <translation>Oddálit (−)</translation>
+    </message>
+    <message>
+        <source>Actual size (1)</source>
+        <translation>Skutečná velikost (1)</translation>
+    </message>
+    <message>
+        <source>Fit to window (0)</source>
+        <translation>Přizpůsobit oknu (0)</translation>
+    </message>
+    <message>
+        <source>Zoom in (+)</source>
+        <translation>Přiblížit (+)</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Zkopírováno</translation>
+    </message>
+    <message>
+        <source>Copy image (Ctrl+C)</source>
+        <translation>Kopírovat obrázek (Ctrl+C)</translation>
     </message>
 </context>
 <context>
@@ -5048,6 +5112,14 @@
     <message>
         <source>Jump to the end</source>
         <translation>Skočit na konec</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Otevřít</translation>
+    </message>
+    <message>
+        <source>Copy image</source>
+        <translation>Kopírovat obrázek</translation>
     </message>
 </context>
 <context>
@@ -5947,6 +6019,17 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
 </context>
 <context>
+    <name>skyrix::AccountsController</name>
+    <message>
+        <source>The installer finished, but the app wasn&apos;t found. Restart Skyrix and try again.</source>
+        <translation>Instalace doběhla, ale aplikace nebyla nalezena. Restartujte Skyrix a zkuste to znovu.</translation>
+    </message>
+    <message>
+        <source>Installing Node.js…</source>
+        <translation>Instaluje se Node.js…</translation>
+    </message>
+</context>
+<context>
     <name>skyrix::BackgroundProcesses</name>
     <message>
         <source>%1 background commands are running already; stop one first (shell_kill).</source>
@@ -5977,6 +6060,21 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>[exited with code %1]</source>
         <translation>[ukončeno s kódem %1]</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::CliInstaller</name>
+    <message>
+        <source>The installer took too long and was stopped.</source>
+        <translation>Instalace trvala příliš dlouho a byla zastavena.</translation>
+    </message>
+    <message>
+        <source>The installer ended with code %1.</source>
+        <translation>Instalátor skončil s kódem %1.</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t start %1.</source>
+        <translation>Nepodařilo se spustit %1.</translation>
     </message>
 </context>
 <context>
