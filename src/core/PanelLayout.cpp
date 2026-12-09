@@ -352,7 +352,18 @@ QString PanelLayout::save() const
             rows.append(QJsonObject{{"id", id}, {"weight", m_weights.value(id, 1)}});
         cols.append(QJsonObject{{"weight", c.weight}, {"panels", rows}});
     }
-    return QString::fromUtf8(QJsonDocument(cols).toJson(QJsonDocument::Compact));
+    if (m_parked.isEmpty()) // the plain list of columns, as layouts were always saved
+        return QString::fromUtf8(QJsonDocument(cols).toJson(QJsonDocument::Compact));
+    // Minimized panels too, each with its place, so they come back where they were.
+    QJsonObject parked;
+    for (auto it = m_parked.cbegin(); it != m_parked.cend(); ++it)
+        parked.insert(it.key(), QJsonObject{{"column", it->column},
+                                            {"row", it->row},
+                                            {"alone", it->alone},
+                                            {"weight", it->weight},
+                                            {"columnWeight", it->columnWeight}});
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{"columns", cols}, {"minimized", parked}})
+                                 .toJson(QJsonDocument::Compact));
 }
 
 void PanelLayout::restore(const QString &state)
@@ -360,7 +371,9 @@ void PanelLayout::restore(const QString &state)
     m_columns.clear();
     m_weights.clear();
     m_parked.clear();
-    const QJsonArray cols = QJsonDocument::fromJson(state.toUtf8()).array();
+    // A list of columns, or {columns, minimized} when panels were minimized.
+    const QJsonDocument doc = QJsonDocument::fromJson(state.toUtf8());
+    const QJsonArray cols = doc.isObject() ? doc.object().value("columns").toArray() : doc.array();
     QStringList seen;
     const auto weightOf = [](const QJsonObject &o) {
         const double w = o.value("weight").toDouble(1);
@@ -380,6 +393,20 @@ void PanelLayout::restore(const QString &state)
         }
         if (!c.ids.isEmpty())
             m_columns.append(c);
+    }
+    const QJsonObject parked = doc.object().value("minimized").toObject();
+    for (auto it = parked.constBegin(); it != parked.constEnd(); ++it) {
+        if (it.key().isEmpty() || seen.contains(it.key()))
+            continue;
+        const QJsonObject o = it.value().toObject();
+        Spot spot;
+        spot.column = std::max(0, o.value("column").toInt());
+        spot.row = std::max(0, o.value("row").toInt());
+        spot.alone = o.value("alone").toBool();
+        spot.weight = weightOf(o);
+        const double cw = o.value("columnWeight").toDouble(1);
+        spot.columnWeight = cw > 0 && std::isfinite(cw) ? cw : 1.0;
+        m_parked.insert(it.key(), spot);
     }
     bump();
 }

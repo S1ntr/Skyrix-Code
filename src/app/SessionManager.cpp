@@ -1130,6 +1130,7 @@ bool SessionManager::send(const QString &rawText, const QVariantList &attachment
         transcriptFor(s.id);
         if (m_browser)
             m_browser->adoptDraft(s.id); // pages opened in the draft stay with it
+        emit draftStarted(m_currentProject, s.id);
         setCurrent(m_currentProject, s.id);
     }
 
@@ -3466,6 +3467,11 @@ void SessionManager::seedDemo()
             cliCall("WebSearch", {{"query", "ConPTY resize pseudo console"}}, "8 results"),
             cliCall("Bash", {{"command", "ctest --preset dev -R pty"}},
                     "1 of 3 tests failed: test_pty::resize", true),
+            // Markup and line breaks in a command stay one plain line in its row.
+            cliCall("Bash",
+                    {{"command", "D=build/pty-demo; mkdir -p \"$D\"; echo \"<html>\n<p>test "
+                                 "ok</p>\n</html>\" > \"$D/index.html\""}},
+                    "<p>test ok</p>"),
             QJsonObject{
                 {"type", "thinking"},
                 {"thinking", QStringLiteral("Resize races the first read; file an issue.")}},

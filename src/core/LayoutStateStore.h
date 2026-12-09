@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariant>
+#include <QVariantMap>
 
 #include <memory>
 
@@ -34,6 +35,16 @@ public:
     Q_INVOKABLE QVariant globalValue(const QString &key, const QVariant &defaultValue = {}) const;
     Q_INVOKABLE void setGlobalValue(const QString &key, const QVariant &value);
 
+    // The side panel as a session left it: {panels: PanelLayout::save(), open: shown or
+    // not}; an empty map for a session that never had one (nothing open). Kept for the
+    // `kMaxSessionLayouts` sessions used last.
+    Q_INVOKABLE QVariantMap sessionLayout(const QString &session) const;
+    Q_INVOKABLE void setSessionLayout(const QString &session, const QString &panels, bool open);
+    // A draft became a session: its side panel goes with it.
+    Q_INVOKABLE void moveSessionLayout(const QString &from, const QString &to);
+    Q_INVOKABLE void forgetSessionLayout(const QString &session);
+    static constexpr int kMaxSessionLayouts = 300;
+
     Q_INVOKABLE void sync();
 
     static QString normalizeRoot(const QString &root);
@@ -44,9 +55,11 @@ signals:
 
 private:
     QString scopedKey(const QString &key) const;
+    static QString sessionKey(const QString &session);
 
     std::unique_ptr<QSettings> m_settings;
     QString m_projectRoot;
+    qint64 m_lastUsed = 0;
 };
 
 } // namespace skyrix

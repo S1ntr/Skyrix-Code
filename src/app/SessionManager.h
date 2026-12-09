@@ -317,6 +317,9 @@ signals:
     void nicknameChanged();
     void projectsChanged();
     void currentChanged();
+    // The draft of `projectId` was sent and became session `sessionId` (just before
+    // currentChanged): what was set up in the draft goes with it.
+    void draftStarted(const QString &projectId, const QString &sessionId);
     void runningChanged();
     void queueChanged();
     void backgroundChanged();

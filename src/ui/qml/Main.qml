@@ -129,7 +129,40 @@ ApplicationWindow {
         LayoutState.setGlobalValue("theme", mode)
     }
 
+    // Each session keeps its own side panel: which panels are open (and minimized), where,
+    // and whether the side panel is shown. A session that never opened one shows nothing;
+    // a draft keeps its own (per project) and passes it on to the session it becomes.
+    property string layoutKey: ""
+    function sessionLayoutKey() {
+        return Sessions.currentSessionId.length > 0 ? Sessions.currentSessionId : "draft:" + Sessions.currentProjectId
+    }
+    function rememberSessionLayout() {
+        if (layoutKey.length > 0) LayoutState.setSessionLayout(layoutKey, Panels.save(), rightVisible && Panels.panels.length > 0)
+    }
+    function showSessionLayout(key) {
+        const l = LayoutState.sessionLayout(key)
+        Panels.restore(l.panels || "")
+        rightVisible = l.open === true && Panels.panels.length > 0
+        if (medium && Panels.panels.length === 0) rightDrawer.close()
+    }
+    Connections {
+        target: Sessions
+        function onDraftStarted(projectId, sessionId) {
+            win.rememberSessionLayout()
+            LayoutState.moveSessionLayout(win.layoutKey, sessionId)
+            win.layoutKey = sessionId
+        }
+        function onCurrentChanged() {
+            const key = win.sessionLayoutKey()
+            if (key === win.layoutKey) return
+            win.rememberSessionLayout()
+            win.layoutKey = key
+            win.showSessionLayout(key)
+        }
+    }
+
     function saveLayout() {
+        rememberSessionLayout()
         LayoutState.setValue("leftVisible", leftVisible)
         LayoutState.setValue("rightVisible", rightVisible)
         LayoutState.setValue("panels", Panels.save())
@@ -148,6 +181,9 @@ ApplicationWindow {
         else Panels.open("files")
         // Layouts saved before the editor became part of Files.
         if (Panels.isOpen("editor")) { Panels.close("editor"); Panels.open("files") }
+        // The session on screen: its own side panel once it has one (else the last layout).
+        layoutKey = sessionLayoutKey()
+        if (LayoutState.sessionLayout(layoutKey).panels !== undefined) showSessionLayout(layoutKey)
         if (Panels.panels.length === 0) rightVisible = false
         rightColumns = Panels.columns
         const s = LayoutState.value("split")

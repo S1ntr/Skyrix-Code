@@ -132,6 +132,26 @@ private slots:
         QCOMPARE(rect(m, "a"), QRect(0, 0, 801, 601));
     }
 
+    void savesMinimizedPanels()
+    {
+        PanelLayout l;
+        for (const char *id : {"a", "b", "c"})
+            l.open(id); // [a b] [c]
+        l.minimize("b");
+        PanelLayout m;
+        m.restore(l.save());
+        QCOMPARE(m.panels(), QStringList({"a", "c"}));
+        QCOMPARE(m.minimized(), QStringList({"b"}));
+        m.open("b"); // back below a, not in a new column
+        QCOMPARE(m.columns(), 2);
+        QCOMPARE(m.panels(), QStringList({"a", "b", "c"}));
+        m.restore(R"({"columns":[],"minimized":{"x":{"column":-3}}})");
+        QVERIFY(m.panels().isEmpty());
+        QCOMPARE(m.minimized(), QStringList({"x"}));
+        m.restore(QString()); // a session that never opened anything: nothing open
+        QVERIFY(m.panels().isEmpty() && m.minimized().isEmpty());
+    }
+
     void minimizedPanelComesBackWhereItWas()
     {
         PanelLayout l;
