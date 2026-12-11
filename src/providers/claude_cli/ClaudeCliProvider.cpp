@@ -4,6 +4,7 @@
 
 #include "providers/claude_cli/CliInfo.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -63,6 +64,24 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
     if (o.isEmpty() || m_finished)
         return out;
     const QString type = o.value("type").toString();
+    // A turn sent to a process that was already running: until it echoes this turn's
+    // message, what it prints closes the turn before (an interrupted answer, its result);
+    // only news about the background tasks counts.
+    if (!m_replay.isEmpty()) {
+        if (type == QLatin1String("user") && o.value("isReplay").toBool() &&
+            o.value("uuid").toString() == m_replay) {
+            m_replay.clear();
+            return out;
+        }
+        const QString subtype = o.value("subtype").toString();
+        const bool taskNews = type == QLatin1String("system") &&
+                              (subtype.startsWith(QLatin1String("task_")) ||
+                               subtype == QLatin1String("background_tasks_changed"));
+        if (!taskNews)
+            return out;
+    }
+    if (type == QLatin1String("user") && o.value("isReplay").toBool())
+        return out; // the turn's own message, echoed
     // Subagent traffic (parent_tool_use_id set) stays inside its tool call.
     const bool nested = !o.value("parent_tool_use_id").isNull() && o.contains("parent_tool_use_id");
 
@@ -112,6 +131,7 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             m_tasks.insert(o.value("task_id").toString(), o.value("description").toString());
             AgentEvent e;
             e.type = AgentEvent::Type::TaskSpawned;
+            e.taskId = o.value("task_id").toString();
             e.toolId = o.value("tool_use_id").toString();
             e.text = o.value("description").toString();
             out << e;
@@ -120,6 +140,7 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             const QString status = o.value("status").toString();
             AgentEvent e;
             e.type = AgentEvent::Type::TaskFinished;
+            e.taskId = id;
             e.toolId = o.value("tool_use_id").toString();
             e.text = o.value("summary").toString();
             if (e.text.isEmpty())
@@ -231,6 +252,16 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             e.text = text;
             e.isError = isError;
             out << e;
+            // A command left running in the background: where its output goes.
+            const QJsonObject r = o.value("tool_use_result").toObject();
+            if (const QString task = r.value("backgroundTaskId").toString(); !task.isEmpty()) {
+                AgentEvent f;
+                f.type = AgentEvent::Type::TaskOutputFile;
+                f.taskId = task;
+                f.toolId = id;
+                f.path = r.value("backgroundOutputPath").toString();
+                out << f;
+            }
         }
         return out;
     }
@@ -398,6 +429,19 @@ QJsonArray LineDecoder::assistantContent() const
 
 // --- Stream ------------------------------------------------------------------------
 
+void CliProcess::writeLine(const QJsonObject &message)
+{
+    if (proc.state() == QProcess::Running)
+        proc.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
+}
+
+void CliProcess::control(const QJsonObject &request)
+{
+    writeLine({{"type", "control_request"},
+               {"request_id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+               {"request", request}});
+}
+
 void CliProcess::release(int graceMs)
 {
     setParent(nullptr);
@@ -407,6 +451,11 @@ void CliProcess::release(int graceMs)
         return;
     }
     connect(&proc, &QProcess::finished, this, &QObject::deleteLater);
+    if (graceMs < 0) { // let it end by itself (input closed: it finishes its tasks)
+        setParent(QCoreApplication::instance()); // ended with the app at the latest
+        proc.closeWriteChannel();
+        return;
+    }
     QTimer::singleShot(graceMs, this, [this] {
         tree.kill();
         // A process that does not die still gets its object freed.
@@ -416,11 +465,18 @@ void CliProcess::release(int graceMs)
 
 Stream::Stream(const AccountRef &account, QStringList args, QByteArray prompt, QString workingDir,
                std::function<void(const LimitReport &)> limitSink,
-               std::function<void(const Outcome &)> outcomeSink, QObject *parent)
+               std::function<void(const Outcome &)> outcomeSink, QObject *parent, CliProcess *cli)
     : ProviderStream(parent), m_account(account), m_args(std::move(args)),
       m_prompt(std::move(prompt)), m_cwd(std::move(workingDir)), m_limitSink(std::move(limitSink)),
-      m_outcomeSink(std::move(outcomeSink)), m_cli(new CliProcess(this))
+      m_outcomeSink(std::move(outcomeSink)), m_cli(cli ? cli : new CliProcess(this)),
+      m_adopted(cli != nullptr)
 {
+    if (m_adopted) {
+        QObject::disconnect(&m_cli->proc, nullptr, m_cli, nullptr); // the keeper's
+        m_cli->setParent(this);
+        m_decoder.setTasks(m_cli->tasks);
+        m_cli->tasks.clear();
+    }
     QProcess &p = m_cli->proc;
     connect(&p, &QProcess::readyReadStandardOutput, this, &Stream::onStdout);
     connect(&p, &QProcess::readyReadStandardError, this,
@@ -440,8 +496,33 @@ Stream::~Stream()
         m_cli->release(m_done ? 3000 : 0);
 }
 
+QByteArray Stream::userLine(const QByteArray &prompt, const QString &uuid)
+{
+    const QJsonObject line{
+        {"type", "user"},
+        {"uuid", uuid},
+        {"session_id", ""},
+        {"parent_tool_use_id", QJsonValue::Null},
+        {"message", QJsonObject{{"role", "user"}, {"content", QString::fromUtf8(prompt)}}}};
+    return QJsonDocument(line).toJson(QJsonDocument::Compact) + '\n';
+}
+
 void Stream::start()
 {
+    const QString uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (m_adopted) {
+        // The process is running: the message goes to it, its tasks run on.
+        if (!m_cli->running()) {
+            fail(QStringLiteral("cli_error"), tr("Claude Code exited before the turn began."));
+            return;
+        }
+        m_decoder.expectReplay(uuid);
+        m_cli->proc.write(userLine(m_prompt, uuid));
+        // Lines it printed while it was kept wait in the pipe.
+        if (m_cli->proc.bytesAvailable() > 0)
+            QTimer::singleShot(0, this, &Stream::onStdout);
+        return;
+    }
     if (!m_account.signedIn || m_account.executable.isEmpty()) {
         fail(QStringLiteral("authentication_error"),
              tr("No signed-in Claude account. Add one in Settings → Subscriptions."));
@@ -452,8 +533,10 @@ void Stream::start()
     p.setProcessEnvironment(m_account.env);
     p.setWorkingDirectory(m_cwd);
     p.start(m_account.executable, m_args);
-    p.write(m_prompt);
-    p.closeWriteChannel();
+    // Input stays open (stream-json): the session's next turn may come to this process
+    // while background tasks it started still run. It is closed when the turn ends
+    // without them, and the CLI exits.
+    p.write(userLine(m_prompt, uuid));
 }
 
 void Stream::onStdout()
@@ -478,6 +561,60 @@ void Stream::onStdout()
             return;
         }
     }
+}
+
+bool Stream::keepsBackgroundWork() const
+{
+    return !m_done && m_cli && m_cli->running() && !m_decoder.tasks().isEmpty() && m_keep;
+}
+
+bool Stream::waitingForBackground() const { return keepsBackgroundWork() && m_decoder.waiting(); }
+
+void Stream::yieldTurn()
+{
+    if (!keepsBackgroundWork()) {
+        cancel();
+        return;
+    }
+    const bool answered = m_decoder.waiting();
+    // Still at work: the CLI stops the turn (its tasks run on); what it prints about the
+    // stopped turn is skipped by the next one.
+    if (!answered)
+        m_cli->control({{"subtype", "interrupt"}});
+    if (answered) {
+        finishOnce(true); // keeps the process (finishOnce)
+        return;
+    }
+    m_done = true;
+    if (m_bridge)
+        m_bridge->denyAll(tr("The user stopped the turn."));
+    if (m_outcomeSink)
+        m_outcomeSink({false, m_sawOutput, m_decoder.sessionId(), {}, true});
+    keepProcess();
+    emit finished(false, {}, {});
+}
+
+bool Stream::stopTask(const QString &taskId)
+{
+    if (!m_cli || !m_cli->running() || !m_decoder.tasks().contains(taskId))
+        return false;
+    m_cli->control({{"subtype", "stop_task"}, {"task_id", taskId}});
+    return true;
+}
+
+void Stream::keepProcess()
+{
+    CliProcess *cli = std::exchange(m_cli, nullptr);
+    cli->proc.disconnect(this);
+    if (m_bridge)
+        m_bridge->disconnect(this); // the next turn answers its prompts
+    m_bridge = nullptr;
+    cli->tasks = m_decoder.tasks();
+    if (cli->cliSession.isEmpty() || !m_decoder.sessionId().isEmpty())
+        cli->cliSession = m_decoder.sessionId();
+    // Unread output (the end of a stopped turn) stays in the pipe for the next one.
+    m_buffer.clear();
+    m_keep(cli);
 }
 
 // Dev: SKYRIX_CLI_TRACE=<file> appends every stream-json line (conversation content,
@@ -531,6 +668,9 @@ void Stream::finishOnce(bool ok)
     if (m_done)
         return;
     m_done = true;
+    // Background tasks still run (the agent answered, or the turn failed meanwhile): the
+    // process is kept for the session's next turn. Otherwise it may exit now.
+    const bool keep = m_cli && m_cli->running() && !m_decoder.tasks().isEmpty() && m_keep;
     LimitReport limits = m_decoder.limits();
     limits.accountId = m_account.id;
     if (m_limitSink && (limits.fiveHour >= 0 || limits.weekly >= 0))
@@ -540,13 +680,19 @@ void Stream::finishOnce(bool ok)
     const QJsonArray content = ok ? m_decoder.assistantContent() : QJsonArray();
     if (m_outcomeSink)
         m_outcomeSink({ok, m_sawOutput, m_decoder.sessionId(), content});
+    if (keep)
+        keepProcess();
+    else if (m_cli)
+        m_cli->proc.closeWriteChannel();
     emit finished(ok, content, m_decoder.stopReason());
 }
 
 void Stream::setBridge(PermissionBridge *bridge, HostToolRunner runHostTool)
 {
     m_bridge = bridge;
-    bridge->setParent(this);
+    // It lives with the process: the CLI was started with its address.
+    bridge->setParent(m_cli);
+    m_cli->bridge = bridge;
     // A Skyrix tool Claude Code called: run it in Skyrix, answer the call.
     connect(bridge, &PermissionBridge::toolCalled, this,
             [this, runHostTool](const QString &id, const QString &name, const QJsonObject &input) {
@@ -655,7 +801,12 @@ QStringList Provider::arguments(const ChatRequest &request, const QString &cliSe
                                 bool resume, const QString &bridgeConfig)
 {
     const bool bridged = !bridgeConfig.isEmpty() && usesBridge(request.permissionMode);
+    // Messages come as stream-json lines on an input kept open (see CliProcess), each echoed
+    // back so a turn knows where its own output starts.
     QStringList args{QStringLiteral("-p"),
+                     QStringLiteral("--input-format"),
+                     QStringLiteral("stream-json"),
+                     QStringLiteral("--replay-user-messages"),
                      QStringLiteral("--output-format"),
                      QStringLiteral("stream-json"),
                      QStringLiteral("--verbose"),
@@ -800,6 +951,14 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     }
     if (!resume)
         cliSession = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    // The session's process from the turn before still runs background tasks it started:
+    // this turn goes to it, so they run on. Only when it continues that conversation
+    // (the user went back or another model answered meanwhile: it is ended).
+    CliProcess *kept = takeKept(key);
+    if (kept && !(resume && kept->cliSession == cliSession)) {
+        kept->release(0);
+        kept = nullptr;
+    }
 
     auto setSession = m_setSession;
     const QJsonArray messages = request.messages;
@@ -832,6 +991,32 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             setSession(lastKey, QString());
         }
     };
+    const auto keeper = [this, key](CliProcess *cli) { keep(key, cli); };
+    if (kept) {
+        // Started with another model or mode: switched the way the CLI allows mid-session
+        // (the effort it keeps).
+        const bool bridged = kept->bridge && usesBridge(request.permissionMode);
+        const QString mode = bridged && request.permissionMode == QLatin1String("ask")
+                                 ? QStringLiteral("manual")
+                                 : permissionModeFor(request.permissionMode);
+        if (kept->permissionMode != mode) {
+            kept->control({{"subtype", "set_permission_mode"}, {"mode", mode}});
+            kept->permissionMode = mode;
+        }
+        if (const QString model = cliModel(request.model); kept->model != model) {
+            kept->control({{"subtype", "set_model"}, {"model", model}});
+            kept->model = model;
+        }
+        auto *s = new Stream(acc, {}, promptFor(request, false), request.workingDirectory,
+                             m_limitSink, onOutcome, parent, kept);
+        s->setKeeper(keeper);
+        if (kept->bridge) {
+            kept->bridge->setHostTools(request.hostTools);
+            s->setBridge(kept->bridge, request.runHostTool);
+        }
+        QTimer::singleShot(0, s, &Stream::start);
+        return s;
+    }
     // Ask and Auto-edit: what Claude Code would prompt for comes to the user (falls back
     // to refusing it).
     // Also when Skyrix tools are offered (side chat messages), in every mode.
@@ -926,16 +1111,52 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     }
     auto *s = new Stream(acc, args, promptFor(request, !resume), request.workingDirectory,
                          m_limitSink, onOutcome, parent);
+    s->setKeeper(keeper);
+    // Removed with the process (a kept one still reads them).
+    CliProcess *cli = s->process();
+    cli->model = args.value(args.indexOf(QStringLiteral("--model")) + 1);
+    cli->permissionMode = args.value(args.indexOf(QStringLiteral("--permission-mode")) + 1);
+    cli->cliSession = std::move(cliSession);
     if (mcpFile)
-        mcpFile->setParent(s);
+        mcpFile->setParent(cli);
     if (appendFile)
-        appendFile->setParent(s); // removed with the turn
+        appendFile->setParent(cli);
     if (settingsFile)
-        settingsFile->setParent(s);
+        settingsFile->setParent(cli);
     if (bridge)
         s->setBridge(bridge, request.runHostTool);
     QTimer::singleShot(0, s, &Stream::start);
     return s;
+}
+
+void Provider::keep(const QString &key, CliProcess *cli)
+{
+    if (QPointer<CliProcess> old = m_kept.take(key); old && old != cli)
+        old->release(0);
+    cli->setParent(QCoreApplication::instance());
+    m_kept.insert(key, cli);
+    QObject::connect(&cli->proc, &QProcess::finished, cli, &QObject::deleteLater);
+    // Not taken: its input closes, the CLI finishes the tasks and exits by itself.
+    static constexpr int kKeptMs = 10 * 60 * 1000;
+    QPointer<CliProcess> guard = cli;
+    QTimer::singleShot(kKeptMs, cli, [this, key, guard] {
+        if (!guard || m_kept.value(key) != guard)
+            return;
+        m_kept.remove(key);
+        guard->release(-1);
+    });
+    if (!cli->running())
+        cli->release(0);
+}
+
+CliProcess *Provider::takeKept(const QString &key)
+{
+    QPointer<CliProcess> cli = m_kept.take(key);
+    if (cli && !cli->running()) {
+        cli->release(0);
+        return nullptr;
+    }
+    return cli.data();
 }
 
 bool Provider::probeContext(const QString &sessionKey, const QString &model,

@@ -35,9 +35,10 @@ struct AgentEvent {
                     // (replace) all of it; the ToolResult that follows has the final text
         PermissionRequest,
         FileDiff,
-        ContextUpdate, // usage.inputTokens = context of the latest model call; contextWindow
-        TaskSpawned,
-        TaskFinished,
+        ContextUpdate,    // usage.inputTokens = context of the latest model call; contextWindow
+        TaskSpawned,      // taskId, toolId (the call that started it), text = what it is
+        TaskFinished,     // taskId, toolId, text = summary, isError
+        TaskOutputFile,   // taskId, toolId, path = file the task writes its output to
         Requesting,       // a model call was sent; nothing has come back yet
         ThinkingProgress, // usage.outputTokens = estimated thinking tokens so far (hidden thinking)
         Retrying,         // a model call failed or stalled and is retried: attempt, maxAttempts,
@@ -65,6 +66,8 @@ struct AgentEvent {
     int maxAttempts = 0;
     qint64 delayMs = 0;
     qint64 waitedMs = 0;
+    QString taskId; // TaskSpawned, TaskFinished, TaskOutputFile
+    QString path;   // TaskOutputFile
 };
 
 } // namespace skyrix

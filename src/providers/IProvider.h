@@ -26,6 +26,20 @@ public:
         Q_UNUSED(allow);
         Q_UNUSED(message);
     }
+    // Work the agent left running in the background (a build, a dev server) outlives the
+    // turn when the user writes again. keepsBackgroundWork: such work runs now.
+    // waitingForBackground: the agent has answered and only waits for it. yieldTurn ends
+    // the turn now (completed when it only waited, stopped otherwise) and keeps the work
+    // for the session's next turn; without such work it is cancel().
+    virtual bool keepsBackgroundWork() const { return false; }
+    virtual bool waitingForBackground() const { return false; }
+    virtual void yieldTurn() { cancel(); }
+    // Stops one background task the agent started (id as in TaskSpawned); false = unknown.
+    virtual bool stopTask(const QString &taskId)
+    {
+        Q_UNUSED(taskId);
+        return false;
+    }
 
 signals:
     void event(const skyrix::AgentEvent &event);

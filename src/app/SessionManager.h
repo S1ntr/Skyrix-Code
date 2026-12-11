@@ -425,7 +425,12 @@ private:
     void drainQueue(const QString &sessionId);
     void saveQueues(); // app setting "queues": {session id: [text]}
     QString commandsDir() const;
-    void interrupt(const QString &sessionId);
+    // keepBackground: work the agent left running in the background (Claude Code's
+    // background commands) runs on (sending a message now); otherwise it ends too (Stop).
+    void interrupt(const QString &sessionId, bool keepBackground = false);
+    // The run only waits for the agent's background work: ends the turn as completed so
+    // the queue sends the next message to the same agent (the work runs on).
+    bool handOffWaitingTurn(const QString &sessionId);
     void startTurn(const QString &sessionId, bool allowCompact = true);
     bool continueOnOtherAccount(const QString &sessionId);
     // Starts the summary request; on success stores the boundary, then continues the

@@ -56,6 +56,14 @@ public:
     QString sessionId() const { return m_sessionId; }
     QString errorText() const { return m_error; }
     QStringList permissionDenials() const { return m_denials; }
+    // Background tasks still running (id → description), carried from one turn to the
+    // next in the same CLI process.
+    QHash<QString, QString> tasks() const { return m_tasks; }
+    void setTasks(const QHash<QString, QString> &tasks) { m_tasks = tasks; }
+    // A turn sent to a CLI process that is already running (it kept background tasks):
+    // what it prints before echoing the message `uuid` (the end of the turn before) is
+    // not this turn's, except news about the tasks.
+    void expectReplay(const QString &uuid) { m_replay = uuid; }
     QJsonArray assistantContent() const;
     Usage usage() const { return m_usage; }
     // Rate limit utilisation seen in this turn (fills only known fields).
@@ -80,6 +88,7 @@ private:
     bool m_waiting = false;
     bool m_succeeded = false;
     QHash<QString, QString> m_tasks; // running background task id → description
+    QString m_replay;                // the turn's message not echoed yet (see expectReplay)
     QString m_stopReason;
     QString m_sessionId;
     QString m_error;
@@ -103,25 +112,52 @@ struct Outcome {
 
 // The CLI process and its process tree. Outlives the stream when the turn ends
 // before the CLI exits (it still saves its session), then deletes itself.
+// Its input stays open during a turn (stream-json): while background tasks it started
+// still run, the session's next turn goes to the same process, so they keep running.
+// What the process was started with (the permission bridge, temporary files) lives
+// with it.
 class CliProcess : public QObject {
     Q_OBJECT
 public:
     explicit CliProcess(QObject *parent = nullptr) : QObject(parent) {}
     QProcess proc;
     ProcessTree tree;
-    // Detach from the stream: kill after `graceMs` (0 = now), delete once exited.
+    PermissionBridge *bridge = nullptr; // child; null = none
+    QString cliSession;                 // the CLI conversation it runs
+    QString model;                      // as passed to the CLI (--model / set_model)
+    QString permissionMode;             // likewise
+    QHash<QString, QString> tasks;      // background tasks running when it was kept
+    bool running() const { return proc.state() != QProcess::NotRunning; }
+    // One stream-json line to the CLI.
+    void writeLine(const QJsonObject &message);
+    // A control request (interrupt, set_model, stop_task…): {"subtype": …, …}.
+    void control(const QJsonObject &request);
+    // Detach from the stream: kill after `graceMs` (0 = now; < 0 = never: close its input
+    // and let it end by itself), delete once exited.
     void release(int graceMs);
 };
 
 class Stream : public ProviderStream {
     Q_OBJECT
 public:
+    // `cli`: a process kept from the session's turn before (its background tasks still
+    // run); null = start one with `args`.
     Stream(const AccountRef &account, QStringList args, QByteArray prompt, QString workingDir,
            std::function<void(const LimitReport &)> limitSink,
-           std::function<void(const Outcome &)> outcomeSink, QObject *parent);
+           std::function<void(const Outcome &)> outcomeSink, QObject *parent,
+           CliProcess *cli = nullptr);
     ~Stream() override;
     void start();
     void cancel() override;
+    bool keepsBackgroundWork() const override;
+    bool waitingForBackground() const override;
+    void yieldTurn() override;
+    bool stopTask(const QString &taskId) override;
+    // Where a process this stream no longer needs goes while its background tasks run.
+    void setKeeper(std::function<void(CliProcess *)> keep) { m_keep = std::move(keep); }
+    CliProcess *process() const { return m_cli; }
+    // The prompt as the stream-json user message the CLI reads (uuid = its echo's).
+    static QByteArray userLine(const QByteArray &prompt, const QString &uuid);
     void answerPermission(const QString &requestId, bool allow, const QString &message) override;
     // Ask mode: prompts go to the user through this bridge (owned by the stream).
     using HostToolRunner = std::function<void(const QString &, const QJsonObject &,
@@ -134,6 +170,8 @@ private:
     static void trace(const QByteArray &line);
     void finishOnce(bool ok);
     void fail(const QString &type, const QString &message);
+    // Hands the process (and its running background tasks) to the keeper.
+    void keepProcess();
 
     AccountRef m_account;
     QStringList m_args;
@@ -142,6 +180,8 @@ private:
     std::function<void(const LimitReport &)> m_limitSink;
     std::function<void(const Outcome &)> m_outcomeSink;
     CliProcess *m_cli;
+    bool m_adopted = false; // m_cli was already running
+    std::function<void(CliProcess *)> m_keep;
     QByteArray m_buffer;
     QByteArray m_stderr;
     LineDecoder m_decoder;
@@ -223,7 +263,14 @@ public:
     }
 
 private:
+    // A process kept for `key` (its background tasks run on): the session's next turn
+    // takes it. One not taken in a while gets its input closed (it finishes the tasks and
+    // exits); one the next turn cannot continue is ended.
+    void keep(const QString &key, CliProcess *cli);
+    CliProcess *takeKept(const QString &key);
+
     AccountSource m_account;
+    QHash<QString, QPointer<CliProcess>> m_kept;
     SessionMap m_getSession;
     SessionStoreFn m_setSession;
     std::function<void(const LimitReport &)> m_limitSink;

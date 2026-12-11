@@ -1108,6 +1108,9 @@ bool SessionManager::send(const QString &rawText, const QVariantList &attachment
         m_queues[m_currentSession].append({newId(), text, attachments});
         saveQueues();
         emit queueChanged();
+        // The agent has answered and only waits for work it left running (a build, a
+        // server): the message goes now, and that work runs on.
+        handOffWaitingTurn(m_currentSession);
         return true;
     }
 
@@ -1387,7 +1390,18 @@ QVariantList SessionManager::queue() const
     return out;
 }
 
-void SessionManager::interrupt(const QString &sessionId)
+bool SessionManager::handOffWaitingTurn(const QString &sessionId)
+{
+    const auto it = m_runs.constFind(sessionId);
+    if (it == m_runs.cend() || it->inTools || !it->stream || !it->stream->waitingForBackground())
+        return false;
+    // Completes the turn (as if the work had ended); the queue then sends the next message
+    // to the same agent process.
+    it->stream->yieldTurn();
+    return true;
+}
+
+void SessionManager::interrupt(const QString &sessionId, bool keepBackground)
 {
     auto it = m_runs.find(sessionId);
     if (it == m_runs.end())
@@ -1403,9 +1417,12 @@ void SessionManager::interrupt(const QString &sessionId)
         finishToolPhase(sessionId, true);
         return;
     }
-    if (QPointer<ProviderStream> s = it->stream)
-        s->cancel(); // finished(false) is emitted synchronously
-    else
+    if (QPointer<ProviderStream> s = it->stream) {
+        if (keepBackground && s->keepsBackgroundWork())
+            s->yieldTurn(); // like cancel(), but the agent's background work runs on
+        else
+            s->cancel(); // finished(false) is emitted synchronously
+    } else
         onFinished(sessionId, false, {}, {}); // demo run without a stream
 }
 
@@ -1426,7 +1443,8 @@ bool SessionManager::sendNow(const QString &rawText, const QVariantList &attachm
         emit queueChanged();
     }
     if (running()) {
-        interrupt(m_currentSession);
+        // Commands the agent left running in the background are not stopped with it.
+        interrupt(m_currentSession, true);
         addNotice(m_currentSession, tr("Interrupted to send your next message."));
     }
     return deliver(m_currentSession, text, attachments);
@@ -1971,6 +1989,9 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         if (e.stopReason == QLatin1String("background_wait")) {
             run.status = tr("Waiting for a background task: %1").arg(oneLine(e.text));
             run.awaitingModel = false;
+            // Messages queued while it worked go now; the work runs on.
+            if (!m_queues.value(sessionId).isEmpty())
+                QTimer::singleShot(0, this, [this, sessionId] { handOffWaitingTurn(sessionId); });
         }
         break;
     case T::TaskSpawned:

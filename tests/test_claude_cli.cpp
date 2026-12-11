@@ -1,5 +1,6 @@
 #include <QElapsedTimer>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -52,7 +53,10 @@ class TestClaudeCli : public QObject {
         f.write("@echo off\r\n"
                 "echo %*> \"%~dp0args.txt\"\r\n"
                 "echo %CLAUDE_CONFIG_DIR%> \"%~dp0env.txt\"\r\n"
-                "findstr \"^\" > \"%~dp0stdin.txt\"\r\n"
+                // The first line only: the input stays open (stream-json).
+                "setlocal EnableDelayedExpansion\r\n"
+                "set /p line=\r\n"
+                "echo(!line!> \"%~dp0stdin.txt\"\r\n"
                 "type \"%~dp0turn.jsonl\"\r\n");
 #else
         const QString path = m_dir.filePath("fakeclaude.sh");
@@ -62,11 +66,20 @@ class TestClaudeCli : public QObject {
                 "d=$(dirname \"$0\")\n"
                 "echo \"$*\" > \"$d/args.txt\"\n"
                 "echo \"$CLAUDE_CONFIG_DIR\" > \"$d/env.txt\"\n"
-                "cat > \"$d/stdin.txt\"\n"
+                "head -n 1 > \"$d/stdin.txt\"\n"
                 "cat \"$d/turn.jsonl\"\n");
         f.setPermissions(f.permissions() | QFileDevice::ExeUser);
 #endif
         return path;
+    }
+
+    // The prompt of the user message the fake CLI read (stream-json input).
+    QString sentPrompt()
+    {
+        const QJsonObject line = QJsonDocument::fromJson(readFile("stdin.txt").toUtf8()).object();
+        if (line.value("type").toString() != QLatin1String("user"))
+            return QStringLiteral("<not a user message: %1>").arg(readFile("stdin.txt"));
+        return line.value("message").toObject().value("content").toString();
     }
 
     QString readFile(const QString &name)
@@ -413,6 +426,75 @@ private slots:
         QCOMPARE(content[2].toObject().value("text").toString(), QString("built"));
     }
 
+    // Where a background command writes its output comes with the call's result.
+    void reportsBackgroundOutputFile()
+    {
+        LineDecoder d;
+        d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
+        const QList<AgentEvent> ev = d.consume(
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1",)"
+            R"("content":"Command running in background with ID: b1."}]},)"
+            R"("tool_use_result":{"backgroundTaskId":"b1","backgroundOutputPath":"C:/tmp/b1.output"}})");
+        QCOMPARE(ev.size(), 2);
+        QCOMPARE(ev[0].type, AgentEvent::Type::ToolResult);
+        QCOMPARE(ev[1].type, AgentEvent::Type::TaskOutputFile);
+        QCOMPARE(ev[1].taskId, QString("b1"));
+        QCOMPARE(ev[1].toolId, QString("t1"));
+        QCOMPARE(ev[1].path, QString("C:/tmp/b1.output"));
+    }
+
+    // A turn sent to a CLI process that kept running (its background tasks): the end of
+    // the turn before (an interrupted answer, its result) is not this turn's; news about
+    // the tasks is.
+    void skipsTheTurnBeforeUntilItsMessageEchoes()
+    {
+        LineDecoder d;
+        d.setTasks({{"b1", "Build"}});
+        d.expectReplay("u-2");
+        QVERIFY(d.consume(R"({"type":"assistant","message":{"content":[{"type":"text",)"
+                          R"("text":"half an essay"}]}})")
+                    .isEmpty());
+        QVERIFY(d.consume(R"({"type":"result","subtype":"error_during_execution","usage":{}})")
+                    .isEmpty());
+        QVERIFY(!d.finished());
+        // Another message's echo is not ours.
+        QVERIFY(d.consume(R"({"type":"user","isReplay":true,"uuid":"u-1","message":)"
+                          R"({"role":"user","content":"earlier"}})")
+                    .isEmpty());
+        const QList<AgentEvent> news = d.consume(
+            R"({"type":"system","subtype":"task_notification","task_id":"b1","status":"completed",)"
+            R"("summary":"Build finished"})");
+        QCOMPARE(news.size(), 1);
+        QCOMPARE(news[0].type, AgentEvent::Type::TaskFinished);
+        QCOMPARE(news[0].taskId, QString("b1"));
+        QVERIFY(d.tasks().isEmpty());
+        QVERIFY(d.consume(R"({"type":"user","isReplay":true,"uuid":"u-2","message":)"
+                          R"({"role":"user","content":"and now?"}})")
+                    .isEmpty());
+        d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
+        const QList<AgentEvent> text =
+            d.consume(R"({"type":"assistant","message":{"content":[{"type":"text","text":"4"}]}})");
+        QVERIFY(text.isEmpty()); // text comes from the partial stream; stored below
+        d.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(d.finished());
+        QVERIFY(!d.failed());
+        QCOMPARE(d.assistantContent().size(), 1);
+        QCOMPARE(d.assistantContent()[0].toObject().value("text").toString(), QString("4"));
+    }
+
+    // The message as the CLI reads it (stream-json input).
+    void userLineIsStreamJson()
+    {
+        const QJsonObject o =
+            QJsonDocument::fromJson(Stream::userLine("hi \"there\"\nnext", "u-9")).object();
+        QCOMPARE(o.value("type").toString(), QString("user"));
+        QCOMPARE(o.value("uuid").toString(), QString("u-9"));
+        QCOMPARE(o.value("message").toObject().value("content").toString(),
+                 QString("hi \"there\"\nnext"));
+        QVERIFY(Stream::userLine("x", "u").endsWith('\n'));
+        QCOMPARE(Stream::userLine("x", "u").count('\n'), 1);
+    }
+
     void arguments()
     {
         QCOMPARE(Provider::permissionModeFor("ask"), QString("dontAsk"));
@@ -427,6 +509,9 @@ private slots:
         r.effort = "high";
         const QStringList fresh = Provider::arguments(r, "uuid-1", false);
         QVERIFY(fresh.contains("--allow-dangerously-skip-permissions"));
+        QCOMPARE(fresh.mid(fresh.indexOf("--input-format"), 2),
+                 QStringList({"--input-format", "stream-json"}));
+        QVERIFY(fresh.contains("--replay-user-messages"));
         QCOMPARE(fresh.mid(fresh.indexOf("--model"), 2), QStringList({"--model", "opus"}));
         QCOMPARE(fresh.mid(fresh.indexOf("--effort"), 2), QStringList({"--effort", "high"}));
         QCOMPARE(fresh.mid(fresh.indexOf("--session-id"), 2),
@@ -497,7 +582,7 @@ private slots:
         QVERIFY(args.contains("--output-format stream-json"));
         QVERIFY(args.contains("--permission-mode acceptEdits"));
         QVERIFY(args.contains("--session-id"));
-        QCOMPARE(readFile("stdin.txt"), QString("hi there"));
+        QCOMPARE(sentPrompt(), QString("hi there"));
         QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(readFile("env.txt"))),
                  QDir::cleanPath(m_dir.filePath("acc-1")));
         // The CLI's own session id is kept per account and Skyrix session.
@@ -525,7 +610,7 @@ private slots:
         };
         QVERIFY(run(next));
         QVERIFY(readFile("args.txt").contains("--resume cli-1"));
-        QCOMPARE(readFile("stdin.txt"), QString("and now?"));
+        QCOMPARE(sentPrompt(), QString("and now?"));
 
         // A turn of another model in between: fresh CLI session, earlier conversation replayed.
         ChatRequest switched = next;
@@ -535,7 +620,7 @@ private slots:
         switched.messages.append(QJsonObject{{"role", "user"}, {"content", "third"}});
         QVERIFY(run(switched));
         QVERIFY(readFile("args.txt").contains("--session-id"));
-        QVERIFY(readFile("stdin.txt").contains("Assistant: from the API"));
+        QVERIFY(sentPrompt().contains("Assistant: from the API"));
 
         // Rewind to the first message: the CLI session no longer matches either.
         ChatRequest rewound = r;
@@ -546,7 +631,7 @@ private slots:
                             Provider::historyKey(switched.messages, switched.messages.size()));
         QVERIFY(run(rewound));
         QVERIFY(readFile("args.txt").contains("--session-id"));
-        QVERIFY(readFile("stdin.txt").contains("User: hi there"));
+        QVERIFY(sentPrompt().contains("User: hi there"));
     }
 
     void failedResumeStartsOver()
@@ -602,7 +687,7 @@ private slots:
         QSignalSpy finished(s, &ProviderStream::finished);
         QVERIFY(finished.wait(15000));
         QVERIFY(readFile("args.txt").contains("--resume cli-7"));
-        QCOMPARE(readFile("stdin.txt"), QString("urgent"));
+        QCOMPARE(sentPrompt(), QString("urgent"));
         delete s;
     }
 
@@ -664,7 +749,7 @@ private slots:
         sessions.insert("claude:last:s9", last(Provider::historyKey(r.messages, 2)));
         QVERIFY(run());
         QVERIFY(readFile("args.txt").contains("--resume cli-9"));
-        QCOMPARE(readFile("stdin.txt"), QString("go on"));
+        QCOMPARE(sentPrompt(), QString("go on"));
         QVERIFY(QFile::exists(to + project + "cli-9.jsonl"));
         QVERIFY(QFile::exists(to + project + "cli-9/subagents/agent-1.jsonl"));
     }
@@ -851,6 +936,122 @@ private slots:
         QVERIFY(finished.wait(5000));
         QCOMPARE(finished.first().at(0).toBool(), false);
         QVERIFY(!QFile::exists(m_dir.filePath("args.txt")));
+    }
+
+    // The real CLI (only with SKYRIX_TEST_REAL_CLI=1: it spends a little of the signed-in
+    // plan). A command the agent leaves running in the background outlives the turn: the
+    // next message goes to the same process, is answered while the command still runs,
+    // and the command then ends there, reported to the second turn.
+    void realCliKeepsBackgroundWorkAcrossTurns()
+    {
+        if (qEnvironmentVariable("SKYRIX_TEST_REAL_CLI") != QLatin1String("1"))
+            QSKIP("set SKYRIX_TEST_REAL_CLI=1 to run it with the real, signed-in claude");
+        AccountRef acc;
+        acc.id = "real";
+        acc.executable = QStandardPaths::findExecutable("claude");
+        QVERIFY(!acc.executable.isEmpty());
+        acc.signedIn = true;
+        acc.env = QProcessEnvironment::systemEnvironment();
+        QHash<QString, QString> sessions;
+        Provider p;
+        p.setAccountSource([acc] { return acc; });
+        p.setSessionMap([&](const QString &k) { return sessions.value(k); },
+                        [&](const QString &k, const QString &v) { sessions.insert(k, v); });
+        QTemporaryDir work;
+        ChatRequest r;
+        r.model = "sub:claude:haiku";
+        r.permissionMode = "full";
+        r.sessionKey = "real-bg";
+        r.workingDirectory = work.path();
+        r.messages = QJsonArray{QJsonObject{
+            {"role", "user"},
+            {"content", "Use the Bash tool with run_in_background=true to run exactly: "
+                        "sleep 30; echo marker-done . Then reply only with the word started "
+                        "and end your turn without waiting."}}};
+        ProviderStream *first = p.stream(r, this);
+        QSignalSpy firstDone(first, &ProviderStream::finished);
+        QTRY_VERIFY_WITH_TIMEOUT(first->waitingForBackground(), 120000);
+        QVERIFY(first->keepsBackgroundWork());
+        first->yieldTurn(); // the user wrote again
+        QCOMPARE(firstDone.size(), 1);
+        QVERIFY(firstDone.first().at(0).toBool());
+
+        r.messages.append(
+            QJsonObject{{"role", "assistant"}, {"content", firstDone.first().at(1).toJsonArray()}});
+        r.messages.append(QJsonObject{
+            {"role", "user"},
+            {"content", "Reply only with the number 4. Do not touch the background command."}});
+        ProviderStream *second = p.stream(r, this);
+        bool ended = false;
+        connect(second, &ProviderStream::event, this, [&ended](const AgentEvent &ev) {
+            if (ev.type == AgentEvent::Type::TaskFinished && !ev.isError)
+                ended = true;
+        });
+        QSignalSpy secondDone(second, &ProviderStream::finished);
+        // Answered while the command runs on (the same process still has it).
+        QTRY_VERIFY_WITH_TIMEOUT(second->waitingForBackground() || !secondDone.isEmpty(), 120000);
+        QVERIFY2(secondDone.isEmpty(), "the background command ended with the first turn");
+        QVERIFY(secondDone.wait(120000));
+        QVERIFY(secondDone.first().at(0).toBool());
+        QVERIFY(ended);
+    }
+
+    // Real CLI too: a message sent now, while the agent still writes, stops only its turn;
+    // the command it left running runs on and the next turn is answered by the same process.
+    void realCliSendNowKeepsBackgroundWork()
+    {
+        if (qEnvironmentVariable("SKYRIX_TEST_REAL_CLI") != QLatin1String("1"))
+            QSKIP("set SKYRIX_TEST_REAL_CLI=1 to run it with the real, signed-in claude");
+        AccountRef acc;
+        acc.id = "real";
+        acc.executable = QStandardPaths::findExecutable("claude");
+        acc.signedIn = true;
+        acc.env = QProcessEnvironment::systemEnvironment();
+        QHash<QString, QString> sessions;
+        Provider p;
+        p.setAccountSource([acc] { return acc; });
+        p.setSessionMap([&](const QString &k) { return sessions.value(k); },
+                        [&](const QString &k, const QString &v) { sessions.insert(k, v); });
+        QTemporaryDir work;
+        ChatRequest r;
+        r.model = "sub:claude:haiku";
+        r.permissionMode = "full";
+        r.sessionKey = "real-now";
+        r.workingDirectory = work.path();
+        r.messages = QJsonArray{QJsonObject{
+            {"role", "user"},
+            {"content", "Use the Bash tool with run_in_background=true to run exactly: "
+                        "sleep 30; echo marker-done . Then write a 600-word essay about rivers."}}};
+        ProviderStream *first = p.stream(r, this);
+        QSignalSpy firstDone(first, &ProviderStream::finished);
+        QTRY_VERIFY_WITH_TIMEOUT(first->keepsBackgroundWork(), 120000);
+        QVERIFY(!first->waitingForBackground()); // still writing
+        first->yieldTurn();
+        QCOMPARE(firstDone.size(), 1);
+        QVERIFY(!firstDone.first().at(0).toBool()); // stopped
+
+        // As Skyrix keeps it: what the stopped turn showed, then the new message.
+        r.messages.append(QJsonObject{
+            {"role", "assistant"},
+            {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "Rivers are"}}}}});
+        r.messages.append(QJsonObject{
+            {"role", "user"}, {"content", "Stop the essay. Reply only with the number 4."}});
+        ProviderStream *second = p.stream(r, this);
+        bool ended = false;
+        QString text;
+        connect(second, &ProviderStream::event, this, [&](const AgentEvent &ev) {
+            if (ev.type == AgentEvent::Type::TaskFinished && !ev.isError)
+                ended = true;
+            if (ev.type == AgentEvent::Type::TextDelta)
+                text += ev.text;
+        });
+        QSignalSpy secondDone(second, &ProviderStream::finished);
+        QTRY_VERIFY_WITH_TIMEOUT(second->waitingForBackground() || !secondDone.isEmpty(), 120000);
+        QVERIFY2(secondDone.isEmpty(), "the background command ended with the stopped turn");
+        QVERIFY2(text.contains("4") && !text.contains("Rivers"), qPrintable(text));
+        QVERIFY(secondDone.wait(120000));
+        QVERIFY(secondDone.first().at(0).toBool());
+        QVERIFY(ended);
     }
 
     void streamWithoutAccountFails()

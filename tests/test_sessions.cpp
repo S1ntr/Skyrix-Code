@@ -1548,6 +1548,115 @@ private slots:
         QCOMPARE(h[1].toObject()["content"].toArray().size(), 1);
     }
 
+    void backgroundWorkOutlivesTheNextMessage()
+    {
+        // The agent left a command running in the background (Claude Code). A message
+        // written while it only waits for it goes at once to the same agent; one sent now
+        // while it works stops the turn but not the command (never cancel()).
+        struct BgStream : ProviderStream {
+            using ProviderStream::ProviderStream;
+            bool working = true; // false: answered, only waits for the command
+            int cancelled = 0;
+            int yielded = 0;
+            bool done = false;
+            void cancel() override
+            {
+                ++cancelled;
+                finish(false);
+            }
+            bool keepsBackgroundWork() const override { return !done; }
+            bool waitingForBackground() const override { return !done && !working; }
+            void yieldTurn() override
+            {
+                ++yielded;
+                finish(!working);
+            }
+            void finish(bool ok)
+            {
+                if (done)
+                    return;
+                done = true;
+                emit finished(ok,
+                              ok ? QJsonArray{QJsonObject{{"type", "text"}, {"text", "started"}}}
+                                 : QJsonArray(),
+                              ok ? "end_turn" : "");
+            }
+        };
+        struct BgProvider : IProvider {
+            QList<ChatRequest> requests;
+            QList<QPointer<BgStream>> streams;
+            QString id() const override { return "cli-bg"; }
+            QString displayName() const override { return "CLI"; }
+            QList<ModelInfo> models() const override
+            {
+                ModelInfo m;
+                m.id = "sub:bg:a";
+                m.provider = "cli-bg";
+                return {m};
+            }
+            bool isConfigured() const override { return true; }
+            void setApiKey(const QString &) override {}
+            void setModels(QList<ModelInfo>) override {}
+            void setBaseUrl(const QString &) override {}
+            bool runsOwnTools() const override { return true; }
+            void testConnection(std::function<void(bool, QString)> done) override
+            {
+                done(true, {});
+            }
+            ProviderStream *stream(const ChatRequest &r, QObject *parent) override
+            {
+                requests << r;
+                auto *s = new BgStream(parent);
+                streams << s;
+                return s;
+            }
+        };
+        QTemporaryDir dir;
+        Database db(dir.filePath("b.db"), "sessions-bg");
+        ProviderRegistry registry;
+        auto owned = std::make_unique<BgProvider>();
+        BgProvider *cli = owned.get();
+        registry.add(std::move(owned));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        sm.ensureModel();
+        sm.addProject(dir.filePath("proj"));
+
+        // 1. Waiting for the command: the next message goes now, the turn completes.
+        QVERIFY(sm.send("build it in the background"));
+        QTRY_COMPARE(cli->streams.size(), 1);
+        BgStream *first = cli->streams[0];
+        AgentEvent wait;
+        wait.type = AgentEvent::Type::MessageStop;
+        wait.stopReason = "background_wait";
+        wait.text = "Build";
+        first->working = false;
+        emit first->event(wait);
+        QVERIFY(sm.send("meanwhile, what is 2+2?"));
+        QTRY_COMPARE(cli->streams.size(), 2);
+        QCOMPARE(first->yielded, 1);
+        QCOMPARE(first->cancelled, 0);
+        QVERIFY(sm.queue().isEmpty());
+        const QJsonArray history = cli->requests[1].messages;
+        QCOMPARE(history.size(), 3); // the first message, its answer, the new one
+        QCOMPARE(history[1].toObject()["role"].toString(), QStringLiteral("assistant"));
+
+        // 2. Sent now while the agent works: its turn stops, the command does not.
+        BgStream *second = cli->streams[1];
+        QVERIFY(second->working);
+        QVERIFY(sm.sendNow("stop, do this instead"));
+        QCOMPARE(second->yielded, 1);
+        QCOMPARE(second->cancelled, 0);
+        QTRY_COMPARE(cli->streams.size(), 3);
+
+        // 3. Stop ends everything, background work included.
+        BgStream *third = cli->streams[2];
+        sm.stop();
+        QCOMPARE(third->cancelled, 1);
+        QCOMPARE(third->yielded, 0);
+    }
+
     void usageLimitContinuesOnAnotherAccount()
     {
         // The plan's limit runs out mid-turn: another account takes over and the turn goes
@@ -1985,7 +2094,8 @@ private slots:
         f.write("@echo off\r\n"
                 "if \"%1\"==\"--help\" ( type \"%~dp0help.txt\" & exit /b 0 )\r\n"
                 "echo %*> \"%~dp0args.txt\"\r\n"
-                "findstr \"^\" > \"%~dp0stdin.txt\"\r\n"
+                "setlocal EnableDelayedExpansion\r\n" // the first line: the input stays open
+                "set /p line=\r\necho(!line!> \"%~dp0stdin.txt\"\r\n"
                 "type \"%~dp0turn.jsonl\"\r\n");
 #else
         const QString cli = dir.filePath("fakeclaude.sh");
@@ -1994,7 +2104,7 @@ private slots:
         f.write("#!/bin/sh\nd=$(dirname \"$0\")\n"
                 "if [ \"$1\" = --help ]; then cat \"$d/help.txt\"; exit 0; fi\n"
                 "echo \"$*\" > \"$d/args.txt\"\n"
-                "cat > \"$d/stdin.txt\"\ncat \"$d/turn.jsonl\"\n");
+                "head -n 1 > \"$d/stdin.txt\"\ncat \"$d/turn.jsonl\"\n");
         f.setPermissions(f.permissions() | QFileDevice::ExeUser);
 #endif
         f.close();
