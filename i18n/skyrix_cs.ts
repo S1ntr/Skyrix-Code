@@ -796,6 +796,65 @@
     </message>
 </context>
 <context>
+    <name>ConnectionsPage</name>
+    <message>
+        <source>Connections</source>
+        <translation>Propojení</translation>
+    </message>
+    <message>
+        <source>Accounts the agent can work with. Sign-ins stay in your system&apos;s secret store.</source>
+        <translation>Účty, se kterými může agent pracovat. Přihlášení zůstávají v úložišti tajných údajů vašeho systému.</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Připojeno</translation>
+    </message>
+    <message>
+        <source>Start sessions in your repositories; the agent can push branches and open pull requests.</source>
+        <translation>Spouštějte relace ve svých repozitářích; agent může pushovat větve a otevírat pull requesty.</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Připojit</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Odpojit</translation>
+    </message>
+    <message>
+        <source>Enter this code on GitHub</source>
+        <translation>Zadejte tento kód na GitHubu</translation>
+    </message>
+    <message>
+        <source>Copy code and open GitHub</source>
+        <translation>Zkopírovat kód a otevřít GitHub</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Waiting for you to approve…</source>
+        <translation>Čeká se na vaše schválení…</translation>
+    </message>
+    <message>
+        <source>Use a personal access token instead</source>
+        <translation>Použít místo toho osobní přístupový token</translation>
+    </message>
+    <message>
+        <source>Personal access token</source>
+        <translation>Osobní přístupový token</translation>
+    </message>
+    <message>
+        <source>Needs the repo scope.</source>
+        <translation>Vyžaduje oprávnění repo.</translation>
+    </message>
+    <message>
+        <source>Create one on GitHub</source>
+        <translation>Vytvořit na GitHubu</translation>
+    </message>
+</context>
+<context>
     <name>ContextDetail</name>
     <message>
         <source>just now</source>
@@ -4085,6 +4144,10 @@
         <source>Advanced</source>
         <translation>Pokročilé</translation>
     </message>
+    <message>
+        <source>Connections</source>
+        <translation>Propojení</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -4402,6 +4465,10 @@
     <message>
         <source>Only the terminal panel; the rest follows Text size above.</source>
         <translation>Jen panel terminálu; zbytek se řídí velikostí textu výše.</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Propojení</translation>
     </message>
 </context>
 <context>
@@ -6297,6 +6364,41 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
 </context>
 <context>
+    <name>skyrix::GitHubAccount</name>
+    <message>
+        <source>GitHub did not start the sign-in. Try again.</source>
+        <translation>GitHub nezahájil přihlášení. Zkuste to znovu.</translation>
+    </message>
+    <message>
+        <source>Could not reach GitHub. Check your connection.</source>
+        <translation>GitHub není dostupný. Zkontrolujte připojení.</translation>
+    </message>
+    <message>
+        <source>The code expired. Start the sign-in again.</source>
+        <translation>Platnost kódu vypršela. Zahajte přihlášení znovu.</translation>
+    </message>
+    <message>
+        <source>The sign-in was declined on GitHub.</source>
+        <translation>Přihlášení bylo na GitHubu zamítnuto.</translation>
+    </message>
+    <message>
+        <source>GitHub did not finish the sign-in. Try again.</source>
+        <translation>GitHub přihlášení nedokončil. Zkuste to znovu.</translation>
+    </message>
+    <message>
+        <source>GitHub did not accept this token.</source>
+        <translation>GitHub tento token nepřijal.</translation>
+    </message>
+    <message>
+        <source>GitHub no longer accepts the saved sign-in. Connect again.</source>
+        <translation>GitHub už uložené přihlášení nepřijímá. Připojte se znovu.</translation>
+    </message>
+    <message>
+        <source>Connected for this session only: the system&apos;s secret store is not available.</source>
+        <translation>Připojeno jen do zavření aplikace: úložiště tajných údajů systému není dostupné.</translation>
+    </message>
+</context>
+<context>
     <name>skyrix::HttpTransport</name>
     <message>
         <source>No network access.</source>
@@ -7953,6 +8055,22 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>auto mode</source>
         <translation>automatický režim</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Propojení</translation>
+    </message>
+    <message>
+        <source>repository</source>
+        <translation>repozitář</translation>
+    </message>
+    <message>
+        <source>token</source>
+        <translation>token</translation>
+    </message>
+    <message>
+        <source>pull request</source>
+        <translation>pull request</translation>
     </message>
 </context>
 <context>

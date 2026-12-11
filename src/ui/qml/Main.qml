@@ -240,6 +240,7 @@ ApplicationWindow {
         else if (startupOverlay === "mcp") settings.openPage("mcp")
         else if (startupOverlay === "permissions") settings.openPage("permissions")
         else if (startupOverlay.indexOf("mcp:") === 0) { settings.openPage("mcp"); devTimer.start() }
+        else if (startupOverlay.indexOf("connections:") === 0) { settings.openPage("connections"); devTimer.start() }
         else if (startupOverlay === "accounts") settings.openPage("subscriptions")
         else if (startupOverlay === "search") settings.openPage("search")
         else if (startupOverlay === "skills") settings.openPage("skills")

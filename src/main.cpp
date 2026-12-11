@@ -8,6 +8,8 @@
 #ifdef SKYRIX_HAS_WEBENGINE
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
 #endif
+#include <QClipboard>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFontDatabase>
 #include <QGuiApplication>
@@ -418,6 +420,10 @@ int main(int argc, char *argv[])
     skyrix::qml::VoiceSingleton::instance = &voice;
     skyrix::UpdatesController updatesCtl(&nam, &layoutState);
     skyrix::qml::UpdatesSingleton::instance = &updatesCtl;
+    skyrix::GitHubAccount gitHub(&nam, secrets.get());
+    gitHub.setOpenUrl([](const QString &url) { QDesktopServices::openUrl(QUrl(url)); });
+    gitHub.setCopyText([](const QString &text) { QGuiApplication::clipboard()->setText(text); });
+    skyrix::qml::GitHubSingleton::instance = &gitHub;
     // The installer replaces the files: Skyrix makes way for it.
     QObject::connect(&updatesCtl, &skyrix::UpdatesController::quitForInstall, &app,
                      &QCoreApplication::quit, Qt::QueuedConnection);

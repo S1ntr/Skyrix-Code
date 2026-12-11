@@ -149,7 +149,8 @@ T.Dialog {
             { id: "skills",        label: qsTr("Skills"),        icon: "sparkle" },
             { id: "plugins",       label: qsTr("Plugins"),       icon: "layers" },
             { id: "mcp",           label: qsTr("MCP servers"),   icon: "plug" },
-            { id: "search",        label: qsTr("Web search"),    icon: "globe" }
+            { id: "search",        label: qsTr("Web search"),    icon: "globe" },
+            { id: "connections",   label: qsTr("Connections"),   icon: "link" }
         ] },
         { label: qsTr("System"), pages: [
             { id: "updates",       label: qsTr("Updates"),       icon: "download" },
@@ -337,6 +338,7 @@ T.Dialog {
                                : root.page === "permissions" ? permissionsPage
                                : root.page === "advanced" ? advancedPage
                                : root.page === "voice" ? voicePage
+                               : root.page === "connections" ? connectionsPage
                                : root.page === "updates" ? updatesPage
                                : root.page === "shortcuts" ? shortcutsPage
                                : root.page === "statistics" ? statisticsPage : subscriptionsPage
@@ -993,6 +995,7 @@ T.Dialog {
     Component { id: permissionsPage; PermissionsPage {} }
     Component { id: advancedPage; AdvancedPage {} }
     Component { id: voicePage; VoicePage {} }
+    Component { id: connectionsPage; ConnectionsPage {} }
     Component { id: updatesPage; UpdatesPage {} }
     Component { id: shortcutsPage; ShortcutsPage {} }
     Component { id: statisticsPage; StatisticsPage {} }

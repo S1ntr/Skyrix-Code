@@ -10,6 +10,7 @@
 #include "app/AttachmentsController.h"
 #include "app/EditorController.h"
 #include "app/FileTreeModel.h"
+#include "app/GitHubAccount.h"
 #include "app/LanguageController.h"
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
@@ -110,6 +111,19 @@ struct AttachmentsSingleton {
 public:
     static inline skyrix::AttachmentsController *instance = nullptr;
     static skyrix::AttachmentsController *create(QQmlEngine *, QJSEngine *engine)
+    {
+        return exposeInstance(instance, engine);
+    }
+};
+
+struct GitHubSingleton {
+    Q_GADGET
+    QML_FOREIGN(skyrix::GitHubAccount)
+    QML_NAMED_ELEMENT(GitHub)
+    QML_SINGLETON
+public:
+    static inline skyrix::GitHubAccount *instance = nullptr;
+    static skyrix::GitHubAccount *create(QQmlEngine *, QJSEngine *engine)
     {
         return exposeInstance(instance, engine);
     }
