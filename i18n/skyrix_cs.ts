@@ -1801,14 +1801,6 @@
         <source>No project</source>
         <translation>Bez projektu</translation>
     </message>
-    <message>
-        <source>Recent projects</source>
-        <translation>Nedávné projekty</translation>
-    </message>
-    <message>
-        <source>Add project…</source>
-        <translation>Přidat projekt…</translation>
-    </message>
 </context>
 <context>
     <name>NotificationCenter</name>
@@ -2649,6 +2641,25 @@
     <message>
         <source>Add project folder</source>
         <translation>Přidat složku projektu</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectPicker</name>
+    <message>
+        <source>Search projects</source>
+        <translation>Hledat projekty</translation>
+    </message>
+    <message>
+        <source>No projects yet</source>
+        <translation>Zatím žádné projekty</translation>
+    </message>
+    <message>
+        <source>No project matches “%1”</source>
+        <translation>Žádný projekt neodpovídá „%1“</translation>
+    </message>
+    <message>
+        <source>Open folder…</source>
+        <translation>Otevřít složku…</translation>
     </message>
 </context>
 <context>

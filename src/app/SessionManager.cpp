@@ -245,6 +245,22 @@ QString SessionManager::relativeTime(const QDateTime &t, const QDateTime &now)
     return loc.toString(t.date(), tr("d MMM yyyy", "date format, e.g. 5 Dec 2026"));
 }
 
+QString SessionManager::displayPath(const QString &path)
+{
+    const QString home = QDir::homePath();
+    const QString clean = QDir::cleanPath(path);
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+    if (clean.compare(home, cs) == 0)
+        return QStringLiteral("~");
+    if (clean.startsWith(home + QLatin1Char('/'), cs))
+        return QDir::toNativeSeparators(QStringLiteral("~") + clean.mid(home.size()));
+    return QDir::toNativeSeparators(clean);
+}
+
 QString SessionManager::readBranch(const QString &projectPath)
 {
     QString gitDir = projectPath + QStringLiteral("/.git");
@@ -727,6 +743,8 @@ void SessionManager::computeProjects()
         out.append(QVariantMap{{"id", p.id},
                                {"name", p.name},
                                {"path", QDir::toNativeSeparators(p.path)},
+                               {"displayPath", displayPath(p.path)},
+                               {"time", relativeTime(lastActive, now)},
                                {"branch", m_branches.value(p.id)},
                                {"expanded", p.expanded},
                                {"lastActive", lastActive.toMSecsSinceEpoch()},

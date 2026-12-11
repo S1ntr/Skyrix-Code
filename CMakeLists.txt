@@ -374,6 +374,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/StatusBar.qml
     src/ui/qml/shell/NotificationCenter.qml
     src/ui/qml/shell/ProjectFolderDialog.qml
+    src/ui/qml/shell/ProjectPicker.qml
     src/ui/qml/chat/Transcript.qml
     src/ui/qml/chat/QueueTray.qml
     src/ui/qml/chat/TodoTray.qml

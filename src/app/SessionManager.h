@@ -272,6 +272,8 @@ public:
     void seedDemo();
 
     static QString relativeTime(const QDateTime &t, const QDateTime &now);
+    // Native path with the home folder shortened to "~" (for lists; tooltips keep the full path).
+    static QString displayPath(const QString &path);
     static QString readBranch(const QString &projectPath);
     static QString titleFrom(const QString &text);
     // A title the agent gave (session_title): no quotes or full stop around it, at most 60 chars.

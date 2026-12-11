@@ -182,6 +182,12 @@ private slots:
         QCOMPARE(SessionManager::titleFrom("\n  Fix the build  \nmore"),
                  QStringLiteral("Fix the build"));
         QVERIFY(SessionManager::titleFrom(QString(100, 'a')).endsWith(QChar(0x2026)));
+        const QString home = QDir::homePath();
+        QCOMPARE(SessionManager::displayPath(home), QStringLiteral("~"));
+        QCOMPARE(SessionManager::displayPath(home + "/Desktop/app"),
+                 QDir::toNativeSeparators(QStringLiteral("~/Desktop/app")));
+        QCOMPARE(SessionManager::displayPath(home + "x/app"),
+                 QDir::toNativeSeparators(home + "x/app"));
 
         // Consecutive user turns (after a failed turn) are merged only when sending.
         QList<MessageRecord> msgs(3);
