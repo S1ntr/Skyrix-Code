@@ -21,27 +21,32 @@ struct VendorEntry {
 const QList<VendorEntry> &vendors()
 {
     static const QList<VendorEntry> v = {
-        {"anthropic", "Anthropic", "anthropic", "AN", {"claude"}, {"anthropic"}},
+        {"anthropic", "Anthropic", "claude-color", "AN", {"claude"}, {"anthropic"}},
         {"openai",
          "OpenAI",
          "openai",
          "OA",
          {"gpt", "chatgpt", "codex", "davinci", "text-embedding", "omni-"},
          {"openai"}},
-        {"google", "Google", "googlegemini", "GO", {"gemini", "gemma"}, {"google"}},
-        {"deepseek", "DeepSeek", "deepseek", "DS", {"deepseek"}, {"deepseek"}},
+        {"google", "Google", "gemini-color", "GO", {"gemini", "gemma"}, {"google"}},
+        {"deepseek", "DeepSeek", "deepseek-color", "DS", {"deepseek"}, {"deepseek"}},
         {"mistral",
          "Mistral AI",
-         "mistralai",
+         "mistral-color",
          "MI",
          {"mistral", "mixtral", "codestral", "devstral", "magistral", "ministral", "pixtral"},
          {"mistralai", "mistral"}},
         {"xai", "xAI", "xai", "xAI", {"grok"}, {"x-ai", "xai"}},
         {"meta", "Meta", "meta", "ME", {"llama"}, {"meta-llama", "meta"}},
-        {"qwen", "Qwen", "qwen", "QW", {"qwen", "qwq"}, {"qwen", "alibaba"}},
-        {"moonshot", "Moonshot AI", "", "MO", {"kimi", "moonshot"}, {"moonshotai", "moonshot"}},
-        {"zai", "Z.ai", "", "Z", {"glm"}, {"z-ai", "zhipu", "thudm"}},
-        {"cohere", "Cohere", "", "CO", {"command"}, {"cohere"}},
+        {"qwen", "Qwen", "qwen-color", "QW", {"qwen", "qwq"}, {"qwen", "alibaba"}},
+        {"moonshot",
+         "Moonshot AI",
+         "moonshot",
+         "MO",
+         {"kimi", "moonshot"},
+         {"moonshotai", "moonshot"}},
+        {"zai", "Z.ai", "zai", "Z", {"glm"}, {"z-ai", "zhipu", "thudm"}},
+        {"cohere", "Cohere", "cohere-color", "CO", {"command"}, {"cohere"}},
     };
     return v;
 }
@@ -121,8 +126,10 @@ ModelVendor modelVendor(const QString &provider, const QString &model)
     if (p == QLatin1String("openrouter"))
         return {p, QStringLiteral("OpenRouter"), QStringLiteral("openrouter"),
                 QStringLiteral("OR")};
+    if (p == QLatin1String("lmstudio"))
+        return {p, QStringLiteral("LM Studio"), QStringLiteral("lmstudio"), QStringLiteral("LM")};
     if (p == QLatin1String("groq"))
-        return {p, QStringLiteral("Groq"), {}, QStringLiteral("GR")};
+        return {p, QStringLiteral("Groq"), QStringLiteral("groq"), QStringLiteral("GR")};
     if (p.isEmpty())
         return {};
     return {p, provider, {}, monogramOf(provider).left(3)};

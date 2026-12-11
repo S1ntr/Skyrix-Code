@@ -1,8 +1,9 @@
 import QtQuick
 import Skyrix
 
-// Provider identity tile: the provider's own mark (Simple Icons, CC0) tinted to
-// the theme, or a monogram where no logo is licensed for use.
+// Provider identity tile: the provider's own mark (Simple Icons, CC0; Lobe Icons, MIT).
+// A "-color" logo keeps its brand colours; a monochrome one takes the theme's text colour,
+// so it reads in dark and light alike. A monogram only where no logo is available.
 Rectangle {
     id: root
     property string logo
@@ -21,8 +22,9 @@ Rectangle {
     SxIcon {
         visible: root.logo.length > 0
         anchors.centerIn: parent
-        size: Math.round(root.size * 0.5)
-        color: Theme.textPrimary
+        readonly property bool brand: root.logo.indexOf("-color") >= 0
+        size: Math.round(root.size * (brand ? 0.56 : 0.5))
+        color: brand ? "transparent" : Theme.textPrimary
         source: root.logo
     }
     SxLabel {

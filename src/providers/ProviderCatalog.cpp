@@ -137,19 +137,19 @@ QList<ProviderSpec> builtinSpecs()
     s.last().anthropicApi = true;
     s.append(model("openai", "OpenAI", "openai", "https://api.openai.com", "/v1/models", "",
                    "https://platform.openai.com/api-keys", "sk-…", AuthStyle::Bearer));
-    s.append(model("google", "Google Gemini", "googlegemini",
+    s.append(model("google", "Google Gemini", "gemini-color",
                    "https://generativelanguage.googleapis.com", "/v1beta/models", "",
                    "https://aistudio.google.com/apikey", "AIza…", AuthStyle::GoogleKey));
     s.append(model("openrouter", "OpenRouter", "openrouter", "https://openrouter.ai",
                    "/api/v1/models", "/api/v1/key", "https://openrouter.ai/settings/keys",
                    "sk-or-…", AuthStyle::Bearer));
-    s.append(model("mistral", "Mistral AI", "mistralai", "https://api.mistral.ai", "/v1/models", "",
-                   "https://console.mistral.ai/api-keys", "", AuthStyle::Bearer));
+    s.append(model("mistral", "Mistral AI", "mistral-color", "https://api.mistral.ai", "/v1/models",
+                   "", "https://console.mistral.ai/api-keys", "", AuthStyle::Bearer));
     s.append(model("xai", "xAI", "xai", "https://api.x.ai", "/v1/models", "",
                    "https://console.x.ai", "xai-…", AuthStyle::Bearer));
-    s.append(model("deepseek", "DeepSeek", "deepseek", "https://api.deepseek.com", "/models", "",
-                   "https://platform.deepseek.com/api_keys", "sk-…", AuthStyle::Bearer));
-    s.append(model("groq", "Groq", "", "https://api.groq.com", "/openai/v1/models", "",
+    s.append(model("deepseek", "DeepSeek", "deepseek-color", "https://api.deepseek.com", "/models",
+                   "", "https://platform.deepseek.com/api_keys", "sk-…", AuthStyle::Bearer));
+    s.append(model("groq", "Groq", "groq", "https://api.groq.com", "/openai/v1/models", "",
                    "https://console.groq.com/keys", "gsk_…", AuthStyle::Bearer));
     {
         ProviderSpec o = model("ollama", "Ollama", "ollama", "http://127.0.0.1:11434", "/api/tags",
@@ -160,8 +160,9 @@ QList<ProviderSpec> builtinSpecs()
     }
     {
         // LM Studio's local server speaks the OpenAI API (Developer → Start server).
-        ProviderSpec l = model("lmstudio", "LM Studio", "", "http://127.0.0.1:1234", "/v1/models",
-                               "", "https://lmstudio.ai/download", "", AuthStyle::None);
+        ProviderSpec l =
+            model("lmstudio", "LM Studio", "lmstudio", "http://127.0.0.1:1234", "/v1/models", "",
+                  "https://lmstudio.ai/download", "", AuthStyle::None);
         l.local = true;
         l.urlConfigurable = true;
         s.append(l);
@@ -219,6 +220,16 @@ QList<ProviderSpec> builtinSpecs()
                                 "GET", {}, AuthStyle::None, {}, "");
         s.append(d);
     }
+    // Search engines' own marks (a "-color" logo keeps its colours, the others take the theme's).
+    const QList<QPair<QString, QString>> searchLogos = {
+        {"brave", "brave-color"},     {"tavily", "tavily-color"},
+        {"exa", "exa-color"},         {"serper", "google-color"},
+        {"searxng", "searxng-color"}, {"duckduckgo", "duckduckgo-color"},
+    };
+    for (ProviderSpec &p : s)
+        for (const auto &l : searchLogos)
+            if (p.id == l.first)
+                p.logo = l.second;
     return s;
 }
 

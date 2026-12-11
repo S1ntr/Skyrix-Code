@@ -61,10 +61,14 @@ QImage SvgIcon::render(const QString &file, int pixels, const QColor &color)
         p.setRenderHint(QPainter::Antialiasing);
         // Centre lines of a 24-grid icon fall on pixel edges at even sizes: half a pixel
         // puts them on pixel centres (one solid pixel instead of two grey ones).
-        const qreal shift = pixels % 2 == 0 ? 0.5 : 0.0;
+        // A transparent colour keeps the SVG's own colours (brand logos): no tint, no shift.
+        const bool tint = color.alpha() > 0;
+        const qreal shift = tint && pixels % 2 == 0 ? 0.5 : 0.0;
         svg.render(&p, QRectF(shift, shift, pixels, pixels));
-        p.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        p.fillRect(img.rect(), color);
+        if (tint) {
+            p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            p.fillRect(img.rect(), color);
+        }
     }
     cache.insert(key, new QImage(img));
     return img;

@@ -36,7 +36,7 @@ QList<AgentService> AccountsController::serviceSpecs()
     // Verified against `claude --help` / `claude auth --help` (Claude Code 2.1).
     s.append({QStringLiteral("claude"),
               QStringLiteral("Claude"),
-              QStringLiteral("anthropic"),
+              QStringLiteral("claude-color"),
               QStringLiteral("claude"),
               QStringLiteral("CLAUDE_CONFIG_DIR"),
               {QStringLiteral("auth"), QStringLiteral("login"), QStringLiteral("--claudeai")},
@@ -70,7 +70,7 @@ QList<AgentService> AccountsController::serviceSpecs()
     {
         AgentService g{QStringLiteral("gemini"),
                        QStringLiteral("Gemini"),
-                       QStringLiteral("googlegemini"),
+                       QStringLiteral("gemini-color"),
                        QStringLiteral("gemini"),
                        QStringLiteral("GEMINI_CLI_HOME"),
                        {},
@@ -90,7 +90,7 @@ QList<AgentService> AccountsController::serviceSpecs()
         AgentService o{
             QStringLiteral("opencode"),
             QStringLiteral("OpenCode (Free / Go / Zen)"),
-            QString(),
+            QStringLiteral("opencode"),
             QStringLiteral("opencode"),
             QStringLiteral("XDG_DATA_HOME"),
             {QStringLiteral("auth"), QStringLiteral("login"), QStringLiteral("--standalone")},
@@ -110,7 +110,7 @@ QList<AgentService> AccountsController::serviceSpecs()
     {
         AgentService a{QStringLiteral("antigravity"),
                        QStringLiteral("Antigravity (Google)"),
-                       QString(),
+                       QStringLiteral("antigravity-color"),
                        QStringLiteral("agy"),
                        QString(),
                        {QStringLiteral("acp"), QStringLiteral("--login")},

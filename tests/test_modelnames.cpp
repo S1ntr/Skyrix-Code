@@ -40,17 +40,20 @@ private slots:
         QTest::addColumn<QString>("vendor");
         QTest::addColumn<QString>("logo");
         QTest::newRow("plan alias") << "claude-subscription" << "sub:claude:opus" << "anthropic"
-                                    << "anthropic";
+                                    << "claude-color";
         QTest::newRow("plan served id") << "claude-subscription" << "claude-opus-5-5" << "anthropic"
-                                        << "anthropic";
+                                        << "claude-color";
         QTest::newRow("router slug") << "openrouter" << "deepseek/deepseek-r1" << "deepseek"
-                                     << "deepseek";
-        QTest::newRow("router meta") << "openrouter" << "meta-llama/llama-3.3-70b" << "meta" << "meta";
+                                     << "deepseek-color";
+        QTest::newRow("router meta")
+            << "openrouter" << "meta-llama/llama-3.3-70b" << "meta" << "meta";
         QTest::newRow("o series") << "openai" << "o3" << "openai" << "openai";
-        QTest::newRow("gemma on ollama") << "ollama" << "gemma3:4b" << "google" << "googlegemini";
+        QTest::newRow("gemma on ollama") << "ollama" << "gemma3:4b" << "google" << "gemini-color";
         QTest::newRow("unknown model, ollama") << "ollama" << "my-finetune" << "ollama" << "ollama";
-        QTest::newRow("provider only") << "claude-subscription" << "" << "anthropic" << "anthropic";
-        QTest::newRow("mistral") << "mistral" << "devstral-small" << "mistral" << "mistralai";
+        QTest::newRow("provider only")
+            << "claude-subscription" << "" << "anthropic" << "claude-color";
+        QTest::newRow("lm studio") << "lmstudio" << "my-local-model" << "lmstudio" << "lmstudio";
+        QTest::newRow("mistral") << "mistral" << "devstral-small" << "mistral" << "mistral-color";
     }
     void vendorFromModel()
     {
