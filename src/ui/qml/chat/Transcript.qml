@@ -137,28 +137,25 @@ ListView {
         else { wheelGlide.from = root.contentY; wheelGlide.to = to; wheelGlide.start() }
         root.pinned = to >= root.maxContentY - 1
     }
-    // One wheel gesture scrolls one thing (SxNestedWheel): the conversation, or an opened
-    // block that scrolls on its own (a thought, a command's output, code, a diff). The
-    // gesture's owner is latched until the wheel rests for a moment.
+    // The wheel scrolls what is under the pointer (SxNestedWheel): over an opened block that
+    // scrolls on its own (a thought, a command's output, code, a diff) that block, also at its
+    // ends; anywhere else the conversation.
     readonly property bool sxWheelRoot: true
-    property QtObject wheelOwner: null
-    function latchWheel(owner) {
-        wheelOwner = owner
+    // The block the wheel moved last, until the wheel rests (its scroll bar shows meanwhile).
+    property QtObject wheelBlock: null
+    function wheelMovedBlock(block) {
+        wheelBlock = block
         wheelRest.restart()
     }
-    // A step of a gesture: to its owner (the conversation when it started over it).
+    // The wheel over the conversation (or over a block that cannot move that way).
     function wheelScroll(dx, dy, precise) {
-        // No owner yet, or a block that no longer scrolls (it shrank, it was closed).
-        if (!wheelOwner || (wheelOwner !== root && !wheelOwner.enabled)) wheelOwner = root
-        wheelRest.restart()
-        if (wheelOwner !== root && wheelOwner.scrollBy(dx, dy, precise)) return
-        if (wheelOwner !== root) return // a block at its end keeps the gesture
+        wheelBlock = null
         scrollChatBy(dy, precise)
     }
     Timer {
         id: wheelRest
-        interval: 500
-        onTriggered: root.wheelOwner = null
+        interval: 800
+        onTriggered: root.wheelBlock = null
     }
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -728,7 +725,7 @@ ListView {
             autoScroll: false
             size: detailFlick.visibleArea.heightRatio
             position: detailFlick.visibleArea.yPosition
-            active: hovered || pressed || (root.wheelOwner !== null && root.wheelOwner.flickable === detailFlick)
+            active: hovered || pressed || (root.wheelBlock !== null && root.wheelBlock.flickable === detailFlick)
             onPositionChanged: if (pressed) detailFlick.contentY = Math.max(0, Math.min(detailFlick.endY, position * detailFlick.contentHeight))
         }
         // Back to the end (and following it again while it streams).

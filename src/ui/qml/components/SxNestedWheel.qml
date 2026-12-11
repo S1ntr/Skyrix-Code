@@ -4,14 +4,12 @@ import Skyrix
 // The wheel inside a block that scrolls on its own within a scrolling view (a thought, a
 // command's output, code, a diff in the conversation): put one in that Flickable.
 //
-// One gesture scrolls one thing, as in a browser. A gesture that starts over the block
-// scrolls only the block, also once it reaches its top or end (the view around it stays
-// still); a gesture that starts over the view goes on scrolling the view when a block
-// slides under the pointer. A short pause ends the gesture. A block whose content fits
-// leaves the wheel to the view.
+// The wheel scrolls what is under the pointer: over the block the block, also once it
+// reaches its top or end (the view around it stays still); outside it the view. A block
+// whose content fits, or that cannot move the way the wheel goes, leaves it to the view.
 //
-// The view around it takes part when it has `sxWheelRoot: true`, `wheelOwner` and `latchWheel(owner)`
-// (the latch) and `wheelScroll(dx, dy, precise)`; see Transcript. Without one, the block just scrolls.
+// The view around it takes part when it has `sxWheelRoot: true`, `wheelScroll(dx, dy,
+// precise)` and `wheelMovedBlock(block)`; see Transcript. Without one, the block just scrolls.
 WheelHandler {
     id: root
     // Set it: a handler declared in a Flickable lives on its content item.
@@ -72,18 +70,12 @@ WheelHandler {
         const d = deltas(event)
         if (d.dx === 0 && d.dy === 0) return
         const view = outerView()
-        // This gesture already belongs to the view (or another block): it goes on there.
-        if (view && view.wheelOwner && view.wheelOwner !== root) {
-            view.wheelScroll(d.dx, d.dy, d.precise)
-            return
-        }
-        // A new gesture: the block takes it when it can move that way; otherwise the view.
         const vertical = Math.abs(d.dy) >= Math.abs(d.dx)
-        if (view && !view.wheelOwner && (vertical ? !canScrollY : !canScrollX)) {
+        if (view && (vertical ? !canScrollY : !canScrollX)) {
             view.wheelScroll(d.dx, d.dy, d.precise)
             return
         }
-        if (view) view.latchWheel(root)
+        if (view) view.wheelMovedBlock(root)
         scrollBy(d.dx, d.dy, d.precise)
     }
 
