@@ -2261,6 +2261,9 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     // one pauses the queue until the user acts.
     if (ok && !m_queues.value(sessionId).isEmpty())
         QTimer::singleShot(0, this, [this, sessionId] { drainQueue(sessionId); });
+    else if (!ok && !run.interrupted && !m_queues.value(sessionId).isEmpty())
+        addNotice(sessionId,
+                  tr("Your queued messages are waiting. Press Ctrl+Enter to send the next one."));
 }
 
 bool SessionManager::continueOnOtherAccount(const QString &sessionId)
@@ -2643,11 +2646,18 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
         m_runs.erase(it);
         runEnded(sessionId);
         addChangesCard(sessionId, turnSeq);
-        addNotice(sessionId,
-                  tr("Paused after %1 tool steps. Send a message to continue.").arg(kMaxSteps));
+        // A message the user queued meanwhile is the one that continues it.
+        const bool queued = !m_queues.value(sessionId).isEmpty();
+        addNotice(
+            sessionId,
+            queued
+                ? tr("Paused after %1 tool steps; your queued message continues it.").arg(kMaxSteps)
+                : tr("Paused after %1 tool steps. Send a message to continue.").arg(kMaxSteps));
         touch(sessionId);
         if (sessionId == m_currentSession)
             emit runningChanged();
+        if (queued)
+            QTimer::singleShot(0, this, [this, sessionId] { drainQueue(sessionId); });
         return;
     }
     touch(sessionId);

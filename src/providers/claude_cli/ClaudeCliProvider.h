@@ -63,7 +63,16 @@ public:
     // A turn sent to a CLI process that is already running (it kept background tasks):
     // what it prints before echoing the message `uuid` (the end of the turn before) is
     // not this turn's, except news about the tasks.
-    void expectReplay(const QString &uuid) { m_replay = uuid; }
+    void expectReplay(const QString &uuid)
+    {
+        m_replay = uuid;
+        m_begun = false;
+    }
+    // A result read after the echo but before this turn began (no `system/init` yet): the
+    // CLI may echo a message on receipt, before it prints the end of the turn it stopped.
+    // Held until the turn begins (then dropped) or the caller gives up waiting (released).
+    bool holdingResult() const { return !m_heldResult.isEmpty(); }
+    QList<AgentEvent> releaseHeldResult();
     QJsonArray assistantContent() const;
     Usage usage() const { return m_usage; }
     // Rate limit utilisation seen in this turn (fills only known fields).
@@ -89,6 +98,8 @@ private:
     bool m_succeeded = false;
     QHash<QString, QString> m_tasks; // running background task id → description
     QString m_replay;                // the turn's message not echoed yet (see expectReplay)
+    bool m_begun = true;             // after the echo: this turn's `system/init` was read
+    QByteArray m_heldResult;         // see holdingResult()
     QString m_stopReason;
     QString m_sessionId;
     QString m_error;
@@ -188,6 +199,7 @@ private:
     PermissionBridge *m_bridge = nullptr;
     bool m_sawOutput = false;
     bool m_done = false;
+    qint64 m_lines = 0; // stdout lines read (a held result waits for silence)
 };
 
 // Claude Pro/Max as a model source: every turn runs the unmodified official CLI,

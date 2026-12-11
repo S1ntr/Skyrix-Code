@@ -21,6 +21,9 @@ namespace skyrix::claudecli {
 
 namespace {
 
+// How long a result held for a turn that has not begun waits for it (see holdingResult).
+constexpr int kHeldResultWaitMs = 4000;
+
 QString textOf(const QJsonValue &content)
 {
     if (content.isString())
@@ -85,6 +88,16 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
         return out; // the turn's own message, echoed
     // Subagent traffic (parent_tool_use_id set) stays inside its tool call.
     const bool nested = !o.value("parent_tool_use_id").isNull() && o.contains("parent_tool_use_id");
+    if (!m_begun) {
+        if (type == QLatin1String("system") && !nested &&
+            o.value("subtype").toString() == QLatin1String("init")) {
+            m_begun = true;
+            m_heldResult.clear(); // it was the stopped turn's
+        } else if (type == QLatin1String("result")) {
+            m_heldResult = line;
+            return out;
+        }
+    }
 
     if (type == QLatin1String("system")) {
         const QString subtype = o.value("subtype").toString();
@@ -414,6 +427,15 @@ void LineDecoder::noteContext(const QJsonObject &usage, const QString &model,
     out << c;
 }
 
+QList<AgentEvent> LineDecoder::releaseHeldResult()
+{
+    const QByteArray line = std::exchange(m_heldResult, {});
+    if (line.isEmpty())
+        return {};
+    m_begun = true;
+    return consume(line);
+}
+
 QJsonArray LineDecoder::assistantContent() const
 {
     QJsonArray out;
@@ -562,6 +584,7 @@ void Stream::onStdout()
         if (line.isEmpty())
             continue;
         m_sawOutput = true;
+        ++m_lines;
         trace(line);
         for (const AgentEvent &e : m_decoder.consume(line)) {
             // With the bridge the user decided each denial; no "switch mode" hint.
@@ -574,6 +597,18 @@ void Stream::onStdout()
             return;
         }
     }
+    // A result came before this turn began: when no turn follows, it was this one's after all.
+    if (m_decoder.holdingResult() && !m_done) {
+        const qint64 seen = m_lines;
+        QTimer::singleShot(kHeldResultWaitMs, this, [this, seen] {
+            if (m_done || !m_decoder.holdingResult() || m_lines != seen)
+                return;
+            for (const AgentEvent &e : m_decoder.releaseHeldResult())
+                emit event(e);
+            if (m_decoder.finished())
+                finishOnce(!m_decoder.failed());
+        });
+    }
 }
 
 bool Stream::keepsBackgroundWork() const
@@ -585,6 +620,12 @@ bool Stream::waitingForBackground() const { return keepsBackgroundWork() && m_de
 
 void Stream::yieldTurn()
 {
+    // What the CLI already printed decides first: the turn may have ended, or a new one
+    // (after a task notification) begun, since the last read.
+    if (!m_done && m_cli && m_cli->proc.bytesAvailable() > 0)
+        onStdout();
+    if (m_done)
+        return;
     if (!keepsBackgroundWork()) {
         cancel();
         return;

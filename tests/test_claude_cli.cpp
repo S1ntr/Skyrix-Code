@@ -448,8 +448,9 @@ private slots:
     {
         LineDecoder d;
         d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
-        d.consume(R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1",)"
-                  R"("name":"Edit","input":{"file_path":"a.cpp","old_string":"y","new_string":"z"}}]}})");
+        d.consume(
+            R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1",)"
+            R"("name":"Edit","input":{"file_path":"a.cpp","old_string":"y","new_string":"z"}}]}})");
         const QList<AgentEvent> ev = d.consume(
             R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1",)"
             R"("content":"updated"}]},"tool_use_result":{"filePath":"a.cpp","originalFile":"y",)"
@@ -499,6 +500,42 @@ private slots:
         QVERIFY(!d.failed());
         QCOMPARE(d.assistantContent().size(), 1);
         QCOMPARE(d.assistantContent()[0].toObject().value("text").toString(), QString("4"));
+    }
+
+    // The CLI may echo the message on receipt, before the end of the turn it stopped: that
+    // result is not this turn's end (else the turn ends empty and the agent looks stopped).
+    void resultBeforeTheTurnBeginsIsHeld()
+    {
+        LineDecoder d;
+        d.expectReplay("u-2");
+        d.consume(R"({"type":"user","isReplay":true,"uuid":"u-2","message":)"
+                  R"({"role":"user","content":"and now?"}})");
+        d.consume(R"({"type":"result","subtype":"error_during_execution","usage":{}})");
+        QVERIFY(!d.finished());
+        QVERIFY(d.holdingResult());
+        d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
+        QVERIFY(!d.holdingResult()); // it was the stopped turn's
+        d.consume(R"({"type":"assistant","message":{"content":[{"type":"text","text":"4"}]}})");
+        d.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(d.finished());
+        QVERIFY(!d.failed());
+        QCOMPARE(d.assistantContent()[0].toObject().value("text").toString(), QString("4"));
+
+        // No turn follows: the held result ends this one after all.
+        LineDecoder e;
+        e.expectReplay("u-3");
+        e.consume(R"({"type":"user","isReplay":true,"uuid":"u-3","message":)"
+                  R"({"role":"user","content":"hi"}})");
+        e.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(!e.finished());
+        e.releaseHeldResult();
+        QVERIFY(e.finished());
+        QVERIFY(!e.holdingResult());
+
+        // A fresh process (no replay expected) ends on its result as before.
+        LineDecoder f;
+        f.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(f.finished());
     }
 
     // The message as the CLI reads it (stream-json input).

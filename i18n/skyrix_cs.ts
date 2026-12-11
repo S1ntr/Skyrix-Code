@@ -7135,6 +7135,14 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>done</source>
         <translation>hotovo</translation>
     </message>
+    <message>
+        <source>Your queued messages are waiting. Press Ctrl+Enter to send the next one.</source>
+        <translation>Zprávy ve frontě čekají. Další odešlete klávesami Ctrl+Enter.</translation>
+    </message>
+    <message>
+        <source>Paused after %1 tool steps; your queued message continues it.</source>
+        <translation>Pozastaveno po %1 krocích nástrojů; pokračuje vaše zpráva z fronty.</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SettingsIndex</name>
