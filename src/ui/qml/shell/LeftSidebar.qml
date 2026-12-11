@@ -68,22 +68,34 @@ Rectangle {
             Layout.rightMargin: Theme.spaceSm
             spacing: Theme.spaceXs
 
+            // The primary action reads as an action, not a field: no frame, a solid
+            // "+" tile and the label; the hover shows the row and its shortcut.
             T.Button {
                 id: newBtn
                 Layout.fillWidth: true
                 implicitHeight: Theme.sizeControlMd + 2
                 enabled: Workspace.currentProject !== null
                 hoverEnabled: true
-                leftPadding: Theme.spaceSm + 2
+                // The tile's centre and the label line up with the search icon and text below.
+                leftPadding: Theme.spaceXs + 2
                 rightPadding: Theme.spaceXs + 2
+                opacity: enabled ? 1 : 0.5
                 onClicked: Workspace.newSession(Workspace.currentProjectId)
+                Accessible.name: qsTr("New session")
                 contentItem: Item {
-                    SxIcon {
+                    Rectangle {
                         id: plusIcon
-                        name: "plus"
-                        size: Theme.sizeIconSm
+                        width: Theme.sizeIconLg + 2
+                        height: width
+                        radius: Theme.radiusXs + 1
                         color: Theme.textPrimary
                         anchors.verticalCenter: parent.verticalCenter
+                        SxIcon {
+                            anchors.centerIn: parent
+                            name: "plus"
+                            size: Theme.sizeIconSm
+                            color: Theme.bgSidebar
+                        }
                     }
                     SxLabel {
                         anchors.left: plusIcon.right
@@ -105,9 +117,8 @@ Rectangle {
                 }
                 background: Rectangle {
                     radius: Theme.radiusSm
-                    color: newBtn.down ? Theme.bgActive : newBtn.hovered ? Theme.bgHover : Theme.bgSurface
-                    border.width: 1
-                    border.color: Theme.borderStrong
+                    color: newBtn.down ? Theme.bgActive : newBtn.hovered ? Theme.bgHover : "transparent"
+                    Behavior on color { ColorAnimation { duration: Theme.motionFast } }
                 }
                 SxToolTip {
                     visible: newBtn.hovered && Workspace.currentProject !== null
@@ -117,6 +128,9 @@ Rectangle {
             SxTextField {
                 id: searchField
                 Layout.fillWidth: true
+                variant: "filled"
+                // Text starts where "New session" does.
+                leftPadding: Theme.spaceSm + Theme.sizeIconSm + Theme.spaceMd
                 iconName: "search"
                 placeholderText: qsTr("Search sessions")
                 shortcut: Commands.shortcuts["session.search"] || ""
@@ -367,7 +381,7 @@ Rectangle {
         Flow {
             width: parent.width
             spacing: Theme.spaceSm
-            // "" = the default, a neutral folder.
+            // "" = automatic: the colour picked from the folder name.
             Repeater {
                 model: [""].concat(Workspace.projectColors)
                 delegate: T.AbstractButton {
@@ -376,21 +390,21 @@ Rectangle {
                     readonly property bool selected: projectLook.color.toLowerCase() === modelData.toLowerCase()
                     width: 28; height: 28
                     hoverEnabled: true
-                    Accessible.name: modelData.length > 0 ? modelData : qsTr("Default")
+                    Accessible.name: modelData.length > 0 ? modelData : qsTr("Automatic")
                     onClicked: { projectLook.color = modelData; hexField.text = modelData }
                     background: Rectangle {
                         radius: 8
-                        color: swatch.modelData.length > 0 ? swatch.modelData : Theme.bgActive
-                        border.width: swatch.selected ? 2 : swatch.modelData.length > 0 ? 0 : 1
-                        border.color: swatch.selected ? Theme.focusRing : Theme.borderStrong
+                        color: swatch.modelData.length > 0 ? swatch.modelData : Workspace.projectAutoColor(projectLook.project)
+                        border.width: swatch.selected ? 2 : 0
+                        border.color: Theme.focusRing
                         scale: swatch.hovered ? 1.08 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.motionFast; easing.type: Easing.OutCubic } }
                         SxIcon {
                             anchors.centerIn: parent
                             visible: swatch.modelData.length === 0
-                            name: "folder"
+                            name: "sparkle"
                             size: Theme.sizeIconSm
-                            color: Theme.textSecondary
+                            color: Workspace.inkOn(parent.color)
                         }
                     }
                 }
@@ -399,20 +413,13 @@ Rectangle {
         RowLayout {
             width: parent.width
             spacing: Theme.spaceSm
-            // Preview of the colour being picked (not saved yet).
-            // The folder as the sidebar will show it.
-            Rectangle {
-                width: 28; height: 28; radius: 8
-                color: Theme.bgActive
-                border.width: 1
-                border.color: Theme.border
-                SxIcon {
-                    anchors.centerIn: parent
-                    name: "folder"
-                    size: Theme.sizeIconMd
-                    color: projectLook.color.length > 0 ? projectLook.color : Theme.textSecondary
-                    Behavior on color { ColorAnimation { duration: Theme.motionNormal } }
-                }
+            // The tile as the sidebar will show it, with the name and colour being picked (not saved yet).
+            SxProjectIcon {
+                size: 28
+                project: projectLook.project
+                label: nameField.text.trim().length > 0 ? nameField.text : projectLook.project
+                tint: projectLook.color.length > 0 ? projectLook.color : Workspace.projectAutoColor(projectLook.project)
+                Behavior on color { ColorAnimation { duration: Theme.motionNormal } }
             }
             SxTextField {
                 id: hexField

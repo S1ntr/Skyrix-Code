@@ -688,29 +688,6 @@ ListView {
                 textColor: Theme.textSecondary
             }
         }
-        // Text scrolled past an edge fades out there instead of being cut.
-        Rectangle {
-            x: detailFlick.x
-            y: detailFlick.y
-            width: detailFlick.width
-            height: Theme.spaceLg
-            visible: detailFlick.contentY > 1
-            gradient: Gradient {
-                GradientStop { position: 0; color: detail.code ? Theme.codeBg : Theme.bgApp }
-                GradientStop { position: 1; color: Qt.alpha(detail.code ? Theme.codeBg : Theme.bgApp, 0) }
-            }
-        }
-        Rectangle {
-            x: detailFlick.x
-            y: detailFlick.y + detailFlick.height - height
-            width: detailFlick.width
-            height: Theme.spaceLg
-            visible: detailFlick.endY > 0 && !detailFlick.atEnd
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.alpha(detail.code ? Theme.codeBg : Theme.bgApp, 0) }
-                GradientStop { position: 1; color: detail.code ? Theme.codeBg : Theme.bgApp }
-            }
-        }
         // Where in the block the view is; it can be dragged. Not attached to the Flickable:
         // it would write contentY back and let go of the end while the text streams.
         SxScrollBar {
@@ -1279,10 +1256,7 @@ ListView {
                 width: 2
                 height: parent.height
                 radius: 1
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: Theme.signalStart }
-                    GradientStop { position: 1.0; color: Theme.signalEnd }
-                }
+                color: Theme.signalStart
             }
             Column {
                 id: rlBody

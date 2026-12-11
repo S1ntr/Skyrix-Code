@@ -1,7 +1,7 @@
 import QtQuick
 import Skyrix
 
-// Small signal-gradient dot: an agent is working here. Breathes while `running`.
+// Small signal dot: an agent is working here. Breathes while `running`.
 Rectangle {
     id: root
     property bool running: true
@@ -10,11 +10,7 @@ Rectangle {
     implicitWidth: size
     implicitHeight: size
     radius: size / 2
-    gradient: Gradient {
-        orientation: Gradient.Horizontal
-        GradientStop { position: 0.0; color: Theme.signalStart }
-        GradientStop { position: 1.0; color: Theme.signalEnd }
-    }
+    color: Theme.signalStart
 
     SequentialAnimation on opacity {
         running: root.running && root.visible && !Theme.reduceMotion

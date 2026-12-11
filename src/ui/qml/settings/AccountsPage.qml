@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
 
-// Settings â†’ Subscriptions: subscription plans per service, several accounts
+// Settings → Subscriptions: subscription plans per service, several accounts
 // each, one active. Sign-in runs the service's official app in its own window.
 ColumnLayout {
     id: page
@@ -107,7 +107,7 @@ ColumnLayout {
                                     wrapMode: Text.Wrap
                                     elide: Text.ElideNone
                                     text: !svc.modelData.supported ? qsTr("Coming soon")
-                                        : svc.setupState === "installing" ? (svc.setupMessage || qsTr("Installingâ€¦"))
+                                        : svc.setupState === "installing" ? (svc.setupMessage || qsTr("Installing…"))
                                         : !svc.modelData.installed ? qsTr("Not installed. Install sets it up and opens sign-in.")
                                         : svc.modelData.accounts.length === 0 ? qsTr("No account yet")
                                         : qsTr("%n accounts", "", svc.modelData.accounts.length || 0)
@@ -217,7 +217,7 @@ ColumnLayout {
             SxLabel { text: meter.label; muted: true; font.pixelSize: Theme.fontSizeXs }
             Item { Layout.fillWidth: true }
             SxLabel {
-                text: meter.value >= 0 ? Math.round(meter.value * 100) + "%" : "â€“"
+                text: meter.value >= 0 ? Math.round(meter.value * 100) + "%" : "–"
                 font.pixelSize: Theme.fontSizeXs
                 font.features: { "tnum": 1 }
                 secondary: true
@@ -374,11 +374,11 @@ ColumnLayout {
                         muted: !row.busy.length
                         color: row.busy.length > 0 ? Theme.textSecondary
                              : !row.account.signedIn ? Theme.warning : Theme.textMuted
-                        text: row.busy === "signing-in" ? qsTr("Finish signing in in the window that openedâ€¦")
-                            : row.busy === "checking" ? qsTr("Checkingâ€¦")
-                            : row.busy === "removing" ? qsTr("Signing outâ€¦")
+                        text: row.busy === "signing-in" ? qsTr("Finish signing in in the window that opened…")
+                            : row.busy === "checking" ? qsTr("Checking…")
+                            : row.busy === "removing" ? qsTr("Signing out…")
                             : !row.account.signedIn ? qsTr("Not signed in")
-                            : row.anonymous ? qsTr("Free models Â· sign in for Zen or Go")
+                            : row.anonymous ? qsTr("Free models · sign in for Zen or Go")
                             : row.account.label.length > 0 ? row.account.email : qsTr("Signed in")
                     }
                 }

@@ -57,13 +57,43 @@ QtObject {
         for (const p of projects) for (const s of p.sessions) if (s.id === id) return p
         return null
     }
-    // Per project (by folder name): the user's own name and folder colour ("" = defaults).
-    readonly property var projectColors: ["#3B82F6", "#6366F1", "#8B5CF6", "#EC4899", "#EF4444",
-                                          "#F97316", "#F59E0B", "#22C55E", "#14B8A6"]
+    // Per project (by folder name): the user's own name and tile colour ("" = defaults).
+    // The palette is deep enough for white initials in both themes (contrast >= 4.5:1).
+    readonly property var projectColors: ["#2563EB", "#4F46E5", "#7C3AED", "#A21CAF", "#DB2777",
+                                          "#DC2626", "#C2410C", "#A16207", "#15803D", "#0F766E",
+                                          "#0E7490", "#475569"]
     property var projectLooks: {
         try { return JSON.parse(LayoutState.globalValue("projectLooks", "{}")) } catch (e) { return {} }
     }
+    // The colour the user picked, "" when they left it on automatic.
     function projectColor(name) { const l = projectLooks[name]; return l && l.color ? l.color : "" }
+    // Automatic colour: picked from the palette by the folder name, so a project keeps it everywhere
+    // and across restarts, and different projects mostly differ.
+    function projectAutoColor(name) {
+        let h = 2166136261
+        for (let i = 0; i < name.length; ++i) h = Math.imul(h ^ name.charCodeAt(i), 16777619)
+        return projectColors[(h >>> 0) % projectColors.length]
+    }
+    function projectTint(name) { const c = projectColor(name); return c.length > 0 ? c : projectAutoColor(name) }
+    // Initials for the tile: first letters of the first two words ("Skyrix Code" -> SC,
+    // "projekt12-main" -> PM, camelCase splits too); one word -> its first letter plus a digit
+    // that follows it ("v1" -> V1); a number stays as it is ("02").
+    function projectInitials(label) {
+        const words = label.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s\-_.]+/).filter(w => w.length > 0)
+        if (words.length === 0) return "?"
+        if (words.length > 1) return (Array.from(words[0])[0] + Array.from(words[1])[0]).toUpperCase()
+        const w = words[0]
+        if (/^\d+$/.test(w)) return w.slice(0, 2)
+        const digit = w.match(/\d/)
+        return (Array.from(w)[0] + (digit ? digit[0] : "")).toUpperCase()
+    }
+    // White initials on a dark tile, dark ones on a light custom colour.
+    function inkOn(c) {
+        const col = Qt.color(c)
+        const lin = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+        const l = 0.2126 * lin(col.r) + 0.7152 * lin(col.g) + 0.0722 * lin(col.b)
+        return l > 0.4 ? "#16181D" : "#FFFFFF"
+    }
     function projectLabel(name) { const l = projectLooks[name]; return l && l.label ? l.label : name }
     function setProjectLook(name, label, color) {
         const looks = Object.assign({}, projectLooks)

@@ -583,9 +583,7 @@ T.Dialog {
                                                 color: "transparent"; border.width: 1; border.color: card.modelData.line
                                                 Rectangle {
                                                     x: 6; y: 0; width: parent.width - 12; height: 1.5
-                                                    gradient: Gradient { orientation: Gradient.Horizontal
-                                                        GradientStop { position: 0; color: card.modelData.accent }
-                                                        GradientStop { position: 1; color: card.modelData.accentAlt } }
+                                                    color: card.modelData.accent
                                                 }
                                             }
                                         }

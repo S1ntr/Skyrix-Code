@@ -66,14 +66,21 @@ Item {
                         id: destRow
                         anchors.centerIn: parent
                         spacing: Theme.spaceXs + 1
+                        SxProjectIcon {
+                            visible: root.project !== null
+                            project: root.project ? root.project.name : ""
+                            size: Theme.sizeIconLg
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                         SxIcon {
+                            visible: root.project === null
                             name: "folder"
                             size: Theme.sizeIconSm
                             color: dest.hovered || picker.visible ? Theme.textPrimary : Theme.textMuted
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         SxLabel {
-                            text: root.project ? root.project.name : qsTr("No project")
+                            text: root.project ? Workspace.projectLabel(root.project.name) : qsTr("No project")
                             font.pixelSize: Theme.fontSizeSm
                             color: dest.hovered || picker.visible ? Theme.textPrimary : Theme.textSecondary
                             anchors.verticalCenter: parent.verticalCenter
@@ -146,7 +153,7 @@ Item {
                                     onClicked: { Workspace.newSession(modelData.id); picker.close() }
                                     contentItem: RowLayout {
                                         spacing: Theme.spaceSm + 2
-                                        SxProjectIcon { project: prow.modelData.name; active: Workspace.currentProjectId === prow.modelData.id }
+                                        SxProjectIcon { project: prow.modelData.name; size: Theme.sizeControlSm }
                                         ColumnLayout {
                                             spacing: 0
                                             Layout.fillWidth: true

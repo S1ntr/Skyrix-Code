@@ -132,8 +132,7 @@ Item {
                     // Centred on the name's line.
                     Layout.topMargin: Math.max(0, Math.round((projectName.implicitHeight - height) / 2))
                     project: root.info.name || ""
-                    size: Theme.sizeIconSm
-                    active: true
+                    size: Theme.sizeIconLg
                 }
                 ColumnLayout {
                     Layout.fillWidth: true

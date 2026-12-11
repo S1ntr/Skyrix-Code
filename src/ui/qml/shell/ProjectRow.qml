@@ -17,7 +17,7 @@ T.ItemDelegate {
     hoverEnabled: true
 
     contentItem: Item {
-        // The project's folder; under the pointer the chevron that folds its sessions.
+        // The project's tile; under the pointer the chevron that folds its sessions.
         Item {
             id: mono
             width: Theme.sizeIconMd
@@ -26,8 +26,6 @@ T.ItemDelegate {
             SxProjectIcon {
                 anchors.centerIn: parent
                 project: root.project.name
-                open: root.project.expanded
-                active: root.current
                 opacity: root.hovered ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
             }

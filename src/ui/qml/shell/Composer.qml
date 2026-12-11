@@ -373,18 +373,6 @@ Rectangle {
     border.color: input.activeFocus ? Theme.borderStrong : Theme.border
     Behavior on border.color { ColorAnimation { duration: Theme.motionFast } }
 
-    SxSignalLine {
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: root.radius
-        anchors.rightMargin: root.radius
-        anchors.topMargin: -1
-        running: root.busy
-        opacity: input.activeFocus || root.busy ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.motionNormal } }
-    }
-
     ColumnLayout {
         id: col
         anchors.fill: parent

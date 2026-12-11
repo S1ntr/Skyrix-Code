@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
@@ -109,11 +108,8 @@ T.Popup {
             x: Theme.radiusXl
             width: (parent.width - 2 * Theme.radiusXl) * (root.step + 1) / root.count
             height: Theme.sizeSignal
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: Theme.signalStart }
-                GradientStop { position: 1; color: Theme.signalEnd }
-            }
+            radius: height / 2
+            color: Theme.signalStart
             Behavior on width { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
         }
 
@@ -222,19 +218,6 @@ T.Popup {
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: 96
                             height: 96
-                            // A soft glow in the theme's signal colours behind the logo.
-                            Rectangle {
-                                id: glow
-                                anchors.centerIn: parent
-                                width: 150; height: 150; radius: 75
-                                opacity: 0
-                                gradient: Gradient {
-                                    GradientStop { position: 0; color: Qt.rgba(Theme.signalStart.r, Theme.signalStart.g, Theme.signalStart.b, 0.35) }
-                                    GradientStop { position: 1; color: Qt.rgba(Theme.signalEnd.r, Theme.signalEnd.g, Theme.signalEnd.b, 0.0) }
-                                }
-                                layer.enabled: true
-                                layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 48 }
-                            }
                             Image {
                                 id: logo
                                 anchors.fill: parent
@@ -249,7 +232,6 @@ T.Popup {
                                 id: logoIn
                                 NumberAnimation { target: logo; property: "scale"; from: 0.6; to: 1; duration: 700; easing.type: Easing.OutBack }
                                 NumberAnimation { target: logo; property: "opacity"; from: 0; to: 1; duration: 400 }
-                                NumberAnimation { target: glow; property: "opacity"; from: 0; to: 1; duration: 1200; easing.type: Easing.OutCubic }
                             }
                         }
                         // Line 1, typed, with a caret while it is being written.
@@ -292,17 +274,6 @@ T.Popup {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 72
                         height: 72
-                        // The same soft glow in the signal colours as on the next page.
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 128; height: 128; radius: 64
-                            gradient: Gradient {
-                                GradientStop { position: 0; color: Qt.rgba(Theme.signalStart.r, Theme.signalStart.g, Theme.signalStart.b, 0.3) }
-                                GradientStop { position: 1; color: Qt.rgba(Theme.signalEnd.r, Theme.signalEnd.g, Theme.signalEnd.b, 0.0) }
-                            }
-                            layer.enabled: true
-                            layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 48 }
-                        }
                         Image {
                             anchors.fill: parent
                             source: "qrc:/qt/qml/Skyrix/assets/icon/icon-256.png"
@@ -402,11 +373,7 @@ T.Popup {
                                         Rectangle {
                                             anchors.centerIn: parent
                                             width: 18; height: 4; radius: 2
-                                            gradient: Gradient {
-                                                orientation: Gradient.Horizontal
-                                                GradientStop { position: 0; color: swatch.modelData.accent }
-                                                GradientStop { position: 1; color: swatch.modelData.accentAlt }
-                                            }
+                                            color: swatch.modelData.accent
                                         }
                                     }
                                     SxLabel {

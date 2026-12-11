@@ -6,7 +6,8 @@ T.TextField {
     id: root
     property string iconName: ""
     property string shortcut: ""
-    // "outlined" (default) or "plain" (no chrome, used inside palette header)
+    // "outlined" (default), "filled" (a quiet sunken field, outlined only while focused; the
+    // sidebar search) or "plain" (no chrome, used inside palette header)
     property string variant: "outlined"
 
     implicitWidth: 240
@@ -54,11 +55,15 @@ T.TextField {
     }
 
     background: Rectangle {
-        visible: root.variant === "outlined"
+        readonly property bool filled: root.variant === "filled"
+        visible: root.variant !== "plain"
         radius: Theme.radiusSm
-        color: root.activeFocus ? Theme.bgInput : root.hovered ? Theme.bgHover : Theme.bgInput
+        color: root.activeFocus ? Theme.bgInput
+             : filled ? (root.hovered ? Theme.bgActive : Theme.bgHover)
+             : root.hovered ? Theme.bgHover : Theme.bgInput
         border.width: 1
-        border.color: root.activeFocus ? Theme.focusRing : Theme.border
+        border.color: root.activeFocus ? Theme.focusRing : filled ? "transparent" : Theme.border
+        Behavior on color { ColorAnimation { duration: Theme.motionFast } }
         Behavior on border.color { ColorAnimation { duration: Theme.motionFast } }
     }
 }

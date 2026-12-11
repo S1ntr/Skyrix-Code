@@ -1,8 +1,8 @@
 import QtQuick
 import Skyrix
 
-// The signal: brand gradient hairline marking focus or a live agent.
-// `running` adds a travelling highlight — the only ambient motion in the app.
+// The signal: a flat accent hairline marking a live agent or a check in progress.
+// `running` turns it into a quiet indeterminate bar (a solid segment travelling along a faint track).
 Item {
     id: root
     property bool running: false
@@ -12,11 +12,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Theme.signalStart }
-            GradientStop { position: 1.0; color: Theme.signalEnd }
-        }
+        color: Theme.signalStart
+        opacity: root.running ? 0.25 : 1
     }
 
     Rectangle {
@@ -24,12 +21,8 @@ Item {
         visible: root.running
         width: Math.max(48, root.width * 0.28)
         height: root.height
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "#00FFFFFF" }
-            GradientStop { position: 0.5; color: "#B3FFFFFF" }
-            GradientStop { position: 1.0; color: "#00FFFFFF" }
-        }
+        radius: height / 2
+        color: Theme.signalStart
         NumberAnimation on x {
             running: root.running && root.visible && !Theme.reduceMotion
             from: -sweep.width

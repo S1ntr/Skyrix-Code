@@ -79,10 +79,7 @@ Rectangle {
         y: 4
         radius: 1
         x: target ? bar.x + (root.draggingFrom() < root.dropIndex ? target.x + target.width + bar.spacing / 2 : target.x - bar.spacing / 2) - 1 : 0
-        gradient: Gradient {
-            GradientStop { position: 0; color: Theme.signalStart }
-            GradientStop { position: 1; color: Theme.signalEnd }
-        }
+        color: Theme.signalStart
     }
     function draggingFrom() {
         for (let i = 0; i < rep.count; ++i) {
@@ -93,6 +90,13 @@ Rectangle {
     }
 
     Rectangle { width: parent.width; height: 1; color: Theme.border; visible: !root.preview }
+
+    // Index of the first item on screen (no divider before it).
+    readonly property int firstShown: {
+        rep.count // re-evaluate when the items change
+        for (let i = 0; i < root.items.length; ++i) if (root.items[i].visible) return i
+        return -1
+    }
 
     // Whether item `index` still fits next to the ones before it and the buttons on the right.
     function fits(index, width, count) {
@@ -142,6 +146,15 @@ Rectangle {
                     case "palette": return paletteItem
                     }
                     return null
+                }
+                // A hairline between neighbouring items keeps the groups apart.
+                Rectangle {
+                    visible: !slot.dragged && slot.index > root.firstShown
+                    x: -Math.round(bar.spacing / 2) - 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: Theme.fontSizeSm
+                    color: Theme.border
                 }
                 // Lifted look while dragged: covers the items it passes over.
                 Rectangle {
@@ -223,8 +236,12 @@ Rectangle {
         font.pixelSize: Theme.fontSizeSm
         font.features: { "tnum": 1 }
     }
+    // Width of the widest percentage, so values never shift their neighbours.
+    TextMetrics { id: pctMetrics; font.family: Theme.fontUiResolved; font.pixelSize: Theme.fontSizeSm; text: "100%" }
+
     // Limits of the service's active account (Settings → Subscriptions): the
-    // 5-hour and/or weekly window, as the user chose for this item.
+    // 5-hour and/or weekly window, as the user chose for this item. The service name
+    // once, then each window as its own meter: "Claude  5h ▬▬ 38%  Week ▬▬ 27%".
     component PlanUsage: Row {
         id: plan
         property string service
@@ -234,35 +251,64 @@ Rectangle {
         readonly property bool showFive: !options || options.fiveHour !== false
         readonly property bool showWeek: !options || options.weekly !== false
         readonly property string who: account ? (account.label || account.email || name) : ""
-        function hint(value, resets) {
+        function hint(window, value, resets) {
             if (!account) return qsTr("No %1 account. Add one in Settings → Subscriptions.").arg(name)
             if (value < 0 && (service === "gemini" || service === "opencode" || service === "antigravity"))
                 return qsTr("%1: %2 does not report plan limits").arg(who).arg(name)
             if (value < 0) return qsTr("%1: not reported yet").arg(who)
-            return resets ? qsTr("%1 · resets %2").arg(who).arg(new Date(resets).toLocaleString(Qt.locale(), Locale.ShortFormat)) : who
+            const used = qsTr("%1 limit: %2% used").arg(window).arg(Math.round(value * 100))
+            return resets ? qsTr("%1 · %2 · resets %3").arg(who).arg(used)
+                                .arg(new Date(resets).toLocaleString(Qt.locale(), Locale.ShortFormat))
+                          : qsTr("%1 · %2").arg(who).arg(used)
         }
         spacing: Theme.spaceMd
+        Seg {
+            anchors.verticalCenter: parent.verticalCenter
+            text: plan.name
+            color: Theme.textSecondary
+            font.weight: Theme.fontWeightMedium
+        }
         Usage {
             visible: plan.showFive
-            label: plan.name + " " + qsTr("5h")
+            label: qsTr("5h")
             value: plan.account ? plan.account.fiveHour : -1
-            hint: plan.hint(value, plan.account ? plan.account.fiveHourResets : "")
+            hint: plan.hint(qsTr("5-hour"), value, plan.account ? plan.account.fiveHourResets : "")
         }
         Usage {
             visible: plan.showWeek
-            label: plan.showFive ? qsTr("week") : plan.name + " " + qsTr("week")
+            label: qsTr("Week")
             value: plan.account ? plan.account.weekly : -1
-            hint: plan.hint(value, plan.account ? plan.account.weeklyResets : "")
+            hint: plan.hint(qsTr("Weekly"), value, plan.account ? plan.account.weeklyResets : "")
         }
     }
+    // One meter: muted label, a short bar, the percentage. Amber from 75 %, red from 90 %.
     component Usage: Row {
         id: usage
         property string label
         property real value: -1 // < 0: unknown
         property string hint
-        spacing: Theme.spaceXs + 1
-        SxProgressRing { value: Math.max(0, usage.value); size: 12; thickness: 2; anchors.verticalCenter: parent.verticalCenter }
-        Seg { text: usage.label + " " + (usage.value >= 0 ? Math.round(usage.value * 100) + "%" : "–") }
+        readonly property real fraction: Math.max(0, Math.min(1, value))
+        readonly property color tone: value >= 0.9 ? Theme.danger : value >= 0.75 ? Theme.warning : Theme.textSecondary
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        spacing: Theme.spaceXs + 2
+        Seg { anchors.verticalCenter: parent.verticalCenter; text: usage.label; muted: true }
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 28; height: 4; radius: 2
+            color: Theme.bgActive
+            Rectangle {
+                visible: usage.value > 0
+                width: Math.max(height, parent.width * usage.fraction); height: parent.height; radius: 2
+                color: usage.tone
+                Behavior on width { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
+            }
+        }
+        Seg {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.ceil(pctMetrics.advanceWidth)
+            text: usage.value >= 0 ? Math.round(usage.value * 100) + "%" : "–"
+            color: usage.value >= 0.75 ? usage.tone : Theme.textSecondary
+        }
         HoverHandler { id: usageHover }
         SxToolTip { visible: usageHover.hovered && usage.hint.length > 0; text: usage.hint }
     }
@@ -288,7 +334,7 @@ Rectangle {
     }
     Component {
         id: contextItem
-        Row {
+        Usage {
             id: ctx
             // The agent's own count when it gave one, as the composer's meter and Info show.
             readonly property var info: Sessions.contextInfo
@@ -297,26 +343,12 @@ Rectangle {
             readonly property real tokens: hasDetail ? detail.total : info.tokens !== undefined ? info.tokens : -1
             readonly property real window: hasDetail && detail.window > 0 ? detail.window : info.window || 0
             readonly property bool known: tokens >= 0 && window > 0
-            readonly property real fraction: known ? Math.min(1, tokens / window) : 0
             function compact(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n) }
-            spacing: Theme.spaceXs + 1
-            Rectangle {
-                width: 32; height: 4; radius: 2
-                color: Theme.bgActive
-                anchors.verticalCenter: parent.verticalCenter
-                Rectangle {
-                    width: parent.width * ctx.fraction; height: parent.height; radius: 2
-                    color: ctx.fraction > 0.9 ? Theme.danger : ctx.fraction > 0.75 ? Theme.warning : Theme.textSecondary
-                }
-            }
-            Seg { text: ctx.known ? qsTr("Context %1%").arg(Math.round(ctx.fraction * 100)) : qsTr("Context –") }
-            HoverHandler { id: ctxHover }
-            SxToolTip {
-                visible: ctxHover.hovered
-                text: ctx.known ? qsTr("%1 of %2 tokens used by the last request").arg(ctx.compact(ctx.tokens)).arg(ctx.compact(ctx.window))
-                    : ctx.tokens < 0 ? qsTr("No request in this session yet")
-                    : qsTr("The provider does not report this model's context window")
-            }
+            label: qsTr("Context")
+            value: known ? Math.min(1, tokens / window) : -1
+            hint: known ? qsTr("%1 of %2 tokens used by the last request").arg(compact(tokens)).arg(compact(window))
+                : tokens < 0 ? qsTr("No request in this session yet")
+                : qsTr("The provider does not report this model's context window")
         }
     }
     Component { id: planItem; PlanUsage { service: root.planService; name: root.planName(root.planService); options: parent ? parent.modelData : null } }
@@ -327,9 +359,14 @@ Rectangle {
     Component { id: antigravityItem; PlanUsage { service: "antigravity"; name: "Antigravity"; options: parent ? parent.modelData : null } }
     Component {
         id: spendItem
-        Seg {
+        Row {
             readonly property real n: Stats.tokensToday
-            text: qsTr("%1 tokens today").arg(n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : n)
+            spacing: Theme.spaceXs + 2
+            Seg { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Today"); muted: true }
+            Seg {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("%1 tokens").arg(parent.n >= 1e6 ? (parent.n / 1e6).toFixed(1) + "M" : parent.n >= 1e3 ? Math.round(parent.n / 1e3) + "k" : parent.n)
+            }
         }
     }
     Component {

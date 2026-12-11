@@ -1473,16 +1473,16 @@
         <translation>Barva</translation>
     </message>
     <message>
-        <source>Default</source>
-        <translation>Výchozí</translation>
-    </message>
-    <message>
         <source>Own color, e.g. #7C3AED</source>
         <translation>Vlastní barva, např. #7C3AED</translation>
     </message>
     <message>
         <source>Save</source>
         <translation>Uložit</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automaticky</translation>
     </message>
 </context>
 <context>
@@ -3908,6 +3908,14 @@
         <source>%1 is installed with npm. Install Node.js from nodejs.org, then try again.</source>
         <translation>%1 se instaluje přes npm. Nainstalujte Node.js z nodejs.org a zkuste to znovu.</translation>
     </message>
+    <message>
+        <source>The install did not finish. Install it again.</source>
+        <translation>Instalace nebyla dokončena. Nainstalujte ji znovu.</translation>
+    </message>
+    <message>
+        <source>Finishing the install…</source>
+        <translation>Dokončuje se instalace…</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -4013,30 +4021,6 @@
     <message>
         <source>Permissions</source>
         <translation>Oprávnění</translation>
-    </message>
-    <message>
-        <source>rules</source>
-        <translation>pravidla</translation>
-    </message>
-    <message>
-        <source>allow</source>
-        <translation>povolit</translation>
-    </message>
-    <message>
-        <source>ask</source>
-        <translation>ptát se</translation>
-    </message>
-    <message>
-        <source>always block</source>
-        <translation>vždy blokovat</translation>
-    </message>
-    <message>
-        <source>full auto</source>
-        <translation>plně automaticky</translation>
-    </message>
-    <message>
-        <source>auto mode</source>
-        <translation>automatický režim</translation>
     </message>
     <message>
         <source>Keyboard shortcuts</source>
@@ -4754,28 +4738,12 @@
         <translation>%1: zatím nenahlášeno</translation>
     </message>
     <message>
-        <source>%1 · resets %2</source>
-        <translation>%1 · obnoví se %2</translation>
-    </message>
-    <message>
         <source>5h</source>
         <translation>5 h</translation>
     </message>
     <message>
-        <source>week</source>
-        <translation>týden</translation>
-    </message>
-    <message>
         <source>No model</source>
         <translation>Žádný model</translation>
-    </message>
-    <message>
-        <source>Context %1%</source>
-        <translation>Kontext %1 %</translation>
-    </message>
-    <message>
-        <source>Context –</source>
-        <translation>Kontext –</translation>
     </message>
     <message>
         <source>%1 of %2 tokens used by the last request</source>
@@ -4790,10 +4758,6 @@
         <translation>Poskytovatel neuvádí kontextové okno tohoto modelu</translation>
     </message>
     <message>
-        <source>%1 tokens today</source>
-        <translation>Dnes %1 tokenů</translation>
-    </message>
-    <message>
         <source>Command palette</source>
         <translation>Paleta příkazů</translation>
     </message>
@@ -4804,6 +4768,42 @@
     <message>
         <source>Notifications (%1 new)</source>
         <translation>Oznámení (nová: %1)</translation>
+    </message>
+    <message>
+        <source>%1 limit: %2% used</source>
+        <translation>%1 limit: využito %2 %</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · resets %3</source>
+        <translation>%1 · %2 · obnoví se %3</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>5-hour</source>
+        <translation>5hodinový</translation>
+    </message>
+    <message>
+        <source>Week</source>
+        <translation>Týden</translation>
+    </message>
+    <message>
+        <source>Weekly</source>
+        <translation>Týdenní</translation>
+    </message>
+    <message>
+        <source>Context</source>
+        <translation>Kontext</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Dnes</translation>
+    </message>
+    <message>
+        <source>%1 tokens</source>
+        <translation>%1 tokenů</translation>
     </message>
 </context>
 <context>
@@ -7902,6 +7902,38 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Gemini</source>
         <translation>Gemini</translation>
+    </message>
+    <message>
+        <source>Permissions</source>
+        <translation>Oprávnění</translation>
+    </message>
+    <message>
+        <source>rules</source>
+        <translation>pravidla</translation>
+    </message>
+    <message>
+        <source>allow</source>
+        <translation>povolit</translation>
+    </message>
+    <message>
+        <source>ask</source>
+        <translation>ptát se</translation>
+    </message>
+    <message>
+        <source>always block</source>
+        <translation>vždy blokovat</translation>
+    </message>
+    <message>
+        <source>full auto</source>
+        <translation>plně automaticky</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Pokročilé</translation>
+    </message>
+    <message>
+        <source>auto mode</source>
+        <translation>automatický režim</translation>
     </message>
 </context>
 <context>
