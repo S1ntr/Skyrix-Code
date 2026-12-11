@@ -169,7 +169,7 @@ T.Popup {
                     SxProjectIcon {
                         id: tile
                         project: row.modelData.name
-                        size: Theme.sizeControlMd
+                        size: Theme.sizeIconLg + 6
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Column {

@@ -68,7 +68,7 @@ Rectangle {
             Layout.rightMargin: Theme.spaceSm
             spacing: Theme.spaceXs
 
-            // The primary action reads as an action, not a field: no frame, a solid
+            // The primary action reads as an action, not a field: no frame, an outlined
             // "+" tile and the label; the hover shows the row and its shortcut.
             T.Button {
                 id: newBtn
@@ -88,13 +88,16 @@ Rectangle {
                         width: Theme.sizeIconLg + 2
                         height: width
                         radius: Theme.radiusXs + 1
-                        color: Theme.textPrimary
+                        color: "transparent"
+                        border.width: 1
+                        border.color: newBtn.hovered ? Theme.borderStrong : Theme.border
                         anchors.verticalCenter: parent.verticalCenter
+                        Behavior on border.color { ColorAnimation { duration: Theme.motionFast } }
                         SxIcon {
                             anchors.centerIn: parent
                             name: "plus"
                             size: Theme.sizeIconSm
-                            color: Theme.bgSidebar
+                            color: Theme.textPrimary
                         }
                     }
                     SxLabel {
@@ -414,13 +417,13 @@ Rectangle {
         RowLayout {
             width: parent.width
             spacing: Theme.spaceSm
-            // The tile as the sidebar will show it, with the name and colour being picked (not saved yet).
+            // The mark as the sidebar will show it, with the colour being picked (not saved yet).
             SxProjectIcon {
                 size: 28
                 project: projectLook.project
                 label: nameField.text.trim().length > 0 ? nameField.text : projectLook.project
                 tint: projectLook.color.length > 0 ? projectLook.color : Workspace.projectAutoColor(projectLook.project)
-                Behavior on color { ColorAnimation { duration: Theme.motionNormal } }
+                Behavior on tint { ColorAnimation { duration: Theme.motionNormal } }
             }
             SxTextField {
                 id: hexField
