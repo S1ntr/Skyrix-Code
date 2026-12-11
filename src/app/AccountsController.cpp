@@ -109,7 +109,7 @@ QList<AgentService> AccountsController::serviceSpecs()
     // account's folder for its settings, skills and history.
     {
         AgentService a{QStringLiteral("antigravity"),
-                       QStringLiteral("Antigravity (Google)"),
+                       QStringLiteral("Antigravity"),
                        QStringLiteral("antigravity-color"),
                        QStringLiteral("agy"),
                        QString(),
