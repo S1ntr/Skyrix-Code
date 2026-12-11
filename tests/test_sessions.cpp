@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <QTranslator>
 #include <QtTest>
+#include <memory>
 
 #include "FakeHttpServer.h"
 #include "app/SessionManager.h"
@@ -1569,22 +1570,25 @@ private slots:
         // The agent left a command running in the background (Claude Code). A message
         // written while it only waits for it goes at once to the same agent; one sent now
         // while it works stops the turn but not the command (never cancel()).
+        struct Calls { // outlives the stream, which goes away with its turn
+            int cancelled = 0;
+            int yielded = 0;
+        };
         struct BgStream : ProviderStream {
             using ProviderStream::ProviderStream;
             bool working = true; // false: answered, only waits for the command
-            int cancelled = 0;
-            int yielded = 0;
+            std::shared_ptr<Calls> calls = std::make_shared<Calls>();
             bool done = false;
             void cancel() override
             {
-                ++cancelled;
+                ++calls->cancelled;
                 finish(false);
             }
             bool keepsBackgroundWork() const override { return !done; }
             bool waitingForBackground() const override { return !done && !working; }
             void yieldTurn() override
             {
-                ++yielded;
+                ++calls->yielded;
                 finish(!working);
             }
             void finish(bool ok)
@@ -1643,6 +1647,7 @@ private slots:
         QVERIFY(sm.send("build it in the background"));
         QTRY_COMPARE(cli->streams.size(), 1);
         BgStream *first = cli->streams[0];
+        const auto firstCalls = first->calls;
         AgentEvent wait;
         wait.type = AgentEvent::Type::MessageStop;
         wait.stopReason = "background_wait";
@@ -1651,8 +1656,8 @@ private slots:
         emit first->event(wait);
         QVERIFY(sm.send("meanwhile, what is 2+2?"));
         QTRY_COMPARE(cli->streams.size(), 2);
-        QCOMPARE(first->yielded, 1);
-        QCOMPARE(first->cancelled, 0);
+        QCOMPARE(firstCalls->yielded, 1);
+        QCOMPARE(firstCalls->cancelled, 0);
         QVERIFY(sm.queue().isEmpty());
         const QJsonArray history = cli->requests[1].messages;
         QCOMPARE(history.size(), 3); // the first message, its answer, the new one
@@ -1660,17 +1665,19 @@ private slots:
 
         // 2. Sent now while the agent works: its turn stops, the command does not.
         BgStream *second = cli->streams[1];
+        const auto secondCalls = second->calls;
         QVERIFY(second->working);
         QVERIFY(sm.sendNow("stop, do this instead"));
-        QCOMPARE(second->yielded, 1);
-        QCOMPARE(second->cancelled, 0);
+        QCOMPARE(secondCalls->yielded, 1);
+        QCOMPARE(secondCalls->cancelled, 0);
         QTRY_COMPARE(cli->streams.size(), 3);
 
         // 3. Stop ends everything, background work included.
         BgStream *third = cli->streams[2];
+        const auto thirdCalls = third->calls;
         sm.stop();
-        QCOMPARE(third->cancelled, 1);
-        QCOMPARE(third->yielded, 0);
+        QCOMPARE(thirdCalls->cancelled, 1);
+        QCOMPARE(thirdCalls->yielded, 0);
     }
 
     void backgroundWorkIsListedWithItsOutput()
