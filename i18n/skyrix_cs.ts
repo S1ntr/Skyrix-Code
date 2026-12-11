@@ -445,6 +445,54 @@
         <source>Close tab</source>
         <translation>Zavřít kartu</translation>
     </message>
+    <message>
+        <source>Page size</source>
+        <translation>Velikost stránky</translation>
+    </message>
+    <message>
+        <source>Mobile</source>
+        <translation>Mobil</translation>
+    </message>
+    <message>
+        <source>Tablet</source>
+        <translation>Tablet</translation>
+    </message>
+    <message>
+        <source>Laptop</source>
+        <translation>Notebook</translation>
+    </message>
+    <message>
+        <source>Desktop</source>
+        <translation>Desktop</translation>
+    </message>
+    <message>
+        <source>Fit to panel</source>
+        <translation>Přizpůsobit panelu</translation>
+    </message>
+    <message>
+        <source>Hard reload</source>
+        <translation>Znovu načíst bez mezipaměti</translation>
+    </message>
+    <message>
+        <source>Developer tools</source>
+        <translation>Nástroje pro vývojáře</translation>
+    </message>
+    <message>
+        <source>Zoom in</source>
+        <translation>Přiblížit</translation>
+    </message>
+    <message>
+        <source>Zoom out</source>
+        <translation>Oddálit</translation>
+    </message>
+    <message>
+        <source>Actual size (%1 %)</source>
+        <translation>Skutečná velikost (%1 %)</translation>
+    </message>
+    <message>
+        <source>Actual size</source>
+        <translation>Skutečná velikost</translation>
+    </message>
 </context>
 <context>
     <name>BrowserSession</name>
@@ -475,6 +523,22 @@
     <message>
         <source>No dev server is running. Start one, or type its address above.</source>
         <translation>Neběží žádný vývojový server. Spusťte ho, nebo zadejte jeho adresu výše.</translation>
+    </message>
+    <message>
+        <source>Nothing is running at this address</source>
+        <translation>Na této adrese nic neběží</translation>
+    </message>
+    <message>
+        <source>This page can&apos;t be reached</source>
+        <translation>Stránka není dostupná</translation>
+    </message>
+    <message>
+        <source>Start the dev server, then try again.</source>
+        <translation>Spusťte vývojový server a zkuste to znovu.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Zkusit znovu</translation>
     </message>
 </context>
 <context>
@@ -1018,6 +1082,13 @@
     <message>
         <source>Compact</source>
         <translation>Zhutnit</translation>
+    </message>
+</context>
+<context>
+    <name>DevToolsWindow</name>
+    <message>
+        <source>Developer tools</source>
+        <translation>Nástroje pro vývojáře</translation>
     </message>
 </context>
 <context>
@@ -5679,6 +5750,13 @@
     <message>
         <source>The chosen model downloads by itself the first time you speak. Stored in %1.</source>
         <translation>Zvolený model se stáhne sám, až poprvé promluvíš. Uloží se do %1.</translation>
+    </message>
+</context>
+<context>
+    <name>WebView</name>
+    <message>
+        <source>The page could not be loaded.</source>
+        <translation>Stránku se nepodařilo načíst.</translation>
     </message>
 </context>
 <context>

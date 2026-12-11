@@ -42,11 +42,43 @@ WebEngineView {
 
     // A page finished loading, or failed (browser_open waits for it).
     signal loadFinished(bool ok, string error)
+    // Why the shown page failed ("" = it did not): the panel shows its own error page with
+    // a retry instead of Chromium's. A load the user stopped or replaced is no failure.
+    property string loadError: ""
+    property string failedUrl: ""
     onLoadingChanged: (info) => {
-        if (info.status === WebEngineView.LoadStartedStatus) picking = false // a new page drops the picker
-        else if (info.status === WebEngineView.LoadSucceededStatus) loadFinished(true, "")
-        else if (info.status === WebEngineView.LoadFailedStatus) loadFinished(false, info.errorString)
+        if (info.status === WebEngineView.LoadStartedStatus) {
+            picking = false // a new page drops the picker
+            loadError = ""
+        } else if (info.status === WebEngineView.LoadSucceededStatus) {
+            loadError = ""
+            loadFinished(true, "")
+        } else if (info.status === WebEngineView.LoadFailedStatus) {
+            if (info.errorCode !== -3) { // net::ERR_ABORTED
+                failedUrl = info.url.toString()
+                loadError = info.errorString || qsTr("The page could not be loaded.")
+            }
+            loadFinished(false, info.errorString)
+        }
     }
+    function retry() {
+        const u = failedUrl.length > 0 ? failedUrl : url.toString()
+        loadError = ""
+        if (url.toString() === u) reload(); else url = u
+    }
+    // Ctrl+Shift+R: the page and everything it loads again, past the cache.
+    function hardReload() { triggerWebAction(WebEngineView.ReloadAndBypassCache) }
+    // Zoom in steps the way browsers do; 100 % again with resetZoom().
+    readonly property var zoomSteps: [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+    function zoomBy(dir) {
+        const z = zoomFactor
+        let i = zoomSteps.findIndex(s => s >= z - 0.001)
+        if (i < 0) i = zoomSteps.length - 1
+        if (dir > 0 && zoomSteps[i] <= z + 0.001) i = Math.min(zoomSteps.length - 1, i + 1)
+        if (dir < 0) i = Math.max(0, i - 1)
+        zoomFactor = zoomSteps[i]
+    }
+    function resetZoom() { zoomFactor = 1 }
 
     // --- Element picker: the user points at an element, it goes to the chat ----------
     property bool picking: false

@@ -43,7 +43,11 @@ Item {
         browserFor(sessionKey, true)
         if (available) Sessions.browser.attached = true // the agent's browser tools work now
     }
-    Component.onDestruction: { Sessions.browser.attached = false; Panels.setBusy("browser", false) }
+    Component.onDestruction: {
+        Sessions.browser.attached = false
+        Panels.setBusy("browser", false)
+        if (devtools) devtools.destroy()
+    }
     // The top bar marks the browser while the shown session's agent uses it (PanelCluster).
     readonly property bool agentBusy: Sessions.browser.activeSessions.indexOf(sessionKey) >= 0
     onAgentBusyChanged: Panels.setBusy("browser", agentBusy)
@@ -60,6 +64,7 @@ Item {
             required property bool agent
             readonly property var pg: root.shown ? root.shown.pageAt(index) : null
             iconName: agent ? "bot" : "globe" // the agent works in its own tab
+            iconSource: !agent && pg && pg.view ? pg.view.icon : ""
             current: root.shown !== null && index === root.shown.current
             // A page without a <title> reports its address: show the host instead.
             text: {
@@ -260,6 +265,18 @@ Item {
                 onActiveFocusChanged: if (activeFocus) selectAll(); else root.syncAddress()
                 Keys.onEscapePressed: { focus = false; root.syncAddress() }
             }
+            // The page at a phone's, a tablet's or a laptop's size (or the panel's own).
+            SxIconButton {
+                id: sizeBtn
+                objectName: "browserSize"
+                iconName: "devices"
+                size: Theme.sizeControlSm + 2; iconSize: Theme.sizeIconSm
+                tooltip: sizeMenu.visible ? "" : qsTr("Page size")
+                active: root.page !== null && root.page.emulating
+                enabled: root.view !== null
+                opacity: enabled ? 1 : 0.4
+                onClicked: sizeMenu.popup(sizeBtn, 0, sizeBtn.height + Theme.spaceXxs)
+            }
             SxIconButton {
                 objectName: "browserPick"
                 iconName: "pointer"
@@ -315,8 +332,84 @@ Item {
         }
     }
 
+    // Common viewport sizes in CSS px; the page is scaled down when the panel is smaller.
+    readonly property var sizes: [
+        { label: qsTr("Mobile"), w: 390, h: 844 },
+        { label: qsTr("Tablet"), w: 768, h: 1024 },
+        { label: qsTr("Laptop"), w: 1280, h: 800 },
+        { label: qsTr("Desktop"), w: 1920, h: 1080 }
+    ]
+    function setSize(w, h) { if (root.page) root.page.emulate(w, h, () => {}) }
+    component SizeItem: SxMenuItem {
+        property var size
+        text: size.label + "  ·  " + size.w + " × " + size.h
+        choice: true
+        selected: root.page !== null && root.page.emuW === size.w && root.page.emuH === size.h
+        onTriggered: root.setSize(size.w, size.h)
+    }
+    SxMenu {
+        id: sizeMenu
+        SxMenuItem {
+            text: qsTr("Fit to panel")
+            iconName: "fit"
+            choice: true
+            selected: root.page !== null && !root.page.emulating
+            onTriggered: root.setSize(0, 0)
+        }
+        SxMenuSeparator {}
+        SizeItem { size: root.sizes[0] }
+        SizeItem { size: root.sizes[1] }
+        SizeItem { size: root.sizes[2] }
+        SizeItem { size: root.sizes[3] }
+    }
+
+    // --- Developer tools: Chromium's, in their own window, for the shown page.
+    property var devtools: null
+    function toggleDevTools() {
+        if (!root.view) return
+        if (devtools && devtools.visible && devtools.inspected === root.view) { devtools.close(); return }
+        if (!devtools) devtools = Qt.createComponent("DevToolsWindow.qml").createObject(null)
+        if (!devtools) return
+        devtools.inspected = root.view
+        devtools.show()
+        devtools.raise()
+        devtools.requestActivate()
+    }
+
+    // --- Keys while the browser has focus (its page or its address field).
+    readonly property bool hasFocus: {
+        let it = Window.activeFocusItem
+        while (it) { if (it === root) return true; it = it.parent }
+        return false
+    }
+    readonly property bool keysOn: root.active && root.available && root.hasFocus
+    Shortcut { sequence: "Ctrl+L"; enabled: root.keysOn; onActivated: { address.forceActiveFocus(); address.selectAll() } }
+    Shortcut { sequences: ["F5", "Ctrl+R"]; enabled: root.keysOn && root.view !== null; onActivated: root.view.reload() }
+    Shortcut { sequences: ["Ctrl+Shift+R", "Shift+F5"]; enabled: root.keysOn && root.view !== null; onActivated: root.view.hardReload() }
+    Shortcut { sequence: "Alt+Left"; enabled: root.keysOn && root.view !== null && root.view.canGoBack; onActivated: root.view.goBack() }
+    Shortcut { sequence: "Alt+Right"; enabled: root.keysOn && root.view !== null && root.view.canGoForward; onActivated: root.view.goForward() }
+    Shortcut { sequences: ["Ctrl+=", "Ctrl++"]; enabled: root.keysOn && root.view !== null; onActivated: root.view.zoomBy(1) }
+    Shortcut { sequence: "Ctrl+-"; enabled: root.keysOn && root.view !== null; onActivated: root.view.zoomBy(-1) }
+    Shortcut { sequence: "Ctrl+0"; enabled: root.keysOn && root.view !== null; onActivated: root.view.resetZoom() }
+    Shortcut { sequences: ["F12", "Ctrl+Shift+I"]; enabled: root.keysOn && root.view !== null; onActivated: root.toggleDevTools() }
+    Shortcut { sequence: "Ctrl+T"; enabled: root.keysOn && root.shown !== null; onActivated: { root.shown.newTab(""); address.forceActiveFocus() } }
+    Shortcut { sequence: "Ctrl+W"; enabled: root.keysOn && root.shown !== null && root.shown.tabs.count > 0; onActivated: root.shown.closeTab(root.shown.current) }
+
     SxMenu {
         id: moreMenu
+        SxMenuItem { text: qsTr("Hard reload"); iconName: "refresh"; shortcutText: "Ctrl+Shift+R"; enabled: root.view !== null; onTriggered: root.view.hardReload() }
+        SxMenuItem { text: qsTr("Developer tools"); iconName: "file-code"; shortcutText: "F12"; enabled: root.view !== null; onTriggered: root.toggleDevTools() }
+        SxMenuSeparator {}
+        SxMenuItem { text: qsTr("Zoom in"); iconName: "zoom-in"; shortcutText: "Ctrl+="; enabled: root.view !== null; onTriggered: root.view.zoomBy(1) }
+        SxMenuItem { text: qsTr("Zoom out"); iconName: "zoom-out"; shortcutText: "Ctrl+-"; enabled: root.view !== null; onTriggered: root.view.zoomBy(-1) }
+        SxMenuItem {
+            text: root.view && Math.abs(root.view.zoomFactor - 1) > 0.001
+                  ? qsTr("Actual size (%1 %)").arg(Math.round(root.view.zoomFactor * 100)) : qsTr("Actual size")
+            iconName: "fit"; shortcutText: "Ctrl+0"
+            enabled: root.view !== null && Math.abs(root.view.zoomFactor - 1) > 0.001
+            onTriggered: root.view.resetZoom()
+        }
+        SxMenuSeparator {}
         SxMenuItem { text: qsTr("Detect dev server"); iconName: "search"; enabled: root.available && !probe.busy; onTriggered: root.detectDevServer() }
         SxMenuItem { text: qsTr("Copy address"); iconName: "copy"; enabled: root.view !== null; onTriggered: Markdown.copy(root.view.url.toString()) }
         SxMenuItem { text: qsTr("Open in your browser"); iconName: "external"; enabled: root.view !== null; onTriggered: Qt.openUrlExternally(root.view.url) }

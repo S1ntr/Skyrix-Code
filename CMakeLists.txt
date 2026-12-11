@@ -367,6 +367,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/panels/BrowserProfile.qml
     src/ui/qml/panels/TerminalPanel.qml
     src/ui/qml/panels/WebView.qml
+    src/ui/qml/panels/DevToolsWindow.qml
     src/ui/qml/panels/BrowserAgent.js
     src/ui/qml/shell/SessionRow.qml
     src/ui/qml/shell/ProjectRow.qml

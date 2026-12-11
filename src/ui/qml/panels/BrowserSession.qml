@@ -180,10 +180,13 @@ Item {
             Loader {
                 id: loader
                 x: stage.x + (stage.width - width) / 2
-                y: stage.y + (stage.height - height) / 2
+                // Emulated sizes hang from the top, like a browser's device mode.
+                y: tab.emulating ? stage.y + Theme.spaceXs : stage.y
+                transformOrigin: Item.Top
                 width: tab.emulating ? tab.emuW : stage.width
                 height: tab.emulating ? tab.emuH : stage.height
-                scale: tab.emulating ? Math.min(1, stage.width / tab.emuW, stage.height / tab.emuH) : 1
+                scale: tab.emulating ? Math.min(1, (stage.width - 2 * Theme.spaceXs) / tab.emuW,
+                                                (stage.height - 2 * Theme.spaceXs) / tab.emuH) : 1
                 active: tab.url.length > 0 && session.panel.available
                 // The page gets the session's own profile before it loads anything.
                 function load() {
@@ -200,7 +203,7 @@ Item {
                 width: loader.width * loader.scale + 2
                 height: loader.height * loader.scale + 2
                 x: loader.x + (loader.width - width) / 2
-                y: loader.y + (loader.height - height) / 2
+                y: loader.y - 1
                 color: "transparent"
                 border.width: 1
                 border.color: Theme.border
@@ -209,6 +212,13 @@ Item {
                 anchors.fill: parent
                 visible: !loader.active
                 lookedFor: tab.lookedFor
+            }
+            // A page that could not load: our own page (Chromium's is a bare white sheet in
+            // a dark app), with the reason and a retry; a local server offers the search.
+            LoadError {
+                anchors.fill: parent
+                visible: loader.active && tab.view !== null && tab.view.loadError.length > 0
+                view: tab.view
             }
             // The emulated size, and the way back to the panel's own.
             Rectangle {
@@ -241,6 +251,77 @@ Item {
                         tooltip: qsTr("Back to the panel's size")
                         onClicked: { tab.emuW = 0; tab.emuH = 0 }
                     }
+                }
+            }
+        }
+    }
+
+    component LoadError: Rectangle {
+        id: failed
+        property var view: null
+        readonly property string address: view ? view.failedUrl : ""
+        readonly property bool local: /^https?:\/\/(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(address)
+        color: Theme.bgApp
+        // Takes the clicks: the failed page beneath gets none.
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+        Column {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 2 * Theme.spaceXl, 320)
+            spacing: Theme.spaceSm
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 44; height: 44; radius: 22
+                color: Theme.bgSurface
+                border.width: 1
+                border.color: Theme.border
+                SxIcon { anchors.centerIn: parent; name: "alert"; size: Theme.sizeIconLg; color: Theme.textSecondary }
+            }
+            SxLabel {
+                width: parent.width
+                topPadding: Theme.spaceSm
+                horizontalAlignment: Text.AlignHCenter
+                text: failed.local ? qsTr("Nothing is running at this address") : qsTr("This page can't be reached")
+                font.pixelSize: Theme.fontSizeLg
+                font.weight: Theme.fontWeightMedium
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+            }
+            SxLabel {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: failed.address.replace(/^[a-z]+:\/\//i, "").replace(/\/$/, "")
+                textFormat: Text.PlainText
+                font.family: Theme.fontMonoResolved
+                font.pixelSize: Theme.fontSizeSm
+                secondary: true
+                elide: Text.ElideMiddle
+            }
+            SxLabel {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: failed.local ? qsTr("Start the dev server, then try again.") : (failed.view ? failed.view.loadError : "")
+                textFormat: Text.PlainText
+                muted: true
+                font.pixelSize: Theme.fontSizeSm
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+            }
+            Item { width: 1; height: Theme.spaceXs }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Theme.spaceSm
+                SxButton {
+                    text: qsTr("Try again")
+                    iconName: "refresh"
+                    variant: "primary"
+                    onClicked: failed.view.retry()
+                }
+                SxButton {
+                    visible: failed.local
+                    text: session.panel.probing ? qsTr("Looking…") : qsTr("Detect dev server")
+                    iconName: "search"
+                    enabled: !session.panel.probing
+                    onClicked: session.panel.detectDevServer()
                 }
             }
         }

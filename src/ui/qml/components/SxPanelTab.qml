@@ -8,6 +8,8 @@ import Skyrix
 T.AbstractButton {
     id: root
     property string iconName: ""
+    // An image instead of the icon once it has loaded (a page's favicon).
+    property url iconSource: ""
     property bool current: false
     property bool dirty: false      // a dot where the close button sits
     property bool closable: true
@@ -26,8 +28,19 @@ T.AbstractButton {
             x: Theme.spaceSm
             height: parent.height
             spacing: Theme.spaceXs + 2
+            Image {
+                id: favicon
+                visible: status === Image.Ready
+                anchors.verticalCenter: parent.verticalCenter
+                width: 14; height: 14
+                sourceSize: Qt.size(28, 28)
+                source: root.iconSource
+                asynchronous: true
+                smooth: true
+                mipmap: true
+            }
             SxIcon {
-                visible: root.iconName.length > 0
+                visible: root.iconName.length > 0 && !favicon.visible
                 anchors.verticalCenter: parent.verticalCenter
                 name: root.iconName
                 size: 13
