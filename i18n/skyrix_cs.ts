@@ -1769,10 +1769,6 @@
         <translation>Otevřít soubor</translation>
     </message>
     <message>
-        <source>No servers</source>
-        <translation>Žádné servery</translation>
-    </message>
-    <message>
         <source>Back to servers</source>
         <translation>Zpět na servery</translation>
     </message>
@@ -1805,14 +1801,6 @@
         <translation>Místní příkaz</translation>
     </message>
     <message>
-        <source>HTTP</source>
-        <translation>HTTP</translation>
-    </message>
-    <message>
-        <source>SSE (older)</source>
-        <translation>SSE (starší)</translation>
-    </message>
-    <message>
         <source>Command</source>
         <translation>Příkaz</translation>
     </message>
@@ -1825,28 +1813,12 @@
         <translation>Jeden na řádek</translation>
     </message>
     <message>
-        <source>Environment</source>
-        <translation>Prostředí</translation>
-    </message>
-    <message>
-        <source>KEY=value per line · ${VAR} reads your environment</source>
-        <translation>KLÍČ=hodnota na řádek · ${VAR} čte vaše prostředí</translation>
-    </message>
-    <message>
         <source>URL</source>
         <translation>URL</translation>
     </message>
     <message>
         <source>Headers</source>
         <translation>Hlavičky</translation>
-    </message>
-    <message>
-        <source>Name: value per line</source>
-        <translation>Název: hodnota na řádek</translation>
-    </message>
-    <message>
-        <source>Start it</source>
-        <translation>Spustit</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -1923,6 +1895,110 @@
     <message>
         <source>Finish signing in in your browser.</source>
         <translation>Dokončete přihlášení v prohlížeči.</translation>
+    </message>
+    <message>
+        <source>Issues, pull requests and code search</source>
+        <translation>Issues, pull requesty a hledání v kódu</translation>
+    </message>
+    <message>
+        <source>Drives a real browser</source>
+        <translation>Ovládá skutečný prohlížeč</translation>
+    </message>
+    <message>
+        <source>Up-to-date library documentation</source>
+        <translation>Aktuální dokumentace knihoven</translation>
+    </message>
+    <message>
+        <source>Reads web pages as Markdown</source>
+        <translation>Čte webové stránky jako Markdown</translation>
+    </message>
+    <message>
+        <source>Give the agent more tools – GitHub, databases, browsers, documentation – through the Model Context Protocol.</source>
+        <translation>Dejte agentovi další nástroje – GitHub, databáze, prohlížeče, dokumentaci – přes Model Context Protocol.</translation>
+    </message>
+    <message>
+        <source>No servers yet</source>
+        <translation>Zatím žádné servery</translation>
+    </message>
+    <message>
+        <source>Start from a popular one, or add your own.</source>
+        <translation>Začněte některým oblíbeným, nebo přidejte vlastní.</translation>
+    </message>
+    <message>
+        <source>No servers in this project yet.</source>
+        <translation>Tento projekt zatím nemá žádné servery.</translation>
+    </message>
+    <message>
+        <source>No servers yet.</source>
+        <translation>Zatím žádné servery.</translation>
+    </message>
+    <message>
+        <source>Edit %1</source>
+        <translation>Upravit %1</translation>
+    </message>
+    <message>
+        <source>A server gives the agent new tools. Most start with a command such as npx or uvx; hosted ones need only a URL.</source>
+        <translation>Server dává agentovi nové nástroje. Většina se spouští příkazem jako npx nebo uvx, hostovaným stačí URL.</translation>
+    </message>
+    <message>
+        <source>Start from a template</source>
+        <translation>Začít ze šablony</translation>
+    </message>
+    <message>
+        <source>Short and lowercase; the agent sees it in the tools&apos; names</source>
+        <translation>Krátký, malými písmeny; agent ho vidí v názvech nástrojů</translation>
+    </message>
+    <message>
+        <source>In .mcp.json, shared with the repository</source>
+        <translation>V .mcp.json, sdílený s repozitářem</translation>
+    </message>
+    <message>
+        <source>Only on this computer</source>
+        <translation>Jen na tomto počítači</translation>
+    </message>
+    <message>
+        <source>Runs a program on this computer</source>
+        <translation>Spustí program na tomto počítači</translation>
+    </message>
+    <message>
+        <source>Remote (HTTP)</source>
+        <translation>Vzdálený (HTTP)</translation>
+    </message>
+    <message>
+        <source>A hosted server&apos;s URL</source>
+        <translation>URL hostovaného serveru</translation>
+    </message>
+    <message>
+        <source>SSE</source>
+        <translation>SSE</translation>
+    </message>
+    <message>
+        <source>Older remote servers</source>
+        <translation>Starší vzdálené servery</translation>
+    </message>
+    <message>
+        <source>Environment variables</source>
+        <translation>Proměnné prostředí</translation>
+    </message>
+    <message>
+        <source>Passed to the command. ${VAR} reads a variable of your own environment, so secrets stay out of the file.</source>
+        <translation>Předají se příkazu. ${VAR} načte proměnnou z vašeho prostředí, takže tajné údaje nezůstanou v souboru.</translation>
+    </message>
+    <message>
+        <source>Sent with every request, e.g. Authorization. ${VAR} reads a variable of your own environment.</source>
+        <translation>Posílají se s každým požadavkem, např. Authorization. ${VAR} načte proměnnou z vašeho prostředí.</translation>
+    </message>
+    <message>
+        <source>Add variable</source>
+        <translation>Přidat proměnnou</translation>
+    </message>
+    <message>
+        <source>Add header</source>
+        <translation>Přidat hlavičku</translation>
+    </message>
+    <message>
+        <source>Start it right away</source>
+        <translation>Hned spustit</translation>
     </message>
 </context>
 <context>
