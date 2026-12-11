@@ -146,7 +146,7 @@ Skyrix Code is neither:
 
 ## Status
 
-Version **0.1.9** is the latest stable release. It is used every day, but it is still young
+Version **0.2.0** is the latest stable release. It is used every day, but it is still young
 software: you may run into bugs. If you do, please
 [report them](https://github.com/S1ntr/Skyrix-Code/issues/new/choose).
 
