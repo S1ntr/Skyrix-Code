@@ -37,6 +37,14 @@ QString oneLineTitle(const QString &title, int max = 240);
 // "" for other tools.
 QString cliEditMeta(const QString &name, const QJsonObject &input);
 
+// A write that replaced a file that was there already (it reads as an edit, "Edited"), from
+// the call's result: Skyrix's own "Updated …", Claude Code's "… has been updated …". A write
+// that created the file stays "Wrote".
+bool writeReplacedFile(const QString &tool, const QString &result);
+
+// The label of a finished call, given its result: a write over an existing file is "Edited".
+QString doneLabel(const QString &tool, const QString &result);
+
 // "+12 −3" → 12, 3. False for any other status.
 bool parseDiffMeta(const QString &meta, int *added, int *removed);
 
@@ -47,6 +55,7 @@ struct WorkStep {
     QString title; // what the call acted on (counts distinct files)
     QString meta;
     bool failed = false;
+    bool replaced = false; // a write over an existing file: counts as an edit
 };
 struct WorkSummary {
     QString text;

@@ -305,6 +305,25 @@ QString cliEditMeta(const QString &name, const QJsonObject &input)
     return QStringLiteral("+%1 −%2").arg(added).arg(removed);
 }
 
+bool writeReplacedFile(const QString &tool, const QString &result)
+{
+    const QString n = tool.toLower();
+    if (n != QLatin1String("write") && n != QLatin1String("write_file"))
+        return false;
+    // Skyrix's write_file ("Updated src/a.cpp." / "Created …"), in the language it ran in.
+    const QString updated = QObject::tr("Updated %1.").section(QStringLiteral("%1"), 0, 0);
+    if (result.startsWith(QLatin1String("Updated ")) ||
+        (!updated.isEmpty() && result.startsWith(updated)))
+        return true;
+    // Claude Code: "The file … has been updated successfully." (new: "File created …").
+    return result.contains(QLatin1String("has been updated"));
+}
+
+QString doneLabel(const QString &tool, const QString &result)
+{
+    return toolLabel(writeReplacedFile(tool, result) ? QStringLiteral("edit") : tool).done;
+}
+
 bool parseDiffMeta(const QString &meta, int *added, int *removed)
 {
     static const QRegularExpression re(QStringLiteral("^\\+(\\d+) [\\x{2212}-](\\d+)$"));
@@ -355,10 +374,12 @@ WorkSummary summarizeWork(const QList<WorkStep> &steps)
             k = ReadK;
         else if (n == "grep" || n == "glob" || n == "list_dir" || n == "ls")
             k = SearchK;
-        else if (n == "edit_file" || n == "edit" || n == "multiedit" || n == "notebookedit")
+        else if (n == "edit_file" || n == "edit" || n == "multiedit" || n == "notebookedit" ||
+                 n == "multi_edit" || n == "notebook_edit" || n == "apply_patch" ||
+                 n == "lsp_rename")
             k = EditK;
         else if (n == "write_file" || n == "write")
-            k = WriteK;
+            k = s.replaced ? EditK : WriteK;
         else if (n == "shell" || n == "bash" || n == "powershell")
             k = RunK;
         else if (n == "web_search" || n == "websearch")
@@ -377,6 +398,13 @@ WorkSummary summarizeWork(const QList<WorkStep> &steps)
         ++calls[k];
         if (!s.title.isEmpty())
             files[k].insert(s.title);
+    }
+    // A file the run created and then changed reads once, as written.
+    if (!files[WriteK].isEmpty()) {
+        const qsizetype before = files[EditK].size();
+        files[EditK].subtract(files[WriteK]);
+        if (files[EditK].isEmpty() && before > 0)
+            calls[EditK] = 0;
     }
     auto distinct = [&](Kind k) { return files[k].isEmpty() ? calls[k] : int(files[k].size()); };
     // Most telling first; the rest folds into "and more" (the run opens below). Plural

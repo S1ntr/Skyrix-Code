@@ -137,6 +137,34 @@ private slots:
                  QStringLiteral("Searched the web"));
     }
 
+    void writeOverAFileIsAnEdit()
+    {
+        // Claude Code's and Skyrix's results for a new file and for one that was there.
+        QVERIFY(!writeReplacedFile("Write", "File created successfully at: C:/p/a.cpp"));
+        QVERIFY(writeReplacedFile("Write", "The file C:/p/a.cpp has been updated successfully."));
+        QVERIFY(writeReplacedFile("write_file", "Updated src/a.cpp."));
+        QVERIFY(!writeReplacedFile("write_file", "Created src/a.cpp."));
+        QVERIFY(!writeReplacedFile("Edit", "The file a.cpp has been updated successfully."));
+        QCOMPARE(doneLabel("Write", "The file a.cpp has been updated successfully."),
+                 toolLabel("Edit").done);
+        QCOMPARE(doneLabel("Write", "File created successfully at: a.cpp"),
+                 toolLabel("Write").done);
+
+        // The run's summary: a rewrite counts as an edit; a file made and then edited, as written.
+        WorkStep rewrite{"Write", "a.cpp", "+3 −0", false};
+        rewrite.replaced = true;
+        QCOMPARE(summarizeWork({rewrite, {"Bash", "make", "", false}, {"Bash", "ctest", "", false}})
+                     .text,
+                 QStringLiteral("Edited 1 file, ran 2 commands"));
+        QCOMPARE(summarizeWork({{"Write", "new.cpp", "+9 −0", false},
+                                {"Edit", "new.cpp", "+1 −1", false},
+                                {"Edit", "old.cpp", "+1 −1", false}})
+                     .text,
+                 QStringLiteral("Edited 1 file, wrote 1 file"));
+        QCOMPARE(summarizeWork({{"apply_patch", "a.cpp", "+1 −1", false}}).text,
+                 QStringLiteral("Edited 1 file"));
+    }
+
     void runFoldsOnceAMessageFollows()
     {
         TranscriptModel m;

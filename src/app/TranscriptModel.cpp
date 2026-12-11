@@ -159,7 +159,8 @@ void TranscriptModel::setText(int row, const QString &text)
     m_items[row].text = text;
     m_dirty.remove(row);
     const QModelIndex i = index(row);
-    emit dataChanged(i, i, {TextRole});
+    // A tool's result can change its label: a write over an existing file reads "Edited".
+    emit dataChanged(i, i, {TextRole, LabelRole});
 }
 
 void TranscriptModel::setLiveText(int row, const QString &text)
@@ -225,8 +226,7 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
     case LabelRole: {
         if (it.tool.isEmpty())
             return QString();
-        const ToolLabel l = toolLabel(it.tool);
-        return it.streaming ? l.live : l.done;
+        return it.streaming ? toolLabel(it.tool).live : doneLabel(it.tool, it.text);
     }
     case CodeRole:
         return !it.tool.isEmpty() && toolLabel(it.tool).code;
@@ -266,8 +266,9 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
                 failedTasks += w.failed;
                 continue;
             }
-            steps.append({w.kind == QLatin1String("tool") ? w.tool : QString(),
-                          oneLineTitle(w.title), w.meta, w.failed});
+            const bool tool = w.kind == QLatin1String("tool");
+            steps.append({tool ? w.tool : QString(), oneLineTitle(w.title), w.meta, w.failed,
+                          tool && writeReplacedFile(w.tool, w.text)});
         }
         const WorkSummary sum = summarizeWork(steps);
         switch (role) {
