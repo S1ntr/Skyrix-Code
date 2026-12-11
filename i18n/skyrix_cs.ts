@@ -4011,6 +4011,34 @@
 <context>
     <name>Settings</name>
     <message>
+        <source>Permissions</source>
+        <translation>Oprávnění</translation>
+    </message>
+    <message>
+        <source>rules</source>
+        <translation>pravidla</translation>
+    </message>
+    <message>
+        <source>allow</source>
+        <translation>povolit</translation>
+    </message>
+    <message>
+        <source>ask</source>
+        <translation>ptát se</translation>
+    </message>
+    <message>
+        <source>always block</source>
+        <translation>vždy blokovat</translation>
+    </message>
+    <message>
+        <source>full auto</source>
+        <translation>plně automaticky</translation>
+    </message>
+    <message>
+        <source>auto mode</source>
+        <translation>automatický režim</translation>
+    </message>
+    <message>
         <source>Keyboard shortcuts</source>
         <translation>Klávesové zkratky</translation>
     </message>
@@ -4065,6 +4093,22 @@
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <source>General</source>
+        <translation>Obecné</translation>
+    </message>
+    <message>
+        <source>AI models</source>
+        <translation>Modely AI</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agenti</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Systém</translation>
+    </message>
     <message>
         <source>Keyboard shortcuts</source>
         <translation>Klávesové zkratky</translation>

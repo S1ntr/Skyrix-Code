@@ -22,17 +22,18 @@ struct Page {
 // Same order and labels as the navigation of SettingsDialog.qml.
 constexpr Page kPages[] = {
     {"appearance", QT_TRANSLATE_NOOP("Settings", "Appearance")},
+    {"statusbar", QT_TRANSLATE_NOOP("Settings", "Status bar")},
+    {"shortcuts", QT_TRANSLATE_NOOP("Settings", "Keyboard shortcuts")},
+    {"voice", QT_TRANSLATE_NOOP("Settings", "Voice input")},
     {"providers", QT_TRANSLATE_NOOP("Settings", "Models")},
     {"subscriptions", QT_TRANSLATE_NOOP("Settings", "Subscriptions")},
-    {"search", QT_TRANSLATE_NOOP("Settings", "Web search")},
+    {"statistics", QT_TRANSLATE_NOOP("Settings", "Usage")},
+    {"permissions", QT_TRANSLATE_NOOP("Settings", "Permissions")},
     {"skills", QT_TRANSLATE_NOOP("Settings", "Skills")},
     {"plugins", QT_TRANSLATE_NOOP("Settings", "Plugins")},
     {"mcp", QT_TRANSLATE_NOOP("Settings", "MCP servers")},
-    {"voice", QT_TRANSLATE_NOOP("Settings", "Voice input")},
-    {"shortcuts", QT_TRANSLATE_NOOP("Settings", "Keyboard shortcuts")},
+    {"search", QT_TRANSLATE_NOOP("Settings", "Web search")},
     {"updates", QT_TRANSLATE_NOOP("Settings", "Updates")},
-    {"statusbar", QT_TRANSLATE_NOOP("Settings", "Status bar")},
-    {"statistics", QT_TRANSLATE_NOOP("Settings", "Usage")},
     {"advanced", QT_TRANSLATE_NOOP("Settings", "Advanced")},
 };
 
@@ -142,6 +143,9 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
       << entry("subscriptions", "", tr("Subscriptions"),
                {tr("accounts"), tr("plan"), tr("sign in"), tr("login"), tr("limits")})
       << entry("search", "", tr("Web search"), {tr("search providers"), tr("API key"), tr("web")})
+      << entry("permissions", "", tr("Permissions"),
+               {tr("rules"), tr("allow"), tr("ask"), tr("always block"), tr("full auto")})
+      << entry("advanced", "", tr("Advanced"), {tr("full auto"), tr("auto mode")})
       << entry("skills", "", tr("Skills"), {tr("install"), tr("skills.sh"), tr("GitHub")})
       << entry("appearance", "nickname", tr("Your name"),
                {tr("nickname"), tr("name"), tr("what agents call me")})
@@ -151,15 +155,14 @@ QList<SettingsEntry> SettingsIndex::staticEntries()
                {tr("keys"), tr("hotkeys"), tr("keybindings"), tr("Ctrl")})
       << entry("updates", "", tr("Updates"),
                {tr("update"), tr("version"), tr("release"), tr("beta"), tr("what's new")})
-      << entry("updates", "settings:updates-channel", tr("Update channel"),
-               {tr("beta"), tr("stable")})
+      << entry("updates", "updates-channel", tr("Update channel"), {tr("beta"), tr("stable")})
       << entry("voice", "", tr("Voice input"),
                {tr("microphone"), tr("dictation"), tr("speech"), tr("Whisper"), tr("speak")})
-      << entry("voice", "settings:voice-device", tr("Microphone"),
+      << entry("voice", "voice-device", tr("Microphone"),
                {tr("input device"), tr("audio"), tr("test")})
-      << entry("voice", "settings:voice-language", tr("Voice language"),
+      << entry("voice", "voice-language", tr("Voice language"),
                {tr("detect language"), tr("Czech"), tr("English")})
-      << entry("voice", "settings:voice-model", tr("Speech model"), {tr("Whisper"), tr("download")})
+      << entry("voice", "voice-model", tr("Speech model"), {tr("Whisper"), tr("download")})
       << entry("plugins", "", tr("Plugins"),
                {tr("plugin"), tr("marketplace"), tr("git"), tr("commands"), tr("agents"),
                 tr("hooks")})

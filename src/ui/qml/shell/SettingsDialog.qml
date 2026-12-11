@@ -131,22 +131,32 @@ T.Dialog {
     }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.motionFast } }
 
-    readonly property var pages: [
-        { id: "appearance",    label: qsTr("Appearance"),    icon: "palette" },
-        { id: "providers",     label: qsTr("Models"),        icon: "cpu" },
-        { id: "subscriptions", label: qsTr("Subscriptions"), icon: "key" },
-        { id: "search",        label: qsTr("Web search"),    icon: "globe" },
-        { id: "skills",        label: qsTr("Skills"),        icon: "sparkle" },
-        { id: "plugins",       label: qsTr("Plugins"),       icon: "layers" },
-        { id: "mcp",           label: qsTr("MCP servers"),   icon: "plug" },
-        { id: "permissions",   label: qsTr("Permissions"),   icon: "shield" },
-        { id: "voice",         label: qsTr("Voice input"),   icon: "mic" },
-        { id: "shortcuts",     label: qsTr("Keyboard shortcuts"), icon: "command" },
-        { id: "updates",       label: qsTr("Updates"),       icon: "download" },
-        { id: "statusbar",     label: qsTr("Status bar"),    icon: "panel-bottom" },
-        { id: "statistics",    label: qsTr("Usage"),         icon: "chart" },
-        { id: "advanced",      label: qsTr("Advanced"),      icon: "settings" }
+    // The pages in sections of what belongs together, in the order of the navigation.
+    readonly property var sections: [
+        { label: qsTr("General"), pages: [
+            { id: "appearance",    label: qsTr("Appearance"),    icon: "palette" },
+            { id: "statusbar",     label: qsTr("Status bar"),    icon: "panel-bottom" },
+            { id: "shortcuts",     label: qsTr("Keyboard shortcuts"), icon: "command" },
+            { id: "voice",         label: qsTr("Voice input"),   icon: "mic" }
+        ] },
+        { label: qsTr("AI models"), pages: [
+            { id: "providers",     label: qsTr("Models"),        icon: "cpu" },
+            { id: "subscriptions", label: qsTr("Subscriptions"), icon: "key" },
+            { id: "statistics",    label: qsTr("Usage"),         icon: "chart" }
+        ] },
+        { label: qsTr("Agents"), pages: [
+            { id: "permissions",   label: qsTr("Permissions"),   icon: "shield" },
+            { id: "skills",        label: qsTr("Skills"),        icon: "sparkle" },
+            { id: "plugins",       label: qsTr("Plugins"),       icon: "layers" },
+            { id: "mcp",           label: qsTr("MCP servers"),   icon: "plug" },
+            { id: "search",        label: qsTr("Web search"),    icon: "globe" }
+        ] },
+        { label: qsTr("System"), pages: [
+            { id: "updates",       label: qsTr("Updates"),       icon: "download" },
+            { id: "advanced",      label: qsTr("Advanced"),      icon: "settings" }
+        ] }
     ]
+    readonly property var pages: sections.reduce((all, s) => all.concat(s.pages), [])
 
     contentItem: RowLayout {
         spacing: 0
@@ -162,8 +172,9 @@ T.Dialog {
 
             Column {
                 id: nav
-                anchors.fill: parent
-                clip: true // many results in a short window
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.margins: Theme.spaceSm
                 anchors.topMargin: Theme.spaceLg
                 spacing: Theme.spaceXxs
@@ -191,38 +202,106 @@ T.Dialog {
                         else { event.accepted = false }
                     }
                 }
-                Item { width: 1; height: Theme.spaceSm }
+            }
 
-                // Sections, or what the search found.
-                Repeater {
-                    model: root.searching ? [] : root.pages
-                    delegate: SidebarRow {
-                        required property var modelData
-                        width: parent.width
-                        iconName: modelData.icon
-                        text: modelData.label
-                        active: root.page === modelData.id
-                        onClicked: root.page = modelData.id
-                    }
+            // Sections, or what the search found. Scrolls when the window is too short for it.
+            Flickable {
+                id: navList
+                anchors.top: nav.bottom
+                anchors.topMargin: Theme.spaceMd
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Theme.spaceSm
+                contentHeight: navColumn.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                T.ScrollBar.vertical: SxScrollBar {}
+
+                // Brings the open page's row (or the chosen search result) into view.
+                property Item current: null
+                function show(row) { current = row; Qt.callLater(reveal) }
+                onHeightChanged: Qt.callLater(reveal)
+                onContentHeightChanged: Qt.callLater(reveal)
+                function reveal() {
+                    const row = current
+                    if (!row) return
+                    const top = row.mapToItem(navColumn, 0, 0).y
+                    contentY = Math.max(0, Math.min(Math.max(contentY, top + row.height - height), top))
                 }
-                Repeater {
-                    model: root.searching ? root.results : []
-                    delegate: SearchResultRow {
-                        required property var modelData
-                        required property int index
-                        width: parent.width
-                        hit: modelData
-                        active: index === root.resultIndex
-                        onClicked: { root.resultIndex = index; root.openResult(modelData) }
+
+                Column {
+                    id: navColumn
+                    x: Theme.spaceSm
+                    width: navList.width - 2 * Theme.spaceSm
+                    spacing: Theme.spaceXxs
+
+                    Repeater {
+                        model: root.searching ? [] : root.sections
+                        delegate: Column {
+                            id: section
+                            required property var modelData
+                            required property int index
+                            width: parent.width
+                            spacing: Theme.spaceXxs
+                            Item {
+                                visible: section.index > 0
+                                width: parent.width
+                                height: 2 * Theme.spaceSm - 1
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: Theme.spaceSm + 2
+                                    width: parent.width - 2 * x
+                                    height: 1
+                                    color: Theme.border
+                                }
+                            }
+                            SxLabel {
+                                width: parent.width
+                                leftPadding: Theme.spaceSm + 2
+                                bottomPadding: Theme.spaceXxs
+                                text: section.modelData.label
+                                muted: true
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Theme.fontWeightMedium
+                            }
+                            Repeater {
+                                model: section.modelData.pages
+                                delegate: SidebarRow {
+                                    id: navRow
+                                    required property var modelData
+                                    width: parent.width
+                                    iconName: modelData.icon
+                                    text: modelData.label
+                                    active: root.page === modelData.id
+                                    onActiveChanged: if (active) navList.show(navRow)
+                                    Component.onCompleted: if (active) navList.show(navRow)
+                                    onClicked: root.page = modelData.id
+                                }
+                            }
+                        }
                     }
-                }
-                SxLabel {
-                    visible: root.searching && root.results.length === 0
-                    width: parent.width
-                    leftPadding: Theme.spaceSm + 2
-                    topPadding: Theme.spaceXs
-                    text: qsTr("Nothing found")
-                    muted: true
+                    Repeater {
+                        model: root.searching ? root.results : []
+                        delegate: SearchResultRow {
+                            id: resultRow
+                            required property var modelData
+                            required property int index
+                            width: parent.width
+                            hit: modelData
+                            active: index === root.resultIndex
+                            onActiveChanged: if (active) navList.show(resultRow)
+                            onClicked: { root.resultIndex = index; root.openResult(modelData) }
+                        }
+                    }
+                    SxLabel {
+                        visible: root.searching && root.results.length === 0
+                        width: parent.width
+                        leftPadding: Theme.spaceSm + 2
+                        topPadding: Theme.spaceXs
+                        text: qsTr("Nothing found")
+                        muted: true
+                    }
                 }
             }
         }

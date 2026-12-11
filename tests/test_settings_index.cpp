@@ -17,6 +17,13 @@ private:
     }
 
 private slots:
+    void everyPageIsFound()
+    {
+        SettingsIndex index;
+        QVERIFY(has(index.search("permissions"), "permissions", ""));
+        QVERIFY(has(index.search("perm"), "permissions", ""));
+        QVERIFY(has(index.search("advanced"), "advanced", ""));
+    }
     void emptyQueryFindsNothing()
     {
         SettingsIndex index;
