@@ -121,8 +121,12 @@ T.Popup {
                     mipmap: true
                     fillMode: Image.PreserveAspectFit
                 }
+                // Both taps take the click for themselves (WithinBounds): a passive one lets it
+                // fall through the popup to the message below, whose own menu or picture would
+                // open too. The view still pans: a drag goes to the Flickable.
                 TapHandler {
                     enabled: root.ready
+                    gesturePolicy: TapHandler.WithinBounds
                     onTapped: (point) => {
                         // Fitted → real size (more when it is small), around the clicked spot.
                         const p = frame.mapToItem(view, point.position.x, point.position.y)
@@ -136,6 +140,7 @@ T.Popup {
                 }
                 TapHandler {
                     acceptedButtons: Qt.RightButton
+                    gesturePolicy: TapHandler.WithinBounds
                     onTapped: pictureMenu.popup()
                 }
             }
