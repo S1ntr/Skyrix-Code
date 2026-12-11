@@ -23,6 +23,8 @@ WheelHandler {
     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
     acceptedModifiers: Qt.NoModifier
     enabled: canScrollY || canScrollX
+    // The user moved the block (not the view around it).
+    signal scrolled()
 
     // The view this block sits in (the nearest one that latches the wheel), or null.
     function outerView() {
@@ -49,6 +51,7 @@ WheelHandler {
             flickable.contentX = Math.max(flickable.originX, Math.min(maxX, flickable.contentX + dx))
             took = true
         }
+        if (took) scrolled()
         return took
     }
 

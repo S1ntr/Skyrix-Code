@@ -1657,6 +1657,129 @@ private slots:
         QCOMPARE(third->yielded, 0);
     }
 
+    void backgroundWorkIsListedWithItsOutput()
+    {
+        // What Claude Code leaves running shows in the Info panel's list with the command
+        // that started it; its output file is read live while the user watches it; it can
+        // be stopped; Stop ends the rest.
+        struct TaskStream : ProviderStream {
+            using ProviderStream::ProviderStream;
+            QStringList stops;
+            void cancel() override { emit finished(false, {}, {}); }
+            bool stopTask(const QString &id) override
+            {
+                stops << id;
+                return true;
+            }
+        };
+        struct TaskProvider : IProvider {
+            QPointer<TaskStream> s;
+            QString id() const override { return "cli-task"; }
+            QString displayName() const override { return "CLI"; }
+            QList<ModelInfo> models() const override
+            {
+                ModelInfo m;
+                m.id = "sub:task:a";
+                m.provider = "cli-task";
+                return {m};
+            }
+            bool isConfigured() const override { return true; }
+            void setApiKey(const QString &) override {}
+            void setModels(QList<ModelInfo>) override {}
+            void setBaseUrl(const QString &) override {}
+            bool runsOwnTools() const override { return true; }
+            void testConnection(std::function<void(bool, QString)> done) override
+            {
+                done(true, {});
+            }
+            ProviderStream *stream(const ChatRequest &, QObject *parent) override
+            {
+                s = new TaskStream(parent);
+                return s;
+            }
+        };
+        QTemporaryDir dir;
+        Database db(dir.filePath("t.db"), "sessions-tasks");
+        ProviderRegistry registry;
+        auto owned = std::make_unique<TaskProvider>();
+        TaskProvider *cli = owned.get();
+        registry.add(std::move(owned));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        sm.ensureModel();
+        sm.addProject(dir.filePath("proj"));
+        QVERIFY(sm.send("build it"));
+        QTRY_VERIFY(cli->s);
+        TaskStream *s = cli->s;
+
+        AgentEvent call;
+        call.type = AgentEvent::Type::BlockStop;
+        call.blockKind = "tool_use";
+        call.toolId = "t1";
+        call.toolName = "Bash";
+        call.input = QJsonObject{{"command", "make all"}, {"run_in_background", true}};
+        emit s->event(call);
+        AgentEvent spawned;
+        spawned.type = AgentEvent::Type::TaskSpawned;
+        spawned.taskId = "b1";
+        spawned.toolId = "t1";
+        spawned.text = "Build everything";
+        emit s->event(spawned);
+        QFile log(dir.filePath("b1.output"));
+        QVERIFY(log.open(QIODevice::WriteOnly));
+        log.write("\x1b[32mcompiling\x1b[0m a.cpp\n");
+        log.flush();
+        AgentEvent file;
+        file.type = AgentEvent::Type::TaskOutputFile;
+        file.taskId = "b1";
+        file.toolId = "t1";
+        file.path = log.fileName();
+        emit s->event(file);
+
+        QVariantList list = sm.backgroundCommands();
+        QCOMPARE(list.size(), 1);
+        QVariantMap row = list[0].toMap();
+        QCOMPARE(row["id"].toString(), QStringLiteral("cli:b1"));
+        QCOMPARE(row["command"].toString(), QStringLiteral("make all"));
+        QCOMPARE(row["detail"].toString(), QStringLiteral("Build everything"));
+        QVERIFY(row["running"].toBool());
+        QVERIFY(row["canStop"].toBool());
+        QVERIFY(row["hasOutput"].toBool());
+
+        sm.setWatchedBackground("cli:b1");
+        QCOMPARE(sm.backgroundOutput(), QStringLiteral("compiling a.cpp")); // colours dropped
+        log.write("linking\n");
+        log.flush();
+        QTRY_VERIFY(sm.backgroundOutput().contains("linking"));
+
+        sm.stopBackground("cli:b1");
+        QCOMPARE(s->stops, QStringList({"b1"}));
+        AgentEvent ended;
+        ended.type = AgentEvent::Type::TaskFinished;
+        ended.taskId = "b1";
+        ended.toolId = "t1";
+        ended.isError = true;
+        ended.text = "Background command \"Build everything\" was stopped";
+        emit s->event(ended);
+        row = sm.backgroundCommands()[0].toMap();
+        QVERIFY(!row["running"].toBool());
+        QVERIFY(row["stopped"].toBool());
+        QVERIFY(!row["failed"].toBool());
+        QCOMPARE(row["status"].toString(), QStringLiteral("stopped"));
+
+        // Another one; Stop ends the agent and it.
+        spawned.taskId = "b2";
+        emit s->event(spawned);
+        QVERIFY(sm.backgroundCommands()[0].toMap()["running"].toBool());
+        sm.stop();
+        for (const QVariant &v : sm.backgroundCommands())
+            QVERIFY(!v.toMap()["running"].toBool());
+        // Watching ends with the session.
+        sm.newSession(sm.currentProjectId());
+        QVERIFY(sm.watchedBackground().isEmpty());
+    }
+
     void usageLimitContinuesOnAnotherAccount()
     {
         // The plan's limit runs out mid-turn: another account takes over and the turn goes

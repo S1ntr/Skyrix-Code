@@ -6,7 +6,8 @@ import Skyrix
 // Side panel → Info: everything worth knowing about the open project and session in one
 // place, top to bottom by how often it matters: the project (folder, branch), its changes
 // in git (lines added and removed), the context window, the subagents (with controls),
-// the memory files the agent reads, background commands and MCP servers. Only real data.
+// what it left running in the background (live output), the memory files the agent reads
+// and MCP servers. Only real data.
 Item {
     id: root
     readonly property real tokens: Sessions.contextTokens
@@ -26,6 +27,22 @@ Item {
     }
     onRenamingAgentChanged: if (renamingAgent.length === 0) agents = Sessions.agents
     readonly property var background: Sessions.backgroundCommands
+    // The one whose output is open; Skyrix reads it live only while it shows here.
+    property string openBackground: ""
+    Binding {
+        target: Sessions
+        property: "watchedBackground"
+        value: root.visible ? root.openBackground : ""
+    }
+    // A clock for how long each has run, ticking only while one runs and it shows.
+    property real now: Date.now()
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.visible && root.background.some(b => b.running)
+        triggeredOnStart: true
+        onTriggered: root.now = Date.now()
+    }
     readonly property bool hasContext: Workspace.currentSessionId.length > 0
     readonly property var contextInfo: Sessions.contextInfo
     // The agent's own count when it gave one, as in the composer's meter and the details.
@@ -65,7 +82,7 @@ Item {
     Component.onCompleted: if (visible) Sessions.refreshProjectInfo()
     Connections {
         target: Sessions
-        function onCurrentChanged() { if (root.visible) Sessions.refreshProjectInfo() }
+        function onCurrentChanged() { root.openBackground = ""; if (root.visible) Sessions.refreshProjectInfo() }
         function onRunningChanged() { if (root.visible && !Sessions.running) Sessions.refreshProjectInfo() }
     }
     Timer { interval: 5000; repeat: true; running: root.visible; onTriggered: Sessions.refreshProjectInfo() }
@@ -294,6 +311,27 @@ Item {
                 }
             }
 
+            // --- Background: what the agent left running (builds, dev servers, agents) -------
+            SectionHead {
+                visible: root.background.length > 0
+                text: qsTr("Background")
+                trailing: {
+                    const live = root.background.filter(b => b.running).length
+                    return live > 0 ? qsTr("%1 running").arg(live) : ""
+                }
+            }
+            Repeater {
+                model: root.background
+                delegate: BackgroundRow {
+                    required property var modelData
+                    task: modelData
+                    now: root.now
+                    Layout.fillWidth: true
+                    open: root.openBackground === modelData.id
+                    onOpenToggled: root.openBackground = open ? "" : modelData.id
+                }
+            }
+
             // --- Memory: the instruction files sent with every request ----------------------
             SectionHead {
                 visible: root.memory.length > 0
@@ -417,58 +455,6 @@ Item {
                 implicitHeight: Theme.sizeControlSm
                 text: qsTr("Stop the project's hooks")
                 onClicked: Sessions.revokeHooks()
-            }
-
-            // Commands the agent runs in the background (dev servers, watchers, long builds).
-            SxLabel {
-                visible: root.background.length > 0
-                Layout.topMargin: Theme.spaceXl
-                text: qsTr("Background")
-                secondary: true
-            }
-            Repeater {
-                model: root.background
-                delegate: RowLayout {
-                    id: bgRow
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: Theme.spaceSm
-                    Item {
-                        implicitWidth: Theme.sizeIconSm
-                        implicitHeight: Theme.sizeIconSm
-                        SxSignalDot { anchors.centerIn: parent; visible: bgRow.modelData.running; size: Theme.spaceXs + Theme.spaceXxs }
-                        SxIcon {
-                            anchors.centerIn: parent
-                            visible: !bgRow.modelData.running
-                            name: bgRow.modelData.stopped ? "minus" : bgRow.modelData.exitCode === 0 ? "check" : "x"
-                            size: Theme.sizeIconSm
-                            color: bgRow.modelData.stopped || bgRow.modelData.exitCode === 0 ? Theme.textMuted : Theme.danger
-                        }
-                    }
-                    SxLabel {
-                        Layout.fillWidth: true
-                        text: bgRow.modelData.command
-                        mono: true
-                        elide: Text.ElideRight
-                        font.pixelSize: Theme.fontSizeSm
-                        color: bgRow.modelData.running ? Theme.textPrimary : Theme.textSecondary
-                    }
-                    SxLabel {
-                        visible: !bgRow.modelData.running
-                        text: bgRow.modelData.stopped ? qsTr("stopped") : qsTr("exit %1").arg(bgRow.modelData.exitCode)
-                        mono: true
-                        muted: true
-                        font.pixelSize: Theme.fontSizeXs
-                    }
-                    SxIconButton {
-                        visible: bgRow.modelData.running
-                        iconName: "x"
-                        size: Theme.sizeControlSm
-                        iconSize: Theme.sizeIconSm
-                        tooltip: qsTr("Stop %1").arg(bgRow.modelData.id)
-                        onClicked: Sessions.stopBackground(bgRow.modelData.id)
-                    }
-                }
             }
 
             // MCP servers of the project: the user's and the project's .mcp.json. A project's

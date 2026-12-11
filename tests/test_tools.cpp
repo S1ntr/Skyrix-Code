@@ -192,6 +192,14 @@ private slots:
         QVERIFY2(r.content.contains("exited with code 0"), qPrintable(r.content));
         r = wait(output.start({{"id", "bg1"}}, ctx(), this));
         QVERIFY2(!r.content.contains("ready"), qPrintable(r.content)); // already read
+        // Someone watching it (the Info panel) sees all of it, from where they left off.
+        qint64 at = 0;
+        QVERIFY(QString::fromUtf8(bg.tail("bg1", "s1", &at)).contains("ready"));
+        QVERIFY(at > 0);
+        QVERIFY(bg.tail("bg1", "s1", &at).isEmpty());
+        qint64 other = 0;
+        QVERIFY(bg.tail("bg1", "s2", &other).isEmpty()); // another session's
+        QVERIFY(bg.list("s1")[0].endedAt.isValid());
 
         // A dev server's "ready" arrives while it keeps running (native program output).
 #ifdef Q_OS_WIN

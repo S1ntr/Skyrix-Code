@@ -29,6 +29,7 @@ public:
         bool stopped = false; // ended by shell_kill, the user or its session
         int exitCode = 0;
         QDateTime startedAt;
+        QDateTime endedAt; // invalid while it runs
     };
     virtual ~IBackgroundProcesses() = default;
     // Empty id + `error` when it cannot start (too many running in the session).
@@ -38,6 +39,10 @@ public:
     // session's process.
     virtual std::optional<QString> read(const QString &id, const QString &sessionId) = 0;
     virtual bool kill(const QString &id, const QString &sessionId) = 0;
+    // What it printed from byte `*offset` on (counted from its start), for someone watching
+    // it; the agent's own reads (read) are not moved. `*offset` moves to the end; output
+    // dropped meanwhile is skipped. Empty for an unknown id or another session's process.
+    virtual QByteArray tail(const QString &id, const QString &sessionId, qint64 *offset) = 0;
     virtual void killSession(const QString &sessionId) = 0;
     // In the order they started.
     virtual QList<Info> list(const QString &sessionId = {}) const = 0;
@@ -56,6 +61,7 @@ public:
                   QString *error) override;
     std::optional<QString> read(const QString &id, const QString &sessionId) override;
     bool kill(const QString &id, const QString &sessionId) override;
+    QByteArray tail(const QString &id, const QString &sessionId, qint64 *offset) override;
     void killSession(const QString &sessionId) override;
     QList<Info> list(const QString &sessionId = {}) const override;
 
@@ -70,7 +76,9 @@ private:
         QByteArray output;
         qsizetype readFrom = 0; // offset of the first unread byte in `output`
         qint64 dropped = 0;     // bytes dropped from the front since the last read
+        qint64 total = 0;       // bytes it printed in all (output holds the last ones)
     };
+    void append(Proc &p, const QByteArray &bytes);
     void stop(Proc &p);
 
     std::map<QString, Proc> m_procs; // id → process (ended ones stay readable)

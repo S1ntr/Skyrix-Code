@@ -146,6 +146,7 @@ add_library(skyrix_core STATIC
   src/app/SessionPlan.cpp
   src/app/SessionTitle.cpp
   src/app/SessionTodos.cpp
+  src/app/SessionBackground.cpp
   src/app/SessionBrowser.cpp
   src/app/SessionMcp.cpp
   src/app/McpController.cpp src/app/McpController.h
@@ -351,6 +352,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/panels/ContextDetail.qml
     src/ui/qml/panels/ProjectDiffView.qml
     src/ui/qml/panels/AgentRow.qml
+    src/ui/qml/panels/BackgroundRow.qml
     src/ui/qml/panels/SideChatPanel.qml
     src/ui/qml/panels/EditorPanel.qml
     src/ui/qml/panels/BrowserPanel.qml

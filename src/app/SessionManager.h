@@ -55,9 +55,16 @@ class SessionManager : public QObject {
     // Messages written while the agent works: [{id, text}], oldest first. They are
     // sent one by one as turns finish; a stopped or failed turn pauses the queue.
     Q_PROPERTY(QVariantList queue READ queue NOTIFY queueChanged)
-    // Commands the agent runs in the background in the current session:
-    // [{id, command, running, exitCode, startedAt}] (newest first).
+    // Work the agent runs in the background in the current session (its own background
+    // commands, and the commands and agents Claude Code leaves running), newest first:
+    // [{id, command, detail, running, stopped, failed, exitCode, status, startedAt,
+    //   endedAt (ms, 0 while it runs), canStop, hasOutput}].
     Q_PROPERTY(QVariantList backgroundCommands READ backgroundCommands NOTIFY backgroundChanged)
+    // The one whose output the user is watching (Info panel), "" = none; its output as a
+    // terminal shows it, live while it runs.
+    Q_PROPERTY(QString watchedBackground READ watchedBackground WRITE setWatchedBackground NOTIFY
+                   watchedBackgroundChanged)
+    Q_PROPERTY(QString backgroundOutput READ backgroundOutput NOTIFY backgroundOutputChanged)
     // A tool call waiting for the user's decision in the current session, or empty:
     // {id, tool, title, preview, kind: read|edit|execute, outside: bool}.
     Q_PROPERTY(QVariantMap permissionRequest READ permissionRequest NOTIFY permissionChanged)
@@ -120,6 +127,9 @@ public:
     bool canRetry() const;
     QVariantList queue() const;
     QVariantList backgroundCommands() const;
+    QString watchedBackground() const { return m_watchedBg; }
+    void setWatchedBackground(const QString &id);
+    QString backgroundOutput() const { return m_bgText; }
     QVariantMap permissionRequest() const;
     QVariantMap question() const;
     QVariantMap planRequest() const;
@@ -324,6 +334,8 @@ signals:
     void runningChanged();
     void queueChanged();
     void backgroundChanged();
+    void watchedBackgroundChanged();
+    void backgroundOutputChanged();
     void runSettingsChanged();
     void permissionChanged();
     void questionChanged();
@@ -515,6 +527,32 @@ private:
     QHash<QString, Run> m_runs;
     QHash<QString, QList<Queued>> m_queues; // session id → queued messages (saved)
     BackgroundProcesses m_background;       // the agent's background commands (before m_tools)
+    // What Claude Code runs in the background (its own commands and agents), per session.
+    struct CliTask {
+        QString taskId;
+        QString toolId; // the call that started it
+        QString command;
+        QString description;
+        QString outputPath; // the file it writes its output to ("" = none known)
+        bool running = true;
+        bool failed = false;
+        bool stopped = false;
+        bool stopAsked = false;
+        QString summary;
+        QDateTime startedAt;
+        QDateTime endedAt;
+    };
+    QHash<QString, QList<CliTask>> m_cliTasks;
+    void noteCliTask(const QString &sessionId, const AgentEvent &e);
+    // The session's agent process ended with its background work (Stop).
+    void endCliTasks(const QString &sessionId);
+    // The watched background output (Info panel).
+    QString m_watchedBg;
+    QString m_bgText;
+    CommandOutput m_bgOutput{20000};
+    qint64 m_bgOffset = 0;
+    QTimer m_bgPoll;
+    void pollBackgroundOutput();
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault(&m_background);
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;

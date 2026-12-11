@@ -189,6 +189,15 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(this, &SessionManager::currentChanged, this, &SessionManager::planChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::backgroundChanged);
     connect(&m_background, &BackgroundProcesses::changed, this, &SessionManager::backgroundChanged);
+    // The watched background output (Info panel): read a few times a second while it runs;
+    // another session shows its own.
+    m_bgPoll.setInterval(250);
+    connect(&m_bgPoll, &QTimer::timeout, this, &SessionManager::pollBackgroundOutput);
+    connect(&m_background, &BackgroundProcesses::changed, this, [this] {
+        if (!m_watchedBg.isEmpty())
+            pollBackgroundOutput(); // it ended: the rest of its output
+    });
+    connect(this, &SessionManager::currentChanged, this, [this] { setWatchedBackground({}); });
     connect(this, &SessionManager::currentChanged, this, &SessionManager::permissionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::questionChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::todosChanged);
@@ -821,6 +830,7 @@ void SessionManager::deleteSession(const QString &id)
     if (m_browser)
         m_browser->closeSession(id); // its own browser goes with it
     m_background.killSession(id);
+    m_cliTasks.remove(id);
     m_runs.remove(id);
     if (m_queues.remove(id) > 0)
         saveQueues();
@@ -1365,23 +1375,6 @@ int SessionManager::lastUserTurnSeq(const QString &sessionId) const
     return 0;
 }
 
-QVariantList SessionManager::backgroundCommands() const
-{
-    QVariantList out;
-    if (m_currentSession.isEmpty())
-        return out;
-    for (const auto &i : m_background.list(m_currentSession))
-        out.prepend(QVariantMap{{"id", i.id},
-                                {"command", i.command},
-                                {"running", i.running},
-                                {"stopped", i.stopped},
-                                {"exitCode", i.exitCode},
-                                {"startedAt", i.startedAt.toMSecsSinceEpoch()}});
-    return out;
-}
-
-void SessionManager::stopBackground(const QString &id) { m_background.kill(id, m_currentSession); }
-
 QVariantList SessionManager::queue() const
 {
     QVariantList out;
@@ -1418,10 +1411,12 @@ void SessionManager::interrupt(const QString &sessionId, bool keepBackground)
         return;
     }
     if (QPointer<ProviderStream> s = it->stream) {
-        if (keepBackground && s->keepsBackgroundWork())
+        if (keepBackground && s->keepsBackgroundWork()) {
             s->yieldTurn(); // like cancel(), but the agent's background work runs on
-        else
+        } else {
             s->cancel(); // finished(false) is emitted synchronously
+            endCliTasks(sessionId);
+        }
     } else
         onFinished(sessionId, false, {}, {}); // demo run without a stream
 }
@@ -1994,13 +1989,18 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                 QTimer::singleShot(0, this, [this, sessionId] { handOffWaitingTurn(sessionId); });
         }
         break;
+    case T::TaskOutputFile:
+        noteCliTask(sessionId, e);
+        break;
     case T::TaskSpawned:
+        noteCliTask(sessionId, e);
         if (!e.text.isEmpty()) {
             run.status = tr("Started in the background: %1").arg(oneLine(e.text));
             run.awaitingModel = false;
         }
         break;
     case T::TaskFinished:
+        noteCliTask(sessionId, e);
         addTaskNotice(sessionId, e.text, e.isError);
         run.status = tr("Working");
         break;
@@ -3422,6 +3422,37 @@ void SessionManager::seedDemo()
     m_background.start(QStringLiteral("echo built"), QDir::tempPath(), live, nullptr);
     m_background.start(QStringLiteral("sleep 600"), QDir::tempPath(), live, nullptr);
 #endif
+    // And what Claude Code left running: a build writing to its output file, and a test
+    // run that failed.
+    {
+        const QString log = QDir::temp().filePath(QStringLiteral("skyrix-demo-build.output"));
+        QFile f(log);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            for (int i = 1; i <= 40; ++i)
+                f.write(QStringLiteral(
+                            "[%1/212] Building CXX object src/providers/Provider%1.cpp.obj\n")
+                            .arg(i)
+                            .toUtf8());
+            f.write("\x1b[32mLinking CXX executable SkyrixCode.exe\x1b[0m\n");
+        }
+        CliTask build;
+        build.taskId = QStringLiteral("demo-build");
+        build.command = QStringLiteral("cmake --build --preset dev");
+        build.description = QStringLiteral("Build the app");
+        build.outputPath = log;
+        build.startedAt = QDateTime::currentDateTime().addSecs(-83);
+        CliTask tests;
+        tests.taskId = QStringLiteral("demo-tests");
+        tests.command = QStringLiteral("ctest --preset dev --output-on-failure");
+        tests.description = QStringLiteral("Run the unit tests");
+        tests.running = false;
+        tests.failed = true;
+        tests.summary =
+            QStringLiteral("Background command \"Run the unit tests\" failed (exit code 8)");
+        tests.startedAt = QDateTime::currentDateTime().addSecs(-400);
+        tests.endedAt = tests.startedAt.addSecs(52);
+        m_cliTasks[live] = {tests, build};
+    }
 
     // Tool calls, one of them waiting for approval.
     const QString tools = QStringLiteral("s-pty");

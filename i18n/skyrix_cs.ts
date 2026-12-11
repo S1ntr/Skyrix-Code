@@ -52,18 +52,6 @@
         <translation>Popis, např. Práce Max</translation>
     </message>
     <message>
-        <source>Finish signing in in the window that opened…</source>
-        <translation>Dokončete přihlášení v otevřeném okně…</translation>
-    </message>
-    <message>
-        <source>Checking…</source>
-        <translation>Kontroluje se…</translation>
-    </message>
-    <message>
-        <source>Signing out…</source>
-        <translation>Odhlašuje se…</translation>
-    </message>
-    <message>
         <source>Not signed in</source>
         <translation>Nepřihlášeno</translation>
     </message>
@@ -132,14 +120,6 @@
         <translation>Free modely OpenCode, účet není potřeba. Pro Zen nebo Go se přihlas.</translation>
     </message>
     <message>
-        <source>Free models · sign in for Zen or Go</source>
-        <translation>Free modely · pro Zen nebo Go se přihlas</translation>
-    </message>
-    <message>
-        <source>Installing…</source>
-        <translation>Instaluje se…</translation>
-    </message>
-    <message>
         <source>Not installed. Install sets it up and opens sign-in.</source>
         <translation>Není nainstalováno. Instalace vše připraví a otevře přihlášení.</translation>
     </message>
@@ -154,6 +134,26 @@
     <message>
         <source>Couldn&apos;t install it: %1</source>
         <translation>Instalace se nepovedla: %1</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>Instaluje se…</translation>
+    </message>
+    <message>
+        <source>Finish signing in in the window that opened…</source>
+        <translation>Dokončete přihlášení v otevřeném okně…</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Kontroluje se…</translation>
+    </message>
+    <message>
+        <source>Signing out…</source>
+        <translation>Odhlašuje se…</translation>
+    </message>
+    <message>
+        <source>Free models · sign in for Zen or Go</source>
+        <translation>Free modely · pro Zen nebo Go se přihlas</translation>
     </message>
 </context>
 <context>
@@ -350,6 +350,33 @@
     <message>
         <source>Read only: the main agent gives the subagent its tasks. Esc goes back.</source>
         <translation>Jen ke čtení: úkoly subagentovi dává hlavní agent. Esc vás vrátí zpět.</translation>
+    </message>
+</context>
+<context>
+    <name>BackgroundRow</name>
+    <message>
+        <source>Stop</source>
+        <translation>Zastavit</translation>
+    </message>
+    <message>
+        <source>Hide the output</source>
+        <translation>Skrýt výstup</translation>
+    </message>
+    <message>
+        <source>Show the output</source>
+        <translation>Zobrazit výstup</translation>
+    </message>
+    <message>
+        <source>No output yet</source>
+        <translation>Zatím žádný výstup</translation>
+    </message>
+    <message>
+        <source>No output</source>
+        <translation>Žádný výstup</translation>
+    </message>
+    <message>
+        <source>Jump to the end</source>
+        <translation>Skočit na konec</translation>
     </message>
 </context>
 <context>
@@ -1253,18 +1280,6 @@
     <message>
         <source>Background</source>
         <translation>Na pozadí</translation>
-    </message>
-    <message>
-        <source>stopped</source>
-        <translation>zastaveno</translation>
-    </message>
-    <message>
-        <source>exit %1</source>
-        <translation>kód %1</translation>
-    </message>
-    <message>
-        <source>Stop %1</source>
-        <translation>Zastavit %1</translation>
     </message>
     <message>
         <source>MCP servers</source>
@@ -7034,6 +7049,18 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>The plan limit ran out. Switched to %1 and continuing.</source>
         <translation>Limit plánu došel. Přepnuto na %1, práce pokračuje.</translation>
     </message>
+    <message>
+        <source>exit %1</source>
+        <translation>kód %1</translation>
+    </message>
+    <message>
+        <source>failed</source>
+        <translation>selhalo</translation>
+    </message>
+    <message>
+        <source>done</source>
+        <translation>hotovo</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SettingsIndex</name>
@@ -8137,6 +8164,10 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>The user stopped the turn.</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Claude Code exited before the turn began.</source>
+        <translation>Claude Code skončil dřív, než tah začal.</translation>
     </message>
 </context>
 <context>
