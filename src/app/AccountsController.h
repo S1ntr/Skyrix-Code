@@ -151,6 +151,10 @@ private:
     void probeCodex(const QString &id, bool status);
     void probeFiles(const QString &id, AgentService::Probe probe);
     void setBusy(const QString &id, const QString &state);
+    // After an install plan ran: the CLI ready (an account to use), finished once more when
+    // its program is missing (`repaired`: that was tried already), or the failure shown.
+    void installFinished(const QString &service, const InstallPlan &plan, bool ok,
+                         const QString &message, bool repaired);
     void requestInfo(const QString &id, bool force);
     void loadAutoSwitch();
     void checkAutoSwitch(const QString &service);
@@ -183,6 +187,8 @@ private:
     static constexpr int kRecheckMs = 60 * 1000;
     QTimer m_infoTimer;
     mutable QHash<QString, std::pair<QString, QElapsedTimer>> m_exeCache; // service → path, age
+    // npm's shim of a service's program that points at nothing (its install did not finish).
+    mutable QHash<QString, QString> m_brokenShim;
 };
 
 } // namespace skyrix

@@ -89,7 +89,12 @@ private slots:
             w.steps[0].args,
             (QStringList{QStringLiteral("C:/Program Files/nodejs/node_modules/npm/bin/npm-cli.js"),
                          QStringLiteral("install"), QStringLiteral("--global"),
-                         QStringLiteral("@openai/codex")}));
+                         QStringLiteral("@openai/codex"),
+                         // Its install script runs also where newer npm asks for an allow
+                         // list or settings skip scripts.
+                         QStringLiteral("--allow-scripts=@openai/codex"),
+                         QStringLiteral("--ignore-scripts=false"),
+                         QStringLiteral("--foreground-scripts")}));
         QVERIFY(w.binDirs.contains(QStringLiteral("C:/Users/u/AppData/Roaming/npm")));
 
         const InstallPlan l = CliInstaller::plan(QStringLiteral("gemini"), linux(true));
@@ -99,6 +104,88 @@ private slots:
         QVERIFY(l.steps[0].args.contains(QStringLiteral("@google/gemini-cli")));
         QVERIFY(l.steps[0].args.contains(QStringLiteral("/home/u/.local")));
         QVERIFY(l.binDirs.contains(QStringLiteral("/home/u/.local/bin")));
+    }
+
+    // npm's shim of a native program (OpenCode): where the program is, also when it is missing.
+    void shimTargets()
+    {
+        QTemporaryDir dir;
+        auto write = [&](const QString &name, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(dir.filePath(name)).absolutePath());
+            QFile f(dir.filePath(name));
+            f.open(QIODevice::WriteOnly);
+            f.write(text);
+            return f.fileName();
+        };
+        const QString native =
+            write("opencode.cmd",
+                  "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\n"
+                  "SETLOCAL\r\nCALL :find_dp0\r\n"
+                  "\"%dp0%\\node_modules\\@opencode\\cli\\bin\\opencode.exe\"   %*\r\n");
+        const QString program = dir.path() + "/node_modules/@opencode/cli/bin/opencode.exe";
+        QCOMPARE(CliInstaller::shimTarget(native), program);
+        // A package run with node, or no shim at all: no program.
+        const QString script =
+            write("codex.cmd", "@ECHO off\r\nSET dp0=%~dp0\r\n\"%_prog%\"  "
+                               "\"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js\" %*\r\n");
+        QCOMPARE(CliInstaller::shimTarget(script), QString());
+        QCOMPARE(CliInstaller::shimTarget(dir.filePath("opencode.exe")), QString());
+
+        // The program missing: the package's install script runs again with node, npm's own
+        // script given to it for what it fetches.
+        InstallHost host = windows(true);
+        const QString nodeDir = dir.path() + "/nodejs";
+        host.node = write("nodejs/node.exe", "");
+        write("nodejs/node_modules/npm/bin/npm-cli.js", "");
+        QVERIFY(!CliInstaller::repairPlan(native, host).ok()); // no install script: install again
+        const QString postinstall = write("node_modules/@opencode/cli/postinstall.mjs", "");
+        const InstallPlan repair = CliInstaller::repairPlan(native, host);
+        QVERIFY(repair.ok());
+        QCOMPARE(repair.steps.size(), 1);
+        QCOMPARE(repair.steps[0].program, host.node);
+        QCOMPARE(repair.steps[0].args, QStringList{postinstall});
+        QCOMPARE(repair.steps[0].env,
+                 QStringList{"npm_execpath=" + QDir::toNativeSeparators(
+                                                   nodeDir + "/node_modules/npm/bin/npm-cli.js")});
+        // The placeholder the package ships until its install script runs: still missing.
+        write("node_modules/@opencode/cli/bin/opencode.exe",
+              "echo \"Error: @opencode/cli's postinstall script was not run.\" >&2\n");
+        QVERIFY(!CliInstaller::isProgram(program));
+        QVERIFY(CliInstaller::repairPlan(native, host).ok());
+        // The program in place: nothing to finish.
+        write("node_modules/@opencode/cli/bin/opencode.exe", "MZ");
+        const InstallPlan none = CliInstaller::repairPlan(native, host);
+        QVERIFY(none.steps.isEmpty() && none.error.isEmpty());
+    }
+
+    // A step's own environment reaches the command.
+    void stepEnvironment()
+    {
+        InstallPlan plan;
+#ifdef Q_OS_WIN
+        plan.steps.append({"env",
+                           qEnvironmentVariable("COMSPEC", "cmd.exe"),
+                           {"/d", "/c", "echo %SKYRIX_STEP%"},
+                           {"SKYRIX_STEP=from-step"}});
+#else
+        plan.steps.append(
+            {"env", "/bin/sh", {"-c", "echo $SKYRIX_STEP; exit 1"}, {"SKYRIX_STEP=from-step"}});
+#endif
+#ifdef Q_OS_WIN
+        // cmd ends with 0: make the step fail so its output comes back.
+        plan.steps[0].args = QStringList{"/d", "/c", "echo %SKYRIX_STEP% & exit 1"};
+#endif
+        CliInstaller installer;
+        bool finished = false;
+        QString message;
+        installer.install(
+            plan, [](const QString &) {},
+            [&](bool, const QString &m) {
+                finished = true;
+                message = m;
+            });
+        QTRY_VERIFY_WITH_TIMEOUT(finished, 15000);
+        QVERIFY2(message.contains("from-step"), qPrintable(message));
     }
 
     void nodeIsInstalledFirstWhenMissing()

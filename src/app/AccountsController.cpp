@@ -180,6 +180,18 @@ QString AccountsController::executable(const QString &service) const
         if (!path.isEmpty())
             CliInstaller::addToPath(dirs);
     }
+    // npm's shim of a native program: the program itself (no cmd.exe between), and a shim
+    // whose program is missing (its install did not finish) counts as not installed, so
+    // Settings offers to install it again instead of an account that never answers.
+    m_brokenShim.remove(service);
+    if (const QString target = CliInstaller::shimTarget(path); !target.isEmpty()) {
+        if (CliInstaller::isProgram(target)) {
+            path = QDir::toNativeSeparators(target);
+        } else {
+            m_brokenShim.insert(service, path);
+            path.clear();
+        }
+    }
     QElapsedTimer t;
     t.start();
     m_exeCache.insert(service, {path, t});
@@ -290,31 +302,56 @@ void AccountsController::install(const QString &service)
             emit changed();
         },
         [this, service, plan](bool ok, const QString &message) {
-            CliInstaller::addToPath(plan.binDirs);
-            m_exeCache.remove(service);
-            if (ok && executable(service).isEmpty()) {
-                ok = false;
-                m_exeCache.remove(service); // look again next time
-            }
-            if (!ok) {
-                m_setup.insert(service,
-                               {{"state", "failed"},
-                                {"message", message.isEmpty()
-                                                ? tr("The installer finished, but the app wasn't "
-                                                     "found. Restart Skyrix and try again.")
-                                                : message}});
-                emit changed();
-                return;
-            }
-            m_setup.remove(service);
-            emit changed();
-            // Ready to use: an account to sign in to (nothing to do when there is one).
-            if (m_store.accounts(service).isEmpty())
-                addAccount(service);
-            else
-                for (const AgentAccount &a : m_store.accounts(service))
-                    refresh(a.id);
+            installFinished(service, plan, ok, message, false);
         });
+}
+
+void AccountsController::installFinished(const QString &service, const InstallPlan &plan, bool ok,
+                                         const QString &message, bool repaired)
+{
+    CliInstaller::addToPath(plan.binDirs);
+    m_exeCache.remove(service);
+    if (ok && executable(service).isEmpty()) {
+        // npm finished, but the package's program is missing (its install script did
+        // not run or did not finish): run that script once more.
+        const InstallPlan repair = repaired ? InstallPlan()
+                                            : CliInstaller::repairPlan(m_brokenShim.value(service),
+                                                                       InstallHost::current());
+        if (repair.ok()) {
+            m_exeCache.remove(service);
+            m_installer.install(
+                repair,
+                [this, service](const QString &label) {
+                    m_setup.insert(service, {{"state", "installing"}, {"message", label}});
+                    emit changed();
+                },
+                [this, service, repair](bool fixed, const QString &why) {
+                    installFinished(service, repair, fixed, why, true);
+                });
+            return;
+        }
+        ok = false;
+        m_exeCache.remove(service); // look again next time
+        if (!repair.error.isEmpty())
+            return installFinished(service, plan, false, repair.error, true);
+    }
+    if (!ok) {
+        m_setup.insert(service, {{"state", "failed"},
+                                 {"message", message.isEmpty()
+                                                 ? tr("The installer finished, but the app wasn't "
+                                                      "found. Restart Skyrix and try again.")
+                                                 : message}});
+        emit changed();
+        return;
+    }
+    m_setup.remove(service);
+    emit changed();
+    // Ready to use: an account to sign in to (nothing to do when there is one).
+    if (m_store.accounts(service).isEmpty())
+        addAccount(service);
+    else
+        for (const AgentAccount &a : m_store.accounts(service))
+            refresh(a.id);
 }
 
 void AccountsController::setBusy(const QString &id, const QString &state)

@@ -1,6 +1,7 @@
 #include "core/CliInstaller.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -189,7 +190,16 @@ InstallPlan CliInstaller::plan(const QString &service, const InstallHost &host)
         }
     }
 
-    QStringList args{QStringLiteral("install"), QStringLiteral("--global"), pkg};
+    // Some packages (OpenCode) put their program in place from an install script. It has to
+    // run: newer npm runs only the scripts of packages allowed by name (older npm warns
+    // about the unknown option and goes on), and settings that skip scripts are overruled.
+    // What the script prints is kept for an error.
+    QStringList args{QStringLiteral("install"),
+                     QStringLiteral("--global"),
+                     pkg,
+                     QStringLiteral("--allow-scripts=") + pkg,
+                     QStringLiteral("--ignore-scripts=false"),
+                     QStringLiteral("--foreground-scripts")};
     if (win) {
         // npm.cmd is a batch file: run npm's own script with node instead, no cmd.exe between.
         const QString npmDir = QFileInfo(npm).absolutePath();
@@ -230,6 +240,64 @@ void CliInstaller::addToPath(const QStringList &dirs)
     }
     if (changed)
         qputenv("PATH", path.join(sep).toLocal8Bit());
+}
+
+QString CliInstaller::shimTarget(const QString &path)
+{
+    if (!path.endsWith(QLatin1String(".cmd"), Qt::CaseInsensitive))
+        return {};
+    QFile f(path);
+    if (f.size() > 16 * 1024 || !f.open(QIODevice::ReadOnly))
+        return {};
+    const QString text = QString::fromUtf8(f.readAll());
+    // `"%dp0%\node_modules\@opencode\cli\bin\opencode.exe"   %*` (npm's cmd-shim; older
+    // ones say %~dp0).
+    static const QRegularExpression target(QStringLiteral("\"%~?dp0%?\\\\([^\"]+\\.exe)\""),
+                                           QRegularExpression::CaseInsensitiveOption);
+    QString rel;
+    for (auto it = target.globalMatch(text); it.hasNext();)
+        rel = it.next().captured(1);
+    if (rel.isEmpty())
+        return {};
+    return QDir::cleanPath(QFileInfo(path).absolutePath() + QLatin1Char('/') +
+                           QDir::fromNativeSeparators(rel));
+}
+
+bool CliInstaller::isProgram(const QString &path)
+{
+    QFile f(path);
+    if (!QFileInfo(path).isFile() || !f.open(QIODevice::ReadOnly))
+        return false;
+    if (!path.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive))
+        return true;
+    return f.read(2) == "MZ"; // a Windows program's header
+}
+
+InstallPlan CliInstaller::repairPlan(const QString &shim, const InstallHost &host)
+{
+    InstallPlan p;
+    const QString program = shimTarget(shim);
+    if (program.isEmpty() || isProgram(program))
+        return p; // not npm's shim of a program, or nothing missing
+    // <prefix>/node_modules/<package>/bin/<program>: the package's install script is
+    // `postinstall.mjs` next to its package.json (OpenCode's puts the program in place).
+    const QString packageDir =
+        QDir::cleanPath(QFileInfo(program).absolutePath() + QStringLiteral("/.."));
+    const QString script = packageDir + QStringLiteral("/postinstall.mjs");
+    if (!QFileInfo(script).isFile() || host.node.isEmpty()) {
+        p.error = QObject::tr("The install did not finish. Install it again.");
+        return p;
+    }
+    InstallStep step{QObject::tr("Finishing the install…"), host.node, {script}, {}};
+    // The script fetches a missing part with npm: npm's own script through node (a batch
+    // file cannot be started directly on Windows).
+    const QString npmCli = QDir::cleanPath(QFileInfo(host.node).absolutePath() +
+                                           QStringLiteral("/node_modules/npm/bin/npm-cli.js"));
+    if (QFileInfo(npmCli).isFile())
+        step.env << QStringLiteral("npm_execpath=") + QDir::toNativeSeparators(npmCli);
+    p.steps.append(step);
+    p.binDirs << QFileInfo(shim).absolutePath();
+    return p;
 }
 
 QString CliInstaller::tail(const QByteArray &output, int lines)
@@ -289,6 +357,12 @@ void CliInstaller::install(const InstallPlan &plan, std::function<void(const QSt
         p->setProcessChannelMode(QProcess::MergedChannels);
         p->setInputChannelMode(QProcess::ManagedInputChannel);
         p->setWorkingDirectory(QDir::homePath());
+        if (!s.env.isEmpty()) {
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            for (const QString &kv : s.env)
+                env.insert(kv.section(QLatin1Char('='), 0, 0), kv.section(QLatin1Char('='), 1));
+            p->setProcessEnvironment(env);
+        }
 #ifdef Q_OS_WIN
         p->setCreateProcessArgumentsModifier(
             [](QProcess::CreateProcessArguments *args) { args->flags |= CREATE_NO_WINDOW; });
