@@ -57,7 +57,8 @@ public:
     static std::vector<float> trimSilence(const std::vector<float> &pcm);
 
 private:
-    QMutex m_mutex;
+    QMutex m_mutex;    // the model and its work: held for as long as a transcription takes
+    QMutex m_settings; // m_path, m_candidates: never waits for one (set on the UI thread)
     QString m_path;
     QStringList m_candidates;
     QString detectLocked(const std::vector<float> &pcm, int threads);

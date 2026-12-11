@@ -73,7 +73,12 @@ public:
     // Sessions with a message containing `text` (case-insensitive for ASCII).
     QStringList sessionsContaining(const QString &text) const;
 
-    QList<MessageRecord> messages(const QString &sessionId) const; // seq order
+    QList<MessageRecord> messages(const QString &sessionId) const;
+    // The user's messages after the agent's last one, without reading the rest (the agent's
+    // turns can be megabytes). skipPartial: an answer cut off at the very end (interrupted or
+    // failed) does not count as one.
+    QList<MessageRecord> messagesSinceAnswer(const QString &sessionId,
+                                             bool skipPartial = false) const; // seq order
     // Assigns id and the next seq of the session.
     bool appendMessage(MessageRecord &m);
     // Rewind: drops the messages with seq >= fromSeq (the conversation goes back to

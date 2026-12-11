@@ -18,6 +18,32 @@ constexpr auto kCliPrefix = QLatin1String("cli:");
 // How much of a long output file is shown when the user starts watching it.
 constexpr qint64 kFirstRead = qint64(256) * 1024;
 
+// A command as one line of the list: what it does, without the `cd <folder>` agents start
+// theirs with. A script of several lines is run on (the row cuts it at its edge).
+QString commandLine(const QString &command)
+{
+    static const QRegularExpression cd(
+        QStringLiteral(R"re(^\s*cd\s+(?:"[^"]*"|'[^']*'|\S+?)\s*(?:&&|;|\n)\s*)re"));
+    QString c = command;
+    for (QRegularExpressionMatch m = cd.match(c); m.hasMatch(); m = cd.match(c))
+        c.remove(0, m.capturedLength());
+    c = c.simplified();
+    if (c.isEmpty())
+        c = command.simplified();
+    return c.left(300);
+}
+
+// What the agent said the command is for; "" when that is only the command again.
+QString purpose(const QString &description, const QString &command)
+{
+    QString d = description.simplified();
+    const QString c = command.simplified();
+    QString start = d;
+    while (start.endsWith(QChar(0x2026)) || start.endsWith(QLatin1Char('.')))
+        start.chop(1); // the CLI cuts a long one
+    return c.startsWith(start) ? QString() : d.left(300);
+}
+
 } // namespace
 
 QVariantList SessionManager::backgroundCommands() const
@@ -37,7 +63,8 @@ QVariantList SessionManager::backgroundCommands() const
                                            : tr("exit %1").arg(i.exitCode);
         rows.append({i.startedAt,
                      {{"id", i.id},
-                      {"command", i.command},
+                      {"command", commandLine(i.command)},
+                      {"full", i.command},
                       {"detail", QString()},
                       {"running", i.running},
                       {"stopped", i.stopped},
@@ -61,19 +88,21 @@ QVariantList SessionManager::backgroundCommands() const
                      : t.failed     ? tr("failed")
                                     : tr("done");
         }
-        rows.append({t.startedAt,
-                     {{"id", QString(kCliPrefix + t.taskId)},
-                      {"command", t.command.isEmpty() ? t.description : t.command},
-                      {"detail", t.command.isEmpty() ? QString() : t.description},
-                      {"running", t.running},
-                      {"stopped", t.stopped},
-                      {"failed", t.failed && !t.stopped},
-                      {"exitCode", t.failed ? 1 : 0},
-                      {"status", status},
-                      {"startedAt", ms(t.startedAt)},
-                      {"endedAt", ms(t.endedAt)},
-                      {"canStop", t.running && canStop},
-                      {"hasOutput", !t.outputPath.isEmpty()}}});
+        rows.append(
+            {t.startedAt,
+             {{"id", QString(kCliPrefix + t.taskId)},
+              {"command", commandLine(t.command.isEmpty() ? t.description : t.command)},
+              {"detail", t.command.isEmpty() ? QString() : purpose(t.description, t.command)},
+              {"full", t.command.isEmpty() ? t.description : t.command},
+              {"running", t.running},
+              {"stopped", t.stopped},
+              {"failed", t.failed && !t.stopped},
+              {"exitCode", t.failed ? 1 : 0},
+              {"status", status},
+              {"startedAt", ms(t.startedAt)},
+              {"endedAt", ms(t.endedAt)},
+              {"canStop", t.running && canStop},
+              {"hasOutput", !t.outputPath.isEmpty()}}});
     }
     // What runs first, then newest first.
     std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {

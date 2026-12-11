@@ -28,7 +28,7 @@ Item {
             objectName: "sessionTranscript"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: Sessions.transcript
+            model: Sessions.transcriptView
             running: Sessions.running
             status: Sessions.status
             quietFor: quietClock.quiet

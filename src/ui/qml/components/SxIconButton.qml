@@ -35,8 +35,18 @@ T.ToolButton {
         Behavior on color { ColorAnimation { duration: Theme.motionFast } }
     }
 
-    SxToolTip {
-        visible: root.tooltip.length > 0 && root.hovered
-        text: root.tooltip
+    // Made the first time the pointer comes over it: buttons are many, tooltips few.
+    Loader {
+        id: tip
+        anchors.fill: parent // what the tooltip is placed by
+        property bool wanted: false
+        active: wanted
+        sourceComponent: Item {
+            SxToolTip {
+                visible: root.tooltip.length > 0 && root.hovered
+                text: root.tooltip
+            }
+        }
     }
+    onHoveredChanged: if (hovered) tip.wanted = true
 }

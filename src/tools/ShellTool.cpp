@@ -64,6 +64,7 @@ QString ShellTool::truncateOutput(const QString &text, int maxChars)
 
 void ShellTool::startShell(QProcess &proc, ProcessTree &tree, const QString &command)
 {
+    runBehindApp(proc);
 #ifdef Q_OS_WIN
     tree.attach(proc); // a timeout or Stop ends everything the command started
     // UTF-8 output regardless of the console code page. -EncodedCommand (base64 of

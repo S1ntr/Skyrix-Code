@@ -18,6 +18,10 @@ private slots:
         QVERIFY(updates::compare("0.3.0-beta.9", "0.3.0-rc.1") < 0);
         QVERIFY(updates::compare("0.3.0-beta.1", "0.2.9") > 0);
         QCOMPARE(updates::compare("v1.2.3", "1.2.3"), 0);
+        QVERIFY(updates::compare("0.1.6.1", "0.1.6") > 0); // a patch of a release
+        QVERIFY(updates::compare("0.1.6.2", "0.1.6.10") < 0);
+        QVERIFY(updates::compare("0.1.6.1", "0.1.7") < 0);
+        QCOMPARE(updates::compare("0.1.6.0", "0.1.6"), 0);
     }
 
     void picksByChannel()

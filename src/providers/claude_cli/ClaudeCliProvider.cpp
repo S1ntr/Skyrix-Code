@@ -544,6 +544,7 @@ void Stream::start()
     m_cli->tree.attach(p);
     p.setProcessEnvironment(m_account.env);
     p.setWorkingDirectory(m_cwd);
+    runBehindApp(p);
     p.start(m_account.executable, m_args);
     // Input stays open (stream-json): the session's next turn may come to this process
     // while background tasks it started still run. It is closed when the turn ends

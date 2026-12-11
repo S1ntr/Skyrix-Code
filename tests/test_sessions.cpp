@@ -121,6 +121,56 @@ private slots:
         QCOMPARE(t.rowCount(), 0);
     }
 
+    void transcriptViewShowsOnlyShownRows()
+    {
+        TranscriptModel t;
+        const auto add = [&t](const char *kind) { return t.append({QString::fromLatin1(kind)}); };
+        add("user");
+        add("tool");
+        add("tool");
+        TranscriptView *v = t.visible();
+        QCOMPARE(v->rowCount(), 3); // a run still going is not folded
+        add("assistant");           // a message after it: the run folds to its first row
+        QCOMPARE(v->rowCount(), 3);
+        QCOMPARE(v->data(v->index(2, 0), TranscriptModel::SourceRowRole).toInt(), 3);
+        v->toggleGroup(v->data(v->index(1, 0), TranscriptModel::SourceRowRole).toInt());
+        QCOMPARE(v->rowCount(), 4); // opened
+        t.toggleGroup(1);
+        QCOMPARE(v->rowCount(), 3);
+        t.reset({});
+        QCOMPARE(v->rowCount(), 0);
+    }
+
+    void storeReadsWhatNoAnswerFollowed()
+    {
+        QTemporaryDir dir;
+        Database db(dir.filePath("s.db"), "since-answer");
+        SessionStore store(db.connectionName());
+        const QDateTime t = QDateTime::currentDateTime();
+        QVERIFY(store.addProject({"p1", "P", "/tmp/p", t, true}));
+        QVERIFY(store.addSession({"s1", "p1", "T", "m", "anthropic", "high", "ask", t, t}));
+        const auto put = [&](const char *role, const char *text, const char *stop = "") {
+            MessageRecord m;
+            m.sessionId = "s1";
+            m.role = QString::fromLatin1(role);
+            m.stopReason = QString::fromLatin1(stop);
+            m.content = QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}};
+            QVERIFY(store.appendMessage(m));
+        };
+        put("user", "a");
+        put("assistant", "b");
+        QVERIFY(store.messagesSinceAnswer("s1").isEmpty());
+        put("user", "c");
+        put("user", "d");
+        QList<MessageRecord> open = store.messagesSinceAnswer("s1");
+        QCOMPARE(open.size(), 2);
+        QCOMPARE(open[0].content[0].toObject()["text"].toString(), QStringLiteral("c"));
+        QCOMPARE(open[1].seq, 4);
+        put("assistant", "partial", "interrupted");
+        QVERIFY(store.messagesSinceAnswer("s1").isEmpty());
+        QCOMPARE(store.messagesSinceAnswer("s1", true).size(), 2); // the cut answer does not count
+    }
+
     void helpers()
     {
         const QDateTime now(QDate(2026, 12, 4), QTime(12, 0));
@@ -1790,6 +1840,26 @@ private slots:
         QVERIFY(row["stopped"].toBool());
         QVERIFY(!row["failed"].toBool());
         QCOMPARE(row["status"].toString(), QStringLiteral("stopped"));
+
+        // A command as agents write them: into the project first, several lines, and the CLI's
+        // description only the command again. One line without the `cd`, no repeated detail.
+        call.toolId = "t3";
+        call.input = QJsonObject{{"command", "cd \"/a b\" && ninja -C build\nctest"},
+                                 {"run_in_background", true}};
+        emit s->event(call);
+        spawned.taskId = "b3";
+        spawned.toolId = "t3";
+        spawned.text = "cd \"/a b\" && ninja -C bu…";
+        emit s->event(spawned);
+        for (const QVariant &v : sm.backgroundCommands()) {
+            if (v.toMap()["id"] != "cli:b3")
+                continue;
+            QCOMPARE(v.toMap()["command"].toString(), QStringLiteral("ninja -C build ctest"));
+            QCOMPARE(v.toMap()["detail"].toString(), QString());
+            QCOMPARE(v.toMap()["full"].toString(),
+                     QStringLiteral("cd \"/a b\" && ninja -C build\nctest"));
+        }
+        spawned.toolId = "t1";
 
         // Another one; Stop ends the agent and it.
         spawned.taskId = "b2";

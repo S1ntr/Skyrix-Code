@@ -253,6 +253,40 @@ QList<MessageRecord> SessionStore::messages(const QString &sessionId) const
     return out;
 }
 
+QList<MessageRecord> SessionStore::messagesSinceAnswer(const QString &sessionId,
+                                                       bool skipPartial) const
+{
+    QList<MessageRecord> out;
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    // The content of an answer is never read.
+    q.prepare(QStringLiteral("SELECT id, seq, role, provider, stop_reason, created_at,"
+                             " CASE role WHEN 'assistant' THEN '' ELSE content_json END"
+                             " FROM messages WHERE session_id = ? ORDER BY seq DESC"));
+    q.setForwardOnly(true);
+    q.addBindValue(sessionId);
+    q.exec();
+    for (bool last = true; q.next(); last = false) {
+        MessageRecord m;
+        m.id = q.value(0).toLongLong();
+        m.sessionId = sessionId;
+        m.seq = q.value(1).toInt();
+        m.role = q.value(2).toString();
+        m.provider = q.value(3).toString();
+        m.stopReason = q.value(4).toString();
+        m.createdAt = fromMs(q.value(5));
+        if (m.role == QLatin1String("assistant")) {
+            if (last && skipPartial &&
+                (m.stopReason == QLatin1String("interrupted") ||
+                 m.stopReason == QLatin1String("failed")))
+                continue;
+            break;
+        }
+        m.content = QJsonDocument::fromJson(q.value(6).toByteArray()).array();
+        out.prepend(m);
+    }
+    return out;
+}
+
 bool SessionStore::appendMessage(MessageRecord &m)
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));

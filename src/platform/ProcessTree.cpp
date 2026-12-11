@@ -32,6 +32,17 @@ void releaseProcess(QProcess *process, int graceMs)
     });
 }
 
+void runBehindApp(QProcess &process)
+{
+#ifdef Q_OS_WIN
+    // Below normal is a class children inherit: compilers a shell starts run at it too.
+    process.setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments *args) { args->flags |= BELOW_NORMAL_PRIORITY_CLASS; });
+#else
+    Q_UNUSED(process) // ProcessTree::attach does it: a process has one modifier
+#endif
+}
+
 void ProcessTree::attach(QProcess &process)
 {
     m_process = &process;
@@ -50,7 +61,10 @@ void ProcessTree::attach(QProcess &process)
         }
     });
 #else
-    process.setChildProcessModifier([] { ::setpgid(0, 0); });
+    process.setChildProcessModifier([] {
+        ::setpgid(0, 0);
+        (void)!::nice(5); // see runBehindApp
+    });
 #endif
 }
 

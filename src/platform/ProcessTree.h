@@ -24,6 +24,11 @@ private:
 #endif
 };
 
+// The agent's work (its CLI, the commands it runs and all they start) yields to the app when
+// the machine is busy: a build on every core must not make the window stutter. Call before
+// start(); ProcessTree::attach does it on Unix.
+void runBehindApp(QProcess &process);
+
 // Lets go of a process without waiting for it: a process still running is killed after
 // `graceMs` and freed once it has ended, so no caller (the UI thread) ever blocks on it.
 // Takes ownership; `process` must have no parent.

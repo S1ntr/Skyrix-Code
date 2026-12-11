@@ -46,6 +46,8 @@ class SessionManager : public QObject {
     Q_PROPERTY(QString currentProjectId READ currentProjectId NOTIFY currentChanged)
     Q_PROPERTY(QString currentSessionId READ currentSessionId NOTIFY currentChanged)
     Q_PROPERTY(QAbstractItemModel *transcript READ transcript NOTIFY currentChanged)
+    // The transcripts as views take them: only the rows that show.
+    Q_PROPERTY(QAbstractItemModel *transcriptView READ transcriptView NOTIFY currentChanged)
     // State of the current session's agent turn.
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(QString status READ status NOTIFY runningChanged)
@@ -92,6 +94,7 @@ class SessionManager : public QObject {
     // Its own model; it knows the main conversation and only reads.
     Q_PROPERTY(QVariantMap side READ side NOTIFY sideChanged)
     Q_PROPERTY(QAbstractItemModel *sideTranscript READ sideTranscript NOTIFY sideChanged)
+    Q_PROPERTY(QAbstractItemModel *sideTranscriptView READ sideTranscriptView NOTIFY sideChanged)
     // Settings → Permissions: [{action: allow|deny, tool, pattern}] (PermissionService).
     Q_PROPERTY(QVariantList permissionRules READ permissionRules WRITE setPermissionRules NOTIFY
                    permissionRulesChanged)
@@ -117,7 +120,9 @@ public:
     QString currentProjectId() const { return m_currentProject; }
     QString currentSessionId() const { return m_currentSession; }
     QAbstractItemModel *transcript();
+    QAbstractItemModel *transcriptView();
     bool running() const;
+    int runCount() const { return int(m_runs.size()); } // turns running in all sessions
     // Sessions whose agent is working now (all of them, not just the current one).
     Q_INVOKABLE int activeRunCount() const { return int(m_runs.size()); }
     QString status() const;
@@ -216,6 +221,7 @@ public:
     // Side chat (SessionSide.cpp). openSide() creates it for the current session if needed.
     QVariantMap side() const;
     QAbstractItemModel *sideTranscript();
+    QAbstractItemModel *sideTranscriptView();
     // Subagents the current project can use: [{name, description, scope, model, tools, path}].
     Q_INVOKABLE QVariantList agentList() const;
     // Hooks of the current project (SessionHooks.cpp): {hooks: [{event, matcher, command,
@@ -239,10 +245,13 @@ public:
     // A subagent of the current session watched live in the center pane, read only: its
     // entry as in `agents` (plus running, status), or {} when none is watched.
     Q_PROPERTY(QVariantMap watchedAgent READ watchedAgent NOTIFY watchedAgentChanged)
+    Q_PROPERTY(QAbstractItemModel *watchedTranscriptView READ watchedTranscriptView NOTIFY
+                   watchedTranscriptChanged)
     Q_PROPERTY(QAbstractItemModel *watchedTranscript READ watchedTranscript NOTIFY
                    watchedTranscriptChanged)
     QVariantMap watchedAgent() const;
     QAbstractItemModel *watchedTranscript();
+    QAbstractItemModel *watchedTranscriptView();
     // Watches a subagent's session (live or from the history) of the current session;
     // "" goes back to the session.
     Q_INVOKABLE bool watchAgent(const QString &id);

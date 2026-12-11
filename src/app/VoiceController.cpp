@@ -36,6 +36,10 @@ VoiceController::VoiceController(LayoutStateStore *settings, QObject *parent)
     m_spoken = stored.isEmpty() ? spoken : stored.split(QLatin1Char(','), Qt::SkipEmptyParts);
     m_transcriber->setCandidates(m_spoken);
     m_transcriber->setModelPath(speech::pathOf(speech::model(m_model)));
+    m_audio.setMaxThreadCount(1);
+    m_audio.setExpiryTimeout(-1); // the same thread opens and closes the device
+    m_speech.setMaxThreadCount(2);
+    m_speech.setThreadPriority(QThread::LowPriority);
     m_meter.setInterval(33);
     connect(&m_meter, &QTimer::timeout, this, &VoiceController::levelChanged);
     m_live.setInterval(900);
@@ -47,11 +51,26 @@ VoiceController::~VoiceController()
     if (m_cancel)
         *m_cancel = true;
     cancelDownload();
-    m_capture->stop();
+    // Recognition first (it holds the device for its live preview), then the device goes
+    // on the thread that opened it, as the last owner.
+    m_speech.clear();
+    m_speech.waitForDone();
+    m_audio.start([capture = std::move(m_capture)]() mutable {
+        capture->stop();
+        capture.reset();
+    });
+    m_audio.waitForDone();
 }
 
-qreal VoiceController::level() const { return m_capture->level(); }
-qreal VoiceController::seconds() const { return m_capture->seconds(); }
+// While the device opens, what the last recording left there is not this one's.
+qreal VoiceController::level() const
+{
+    return m_opening || !m_capture ? 0.0 : qreal(m_capture->level());
+}
+qreal VoiceController::seconds() const
+{
+    return m_opening || !m_capture ? 0.0 : m_capture->seconds();
+}
 
 void VoiceController::setDevice(const QString &id)
 {
@@ -128,11 +147,21 @@ bool VoiceController::modelReady() const { return speech::installed(speech::mode
 
 void VoiceController::refreshDevices()
 {
-    QVariantList out;
-    for (const AudioDevice &d : m_capture->devices())
-        out.append(QVariantMap{{"id", d.id}, {"name", d.name}, {"isDefault", d.isDefault}});
-    m_devices = out;
-    emit devicesChanged();
+    QPointer<VoiceController> self(this);
+    m_audio.start([self, capture = m_capture] {
+        QVariantList out;
+        for (const AudioDevice &d : capture->devices())
+            out.append(QVariantMap{{"id", d.id}, {"name", d.name}, {"isDefault", d.isDefault}});
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, out] {
+                if (!self)
+                    return;
+                self->m_devices = out;
+                emit self->devicesChanged();
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void VoiceController::setState(const QString &s)
@@ -149,13 +178,28 @@ void VoiceController::start()
         return;
     if (m_state == QLatin1String("transcribing") && m_cancel)
         *m_cancel = true; // a new recording wins over the old one's text
-    QString error;
-    if (!m_capture->start(m_device, &error)) {
-        emit failed(error);
-        return;
-    }
+    const int session = ++m_session;
+    m_opening = true;
+    QPointer<VoiceController> self(this);
+    m_audio.start([self, session, capture = m_capture, device = m_device] {
+        QString error;
+        const bool ok = capture->start(device, &error);
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, session, ok, error] {
+                if (!self || session != self->m_session) // stopped or cancelled meanwhile
+                    return;
+                self->m_opening = false;
+                if (ok)
+                    return;
+                self->m_meter.stop();
+                self->m_live.stop();
+                emit self->failed(error);
+                self->setState(QStringLiteral("idle"));
+            },
+            Qt::QueuedConnection);
+    });
     m_meter.start();
-    ++m_session;
     m_previewBusy = false;
     m_previewLanguage.clear();
     setState(QStringLiteral("recording"));
@@ -172,8 +216,24 @@ void VoiceController::stop()
         return;
     m_meter.stop();
     m_live.stop();
-    ++m_session; // late previews are dropped: the final text follows
-    std::vector<float> pcm = m_capture->stop();
+    m_opening = false;
+    const int session = ++m_session; // late previews are dropped: the final text follows
+    setState(QStringLiteral("transcribing"));
+    QPointer<VoiceController> self(this);
+    m_audio.start([self, session, capture = m_capture] {
+        auto pcm = std::make_shared<std::vector<float>>(capture->stop());
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, session, pcm] {
+                if (self && session == self->m_session) // not cancelled, no newer recording
+                    self->recorded(std::move(*pcm));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void VoiceController::recorded(std::vector<float> pcm)
+{
     emit levelChanged();
     if (!modelReady()) {
         // Transcribed when the download is done.
@@ -192,7 +252,8 @@ void VoiceController::cancel()
     m_meter.stop();
     m_live.stop();
     ++m_session;
-    m_capture->stop();
+    m_opening = false;
+    m_audio.start([capture = m_capture] { capture->stop(); });
     if (m_cancel)
         *m_cancel = true;
     m_hasWaiting = false;
@@ -211,15 +272,15 @@ void VoiceController::toggle()
 
 void VoiceController::preview()
 {
-    if (m_previewBusy || !modelReady() || m_capture->seconds() < 0.8)
+    if (m_previewBusy || !modelReady() || seconds() < 0.8)
         return;
     m_previewBusy = true;
     std::shared_ptr<WhisperTranscriber> t = m_transcriber;
     const QString language = m_previewLanguage.isEmpty() ? m_language : m_previewLanguage;
     const int session = m_session;
     QPointer<VoiceController> self(this);
-    QThreadPool::globalInstance()->start([self, t, language, session, pcm = m_capture->snapshot()] {
-        const Transcript r = t->transcribe(pcm, language, nullptr, true);
+    m_speech.start([self, t, language, session, capture = m_capture] {
+        const Transcript r = t->transcribe(capture->snapshot(), language, nullptr, true);
         QMetaObject::invokeMethod(
             qApp,
             [self, session, r] {
@@ -240,8 +301,7 @@ void VoiceController::preview()
 void VoiceController::warmUp()
 {
     std::shared_ptr<WhisperTranscriber> t = m_transcriber;
-    QThreadPool::globalInstance()->start(
-        [t] { t->transcribe({}, QStringLiteral("auto"), nullptr); });
+    m_speech.start([t] { t->transcribe({}, QStringLiteral("auto"), nullptr); });
 }
 
 void VoiceController::transcribe(std::vector<float> pcm)
@@ -252,7 +312,7 @@ void VoiceController::transcribe(std::vector<float> pcm)
     std::shared_ptr<WhisperTranscriber> t = m_transcriber;
     const QString language = m_language;
     QPointer<VoiceController> self(this);
-    QThreadPool::globalInstance()->start([self, t, cancel, language, pcm = std::move(pcm)] {
+    m_speech.start([self, t, cancel, language, pcm = std::move(pcm)] {
         const Transcript r = t->transcribe(pcm, language, cancel.get());
         QMetaObject::invokeMethod(
             qApp,

@@ -3,9 +3,12 @@
 #include <QAbstractListModel>
 #include <QJsonArray>
 #include <QSet>
+#include <QSortFilterProxyModel>
 #include <QTimer>
 
 namespace skyrix {
+
+class TranscriptView;
 
 // Display items of the open session, derived from stored provider-native turns
 // and from live agent events. Text deltas are coalesced (~25 Hz) so the
@@ -36,7 +39,8 @@ public:
         RemovedRole,     // first row: lines removed
         GroupFailedRole, // first row: calls of the run that failed
         LinkRole,        // tool: the session of the subagent it started (to watch it)
-        PatchRole        // tool: a file edit's patch (core/EditPatch), shown as code when opened
+        PatchRole,       // tool: a file edit's patch (core/EditPatch), shown as code when opened
+        SourceRowRole    // the row itself: the same number in visible()
     };
     struct Item {
         QString kind; // user | assistant | thinking | tool | error | notice
@@ -71,6 +75,10 @@ public:
     // Opens / closes the folded run that `row` belongs to.
     Q_INVOKABLE void toggleGroup(int row);
 
+    // The rows that show: without the ones a folded run hides. What the view takes, so a long
+    // conversation costs it only what is on screen.
+    TranscriptView *visible();
+
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -86,11 +94,30 @@ private:
         bool folded = false; // 2+ rows, a tool among them, and something after them
     };
     Run runOf(int row) const;
+    // Runs of all rows, worked out once after rows came or went: every row asks several times.
+    mutable QList<Run> m_runs;
+    mutable bool m_runsDirty = true;
+    TranscriptView *m_visible = nullptr;
     void touchRun(int row); // the run's rows report their group roles again
     QSet<int> m_openRuns;   // first rows of runs the user opened
     QList<Item> m_items;
     QSet<int> m_dirty;
     QTimer m_flush;
+};
+
+// The rows of a TranscriptModel that show (see TranscriptModel::visible).
+class TranscriptView : public QSortFilterProxyModel {
+    Q_OBJECT
+public:
+    explicit TranscriptView(TranscriptModel *model);
+    // `sourceRow`: the row's SourceRowRole.
+    Q_INVOKABLE void toggleGroup(int sourceRow);
+
+protected:
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
+
+private:
+    TranscriptModel *m_model;
 };
 
 } // namespace skyrix

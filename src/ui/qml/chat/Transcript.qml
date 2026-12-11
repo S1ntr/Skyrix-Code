@@ -286,6 +286,8 @@ ListView {
     delegate: Item {
         id: row
         required property int index
+        // Its row in the whole conversation (`index` counts only the rows that show).
+        required property int sourceRow
         required property string kind
         required property string text
         required property bool streaming
@@ -645,7 +647,7 @@ ListView {
         readonly property real bodyHeight: markdown ? detailMd.implicitHeight : detailText.implicitHeight
         radius: Theme.radiusSm
         color: code ? Theme.codeBg : "transparent"
-        height: Math.min(bodyHeight + (code ? 2 * Theme.spaceSm : 0), 280)
+        implicitHeight: Math.min(bodyHeight + (code ? 2 * Theme.spaceSm : 0), 280)
         Flickable {
             id: detailFlick
             anchors.fill: parent
@@ -765,7 +767,7 @@ ListView {
         height: Theme.sizeControlMd
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.model.toggleGroup(rh.d.index)
+        onClicked: root.model.toggleGroup(rh.d.sourceRow)
         Rectangle {
             anchors.fill: parent
             radius: Theme.radiusSm
@@ -819,9 +821,9 @@ ListView {
             readonly property bool live: d ? d.streaming : false
             readonly property bool hasText: d ? d.text.length > 0 : false
             property bool open: false
-            Component.onCompleted: if (th.d) th.open = root.wasOpen(th.d.index)
-            onOpenChanged: if (th.d) root.remember(th.d.index, th.open)
-            readonly property real bodyHeight: thHead.height + (open && hasText ? thDetail.height + Theme.spaceXs : 0)
+            Component.onCompleted: if (th.d) th.open = root.wasOpen(th.d.sourceRow)
+            onOpenChanged: if (th.d) root.remember(th.d.sourceRow, th.open)
+            readonly property real bodyHeight: thHead.height + (open && hasText ? (thDetail.active ? thDetail.height : 0) + Theme.spaceXs : 0)
             readonly property bool hasHead: d ? d.groupFirst : false
             readonly property bool collapsed: hasHead && !d.groupOpen
             readonly property real headH: hasHead ? Theme.sizeControlMd : 0
@@ -873,16 +875,21 @@ ListView {
                         color: Theme.textMuted
                     }
                 }
-                WorkDetail {
+                // Made only once it is opened: a long thought laid out behind every closed row
+                // would make each switch to the conversation wait for all of them.
+                Loader {
                     id: thDetail
-                    visible: th.open && th.hasText
+                    active: th.open && th.hasText
+                    visible: active
                     x: Theme.sizeControlSm + Theme.spaceXs
                     y: thHead.height + Theme.spaceXs
                     width: parent.width - x
-                    code: false
-                    follow: th.live
-                    endButton: true
-                    text: th.d ? th.d.text : ""
+                    sourceComponent: WorkDetail {
+                        code: false
+                        follow: th.live
+                        endButton: true
+                        text: th.d ? th.d.text : ""
+                    }
                 }
             }
         }
@@ -899,14 +906,14 @@ ListView {
             // A file edit opens as its code, anything else as its output.
             readonly property bool hasPatch: d && d.patch ? d.patch.length > 0 : false
             readonly property bool hasOutput: d ? d.text.length > 0 || hasPatch : false
-            readonly property real outHeight: hasPatch ? patch.height : out.height
+            readonly property real outHeight: hasPatch ? patch.height : out.active ? out.height : 0
             readonly property bool failed: d ? d.failed || (d.meta.indexOf("exit ") === 0 && d.meta !== "exit 0") : false
             // "done" (older sessions) and "exit 0" are the normal case: nothing to say.
             readonly property string status: d && d.meta !== "done" && d.meta !== "exit 0" ? d.meta : ""
             readonly property bool sentence: d ? d.label.length === 0 : false
             property bool open: false
-            Component.onCompleted: if (t.d) t.open = root.wasOpen(t.d.index)
-            onOpenChanged: if (t.d) root.remember(t.d.index, t.open)
+            Component.onCompleted: if (t.d) t.open = root.wasOpen(t.d.sourceRow)
+            onOpenChanged: if (t.d) root.remember(t.d.sourceRow, t.open)
             readonly property real bodyHeight: head.height + (open && hasOutput ? outHeight + Theme.spaceXs : 0)
             readonly property bool hasHead: d ? d.groupFirst : false
             readonly property bool collapsed: hasHead && !d.groupOpen
@@ -1007,19 +1014,23 @@ ListView {
                         }
                     }
                 }
-                WorkDetail {
+                // Made only once it is opened (as a thought's text above).
+                Loader {
                     id: out
-                    visible: t.open && t.hasOutput && !t.hasPatch
-                    code: !(t.d && t.d.icon === "bot") // a subagent's report is prose
-                    markdown: !code && !t.live // its steps while it works, then the report
+                    active: t.open && t.hasOutput && !t.hasPatch
+                    visible: active
                     x: Theme.sizeControlSm + Theme.spaceXs
                     y: head.height + Theme.spaceXs
                     width: parent.width - x
-                    // A running command's output comes in live: it keeps to the newest line,
-                    // like a terminal, until scrolled up (the button goes back to the end).
-                    follow: t.live
-                    endButton: true
-                    text: t.d ? t.d.text : ""
+                    sourceComponent: WorkDetail {
+                        code: !(t.d && t.d.icon === "bot") // a subagent's report is prose
+                        markdown: !code && !t.live // its steps while it works, then the report
+                        // A running command's output comes in live: it keeps to the newest line,
+                        // like a terminal, until scrolled up (the button goes back to the end).
+                        follow: t.live
+                        endButton: true
+                        text: t.d ? t.d.text : ""
+                    }
                 }
                 Loader {
                     id: patch
@@ -1180,8 +1191,8 @@ ListView {
             }
             readonly property bool good: parts.state === "finished" || parts.state === ""
             property bool open: false
-            Component.onCompleted: if (rp.d) rp.open = root.wasOpen(rp.d.index)
-            onOpenChanged: if (rp.d) root.remember(rp.d.index, rp.open)
+            Component.onCompleted: if (rp.d) rp.open = root.wasOpen(rp.d.sourceRow)
+            onOpenChanged: if (rp.d) root.remember(rp.d.sourceRow, rp.open)
             spacing: Theme.spaceXs
             MouseArea {
                 id: rpHead
@@ -1312,8 +1323,8 @@ ListView {
             id: cp
             readonly property var d: parent ? parent.row : null
             property bool open: false
-            Component.onCompleted: if (cp.d) cp.open = root.wasOpen(cp.d.index)
-            onOpenChanged: if (cp.d) root.remember(cp.d.index, cp.open)
+            Component.onCompleted: if (cp.d) cp.open = root.wasOpen(cp.d.sourceRow)
+            onOpenChanged: if (cp.d) root.remember(cp.d.sourceRow, cp.open)
             spacing: Theme.spaceSm
             // Dev hook (--open session:s-tokens:compact): the summary open.
             Connections {
@@ -1365,7 +1376,7 @@ ListView {
                     x: Theme.spaceLg
                     y: Theme.spaceMd
                     width: parent.width - 2 * Theme.spaceLg
-                    markdown: cp.d ? cp.d.text : ""
+                    markdown: cp.open && cp.d ? cp.d.text : "" // parsed once it is opened
                 }
             }
         }

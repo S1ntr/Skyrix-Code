@@ -65,7 +65,7 @@ Item {
                 id: transcript
                 anchors.fill: parent
                 visible: count > 0
-                model: Sessions.sideTranscript
+                model: Sessions.sideTranscriptView
                 running: root.busy
                 status: root.side.status || ""
             }

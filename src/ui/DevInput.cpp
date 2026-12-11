@@ -17,6 +17,8 @@
 
 #include <memory>
 
+#include "ui/QmlSingletons.h"
+
 namespace skyrix {
 
 namespace {
@@ -213,6 +215,10 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
         } else if (verb == QLatin1String("release")) {
             add([=] { sendMouse(w, QEvent::MouseButtonRelease, a, Qt::LeftButton, Qt::NoButton); },
                 250);
+        } else if (verb == QLatin1String("session")) { // switches to a session by its id
+            add([rest] { qml::SessionsSingleton::instance->openSession(rest); }, 400);
+        } else if (verb == QLatin1String("command")) { // a command by its id ("voice.toggle")
+            add([rest] { qml::CommandsSingleton::instance->trigger(rest); }, 400);
         } else if (verb == QLatin1String("stalls")) {
             const QByteArray label = rest.isEmpty() ? QByteArrayLiteral("stalls") : rest.toUtf8();
             add([report, label] { report(label.constData()); });

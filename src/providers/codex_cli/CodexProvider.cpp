@@ -504,6 +504,7 @@ void Stream::start()
     m_cli->tree.attach(*m_proc);
     m_proc->setProcessEnvironment(m_setup.account.env);
     m_proc->setWorkingDirectory(m_setup.workingDir);
+    runBehindApp(*m_proc);
     m_proc->start(m_setup.account.executable, {QStringLiteral("app-server")});
     m_initId = request(QStringLiteral("initialize"),
                        {{"clientInfo", QJsonObject{{"name", "skyrix-code"}, {"version", "1"}}}});

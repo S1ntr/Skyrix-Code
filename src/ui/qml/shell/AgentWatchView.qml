@@ -102,7 +102,7 @@ Item {
             id: transcript
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: Sessions.watchedTranscript
+            model: Sessions.watchedTranscriptView
             readOnly: true
             running: root.working && root.state !== "paused"
             status: root.agent.status || root.agent.lastStep || ""

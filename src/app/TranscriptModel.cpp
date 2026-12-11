@@ -18,6 +18,7 @@ void TranscriptModel::reset(const QList<Item> &items)
     const int before = int(m_items.size());
     beginResetModel();
     m_items = items;
+    m_runsDirty = true;
     m_openRuns.clear();
     endResetModel();
     if (before != m_items.size())
@@ -30,6 +31,7 @@ int TranscriptModel::append(const Item &item)
     const int row = int(m_items.size());
     beginInsertRows({}, row, row);
     m_items.append(item);
+    m_runsDirty = true;
     endInsertRows();
     emit countChanged();
     if (row > 0 && isWork(row - 1)) { // the row above now joins (or ends) the thread
@@ -94,19 +96,29 @@ void TranscriptModel::setPatch(int row, const QJsonArray &patch)
 
 TranscriptModel::Run TranscriptModel::runOf(int row) const
 {
-    Run r;
-    if (!isWork(row))
-        return r;
-    r.first = r.last = row;
-    while (isWork(r.first - 1))
-        --r.first;
-    while (isWork(r.last + 1))
-        ++r.last;
-    bool tool = false;
-    for (int i = r.first; i <= r.last && !tool; ++i)
-        tool = m_items.at(i).kind == QLatin1String("tool");
-    r.folded = tool && r.last > r.first && r.last + 1 < m_items.size();
-    return r;
+    if (m_runsDirty) {
+        m_runsDirty = false;
+        const int n = int(m_items.size());
+        m_runs.fill({}, n);
+        for (int first = 0; first < n;) {
+            if (!isWork(first)) {
+                ++first;
+                continue;
+            }
+            Run r;
+            r.first = r.last = first;
+            bool tool = false;
+            while (isWork(r.last + 1))
+                ++r.last;
+            for (int i = first; i <= r.last && !tool; ++i)
+                tool = m_items.at(i).kind == QLatin1String("tool");
+            r.folded = tool && r.last > r.first && r.last + 1 < n;
+            for (int i = first; i <= r.last; ++i)
+                m_runs[i] = r;
+            first = r.last + 1;
+        }
+    }
+    return row >= 0 && row < m_runs.size() ? m_runs.at(row) : Run();
 }
 
 void TranscriptModel::touchRun(int row)
@@ -208,6 +220,8 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
         return it.link;
     case PatchRole:
         return it.patch.toVariantList();
+    case SourceRowRole:
+        return index.row();
     case LabelRole: {
         if (it.tool.isEmpty())
             return QString();
@@ -294,7 +308,30 @@ QHash<int, QByteArray> TranscriptModel::roleNames() const
             {RemovedRole, "removed"},
             {GroupFailedRole, "groupFailed"},
             {LinkRole, "link"},
-            {PatchRole, "patch"}};
+            {PatchRole, "patch"},
+            {SourceRowRole, "sourceRow"}};
+}
+
+TranscriptView *TranscriptModel::visible()
+{
+    if (!m_visible)
+        m_visible = new TranscriptView(this);
+    return m_visible;
+}
+
+TranscriptView::TranscriptView(TranscriptModel *model)
+    : QSortFilterProxyModel(model), m_model(model)
+{
+    setFilterRole(TranscriptModel::GroupHiddenRole); // what makes a row come or go
+    setSourceModel(model);
+}
+
+void TranscriptView::toggleGroup(int sourceRow) { m_model->toggleGroup(sourceRow); }
+
+bool TranscriptView::filterAcceptsRow(int row, const QModelIndex &parent) const
+{
+    return !m_model->data(m_model->index(row, 0, parent), TranscriptModel::GroupHiddenRole)
+                .toBool();
 }
 
 } // namespace skyrix

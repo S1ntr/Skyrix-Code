@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QObject>
 #include <QPointer>
+#include <QThreadPool>
 #include <QTimer>
 #include <QVariantList>
 
@@ -93,11 +94,17 @@ private:
     void setState(const QString &s);
     void transcribe(std::vector<float> pcm);
     void warmUp();
+    void recorded(std::vector<float> pcm); // a recording ended: to text
     void preview();
     void finishDownload();
 
     LayoutStateStore *m_settings = nullptr;
-    std::unique_ptr<IAudioCapture> m_capture;
+    // Opening and closing a microphone takes the system anything from milliseconds to seconds
+    // (a Bluetooth headset switching profiles): on a thread of its own, one call at a time.
+    std::shared_ptr<IAudioCapture> m_capture;
+    QThreadPool m_audio;
+    bool m_opening = false; // asked for, not recording yet
+    QThreadPool m_speech;   // recognition, behind everything the user sees
     std::shared_ptr<WhisperTranscriber> m_transcriber;
     std::shared_ptr<std::atomic_bool> m_cancel;
     QString m_state = QStringLiteral("idle");

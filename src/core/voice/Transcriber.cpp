@@ -26,13 +26,13 @@ WhisperTranscriber::~WhisperTranscriber() { unload(); }
 
 void WhisperTranscriber::setModelPath(const QString &path)
 {
-    QMutexLocker lock(&m_mutex);
+    QMutexLocker lock(&m_settings);
     m_path = path;
 }
 
 void WhisperTranscriber::setCandidates(const QStringList &codes)
 {
-    QMutexLocker lock(&m_mutex);
+    QMutexLocker lock(&m_settings);
     m_candidates = codes;
 }
 
@@ -45,8 +45,13 @@ QString WhisperTranscriber::detectLocked(const std::vector<float> &pcm, int thre
     std::vector<float> probs(size_t(whisper_lang_max_id() + 1), 0.0f);
     if (whisper_lang_auto_detect(m_ctx, 0, threads, probs.data()) < 0)
         return {};
+    QStringList candidates;
+    {
+        QMutexLocker lock(&m_settings);
+        candidates = m_candidates;
+    }
     int best = -1;
-    for (const QString &code : std::as_const(m_candidates)) {
+    for (const QString &code : std::as_const(candidates)) {
         const int id = whisper_lang_id(code.toLatin1().constData());
         if (id >= 0 && (best < 0 || probs[size_t(id)] > probs[size_t(best)]))
             best = id;
@@ -200,10 +205,15 @@ Transcript WhisperTranscriber::transcribe(const std::vector<float> &pcm, const Q
                                           const std::atomic_bool *cancel, bool fast)
 {
     QMutexLocker lock(&m_mutex);
-    if (m_path.isEmpty() || !QFileInfo(m_path).isFile())
+    QString path;
+    {
+        QMutexLocker settings(&m_settings);
+        path = m_path;
+    }
+    if (path.isEmpty() || !QFileInfo(path).isFile())
         return {
             {}, {}, QCoreApplication::translate("Voice", "The speech model is not downloaded.")};
-    if (m_ctx && m_loadedPath != m_path) {
+    if (m_ctx && m_loadedPath != path) {
         whisper_free(m_ctx);
         m_ctx = nullptr;
     }
@@ -214,13 +224,13 @@ Transcript WhisperTranscriber::transcribe(const std::vector<float> &pcm, const Q
         std::call_once(backends, [] { ggml_backend_load_all(); });
         whisper_context_params cp = whisper_context_default_params();
         cp.flash_attn = true;
-        m_ctx = whisper_init_from_file_with_params(m_path.toLocal8Bit().constData(), cp);
+        m_ctx = whisper_init_from_file_with_params(path.toLocal8Bit().constData(), cp);
         if (!m_ctx)
             return {{},
                     {},
                     QCoreApplication::translate(
                         "Voice", "The speech model could not be loaded (damaged file?).")};
-        m_loadedPath = m_path;
+        m_loadedPath = path;
     }
     if (pcm.size() < size_t(0.3 * 16000)) // under 0.3 s: nothing said
         return {};

@@ -38,7 +38,8 @@ int compare(const QString &aIn, const QString &bIn)
     const QString aCore = a.section(QLatin1Char('-'), 0, 0),
                   bCore = b.section(QLatin1Char('-'), 0, 0);
     const QStringList ap = aCore.split(QLatin1Char('.')), bp = bCore.split(QLatin1Char('.'));
-    for (int i = 0; i < 3; ++i) {
+    // As many numbers as there are: a patch of a release has four (0.1.6.1).
+    for (int i = 0; i < std::max(ap.size(), bp.size()); ++i) {
         const int x = i < ap.size() ? ap[i].toInt() : 0, y = i < bp.size() ? bp[i].toInt() : 0;
         if (x != y)
             return x < y ? -1 : 1;

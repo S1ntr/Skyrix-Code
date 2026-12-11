@@ -791,12 +791,11 @@ void SessionManager::setCurrent(const QString &projectId, const QString &session
     // After a restart the last usage still describes the context before a compaction no
     // request has followed yet: estimate from the summary, as right after compacting.
     if (!sessionId.isEmpty() && !m_compactedAt.contains(sessionId)) {
-        const QList<MessageRecord> messages = m_store.messages(sessionId);
-        for (qsizetype i = messages.size() - 1; i >= 0; --i) {
-            if (messages[i].role == QLatin1String("assistant"))
-                break;
-            if (isCompactBoundary(messages[i])) {
-                m_compactedAt.insert(sessionId, estimateTokens(buildHistory(messages), {}));
+        // Only what no answer has followed yet is read: whole conversations are big.
+        for (const MessageRecord &m : m_store.messagesSinceAnswer(sessionId)) {
+            if (isCompactBoundary(m)) {
+                m_compactedAt.insert(sessionId,
+                                     estimateTokens(buildHistory(m_store.messages(sessionId)), {}));
                 break;
             }
         }
@@ -912,13 +911,36 @@ QAbstractItemModel *SessionManager::transcript()
     return transcriptFor(m_currentSession);
 }
 
+namespace {
+
+QAbstractItemModel *visibleRows(QAbstractItemModel *transcript)
+{
+    return static_cast<TranscriptModel *>(transcript)->visible();
+}
+
+} // namespace
+
+QAbstractItemModel *SessionManager::transcriptView() { return visibleRows(transcript()); }
+QAbstractItemModel *SessionManager::sideTranscriptView() { return visibleRows(sideTranscript()); }
+QAbstractItemModel *SessionManager::watchedTranscriptView()
+{
+    return visibleRows(watchedTranscript());
+}
+
 TranscriptModel *SessionManager::transcriptFor(const QString &sessionId)
 {
     if (TranscriptModel *t = m_transcripts.value(sessionId))
         return t;
     auto *t = new TranscriptModel(this); // parented: QML must not take ownership
-    t->reset(itemsFromMessages(m_store.messages(sessionId), m_tools.get(),
-                               m_checkpoints.turnsWithChanges(sessionId), rootOf(sessionId)));
+    const QList<MessageRecord> messages = m_store.messages(sessionId);
+    if (!m_todos.contains(sessionId)) { // asked for right after: no second read for it
+        QList<QJsonArray> contents;
+        for (const MessageRecord &m : messages)
+            contents.append(m.content);
+        m_todos.insert(sessionId, TodoList::replay(contents));
+    }
+    t->reset(itemsFromMessages(messages, m_tools.get(), m_checkpoints.turnsWithChanges(sessionId),
+                               rootOf(sessionId)));
     m_transcripts.insert(sessionId, t);
     linkAgentRows(sessionId, t);
     return t;
@@ -933,11 +955,8 @@ bool SessionManager::canRetry() const
 {
     if (m_currentSession.isEmpty() || m_runs.contains(m_currentSession))
         return false;
-    QList<MessageRecord> history = m_store.messages(m_currentSession);
-    if (!history.isEmpty() && isPartialTurn(history.last()))
-        history.removeLast();
-    return !history.isEmpty() && history.last().role == QLatin1String("user") &&
-           !isCompactBoundary(history.last());
+    const QList<MessageRecord> open = m_store.messagesSinceAnswer(m_currentSession, true);
+    return !open.isEmpty() && !isCompactBoundary(open.last());
 }
 
 QString SessionManager::status() const
@@ -3459,8 +3478,14 @@ void SessionManager::seedDemo()
         }
         CliTask build;
         build.taskId = QStringLiteral("demo-build");
-        build.command = QStringLiteral("cmake --build --preset dev");
-        build.description = QStringLiteral("Build the app");
+        // As agents write them: into the project first, several lines, no description of
+        // its own (the CLI repeats the command, cut).
+        build.command = QStringLiteral(
+            "cd \"C:/Users/dev/Projects/Skyrix Code\"; export PATH=\"/c/Qt/6.8.3/msvc/bin:$PATH\"\n"
+            "cmd //c \"tools\\\\win-dev.cmd cmake --build --preset dev -j 4\" > build/dev.log "
+            "2>&1\n"
+            "tail -5 build/dev.log");
+        build.description = build.command.left(120) + QStringLiteral("…");
         build.outputPath = log;
         build.startedAt = QDateTime::currentDateTime().addSecs(-83);
         CliTask tests;

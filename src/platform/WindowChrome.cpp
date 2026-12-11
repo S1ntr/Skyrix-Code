@@ -78,12 +78,12 @@ void WindowChrome::install(QWindow *window)
 #ifdef Q_OS_WIN
     if (!window || !nativeWindows() || m_window == window)
         return;
+    const auto hwnd = reinterpret_cast<HWND>(window->winId()); // before its messages are filtered
     m_window = window;
     if (!m_filtering) {
         qApp->installNativeEventFilter(this);
         m_filtering = true;
     }
-    const auto hwnd = reinterpret_cast<HWND>(window->winId());
     // Qt makes a frameless window a popup: give it back the frame styles. The caption
     // itself disappears in WM_NCCALCSIZE.
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -134,7 +134,8 @@ void WindowChrome::minimize(QWindow *window) const
 bool WindowChrome::nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result)
 {
 #ifdef Q_OS_WIN
-    if (!m_window || eventType != "windows_generic_MSG")
+    // No handle: the window is being created, and winId() here would create it again.
+    if (!m_window || !m_window->handle() || eventType != "windows_generic_MSG")
         return false;
     auto *msg = static_cast<MSG *>(message);
     const auto hwnd = reinterpret_cast<HWND>(m_window->winId());

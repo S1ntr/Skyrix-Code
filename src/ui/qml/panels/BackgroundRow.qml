@@ -4,7 +4,8 @@ import Skyrix
 
 // One piece of work the agent left running in the background, in the Info panel: a
 // command (a build, a dev server) or an agent. Its state (signal dot while it runs), the
-// command, how long it has run or how it ended; on hover stop. A click opens its output
+// what it is for and the command (one line each), how long it has run or how it ended; on
+// hover stop and the whole command. A click opens its output
 // below, live while it runs: it keeps to the newest line like a terminal until scrolled up.
 ColumnLayout {
     id: root
@@ -31,6 +32,12 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: Math.max(Theme.sizeControlMd, textCol.implicitHeight + Theme.spaceSm)
         HoverHandler { id: hover }
+        // The whole command, also when its row shows only the start of it.
+        SxToolTip {
+            visible: hover.hovered && text.length > 0 && !root.open
+            delay: 700
+            text: { const c = root.task.full || ""; return c.length > 600 ? c.slice(0, 600) + "…" : c }
+        }
         Rectangle {
             anchors.fill: parent
             radius: Theme.radiusSm
@@ -66,25 +73,31 @@ ColumnLayout {
             id: textCol
             x: mark.x + mark.width + Theme.spaceSm
             y: Theme.spaceXs
-            width: parent.width - x - side.width - Theme.spaceSm
+            width: Math.max(0, side.x - x - Theme.spaceSm)
             spacing: Theme.spaceXxs
             SxLabel {
                 id: commandLabel
                 Layout.fillWidth: true
-                text: root.task.command || ""
-                mono: true
+                // What it is for when the agent said so, else the command itself.
+                readonly property bool isCommand: !root.task.detail
+                text: root.task.detail || root.task.command || ""
+                mono: isCommand
                 font.pixelSize: Theme.fontSizeSm
                 color: root.running ? Theme.textPrimary : Theme.textSecondary
                 elide: Text.ElideRight
                 maximumLineCount: 1
+                wrapMode: Text.NoWrap
             }
             SxLabel {
                 visible: text.length > 0
                 Layout.fillWidth: true
-                text: root.task.detail || ""
+                text: root.task.detail ? root.task.command || "" : ""
+                mono: true
                 muted: true
                 font.pixelSize: Theme.fontSizeXs
                 elide: Text.ElideRight
+                maximumLineCount: 1
+                wrapMode: Text.NoWrap
             }
         }
         // How long it has run (or ran) and how it ended; on hover, stop and open.

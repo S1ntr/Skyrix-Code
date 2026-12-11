@@ -4,9 +4,11 @@
 
 #include "app/SessionManager.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
 
 #include "core/GitInfo.h"
@@ -19,8 +21,30 @@ namespace {
 
 constexpr int kCountedNewFiles = 40;
 
-// Lines of a new (untracked) file, read only when it is small.
+int countLines(const QString &path);
+
+// Lines of a new (untracked) file, read only when it is small and again only when it changed
+// (the panel asks every few seconds).
 int lineCount(const QString &path)
+{
+    struct Known {
+        qint64 size = -1;
+        QDateTime at;
+        int lines = -1;
+    };
+    static QHash<QString, Known> known;
+    const QFileInfo info(path);
+    const auto it = known.constFind(path);
+    if (it != known.cend() && it->size == info.size() && it->at == info.lastModified())
+        return it->lines;
+    if (known.size() > 500)
+        known.clear();
+    const int n = countLines(path);
+    known.insert(path, {info.size(), info.lastModified(), n});
+    return n;
+}
+
+int countLines(const QString &path)
 {
     QFile f(path);
     if (f.size() > 512 * 1024 || !f.open(QIODevice::ReadOnly))

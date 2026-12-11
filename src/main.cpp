@@ -1,4 +1,7 @@
 #include <QCommandLineParser>
+
+#include <array>
+#include <memory>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
@@ -609,18 +612,26 @@ int main(int argc, char *argv[])
     if (!devRun)
         accounts.refreshAll(); // status from each CLI's own `auth status`
     skyrix::qml::AccountsSingleton::instance = &accounts;
+    // Whether a turn ended since this listener last asked: runningChanged also comes when
+    // another session is shown, which must not start CLIs or re-read folders.
+    const auto turnEnded = [&sessions, before = std::make_shared<std::array<int, 2>>()](int who) {
+        int &was = before->at(size_t(who));
+        const bool ended = sessions.runCount() < was;
+        was = sessions.runCount();
+        return ended;
+    };
     // A finished turn used some of the plan.
     QObject::connect(&sessions, &skyrix::SessionManager::runningChanged, &accounts,
-                     [&accounts, &sessions] {
-                         if (!sessions.running())
+                     [&accounts, turnEnded] {
+                         if (turnEnded(0))
                              accounts.refreshInfo();
                      });
     skyrix::GitFileIndex fileIndex;
     skyrix::FileTreeModel files(&fileIndex);
     // A finished agent turn may have changed files.
     QObject::connect(&sessions, &skyrix::SessionManager::runningChanged, &files,
-                     [&files, &sessions] {
-                         if (!sessions.running())
+                     [&files, turnEnded] {
+                         if (turnEnded(1))
                              files.refreshSoon();
                      });
     skyrix::qml::FilesSingleton::instance = &files;

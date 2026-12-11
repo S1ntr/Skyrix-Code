@@ -32,6 +32,9 @@ bool Database::migrate()
     QSqlQuery q(QSqlDatabase::database(m_conn));
     const char *statements[] = {
         "PRAGMA journal_mode=WAL",
+        // With the log a commit needs no wait for the disk (the file stays consistent): every
+        // write runs on the UI thread, and a busy disk (a build) would hold it up.
+        "PRAGMA synchronous=NORMAL",
         "CREATE TABLE IF NOT EXISTS usage ("
         " id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, day TEXT NOT NULL,"
         " provider TEXT NOT NULL, model TEXT NOT NULL, project TEXT, session TEXT,"
