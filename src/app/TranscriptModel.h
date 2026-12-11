@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QJsonArray>
 #include <QSet>
 #include <QTimer>
 
@@ -34,7 +35,8 @@ public:
         AddedRole,       // first row: lines added by the run's edits
         RemovedRole,     // first row: lines removed
         GroupFailedRole, // first row: calls of the run that failed
-        LinkRole         // tool: the session of the subagent it started (to watch it)
+        LinkRole,        // tool: the session of the subagent it started (to watch it)
+        PatchRole        // tool: a file edit's patch (core/EditPatch), shown as code when opened
     };
     struct Item {
         QString kind; // user | assistant | thinking | tool | error | notice
@@ -43,9 +45,10 @@ public:
         QString title;
         QString meta;
         QString icon;
-        QString command; // a shell command the call ran: "Run in terminal" offers it again
-        QString tool;    // tool rows: the tool's name (label from core/ToolLabels)
-        QString link;    // agent rows: the session of the subagent the call started
+        QString command;  // a shell command the call ran: "Run in terminal" offers it again
+        QString tool;     // tool rows: the tool's name (label from core/ToolLabels)
+        QString link;     // agent rows: the session of the subagent the call started
+        QJsonArray patch; // file edits: what changed (core/EditPatch)
         bool failed = false;
     };
 
@@ -62,6 +65,7 @@ public:
     // appendText. Rows that are not a running call are left alone.
     void setLiveText(int row, const QString &text);
     void setLink(int row, const QString &link);
+    void setPatch(int row, const QJsonArray &patch);
     void flush();
     const Item &at(int row) const { return m_items.at(row); }
     // Opens / closes the folded run that `row` belongs to.

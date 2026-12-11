@@ -35,6 +35,8 @@ struct ToolResult {
     // Pictures that go to the model with the result: image blocks by reference
     // ({type: image, source: {base64, data ""}, skyrix_file}), see attachmentBlock().
     QJsonArray images;
+    // A file edit: what changed (core/EditPatch), shown as code in the transcript.
+    QJsonArray patch;
 };
 
 // One running tool invocation. Emits finished() exactly once.

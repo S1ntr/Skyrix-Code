@@ -93,6 +93,16 @@
     </message>
 </context>
 <context>
+    <name>PatchView</name>
+    <message numerus="yes">
+        <source>%n more lines</source>
+        <translation>
+            <numerusform>%n more line</numerusform>
+            <numerusform>%n more lines</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>PluginsPage</name>
     <message numerus="yes">
         <source>%n skill(s)</source>

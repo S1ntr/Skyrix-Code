@@ -30,7 +30,8 @@ struct AgentEvent {
         MessageStop, // stopReason, usage
         Error,       // errorType, text = message, retryable
         // Emitted by the agent loop / CLI adapters, not by API decoders:
-        ToolResult, // toolId, text, isError
+        ToolResult, // toolId, text, isError; input = what the tool reported beside its text
+                    // (Claude Code's file edits: {type, structuredPatch}, core/EditPatch)
         ToolOutput, // toolId, text = output of the running call so far: a chunk to add, or
                     // (replace) all of it; the ToolResult that follows has the final text
         PermissionRequest,

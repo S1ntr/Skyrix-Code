@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QPointer>
 
+#include "core/EditPatch.h"
 #include "core/TextDiff.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
 #include "providers/claude_cli/PermissionBridge.h"
@@ -225,7 +226,12 @@ Decoder::Tool Decoder::tool(const QJsonObject &call) const
                t.kind == QLatin1String("move")) {
         t.name = QStringLiteral("apply_patch");
         QStringList diff, paths;
-        for (const auto &v : call.value("content").toArray()) {
+        QJsonArray patch; // what changed, shown as code (core/EditPatch)
+        const QJsonArray content = call.value("content").toArray();
+        int files = 0;
+        for (const auto &v : content)
+            files += v.toObject().value("type").toString() == QLatin1String("diff") ? 1 : 0;
+        for (const auto &v : content) {
             const QJsonObject c = v.toObject();
             if (c.value("type").toString() != QLatin1String("diff"))
                 continue;
@@ -234,6 +240,13 @@ Decoder::Tool Decoder::tool(const QJsonObject &call) const
                  diffHunks(c.value("oldText").toString(), c.value("newText").toString(), 0))
                 for (const QString &line : h.display)
                     diff << line.left(1) + line.mid(2); // "- old" → "-old"
+            for (const auto &h :
+                 editPatch(c.value("oldText").toString(), c.value("newText").toString())) {
+                QJsonObject hunk = h.toObject();
+                if (files > 1)
+                    hunk.insert("file", paths.last());
+                patch.append(hunk);
+            }
         }
         if (paths.isEmpty() && !firstPath.isEmpty())
             paths << relative(firstPath);
@@ -241,7 +254,8 @@ Decoder::Tool Decoder::tool(const QJsonObject &call) const
                                  : paths.isEmpty()
                                      ? title
                                      : QObject::tr("%n files", "", int(paths.size()))},
-                   {"diff", diff.join(QLatin1Char('\n'))}};
+                   {"diff", diff.join(QLatin1Char('\n'))},
+                   {"patch", patch}};
     } else if (t.kind == QLatin1String("read")) {
         t.name = QStringLiteral("read_file");
         t.input = {{"file_path", firstPath.isEmpty() ? title : relative(firstPath)}};

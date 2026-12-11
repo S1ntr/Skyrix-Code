@@ -1,5 +1,7 @@
 #include "core/SyntaxHighlighter.h"
 
+#include <algorithm>
+
 #include <QHash>
 #include <QSet>
 
@@ -678,6 +680,39 @@ QString highlightCode(const QString &code, const QString &language, const Syntax
     }
     if (at < code.size())
         out += span(col.text, QStringView(code).mid(at));
+    return out;
+}
+
+QStringList highlightLines(const QStringList &lines, const QString &language,
+                           const SyntaxColors &col)
+{
+    QStringList out;
+    out.reserve(lines.size());
+    const QString code = lines.join(QLatin1Char('\n'));
+    const QList<SyntaxToken> tokens =
+        hasSyntax(language) ? tokenize(code, language) : QList<SyntaxToken>();
+    qsizetype t = 0; // the first token that may reach into this line
+    qsizetype start = 0;
+    for (const QString &line : lines) {
+        const qsizetype end = start + line.size();
+        QString html;
+        qsizetype at = start;
+        while (t < tokens.size() && tokens[t].start + tokens[t].length <= start)
+            ++t;
+        for (qsizetype i = t; i < tokens.size() && tokens[i].start < end; ++i) {
+            const qsizetype s0 = std::max<qsizetype>(tokens[i].start, start);
+            const qsizetype s1 = std::min<qsizetype>(tokens[i].start + tokens[i].length, end);
+            if (s0 > at)
+                html += span(col.text, QStringView(code).mid(at, s0 - at));
+            if (s1 > s0)
+                html += span(colorOf(tokens[i].kind, col), QStringView(code).mid(s0, s1 - s0));
+            at = std::max(at, s1);
+        }
+        if (at < end)
+            html += span(col.text, QStringView(code).mid(at, end - at));
+        out.append(html);
+        start = end + 1; // past the '\n'
+    }
     return out;
 }
 

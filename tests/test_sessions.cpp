@@ -1184,6 +1184,22 @@ private slots:
         QVERIFY(QFile::exists(env.projectDir + "/out.txt"));
         QVERIFY(QFile::exists(env.projectDir + "/out2.txt")); // no second prompt
         QCOMPARE(store.messages(sm.currentSessionId()).size(), 10);
+
+        // The edits carry their code for the transcript, live and reopened; it is never sent.
+        auto patches = [](const QAbstractItemModel *t) {
+            QStringList lines;
+            for (int r = 0; r < t->rowCount(); ++r)
+                for (const auto &h : QJsonArray::fromVariantList(
+                         t->data(t->index(r, 0), TranscriptModel::PatchRole).toList()))
+                    for (const auto &l : h.toObject()["lines"].toArray())
+                        lines << l.toString();
+            return lines;
+        };
+        QCOMPARE(patches(sm.transcript()), (QStringList{"+x", "+y"}));
+        QVERIFY(!env.server.requests().last().body.contains("skyrix_patch"));
+        SessionManager sm2(env.db.connectionName(), &env.registry, &env.stats);
+        sm2.openSession(sm.currentSessionId());
+        QCOMPARE(patches(sm2.transcript()), (QStringList{"+x", "+y"}));
     }
 
     void mcpToolsJoinTheLoop()

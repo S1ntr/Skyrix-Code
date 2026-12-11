@@ -21,7 +21,7 @@ WheelHandler {
 
     target: null
     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-    acceptedModifiers: Qt.NoModifier
+    acceptedModifiers: Qt.KeyboardModifierMask
     enabled: canScrollY || canScrollX
     // The user moved the block (not the view around it).
     signal scrolled()
@@ -59,11 +59,13 @@ WheelHandler {
     function deltas(event) {
         const precise = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0
         const notch = Qt.styleHints.wheelScrollLines * Theme.fontSizeLg * 2 / 120
-        return {
-            dx: precise ? -event.pixelDelta.x : -event.angleDelta.x * notch,
-            dy: precise ? -event.pixelDelta.y : -event.angleDelta.y * notch,
-            precise: precise
+        let dx = precise ? -event.pixelDelta.x : -event.angleDelta.x * notch
+        let dy = precise ? -event.pixelDelta.y : -event.angleDelta.y * notch
+        if (dx === 0 && canScrollX && (event.modifiers & Qt.ShiftModifier)) {
+            dx = dy // Shift + wheel: sideways
+            dy = 0
         }
+        return { dx: dx, dy: dy, precise: precise }
     }
 
     onWheel: (event) => {

@@ -2164,6 +2164,25 @@
     </message>
 </context>
 <context>
+    <name>PatchView</name>
+    <message numerus="yes">
+        <source>%n more lines</source>
+        <translation>
+            <numerusform>Ještě %n řádek</numerusform>
+            <numerusform>Ještě %n řádky</numerusform>
+            <numerusform>Ještě %n řádků</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Zkopírováno</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopírovat</translation>
+    </message>
+</context>
+<context>
     <name>PermissionCard</name>
     <message>
         <source>Run this command?</source>

@@ -4,6 +4,7 @@
 #include "tools/LspTool.h"
 
 #include "core/AgentDefs.h"
+#include "core/EditPatch.h"
 #include "core/ToolLabels.h"
 #include "tools/GitTools.h"
 
@@ -451,7 +452,8 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
             items.append(c);
         }
     };
-    QHash<QString, int> toolRows; // tool_use id → row
+    QHash<QString, int> toolRows;          // tool_use id → row
+    QHash<QString, QJsonArray> inputEdits; // tool_use id → the edit its input says
     auto startsTurn = [](const MessageRecord &m) {
         if (m.role != QLatin1String("user") || isCompactBoundary(m))
             return false;
@@ -508,6 +510,11 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                                              QLatin1String("Interrupted by the user.");
                     items[row].failed = failed && !interrupted;
                     items[row].text = toolResultText(o.value("content")).left(4000);
+                    // A file edit: the code it wrote (older turns: from its input).
+                    if (o.contains("skyrix_patch"))
+                        items[row].patch = o.value("skyrix_patch").toArray();
+                    else if (!failed)
+                        items[row].patch = inputEdits.value(o.value("tool_use_id").toString());
                 }
             }
             const QString chips = mentionChips(m.content);
@@ -562,6 +569,12 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                     t.meta = tr("error");
                 }
                 t.text = b.value("result").toString().left(4000);
+                // A file edit: the code it wrote (stored, or from its input in older turns).
+                if (!t.failed)
+                    t.patch =
+                        b.value("patch").isArray()
+                            ? b.value("patch").toArray()
+                            : cliEditPatch(b.value("name").toString(), b.value("input").toObject());
                 items.append(t);
             } else if (type == QLatin1String("tool_use")) {
                 TranscriptModel::Item t{QStringLiteral("tool")};
@@ -576,6 +589,8 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
                 t.command = shellCommandOf(name, b.value("input").toObject());
                 t.meta = tr("interrupted");
                 toolRows.insert(b.value("id").toString(), int(items.size()));
+                inputEdits.insert(b.value("id").toString(),
+                                  cliEditPatch(name, b.value("input").toObject()));
                 items.append(t);
             }
         }
@@ -1922,6 +1937,9 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
             t->setText(row, e.text.left(4000));
             if (e.isError) // otherwise the status stays (an edit's "+3 −1")
                 t->setMeta(row, tr("error"), true);
+            else if (const QJsonObject call = run.cliToolCalls.value(e.toolId); !call.isEmpty())
+                t->setPatch(row, cliEditPatch(call.value("name").toString(),
+                                              call.value("input").toObject(), e.input));
             t->setStreaming(row, false);
             run.status = tr("Working");
         }
@@ -2107,7 +2125,8 @@ QJsonArray SessionManager::partialTurn(const QString &sessionId, const Run &run)
                                    {"input", call.value("input")},
                                    {"result", item.text},
                                    {"is_error", item.failed},
-                                   {"interrupted", unanswered}});
+                                   {"interrupted", unanswered},
+                                   {"patch", item.patch}});
         } else if (item.kind == QLatin1String("assistant") && !item.text.trimmed().isEmpty()) {
             out.append(QJsonObject{{"type", "text"}, {"text", item.text}});
         } else if (item.kind == QLatin1String("thinking") && run.cliTools &&
@@ -2515,10 +2534,13 @@ void SessionManager::recordToolResult(const QString &sessionId, const ToolResult
         block.insert("is_error", true);
     if (!result.meta.isEmpty())
         block.insert("skyrix_meta", result.meta); // UI only, stripped before sending
+    if (!result.patch.isEmpty())
+        block.insert("skyrix_patch", result.patch); // likewise
     run.results.append(block);
     TranscriptModel *t = transcriptFor(sessionId);
     t->setText(call.row, result.content.left(4000));
     t->setMeta(call.row, result.meta, result.isError);
+    t->setPatch(call.row, result.patch);
     t->setStreaming(call.row, false);
     nextTool(sessionId);
 }
@@ -3547,6 +3569,27 @@ void SessionManager::seedDemo()
             b.insert("is_error", true);
         return b;
     };
+    QJsonObject editCall = cliCall("Edit",
+                                   {{"file_path", "src/platform/Pty.cpp"},
+                                    {"old_string", "a\n"},
+                                    {"new_string", "b\nc\nd\ne\nf\n"}},
+                                   "The file src/platform/Pty.cpp has been updated.");
+    editCall.insert(
+        "patch",
+        QJsonArray{
+            QJsonObject{{"oldStart", 41},
+                        {"newStart", 41},
+                        {"lines", QJsonArray{" void Pty::resize(int cols, int rows)", " {",
+                                             "-    ResizePseudoConsole(m_console, {cols, rows});",
+                                             "+    const PtySize size{cols, rows};",
+                                             "+    if (!m_started || !size.valid())",
+                                             "+        return; // the first read sets the size, "
+                                             "otherwise the shell would draw its prompt twice",
+                                             "+    ResizePseudoConsole(m_console, size);", " }"}}},
+            QJsonObject{{"oldStart", 88},
+                        {"newStart", 91},
+                        {"lines", QJsonArray{" void Pty::start()", " {", "+    m_started = true;",
+                                             "     readLoop();", " }"}}}});
     add(tools, "assistant",
         QJsonArray{
             QJsonObject{{"type", "thinking"},
@@ -3555,6 +3598,14 @@ void SessionManager::seedDemo()
             cliCall("WebSearch", {{"query", "ConPTY resize pseudo console"}}, "8 results"),
             cliCall("Bash", {{"command", "ctest --preset dev -R pty"}},
                     "1 of 3 tests failed: test_pty::resize", true),
+            cliCall("Write",
+                    {{"file_path", "src/platform/PtySize.h"},
+                     {"content", "#pragma once\n\nnamespace skyrix {\n\n// Columns and rows "
+                                 "of a terminal.\nstruct PtySize {\n    int cols = 80;\n    "
+                                 "int rows = 24;\n    bool valid() const { return cols > 0 && "
+                                 "rows > 0; }\n};\n\n} // namespace skyrix\n"}},
+                    "File created successfully at: src/platform/PtySize.h"),
+            editCall,
             // Markup and line breaks in a command stay one plain line in its row.
             cliCall("Bash",
                     {{"command", "D=build/pty-demo; mkdir -p \"$D\"; echo \"<html>\n<p>test "

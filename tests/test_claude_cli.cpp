@@ -443,6 +443,25 @@ private slots:
         QCOMPARE(ev[1].path, QString("C:/tmp/b1.output"));
     }
 
+    // What a file edit changed is kept with the call, by the file's line numbers.
+    void keepsTheEditsPatch()
+    {
+        LineDecoder d;
+        d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
+        d.consume(R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1",)"
+                  R"("name":"Edit","input":{"file_path":"a.cpp","old_string":"y","new_string":"z"}}]}})");
+        const QList<AgentEvent> ev = d.consume(
+            R"({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1",)"
+            R"("content":"updated"}]},"tool_use_result":{"filePath":"a.cpp","originalFile":"y",)"
+            R"("structuredPatch":[{"oldStart":7,"oldLines":1,"newStart":7,"newLines":1,)"
+            R"("lines":["-y","+z"]}]}})");
+        QCOMPARE(ev.size(), 1);
+        QCOMPARE(ev[0].input["structuredPatch"].toArray().size(), 1);
+        QVERIFY(!ev[0].input.contains("originalFile"));
+        const QJsonObject tool = d.assistantContent()[0].toObject();
+        QCOMPARE(tool["patch"].toArray()[0].toObject()["oldStart"].toInt(), 7);
+    }
+
     // A turn sent to a CLI process that kept running (its background tasks): the end of
     // the turn before (an interrupted answer, its result) is not this turn's; news about
     // the tasks is.

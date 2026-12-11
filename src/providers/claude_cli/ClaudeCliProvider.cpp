@@ -1,5 +1,6 @@
 #include "providers/claude_cli/ClaudeCliProvider.h"
 
+#include "core/EditPatch.h"
 #include "core/Plugins.h"
 
 #include "providers/claude_cli/CliInfo.h"
@@ -240,10 +241,16 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             const QString id = b.value("tool_use_id").toString();
             const QString text = textOf(b.value("content"));
             const bool isError = b.value("is_error").toBool();
+            // A file edit: what changed, with the file's line numbers.
+            const QJsonObject r = o.value("tool_use_result").toObject();
+            const QJsonObject reported = isError ? QJsonObject() : reportedEdit(r);
             if (m_toolBlock.contains(id)) {
                 QJsonObject t = m_blocks[m_toolBlock.value(id)].toObject();
                 t.insert("skyrix_result", text.left(20000));
                 t.insert("skyrix_error", isError);
+                if (!reported.isEmpty())
+                    t.insert("skyrix_patch", cliEditPatch(t.value("name").toString(),
+                                                          t.value("input").toObject(), reported));
                 m_blocks[m_toolBlock.value(id)] = t;
             }
             AgentEvent e;
@@ -251,9 +258,9 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             e.toolId = id;
             e.text = text;
             e.isError = isError;
+            e.input = reported;
             out << e;
             // A command left running in the background: where its output goes.
-            const QJsonObject r = o.value("tool_use_result").toObject();
             if (const QString task = r.value("backgroundTaskId").toString(); !task.isEmpty()) {
                 AgentEvent f;
                 f.type = AgentEvent::Type::TaskOutputFile;
@@ -420,6 +427,11 @@ QJsonArray LineDecoder::assistantContent() const
                                    {"input", b.value("input")},
                                    {"result", b.value("skyrix_result")},
                                    {"is_error", b.value("skyrix_error").toBool()}});
+            if (b.contains("skyrix_patch")) {
+                QJsonObject t = out.last().toObject();
+                t.insert("patch", b.value("skyrix_patch"));
+                out.replace(out.size() - 1, t);
+            }
         } else {
             out.append(b);
         }

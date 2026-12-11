@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <QTimer>
 
+#include "core/EditPatch.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
 #include "providers/claude_cli/PermissionBridge.h"
 #include "providers/codex_cli/CodexInfo.h"
@@ -76,16 +77,34 @@ QJsonObject EventDecoder::toolInput(const QJsonObject &item)
         const QJsonArray changes = item.value("changes").toArray();
         QStringList diffs;
         QJsonArray files;
+        QJsonArray patch; // what changed, shown as code (core/EditPatch)
         for (const auto &v : changes) {
             const QJsonObject c = v.toObject();
-            diffs << c.value("diff").toString();
-            files.append(QJsonObject{{"path", c.value("path")},
-                                     {"kind", c.value("kind").toObject().value("type")}});
+            const QString diff = c.value("diff").toString();
+            const QString kind = c.value("kind").toObject().value("type").toString();
+            diffs << diff;
+            files.append(QJsonObject{{"path", c.value("path")}, {"kind", kind}});
+            // An update is a unified diff; an added (deleted) file comes as its text.
+            const bool unified =
+                diff.startsWith(QLatin1String("@@")) || diff.contains(QLatin1String("\n@@"));
+            const QJsonArray p = unified                           ? patchFromUnifiedDiff(diff)
+                                 : kind == QLatin1String("add")    ? editPatch(QString(), diff, 0)
+                                 : kind == QLatin1String("delete") ? editPatch(diff, QString(), 0)
+                                                                   : QJsonArray();
+            for (const auto &h : p) {
+                QJsonObject hunk = h.toObject();
+                if (changes.size() > 1)
+                    hunk.insert("file", c.value("path").toString());
+                patch.append(hunk);
+            }
         }
         const QString target = changes.size() == 1
                                    ? changes.first().toObject().value("path").toString()
                                    : QObject::tr("%n files", "", int(changes.size()));
-        return {{"file_path", target}, {"files", files}, {"diff", diffs.join(QLatin1Char('\n'))}};
+        return {{"file_path", target},
+                {"files", files},
+                {"diff", diffs.join(QLatin1Char('\n'))},
+                {"patch", patch}};
     }
     if (type == QLatin1String("mcpToolCall") || type == QLatin1String("dynamicToolCall"))
         return item.value("arguments").toObject();

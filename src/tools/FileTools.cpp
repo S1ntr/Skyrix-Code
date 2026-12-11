@@ -1,5 +1,7 @@
 #include "tools/FileTools.h"
 
+#include "core/EditPatch.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -285,9 +287,11 @@ ToolResult WriteFileTool::run(const QJsonObject &input, const ToolContext &ctx)
     if (!writeText(abs, content, &err))
         return error(err);
     const LineDiff d = diffLines(before, content, 0);
-    return {existed ? QObject::tr("Updated %1.").arg(relative(ctx, abs))
-                    : QObject::tr("Created %1.").arg(relative(ctx, abs)),
-            false, diffMeta(d)};
+    ToolResult r{existed ? QObject::tr("Updated %1.").arg(relative(ctx, abs))
+                         : QObject::tr("Created %1.").arg(relative(ctx, abs)),
+                 false, diffMeta(d)};
+    r.patch = editPatch(before, content);
+    return r;
 }
 
 // --- edit_file -----------------------------------------------------------------
@@ -377,8 +381,10 @@ ToolResult EditFileTool::run(const QJsonObject &input, const ToolContext &ctx)
         return error(e);
     if (!writeText(abs, after, &err))
         return error(err);
-    return {QObject::tr("Edited %1.").arg(relative(ctx, abs)), false,
-            diffMeta(diffLines(before, after, 0))};
+    ToolResult r{QObject::tr("Edited %1.").arg(relative(ctx, abs)), false,
+                 diffMeta(diffLines(before, after, 0))};
+    r.patch = editPatch(before, after);
+    return r;
 }
 
 // --- multi_edit ----------------------------------------------------------------
@@ -450,9 +456,10 @@ ToolJob *MultiEditTool::start(const QJsonObject &input, const ToolContext &ctx, 
         return new ImmediateJob(error(e), parent);
     if (!writeText(abs, after, &err))
         return new ImmediateJob(error(err), parent);
-    return new ImmediateJob({QObject::tr("Edited %1.").arg(relative(ctx, abs)), false,
-                             diffMeta(diffLines(before, after, 0))},
-                            parent);
+    ToolResult r{QObject::tr("Edited %1.").arg(relative(ctx, abs)), false,
+                 diffMeta(diffLines(before, after, 0))};
+    r.patch = editPatch(before, after);
+    return new ImmediateJob(r, parent);
 }
 
 // --- notebook_edit -------------------------------------------------------------

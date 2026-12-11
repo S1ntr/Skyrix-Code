@@ -306,6 +306,7 @@ ListView {
         required property int removed
         required property int groupFailed
         required property string link
+        required property var patch
         readonly property bool isLast: index === root.count - 1
         // A row of a folded run of work; a watched subagent's changes are its session's.
         readonly property bool shown: !groupHidden && !(root.readOnly && kind === "changes")
@@ -895,7 +896,10 @@ ListView {
             id: t
             readonly property var d: parent ? parent.row : null
             readonly property bool live: d ? d.streaming : false
-            readonly property bool hasOutput: d ? d.text.length > 0 : false
+            // A file edit opens as its code, anything else as its output.
+            readonly property bool hasPatch: d && d.patch ? d.patch.length > 0 : false
+            readonly property bool hasOutput: d ? d.text.length > 0 || hasPatch : false
+            readonly property real outHeight: hasPatch ? patch.height : out.height
             readonly property bool failed: d ? d.failed || (d.meta.indexOf("exit ") === 0 && d.meta !== "exit 0") : false
             // "done" (older sessions) and "exit 0" are the normal case: nothing to say.
             readonly property string status: d && d.meta !== "done" && d.meta !== "exit 0" ? d.meta : ""
@@ -903,7 +907,7 @@ ListView {
             property bool open: false
             Component.onCompleted: if (t.d) t.open = root.wasOpen(t.d.index)
             onOpenChanged: if (t.d) root.remember(t.d.index, t.open)
-            readonly property real bodyHeight: head.height + (open && hasOutput ? out.height + Theme.spaceXs : 0)
+            readonly property real bodyHeight: head.height + (open && hasOutput ? outHeight + Theme.spaceXs : 0)
             readonly property bool hasHead: d ? d.groupFirst : false
             readonly property bool collapsed: hasHead && !d.groupOpen
             readonly property real headH: hasHead ? Theme.sizeControlMd : 0
@@ -1005,7 +1009,7 @@ ListView {
                 }
                 WorkDetail {
                     id: out
-                    visible: t.open && t.hasOutput
+                    visible: t.open && t.hasOutput && !t.hasPatch
                     code: !(t.d && t.d.icon === "bot") // a subagent's report is prose
                     markdown: !code && !t.live // its steps while it works, then the report
                     x: Theme.sizeControlSm + Theme.spaceXs
@@ -1016,6 +1020,18 @@ ListView {
                     follow: t.live
                     endButton: true
                     text: t.d ? t.d.text : ""
+                }
+                Loader {
+                    id: patch
+                    active: t.open && t.hasPatch
+                    x: out.x
+                    y: out.y
+                    width: out.width
+                    height: item ? item.implicitHeight : 0
+                    sourceComponent: PatchView {
+                        patch: t.d ? t.d.patch : []
+                        path: t.d ? t.d.title : ""
+                    }
                 }
             }
         }

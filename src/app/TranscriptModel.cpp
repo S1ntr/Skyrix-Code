@@ -83,6 +83,15 @@ void TranscriptModel::setLink(int row, const QString &link)
     emit dataChanged(i, i, {LinkRole});
 }
 
+void TranscriptModel::setPatch(int row, const QJsonArray &patch)
+{
+    if (row < 0 || row >= m_items.size() || m_items[row].patch == patch)
+        return;
+    m_items[row].patch = patch;
+    const QModelIndex i = index(row);
+    emit dataChanged(i, i, {PatchRole});
+}
+
 TranscriptModel::Run TranscriptModel::runOf(int row) const
 {
     Run r;
@@ -197,6 +206,8 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
         return it.command;
     case LinkRole:
         return it.link;
+    case PatchRole:
+        return it.patch.toVariantList();
     case LabelRole: {
         if (it.tool.isEmpty())
             return QString();
@@ -282,7 +293,8 @@ QHash<int, QByteArray> TranscriptModel::roleNames() const
             {AddedRole, "added"},
             {RemovedRole, "removed"},
             {GroupFailedRole, "groupFailed"},
-            {LinkRole, "link"}};
+            {LinkRole, "link"},
+            {PatchRole, "patch"}};
 }
 
 } // namespace skyrix

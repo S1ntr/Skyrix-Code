@@ -161,6 +161,7 @@ add_library(skyrix_core STATIC
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h
   src/core/TextDiff.cpp src/core/TextDiff.h
+  src/core/EditPatch.cpp src/core/EditPatch.h
   src/core/GitDiff.cpp src/core/GitDiff.h
   src/core/CheckpointStore.cpp src/core/CheckpointStore.h
   src/core/AccountStore.cpp src/core/AccountStore.h
@@ -336,6 +337,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/settings/ShortcutsPage.qml
     src/ui/qml/chat/MarkdownView.qml
     src/ui/qml/chat/CodeBlock.qml
+    src/ui/qml/chat/PatchView.qml
     src/ui/qml/chat/SlotModel.qml
     src/ui/qml/state/Workspace.qml
     src/ui/qml/state/Prefs.qml

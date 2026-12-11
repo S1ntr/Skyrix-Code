@@ -16,6 +16,10 @@ struct SyntaxColors {
 // CSS, Markdown, diff). Unknown languages are escaped plain text.
 // Returns rich-text HTML (no <pre>), newlines as <br/>, spaces preserved.
 QString highlightCode(const QString &code, const QString &language, const SyntaxColors &colors);
+// The same, line by line: one HTML string per line of `lines` (lexed together, so a string
+// or comment over several lines keeps its colour on each).
+QStringList highlightLines(const QStringList &lines, const QString &language,
+                           const SyntaxColors &colors);
 
 // A coloured run of source text. Text between tokens is plain.
 struct SyntaxToken {
