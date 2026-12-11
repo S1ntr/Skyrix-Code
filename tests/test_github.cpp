@@ -2,10 +2,16 @@
 #include "app/GitHubAccount.h"
 #include "platform/SecretStore.h"
 
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
+#include <QProcess>
 #include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace skyrix;
@@ -75,6 +81,84 @@ private slots:
         QCOMPARE(gh.state(), QString("signedOut"));
         QVERIFY(gh.token().isEmpty());
         QVERIFY(!secrets.read("github/account").has_value());
+    }
+
+    void listsAndClonesRepositories()
+    {
+        const QString git = QStandardPaths::findExecutable("git");
+        if (git.isEmpty())
+            QSKIP("git is not installed");
+        QTemporaryDir tmp;
+        // The "remote": a local repository with one commit.
+        const QString src = tmp.path() + "/remote/octo/app.git";
+        QDir().mkpath(src);
+        auto run = [&](const QStringList &args) {
+            QProcess p;
+            p.setWorkingDirectory(src);
+            p.start(git, QStringList{"-c", "user.name=t", "-c", "user.email=t@t"} + args);
+            QVERIFY(p.waitForFinished(30000));
+            QCOMPARE(p.exitCode(), 0);
+        };
+        run({"init", "-q"});
+        QFile f(src + "/README.md");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hi");
+        f.close();
+        run({"add", "."});
+        run({"commit", "-q", "-m", "init"});
+
+        FakeHttpServer server;
+        server.route =
+            [&](const FakeHttpServer::Request &r) -> std::optional<FakeHttpServer::Response> {
+            if (r.path == "/user")
+                return json({{"login", "octo"}});
+            if (r.path.startsWith("/user/repos"))
+                return {
+                    {200,
+                     {{"Content-Type", "application/json"}},
+                     QJsonDocument(QJsonArray{QJsonObject{{"full_name", "octo/app"},
+                                                          {"name", "app"},
+                                                          {"owner", QJsonObject{{"login", "octo"}}},
+                                                          {"private", true},
+                                                          {"clone_url", src},
+                                                          {"pushed_at", "2026-12-01T10:00:00Z"}}})
+                         .toJson()}};
+            return std::nullopt;
+        };
+        QNetworkAccessManager nam;
+        InMemorySecretStore secrets;
+        GitHubAccount gh(&nam, &secrets, "", server.baseUrl(), server.baseUrl());
+        gh.setCloneRoot(tmp.path() + "/clones");
+        gh.useToken("ghp_ok");
+        QTRY_COMPARE(gh.state(), QString("signedIn"));
+        gh.loadRepos();
+        QTRY_COMPARE(gh.repos().size(), 1);
+        const QVariantMap repo = gh.repos()[0].toMap();
+        QCOMPARE(repo["fullName"].toString(), QString("octo/app"));
+        QVERIFY(repo["private"].toBool());
+        QVERIFY(!repo["time"].toString().isEmpty());
+
+        QSignalSpy cloned(&gh, &GitHubAccount::cloned);
+        gh.cloneRepo("octo/app");
+        QCOMPARE(gh.cloning(), QString("octo/app"));
+        QTRY_COMPARE_WITH_TIMEOUT(cloned.size(), 1, 30000);
+        const QString path = cloned[0][0].toString();
+        QCOMPARE(path, tmp.path() + "/clones/app");
+        QVERIFY(QFile::exists(path + "/README.md"));
+        QVERIFY(gh.cloning().isEmpty());
+        QVERIFY(gh.cloneError().isEmpty());
+        // The token never lands in the repository's config.
+        QFile cfg(path + "/.git/config");
+        QVERIFY(cfg.open(QIODevice::ReadOnly));
+        QVERIFY(!cfg.readAll().contains("ghp_ok"));
+
+        // Cloned already: it opens, no second copy.
+        gh.cloneRepo("octo/app");
+        QTRY_COMPARE(cloned.size(), 2);
+        QCOMPARE(cloned[1][0].toString(), path);
+        // Another repository with the same name gets its own folder.
+        QCOMPARE(GitHubAccount::cloneTarget(tmp.path() + "/clones", "app", "other/app"),
+                 tmp.path() + "/clones/app-2");
     }
 
     void declinedCodeAndBadTokenReportAnError()

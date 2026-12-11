@@ -96,7 +96,18 @@ Item {
                 }
                 SxToolTip { visible: dest.hovered && !picker.visible && root.project !== null; text: root.project ? root.project.path : "" }
 
-                Connections { target: Workspace; function onDevOpen(what) { if (what === "destination") picker.openNear() } }
+                Connections {
+                    target: Workspace
+                    function onDevOpen(what) {
+                        if (what === "destination") picker.openNear()
+                        // Dev: the repositories view (repos:demo with sample data and a clone running).
+                        if (what === "repos" || what === "repos:demo") {
+                            if (what === "repos:demo") GitHub.previewRepos()
+                            picker.openNear()
+                            picker.showRepos()
+                        }
+                    }
+                }
 
                 ProjectPicker { id: picker; anchorItem: dest }
             }

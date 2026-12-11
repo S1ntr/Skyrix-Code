@@ -1,12 +1,15 @@
 #pragma once
 
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 #include <functional>
 
 class QNetworkAccessManager;
 class QNetworkReply;
+class QProcess;
 
 namespace skyrix {
 
@@ -37,6 +40,15 @@ class GitHubAccount : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool deviceFlowAvailable READ deviceFlowAvailable CONSTANT)
     Q_PROPERTY(bool secureStorageAvailable READ secureStorageAvailable CONSTANT)
+    // The user's repositories, most recently pushed first:
+    // [{fullName, name, owner, description, private, time, defaultBranch}]
+    Q_PROPERTY(QVariantList repos READ repos NOTIFY reposChanged)
+    Q_PROPERTY(bool reposLoading READ reposLoading NOTIFY reposChanged)
+    Q_PROPERTY(QString reposError READ reposError NOTIFY reposChanged)
+    // The repository being cloned ("" when none) and how far it got (0..1).
+    Q_PROPERTY(QString cloning READ cloning NOTIFY cloneChanged)
+    Q_PROPERTY(double cloneProgress READ cloneProgress NOTIFY cloneChanged)
+    Q_PROPERTY(QString cloneError READ cloneError NOTIFY cloneChanged)
 
 public:
     using OpenUrl = std::function<void(const QString &)>;
@@ -58,6 +70,19 @@ public:
     QString error() const { return m_error; }
     bool deviceFlowAvailable() const { return !m_clientId.isEmpty(); }
     bool secureStorageAvailable() const;
+    QVariantList repos() const { return m_repos; }
+    bool reposLoading() const { return m_reposLoading; }
+    QString reposError() const { return m_reposError; }
+    QString cloning() const { return m_cloning; }
+    double cloneProgress() const { return m_cloneProgress; }
+    QString cloneError() const { return m_cloneError; }
+    // Where repositories are cloned (default: Documents/GitHub, as GitHub Desktop does).
+    QString cloneRoot() const { return m_cloneRoot; }
+    void setCloneRoot(const QString &dir) { m_cloneRoot = dir; }
+    // The folder `name` goes to under `root`: the existing clone of `fullName`, else a free
+    // name ("app", "app-2", …).
+    static QString cloneTarget(const QString &root, const QString &name, const QString &fullName);
+
     // For git and the API (empty when signed out).
     QString token() const { return m_token; }
     QString apiBase() const { return m_apiBase; }
@@ -71,9 +96,16 @@ public:
     Q_INVOKABLE void openTokenPage();
     // Dev hook (--open connections:code): the code step without the network.
     Q_INVOKABLE void previewCode();
+    // Dev hook: signed in with sample repositories, one being cloned.
+    Q_INVOKABLE void previewRepos();
     // Connects with a personal access token (checked with GitHub first).
     Q_INVOKABLE void useToken(const QString &token);
     Q_INVOKABLE void signOut();
+    // Fetches the repository list (up to 300, newest push first).
+    Q_INVOKABLE void loadRepos();
+    // Clones `fullName` (or opens its existing clone); cloned(path) follows.
+    Q_INVOKABLE void cloneRepo(const QString &fullName);
+    Q_INVOKABLE void cancelClone();
 
     void setOpenUrl(OpenUrl open) { m_open = std::move(open); }
     void setCopyText(CopyText copy) { m_copy = std::move(copy); }
@@ -82,6 +114,9 @@ public:
 
 signals:
     void changed();
+    void reposChanged();
+    void cloneChanged();
+    void cloned(const QString &path);
 
 private:
     static constexpr auto kSecretName = "github/account";
@@ -94,6 +129,8 @@ private:
     void loadAvatar(const QString &url, int generation);
     void fail(const QString &message);
     void setState(const QString &state);
+    void loadReposPage(int page, int generation, QVariantList acc);
+    void finishClone(const QString &path, const QString &error);
 
     QNetworkAccessManager *m_nam;
     ISecretStore *m_secrets;
@@ -109,6 +146,14 @@ private:
     int m_intervalMs = 5000;
     qint64 m_expiresAt = 0;
     QString m_token, m_login, m_name, m_avatar, m_error;
+    QVariantList m_repos;
+    QHash<QString, QString> m_cloneUrls; // fullName -> clone URL
+    bool m_reposLoading = false;
+    QString m_reposError;
+    QString m_cloneRoot;
+    QString m_cloning, m_cloneError, m_cloneTarget;
+    double m_cloneProgress = 0;
+    QProcess *m_cloneProc = nullptr;
 };
 
 } // namespace skyrix

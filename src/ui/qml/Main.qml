@@ -450,7 +450,7 @@ ApplicationWindow {
 
     Connections {
         target: Workspace
-        function onDevOpen(what) { if (what === "settings:providers") settings.openPage("providers") }
+        function onDevOpen(what) { if (what.indexOf("settings:") === 0) settings.openPage(what.substring(9)) }
         function onAddProjectRequested() { win.addProject() }
         function onToastRequested(text, kind) { toasts.show(text, kind) }
         function onPanelRequested(panel) {

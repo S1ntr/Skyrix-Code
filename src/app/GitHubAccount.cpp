@@ -1,12 +1,19 @@
 #include "app/GitHubAccount.h"
 
+#include "app/SessionManager.h"
 #include "platform/SecretStore.h"
 
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrlQuery>
 #include <algorithm>
@@ -31,6 +38,8 @@ GitHubAccount::GitHubAccount(QNetworkAccessManager *nam, ISecretStore *secrets, 
     : QObject(parent), m_nam(nam), m_secrets(secrets), m_clientId(std::move(clientId)),
       m_webBase(std::move(webBase)), m_apiBase(std::move(apiBase))
 {
+    m_cloneRoot = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) +
+                  QStringLiteral("/GitHub");
     if (!m_secrets)
         return;
     const QJsonObject saved =
@@ -262,6 +271,32 @@ void GitHubAccount::previewCode()
     setState(QStringLiteral("connecting"));
 }
 
+void GitHubAccount::previewRepos()
+{
+    ++m_generation;
+    m_login = QStringLiteral("octo");
+    auto repo = [](const char *name, const char *owner, const char *desc, bool priv,
+                   const char *time) {
+        return QVariantMap{
+            {"fullName", QString::fromLatin1(owner) + QLatin1Char('/') + QString::fromLatin1(name)},
+            {"name", QString::fromLatin1(name)},
+            {"owner", QString::fromLatin1(owner)},
+            {"description", QString::fromLatin1(desc)},
+            {"private", priv},
+            {"time", QString::fromLatin1(time)}};
+    };
+    m_repos = {repo("skyrix-web", "octo", "Marketing site and docs", false, "2h"),
+               repo("billing-api", "acme", "Stripe billing service", true, "Wed"),
+               repo("dotfiles", "octo", "", false, "Mon"),
+               repo("design-tokens", "acme", "Shared colours, type and spacing", true, "2 Dec"),
+               repo("cli", "octo", "Command line tools for the platform", false, "28 Nov")};
+    m_cloning = QStringLiteral("acme/billing-api");
+    m_cloneProgress = 0.42;
+    setState(QStringLiteral("signedIn"));
+    emit reposChanged();
+    emit cloneChanged();
+}
+
 void GitHubAccount::cancel()
 {
     if (m_state != QLatin1String("connecting") && !m_busy)
@@ -277,6 +312,11 @@ void GitHubAccount::cancel()
 void GitHubAccount::signOut()
 {
     ++m_generation;
+    m_repos.clear();
+    m_cloneUrls.clear();
+    m_reposError.clear();
+    m_reposLoading = false;
+    emit reposChanged();
     if (m_secrets)
         m_secrets->remove(QString::fromLatin1(kSecretName));
     m_busy = false;
@@ -303,6 +343,194 @@ void GitHubAccount::setState(const QString &state)
 {
     m_state = state;
     emit changed();
+}
+
+void GitHubAccount::loadRepos()
+{
+    if (m_token.isEmpty() || m_reposLoading)
+        return;
+    m_reposLoading = true;
+    m_reposError.clear();
+    emit reposChanged();
+    loadReposPage(1, m_generation, {});
+}
+
+void GitHubAccount::loadReposPage(int page, int generation, QVariantList acc)
+{
+    QNetworkReply *r = getApi(QStringLiteral("/user/repos?per_page=100&sort=pushed&page=%1&"
+                                             "affiliation=owner,collaborator,organization_member")
+                                  .arg(page),
+                              m_token);
+    connect(r, &QNetworkReply::finished, this, [this, r, page, generation, acc]() mutable {
+        r->deleteLater();
+        if (generation != m_generation)
+            return;
+        const QJsonArray list = QJsonDocument::fromJson(r->readAll()).array();
+        if (statusOf(r) != 200) {
+            m_reposLoading = false;
+            m_reposError =
+                statusOf(r) == 0
+                    ? tr("Could not reach GitHub. Check your connection.")
+                    : tr("GitHub did not list your repositories (error %1).").arg(statusOf(r));
+            emit reposChanged();
+            return;
+        }
+        const QDateTime now = QDateTime::currentDateTime();
+        for (const QJsonValue &v : list) {
+            const QJsonObject o = v.toObject();
+            const QString full = o.value("full_name").toString();
+            if (full.isEmpty())
+                continue;
+            m_cloneUrls.insert(full, o.value("clone_url").toString());
+            const QDateTime pushed =
+                QDateTime::fromString(o.value("pushed_at").toString(), Qt::ISODate).toLocalTime();
+            acc.append(QVariantMap{
+                {"fullName", full},
+                {"name", o.value("name").toString()},
+                {"owner", o.value("owner").toObject().value("login").toString()},
+                {"description", o.value("description").toString()},
+                {"private", o.value("private").toBool()},
+                {"time", pushed.isValid() ? SessionManager::relativeTime(pushed, now) : QString()},
+                {"defaultBranch", o.value("default_branch").toString()}});
+        }
+        if (list.size() == 100 && page < 3) {
+            loadReposPage(page + 1, generation, acc);
+            return;
+        }
+        m_repos = acc;
+        m_reposLoading = false;
+        emit reposChanged();
+    });
+}
+
+QString GitHubAccount::cloneTarget(const QString &root, const QString &name,
+                                   const QString &fullName)
+{
+    for (int i = 1; i < 100; ++i) {
+        const QString dir =
+            root + QLatin1Char('/') + (i == 1 ? name : name + QStringLiteral("-%1").arg(i));
+        if (!QFileInfo::exists(dir) || QDir(dir).isEmpty())
+            return dir;
+        // Already cloned here: it opens instead of a second copy.
+        QFile cfg(dir + QStringLiteral("/.git/config"));
+        if (cfg.open(QIODevice::ReadOnly) &&
+            QString::fromUtf8(cfg.readAll())
+                .contains(fullName + QStringLiteral(".git"), Qt::CaseInsensitive))
+            return dir;
+    }
+    return root + QLatin1Char('/') + name + QStringLiteral("-") +
+           QString::number(QDateTime::currentSecsSinceEpoch());
+}
+
+void GitHubAccount::cloneRepo(const QString &fullName)
+{
+    if (!m_cloning.isEmpty() || fullName.isEmpty())
+        return;
+    const QString url = m_cloneUrls.value(fullName, m_webBase + QLatin1Char('/') + fullName +
+                                                        QStringLiteral(".git"));
+    QDir().mkpath(m_cloneRoot);
+    const QString target =
+        cloneTarget(m_cloneRoot, fullName.section(QLatin1Char('/'), -1), fullName);
+    m_cloning = fullName;
+    m_cloneTarget = target;
+    m_cloneProgress = 0;
+    m_cloneError.clear();
+    emit cloneChanged();
+    if (QFileInfo::exists(target + QStringLiteral("/.git"))) {
+        QTimer::singleShot(0, this, [this, target] { finishClone(target, {}); });
+        return;
+    }
+    const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
+    if (git.isEmpty()) {
+        QTimer::singleShot(0, this, [this] {
+            finishClone({}, tr("Git is not installed. Install it from git-scm.com and try again."));
+        });
+        return;
+    }
+    auto *proc = new QProcess(this);
+    m_cloneProc = proc;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+    // The token reaches git for this clone only: through the environment (not the command
+    // line other programs can read) and never into the repository's config.
+    if (!m_token.isEmpty() && url.startsWith(QLatin1String("http"))) {
+        const QByteArray basic = ("x-access-token:" + m_token.toUtf8()).toBase64();
+        env.insert(QStringLiteral("GIT_CONFIG_COUNT"), QStringLiteral("1"));
+        env.insert(QStringLiteral("GIT_CONFIG_KEY_0"), QStringLiteral("http.extraHeader"));
+        env.insert(QStringLiteral("GIT_CONFIG_VALUE_0"),
+                   QStringLiteral("Authorization: Basic ") + QString::fromLatin1(basic));
+    }
+    proc->setProcessEnvironment(env);
+    auto lastLine = std::make_shared<QString>();
+    connect(proc, &QProcess::readyReadStandardError, this, [this, proc, lastLine] {
+        static const QRegularExpression step(
+            QStringLiteral("(Receiving objects|Resolving deltas):\\s+(\\d+)%"));
+        const QString chunk = QString::fromUtf8(proc->readAllStandardError());
+        for (const QString &line :
+             chunk.split(QRegularExpression(QStringLiteral("[\\r\\n]")), Qt::SkipEmptyParts)) {
+            *lastLine = line.trimmed();
+            const QRegularExpressionMatch m = step.match(line);
+            if (!m.hasMatch())
+                continue;
+            const double p = m.captured(2).toDouble() / 100.0;
+            const double at =
+                m.captured(1).startsWith(QLatin1String("Rec")) ? 0.05 + 0.85 * p : 0.9 + 0.1 * p;
+            if (at > m_cloneProgress) {
+                m_cloneProgress = at;
+                emit cloneChanged();
+            }
+        }
+    });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart && m_cloneProc == proc) {
+            m_cloneProc = nullptr;
+            proc->deleteLater();
+            finishClone({}, tr("Git could not be started."));
+        }
+    });
+    connect(proc, &QProcess::finished, this,
+            [this, proc, target, lastLine](int code, QProcess::ExitStatus st) {
+                if (m_cloneProc != proc) { // cancelled
+                    proc->deleteLater();
+                    QDir(target).removeRecursively();
+                    return;
+                }
+                m_cloneProc = nullptr;
+                proc->deleteLater();
+                if (st != QProcess::NormalExit || code != 0) {
+                    QDir(target).removeRecursively();
+                    QString why = *lastLine;
+                    why.remove(QRegularExpression(QStringLiteral("^(fatal|error):\\s*")));
+                    finishClone({}, why.isEmpty() ? tr("git clone failed (error %1).").arg(code)
+                                                  : tr("Could not clone: %1").arg(why.left(300)));
+                    return;
+                }
+                finishClone(target, {});
+            });
+    proc->start(git, {QStringLiteral("-c"), QStringLiteral("core.longpaths=true"),
+                      QStringLiteral("clone"), QStringLiteral("--progress"), QStringLiteral("--"),
+                      url, target});
+}
+
+void GitHubAccount::cancelClone()
+{
+    QProcess *proc = std::exchange(m_cloneProc, nullptr);
+    if (!proc)
+        return;
+    proc->kill(); // its finished() removes the half-done clone (git holds files until then)
+    m_cloning.clear();
+    m_cloneProgress = 0;
+    emit cloneChanged();
+}
+
+void GitHubAccount::finishClone(const QString &path, const QString &error)
+{
+    m_cloning.clear();
+    m_cloneProgress = 0;
+    m_cloneError = error;
+    emit cloneChanged();
+    if (!path.isEmpty())
+        emit cloned(path);
 }
 
 } // namespace skyrix

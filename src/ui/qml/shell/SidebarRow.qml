@@ -6,6 +6,8 @@ import Skyrix
 T.ItemDelegate {
     id: root
     property string iconName
+    // Full URL of an SVG outside assets/icons (a brand mark); overrides iconName.
+    property string iconSource: ""
     property string shortcut: ""
     property bool active: false
 
@@ -18,6 +20,7 @@ T.ItemDelegate {
         SxIcon {
             id: icon
             name: root.iconName
+            source: root.iconSource
             size: Theme.sizeIconSm + 1
             anchors.verticalCenter: parent.verticalCenter
             color: root.active || root.hovered ? Theme.textPrimary : Theme.textSecondary

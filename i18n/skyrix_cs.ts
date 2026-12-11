@@ -2720,6 +2720,62 @@
         <source>Open folder…</source>
         <translation>Otevřít složku…</translation>
     </message>
+    <message>
+        <source>Clone from GitHub…</source>
+        <translation>Klonovat z GitHubu…</translation>
+    </message>
+    <message>
+        <source>Back to projects</source>
+        <translation>Zpět na projekty</translation>
+    </message>
+    <message>
+        <source>Search repositories</source>
+        <translation>Hledat repozitáře</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Soukromý</translation>
+    </message>
+    <message>
+        <source>Cloning…</source>
+        <translation>Klonuje se…</translation>
+    </message>
+    <message>
+        <source>No repositories on this account yet</source>
+        <translation>Tento účet zatím nemá žádné repozitáře</translation>
+    </message>
+    <message>
+        <source>No repository matches “%1”</source>
+        <translation>Žádný repozitář neodpovídá „%1“</translation>
+    </message>
+    <message>
+        <source>Connect your GitHub account to start sessions in your repositories.</source>
+        <translation>Propojte svůj účet GitHub a spouštějte relace ve svých repozitářích.</translation>
+    </message>
+    <message>
+        <source>Loading repositories…</source>
+        <translation>Načítají se repozitáře…</translation>
+    </message>
+    <message>
+        <source>Connect GitHub</source>
+        <translation>Propojit GitHub</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Zkusit znovu</translation>
+    </message>
+    <message>
+        <source>Cloning %1 to %2</source>
+        <translation>Klonuje se %1 do %2</translation>
+    </message>
+    <message>
+        <source>Documents › GitHub</source>
+        <translation>Dokumenty › GitHub</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
 </context>
 <context>
     <name>ProjectRow</name>
@@ -6396,6 +6452,26 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>Connected for this session only: the system&apos;s secret store is not available.</source>
         <translation>Připojeno jen do zavření aplikace: úložiště tajných údajů systému není dostupné.</translation>
+    </message>
+    <message>
+        <source>GitHub did not list your repositories (error %1).</source>
+        <translation>GitHub nevrátil seznam vašich repozitářů (chyba %1).</translation>
+    </message>
+    <message>
+        <source>Git is not installed. Install it from git-scm.com and try again.</source>
+        <translation>Git není nainstalovaný. Nainstalujte ho z git-scm.com a zkuste to znovu.</translation>
+    </message>
+    <message>
+        <source>Git could not be started.</source>
+        <translation>Git se nepodařilo spustit.</translation>
+    </message>
+    <message>
+        <source>git clone failed (error %1).</source>
+        <translation>git clone selhal (chyba %1).</translation>
+    </message>
+    <message>
+        <source>Could not clone: %1</source>
+        <translation>Klonování se nezdařilo: %1</translation>
     </message>
 </context>
 <context>
