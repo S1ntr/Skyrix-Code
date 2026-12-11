@@ -44,6 +44,9 @@ def main():
         "    property real fontScale: 1.0",
         "    property real density: 1.0",
         "    property bool reduceMotion: false",
+        "    // Looping effects (a working agent's pulse, spinners) run only while Skyrix is the",
+        "    // active app: in the background they stand still and the window stops redrawing.",
+        "    readonly property bool ambient: !reduceMotion && Qt.application.state === Qt.ApplicationActive",
         "",
     ]
 

@@ -24,7 +24,7 @@ Item {
         radius: height / 2
         color: Theme.signalStart
         NumberAnimation on x {
-            running: root.running && root.visible && !Theme.reduceMotion
+            running: root.running && root.visible && Theme.ambient
             from: -sweep.width
             to: root.width
             duration: Theme.motionShimmer

@@ -128,7 +128,7 @@ ColumnLayout {
                                 value: 0.3
                                 fillColor: Theme.textSecondary
                                 RotationAnimator on rotation {
-                                    running: svc.setupState === "installing"
+                                    running: (svc.setupState === "installing") && Theme.ambient
                                     from: 0; to: 360; duration: 900; loops: Animation.Infinite
                                 }
                             }

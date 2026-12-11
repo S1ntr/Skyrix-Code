@@ -111,7 +111,7 @@ Flickable {
                         size: Theme.sizeIconMd
                         value: 0.3
                         fillColor: Theme.textSecondary
-                        RotationAnimator on rotation { running: GitHub.busy; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
+                        RotationAnimator on rotation { running: (GitHub.busy) && Theme.ambient; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
                     }
                     SxButton {
                         visible: !page.signedIn && !page.connecting && GitHub.deviceFlowAvailable
@@ -163,7 +163,7 @@ Flickable {
                             value: 0.3
                             fillColor: Theme.textMuted
                             anchors.verticalCenter: parent.verticalCenter
-                            RotationAnimator on rotation { running: page.connecting; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
+                            RotationAnimator on rotation { running: (page.connecting) && Theme.ambient; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
                         }
                         SxLabel { text: qsTr("Waiting for you to approve…"); muted: true; font.pixelSize: Theme.fontSizeXs; anchors.verticalCenter: parent.verticalCenter }
                     }

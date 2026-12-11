@@ -13,7 +13,7 @@ Rectangle {
     color: Theme.signalStart
 
     SequentialAnimation on opacity {
-        running: root.running && root.visible && !Theme.reduceMotion
+        running: root.running && root.visible && Theme.ambient
         loops: Animation.Infinite
         NumberAnimation { to: 0.35; duration: Theme.motionShimmer / 2; easing.type: Easing.InOutSine }
         NumberAnimation { to: 1.0; duration: Theme.motionShimmer / 2; easing.type: Easing.InOutSine }

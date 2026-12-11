@@ -405,7 +405,7 @@ Rectangle {
                         clip: true
                         // Still being read and scaled: a quiet pulse.
                         SequentialAnimation on opacity {
-                            running: tile.modelData.loading && !Theme.reduceMotion
+                            running: tile.modelData.loading && Theme.ambient
                             loops: Animation.Infinite
                             alwaysRunToEnd: true
                             NumberAnimation { from: 1; to: 0.55; duration: Theme.motionSlow * 3; easing.type: Easing.InOutSine }
@@ -998,7 +998,7 @@ Rectangle {
                 value: Voice.downloading ? Voice.downloadProgress : 0.3
                 fillColor: Theme.textSecondary
                 RotationAnimator on rotation {
-                    running: root.transcribing && !Voice.downloading
+                    running: (root.transcribing && !Voice.downloading) && Theme.ambient
                     from: 0; to: 360; duration: 900; loops: Animation.Infinite
                 }
             }

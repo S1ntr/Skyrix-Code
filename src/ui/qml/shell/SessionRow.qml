@@ -73,7 +73,7 @@ T.ItemDelegate {
         color: Theme.warning
         z: 3
         SequentialAnimation on opacity {
-            running: waitDot.visible && !Theme.reduceMotion
+            running: waitDot.visible && Theme.ambient
             loops: Animation.Infinite
             NumberAnimation { to: 0.2; duration: Theme.motionShimmer / 4; easing.type: Easing.InOutSine }
             NumberAnimation { to: 1.0; duration: Theme.motionShimmer / 4; easing.type: Easing.InOutSine }

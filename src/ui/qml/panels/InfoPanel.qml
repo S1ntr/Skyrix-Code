@@ -85,7 +85,11 @@ Item {
         function onCurrentChanged() { root.openBackground = ""; if (root.visible) Sessions.refreshProjectInfo() }
         function onRunningChanged() { if (root.visible && !Sessions.running) Sessions.refreshProjectInfo() }
     }
-    Timer { interval: 5000; repeat: true; running: root.visible; onTriggered: Sessions.refreshProjectInfo() }
+    // Git status while it shows and Skyrix is the active app (two git processes a run:
+    // in the background they would cost CPU for nobody); coming back refreshes at once.
+    readonly property bool appActive: Qt.application.state === Qt.ApplicationActive
+    Timer { interval: 5000; repeat: true; running: root.visible && root.appActive; onTriggered: Sessions.refreshProjectInfo() }
+    onAppActiveChanged: if (appActive && root.visible) Sessions.refreshProjectInfo()
 
     // A section title: muted, sentence case, with an optional figure on the right.
     component SectionHead: RowLayout {

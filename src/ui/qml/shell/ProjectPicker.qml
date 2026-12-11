@@ -447,7 +447,7 @@ T.Popup {
                     size: 20
                     value: 0.3
                     fillColor: Theme.textSecondary
-                    RotationAnimator on rotation { running: GitHub.reposLoading && root.visible; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
+                    RotationAnimator on rotation { running: (GitHub.reposLoading && root.visible) && Theme.ambient; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
                 }
                 SxLabel {
                     width: parent.width
