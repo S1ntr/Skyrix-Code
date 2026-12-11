@@ -188,6 +188,7 @@ private:
     void send(const QJsonObject &message);
     void onReadyRead();
     void done(bool ok, const QString &error = {});
+    void closeSession();
 
     AgentSpec m_spec;
     QString m_executable;
@@ -198,6 +199,8 @@ private:
     QJsonObject m_caps;
     QJsonArray m_models;
     QString m_plan;
+    QString m_sessionId;
+    QTimer m_settle; // how long the session's list may still be corrected
     bool m_authRequired = false;
     bool m_done = false;
 };

@@ -810,6 +810,12 @@ InfoRequest::InfoRequest(AgentSpec spec, QString executable, QProcessEnvironment
     m_timeout.setSingleShot(true);
     m_timeout.setInterval(45000);
     connect(&m_timeout, &QTimer::timeout, this, [this] { done(false, tr("No answer in time.")); });
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(2500);
+    connect(&m_settle, &QTimer::timeout, this, [this] {
+        if (!m_done)
+            closeSession();
+    });
     connect(m_process, &QProcess::readyReadStandardOutput, this, &InfoRequest::onReadyRead);
     connect(m_process, &QProcess::finished, this, [this] { done(!m_models.isEmpty()); });
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
@@ -849,6 +855,19 @@ void InfoRequest::onReadyRead()
                   {"error", QJsonObject{{"code", -32601}, {"message", "Not supported"}}}});
             continue;
         }
+        if (m.value("method").toString() == QLatin1String("session/update")) {
+            const QJsonObject p = m.value("params").toObject();
+            const QJsonObject u = p.value("update").toObject();
+            if (m_settle.isActive() && p.value("sessionId").toString() == m_sessionId &&
+                u.value("sessionUpdate").toString() == QLatin1String("config_option_update")) {
+                const QJsonArray models = modelOptions(u.value("configOptions").toArray());
+                if (!models.isEmpty())
+                    m_models = models;
+                m_settle.stop();
+                closeSession();
+            }
+            continue;
+        }
         const int id = m.value("id").toInt(-1);
         const QString error = m.value("error").toObject().value("message").toString();
         if (id == 1) {
@@ -874,23 +893,31 @@ void InfoRequest::onReadyRead()
             // An agent without a model selector runs its own default model.
             if (m_models.isEmpty())
                 m_models.append(QJsonObject{{"value", "default"}, {"name", m_spec.displayName}});
-            // The probe's session goes again (nothing was said in it).
-            const QJsonObject caps = m_caps.value("sessionCapabilities").toObject();
-            const QString sid = r.value("sessionId").toString();
-            if (caps.contains("delete") && !sid.isEmpty())
-                send({{"id", 3},
-                      {"method", "session/delete"},
-                      {"params", QJsonObject{{"sessionId", sid}}}});
-            else if (caps.contains("close") && !sid.isEmpty())
-                send({{"id", 3},
-                      {"method", "session/close"},
-                      {"params", QJsonObject{{"sessionId", sid}}}});
-            else
-                return done(true);
+            // OpenCode answers with the list it has cached and corrects it a moment later
+            // (config_option_update) once it has the current one: the probe waits for that
+            // before the session goes.
+            m_sessionId = r.value("sessionId").toString();
+            m_settle.start();
         } else if (id == 3) {
             return done(true);
         }
     }
+}
+
+void InfoRequest::closeSession()
+{
+    // The probe's session goes again (nothing was said in it).
+    const QJsonObject caps = m_caps.value("sessionCapabilities").toObject();
+    if (caps.contains("delete") && !m_sessionId.isEmpty())
+        send({{"id", 3},
+              {"method", "session/delete"},
+              {"params", QJsonObject{{"sessionId", m_sessionId}}}});
+    else if (caps.contains("close") && !m_sessionId.isEmpty())
+        send({{"id", 3},
+              {"method", "session/close"},
+              {"params", QJsonObject{{"sessionId", m_sessionId}}}});
+    else
+        done(true);
 }
 
 void InfoRequest::done(bool ok, const QString &error)
@@ -899,6 +926,7 @@ void InfoRequest::done(bool ok, const QString &error)
         return;
     m_done = true;
     m_timeout.stop();
+    m_settle.stop();
     m_process->closeWriteChannel();
     emit finished(ok, m_models, error);
 }

@@ -56,6 +56,7 @@
 #include "mcp/McpDemoServer.h"
 #include "mcp/McpHost.h"
 #include "mcp/McpOAuth.h"
+#include "platform/SearchPath.h"
 #include "platform/SecretStore.h"
 #include "platform/WindowChrome.h"
 #include "providers/ProviderRegistry.h"
@@ -156,6 +157,11 @@ int main(int argc, char *argv[])
     // The demo/test MCP server (stdin/stdout): no GUI at all.
     if (argc > 1 && qstrcmp(argv[1], "--mcp-demo-server") == 0)
         return skyrix::runDemoMcpServer();
+    // Folders on PATH the OS will not enter (an untrusted junction) make agent CLIs fail when
+    // they look for a program (OpenCode: "lstat …\pwsh.exe"): every program Skyrix starts
+    // gets PATH without them.
+    for (const QString &dir : skyrix::cleanProcessSearchPath())
+        qInfo("Left out of PATH (the system does not allow entering it): %s", qPrintable(dir));
     // Own design on every OS: the Basic style allows full customization of templates.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 

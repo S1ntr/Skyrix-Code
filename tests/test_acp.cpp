@@ -86,6 +86,15 @@ int fakeAgent()
                                             {"availableModes",
                                              QJsonArray{QJsonObject{{"id", "build"}},
                                                         QJsonObject{{"id", "plan"}}}}}}}}});
+            // OpenCode: the cached list first, the current one a moment later.
+            if (qEnvironmentVariableIsSet("SKYRIX_FAKE_CORRECT")) {
+                QJsonObject current = models;
+                current.insert("options", QJsonArray{QJsonObject{{"value", "fast"}},
+                                                     QJsonObject{{"value", "new"}},
+                                                     QJsonObject{{"value", "newer"}}});
+                say(update({{"sessionUpdate", "config_option_update"},
+                            {"configOptions", QJsonArray{current}}}));
+            }
         } else if (method == QLatin1String("session/load")) {
             say(update({{"sessionUpdate", "agent_message_chunk"},
                         {"content", QJsonObject{{"type", "text"}, {"text", "OLD HISTORY"}}}}));
@@ -272,6 +281,23 @@ private slots:
         QVERIFY(done2.wait(15000));
         QVERIFY(!done2.first().at(0).toBool());
         QVERIFY(out.authRequired());
+    }
+
+    // A list the agent corrects right after opening the session: the corrected one counts.
+    void infoRequestTakesCorrectedList()
+    {
+        QTemporaryDir tmp;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("SKYRIX_FAKE_LOG", tmp.filePath("info.log"));
+        env.insert("SKYRIX_FAKE_CORRECT", "1");
+        InfoRequest r(fakeSpec(), QCoreApplication::applicationFilePath(), env, tmp.path());
+        QSignalSpy done(&r, &InfoRequest::finished);
+        r.start();
+        QVERIFY(done.wait(15000));
+        QVERIFY(done.first().at(0).toBool());
+        const QJsonArray models = done.first().at(1).toJsonArray();
+        QCOMPARE(models.size(), 3);
+        QCOMPARE(models[2].toObject().value("value").toString(), QString("newer"));
     }
 
     // The effort picked: the nearest thinking level the model has, set before the prompt.
