@@ -234,6 +234,7 @@ Flickable {
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.bottomMargin: Theme.spaceSm
+                    spacing: Theme.spaceSm // as the rows: the headings sit over their numbers
                     SxSegmented {
                         objectName: "settings:breakdown"
                         options: [{ id: "model", label: qsTr("Model") }, { id: "source", label: qsTr("Source") },
@@ -273,12 +274,17 @@ Flickable {
                         // Name, then what it ran on (a model) or where it lives (a project).
                         RowLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: Theme.spaceSm
                             SxLabel {
                                 text: row.modelData.name
                                 font.pixelSize: Theme.fontSizeSm
                                 // Full name first; it shrinks (elided) only once the detail is gone.
+                                // Fills, or a layout never shrinks it and a long name pushes
+                                // the numbers out of the card.
+                                Layout.fillWidth: true
                                 Layout.preferredWidth: implicitWidth
+                                Layout.maximumWidth: Math.ceil(implicitWidth)
                                 Layout.minimumWidth: Math.min(implicitWidth, 64)
                                 HoverHandler { id: nameHover }
                                 SxToolTip { visible: nameHover.hovered && page.breakdown === "model"; text: row.modelData.key }

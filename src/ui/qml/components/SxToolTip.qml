@@ -4,6 +4,9 @@ import Skyrix
 
 T.ToolTip {
     id: root
+    // Above every popup: Qt stacks a tooltip over the dialog it belongs to only when it finds
+    // that dialog among its QObject parents, which a Repeater delegate does not have.
+    z: 10000
     delay: 500
     timeout: 6000
     padding: Theme.spaceSm
