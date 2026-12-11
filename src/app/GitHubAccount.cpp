@@ -17,6 +17,8 @@
 #include <QTimer>
 #include <QUrlQuery>
 #include <algorithm>
+#include <memory>
+#include <utility>
 
 namespace skyrix {
 
@@ -40,6 +42,7 @@ GitHubAccount::GitHubAccount(QNetworkAccessManager *nam, ISecretStore *secrets, 
 {
     m_cloneRoot = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) +
                   QStringLiteral("/GitHub");
+    m_ghProgram = QStandardPaths::findExecutable(QStringLiteral("gh"));
     if (!m_secrets)
         return;
     const QJsonObject saved =
@@ -84,8 +87,13 @@ QNetworkReply *GitHubAccount::getApi(const QString &path, const QString &token)
 
 void GitHubAccount::signIn()
 {
-    if (m_clientId.isEmpty() || m_busy)
+    if (m_busy || m_state == QLatin1String("connecting"))
         return;
+    if (m_clientId.isEmpty()) {
+        if (!m_ghProgram.isEmpty())
+            signInWithGh();
+        return;
+    }
     const int gen = ++m_generation;
     m_error.clear();
     m_busy = true;
@@ -113,6 +121,97 @@ void GitHubAccount::signIn()
         setState(QStringLiteral("connecting"));
         schedulePoll(gen);
     });
+}
+
+void GitHubAccount::stopGh()
+{
+    if (!m_ghProc)
+        return;
+    QProcess *p = std::exchange(m_ghProc, nullptr);
+    p->disconnect(this);
+    if (p->state() != QProcess::NotRunning) {
+        connect(p, &QProcess::finished, p, &QObject::deleteLater);
+        p->kill();
+    } else {
+        p->deleteLater();
+    }
+}
+
+void GitHubAccount::signInWithGh()
+{
+    stopGh();
+    const int gen = ++m_generation;
+    m_error.clear();
+    m_busy = true;
+    emit changed();
+    auto *p = new QProcess(this);
+    m_ghProc = p;
+    p->setProcessChannelMode(QProcess::MergedChannels);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GH_PROMPT_DISABLED"), QStringLiteral("1"));
+    env.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
+    p->setProcessEnvironment(env);
+    auto out = std::make_shared<QString>();
+    // Non-interactive `gh` prints "One-time code (XXXX-XXXX) …" and the device URL, then
+    // waits until the code is approved in the browser.
+    connect(p, &QProcess::readyRead, this, [this, p, out, gen] {
+        out->append(QString::fromUtf8(p->readAll()));
+        if (gen != m_generation || !m_userCode.isEmpty())
+            return;
+        static const QRegularExpression codeRe(QStringLiteral("\\(([A-Z0-9]{4}-[A-Z0-9]{4})\\)"));
+        static const QRegularExpression urlRe(QStringLiteral("(https://\\S+/login/device)"));
+        const auto code = codeRe.match(*out);
+        if (!code.hasMatch())
+            return;
+        const auto url = urlRe.match(*out);
+        m_userCode = code.captured(1);
+        m_verificationUrl =
+            url.hasMatch() ? url.captured(1) : m_webBase + QStringLiteral("/login/device");
+        m_busy = false;
+        setState(QStringLiteral("connecting"));
+        openVerification();
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, gen](QProcess::ProcessError e) {
+        if (gen == m_generation && e == QProcess::FailedToStart) {
+            stopGh();
+            fail(tr("The GitHub CLI could not start."));
+        }
+    });
+    connect(p, &QProcess::finished, this, [this, p, out, gen](int code, QProcess::ExitStatus st) {
+        if (gen != m_generation || p != m_ghProc)
+            return;
+        m_ghProc = nullptr;
+        p->deleteLater();
+        if (st != QProcess::NormalExit || code != 0) {
+            const bool declined = out->contains(QLatin1String("denied"), Qt::CaseInsensitive);
+            const bool expired = out->contains(QLatin1String("expired"), Qt::CaseInsensitive);
+            fail(declined  ? tr("The sign-in was declined on GitHub.")
+                 : expired ? tr("The code expired. Start the sign-in again.")
+                           : tr("GitHub did not finish the sign-in. Try again."));
+            return;
+        }
+        // Approved: take the token gh just stored and check it like a pasted one.
+        auto *t = new QProcess(this);
+        connect(t, &QProcess::finished, this, [this, t, gen](int rc, QProcess::ExitStatus) {
+            t->deleteLater();
+            if (gen != m_generation)
+                return;
+            const QString token = QString::fromUtf8(t->readAllStandardOutput()).trimmed();
+            if (rc != 0 || token.isEmpty()) {
+                fail(tr("GitHub did not finish the sign-in. Try again."));
+                return;
+            }
+            m_userCode.clear();
+            adopt(token, true);
+        });
+        t->start(m_ghProgram, {QStringLiteral("auth"), QStringLiteral("token"),
+                               QStringLiteral("--hostname"), QUrl(m_webBase).host()});
+    });
+    p->start(m_ghProgram, {QStringLiteral("auth"), QStringLiteral("login"), QStringLiteral("--web"),
+                           QStringLiteral("--hostname"), QUrl(m_webBase).host(),
+                           QStringLiteral("--git-protocol"), QStringLiteral("https"),
+                           QStringLiteral("--scopes"), QStringLiteral("repo,read:user")});
+    p->closeWriteChannel();
 }
 
 void GitHubAccount::openVerification()
@@ -302,6 +401,7 @@ void GitHubAccount::cancel()
     if (m_state != QLatin1String("connecting") && !m_busy)
         return;
     ++m_generation;
+    stopGh();
     m_busy = false;
     m_userCode.clear();
     m_deviceCode.clear();

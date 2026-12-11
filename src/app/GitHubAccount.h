@@ -68,7 +68,8 @@ public:
     QString name() const { return m_name; }
     QString avatar() const { return m_avatar; }
     QString error() const { return m_error; }
-    bool deviceFlowAvailable() const { return !m_clientId.isEmpty(); }
+    // Browser sign-in: Skyrix's own OAuth App, else the GitHub CLI's web login.
+    bool deviceFlowAvailable() const { return !m_clientId.isEmpty() || !m_ghProgram.isEmpty(); }
     bool secureStorageAvailable() const;
     QVariantList repos() const { return m_repos; }
     bool reposLoading() const { return m_reposLoading; }
@@ -111,6 +112,8 @@ public:
     void setCopyText(CopyText copy) { m_copy = std::move(copy); }
     // Tests: the shortest wait between polls (GitHub asks for its own interval, 5 s).
     void setMinPollMs(int ms) { m_minPollMs = ms; }
+    // The GitHub CLI used for the browser sign-in when there is no client id (empty: none).
+    void setGhProgram(const QString &program) { m_ghProgram = program; }
 
 signals:
     void changed();
@@ -131,6 +134,9 @@ private:
     void setState(const QString &state);
     void loadReposPage(int page, int generation, QVariantList acc);
     void finishClone(const QString &path, const QString &error);
+    // Browser sign-in through `gh auth login --web`, then `gh auth token`.
+    void signInWithGh();
+    void stopGh();
 
     QNetworkAccessManager *m_nam;
     ISecretStore *m_secrets;
@@ -154,6 +160,8 @@ private:
     QString m_cloning, m_cloneError, m_cloneTarget;
     double m_cloneProgress = 0;
     QProcess *m_cloneProc = nullptr;
+    QString m_ghProgram;
+    QProcess *m_ghProc = nullptr;
 };
 
 } // namespace skyrix

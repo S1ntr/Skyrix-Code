@@ -6690,6 +6690,10 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
         <source>Could not clone: %1</source>
         <translation>Klonování se nezdařilo: %1</translation>
     </message>
+    <message>
+        <source>The GitHub CLI could not start.</source>
+        <translation>GitHub CLI se nepodařilo spustit.</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::HttpTransport</name>

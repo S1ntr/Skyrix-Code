@@ -26,6 +26,55 @@ FakeHttpServer::Response json(const QJsonObject &o, int status = 200)
 class TestGitHub : public QObject {
     Q_OBJECT
 private slots:
+    void browserSignInThroughGhCli()
+    {
+        FakeHttpServer server;
+        server.route =
+            [&](const FakeHttpServer::Request &r) -> std::optional<FakeHttpServer::Response> {
+            if (r.path == "/user")
+                return r.headers.value("authorization") == "Bearer gho_cli"
+                           ? json({{"login", "octo"}})
+                           : json({{"message", "Bad credentials"}}, 401);
+            return std::nullopt;
+        };
+        // A stand-in for `gh`: the web login prints its code and URL, `auth token` the token.
+        QTemporaryDir tmp;
+#ifdef Q_OS_WIN
+        const QString gh = tmp.path() + "/gh.cmd";
+        const QByteArray script = "@echo off\r\nif \"%2\"==\"token\" (echo gho_cli& exit /b 0)\r\n"
+                                  "echo ! One-time code (ABCD-1234) copied to clipboard\r\n"
+                                  "echo Open this URL to continue in your web browser: "
+                                  "https://github.com/login/device\r\n";
+#else
+        const QString gh = tmp.path() + "/gh";
+        const QByteArray script = "#!/bin/sh\n[ \"$2\" = token ] && { echo gho_cli; exit 0; }\n"
+                                  "echo '! One-time code (ABCD-1234) copied to clipboard'\n"
+                                  "echo 'Open this URL to continue in your web browser: "
+                                  "https://github.com/login/device'\n";
+#endif
+        QFile f(gh);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(script);
+        f.close();
+        f.setPermissions(f.permissions() | QFileDevice::ExeOwner);
+
+        QNetworkAccessManager nam;
+        InMemorySecretStore secrets;
+        GitHubAccount account(&nam, &secrets, "", server.baseUrl(), server.baseUrl());
+        account.setGhProgram(gh);
+        QString opened;
+        account.setOpenUrl([&](const QString &url) { opened = url; });
+        QVERIFY(account.deviceFlowAvailable());
+        account.signIn();
+        QTRY_COMPARE(opened, QString("https://github.com/login/device")); // browser opened
+        QTRY_COMPARE(account.state(), QString("signedIn"));
+        QCOMPARE(account.login(), QString("octo"));
+        QVERIFY(secrets.read("github/account").value_or(QString()).contains("gho_cli"));
+        account.signOut();
+        QCOMPARE(account.state(), QString("signedOut"));
+        QVERIFY(!secrets.read("github/account").has_value());
+    }
+
     void deviceFlowSignsInAndStoresTheToken()
     {
         FakeHttpServer server;
@@ -188,6 +237,7 @@ private slots:
 
         // Without an OAuth app only a token can connect.
         GitHubAccount noApp(&nam, &secrets, "", server.baseUrl(), server.baseUrl());
+        noApp.setGhProgram({});
         QVERIFY(!noApp.deviceFlowAvailable());
         noApp.signIn();
         QCOMPARE(noApp.state(), QString("signedOut"));
