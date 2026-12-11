@@ -7,7 +7,8 @@ import Skyrix
 // line numbers, Ctrl+S saves; Markdown can be read as a rendered preview.
 Item {
     id: root
-    readonly property string projectPath: Workspace.currentProject ? Workspace.currentProject.path : ""
+    // The open session's folder: its sandbox (git worktree), else the project.
+    readonly property string projectPath: Sessions.currentRoot
     onProjectPathChanged: Editor.root = projectPath
     Component.onCompleted: Editor.root = projectPath
     property bool preview: false

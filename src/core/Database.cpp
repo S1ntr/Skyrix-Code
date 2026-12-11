@@ -108,6 +108,12 @@ bool Database::migrate()
         {
             "ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT ''",
         },
+        // 7: sandbox sessions work in a git worktree (its folder, base commit and branch).
+        {
+            "ALTER TABLE sessions ADD COLUMN worktree TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE sessions ADD COLUMN sandbox_base TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE sessions ADD COLUMN sandbox_branch TEXT NOT NULL DEFAULT ''",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;

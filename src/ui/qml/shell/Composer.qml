@@ -686,6 +686,54 @@ Rectangle {
                 currentId: Workspace.permission
                 onPicked: (id) => Sessions.permission = id
             }
+            // A new session in a sandbox: its own git worktree; the folder changes only when
+            // the user applies the agent's work.
+            T.Button {
+                id: sandboxChip
+                visible: !root.voiceActive && Sessions.currentSessionId.length === 0 && Sessions.sandboxAvailable
+                readonly property bool on: Sessions.sandbox
+                implicitHeight: Theme.sizeControlSm + 2
+                implicitWidth: sandboxRow.implicitWidth + 2 * Theme.spaceSm
+                hoverEnabled: true
+                focusPolicy: Qt.TabFocus
+                Accessible.role: Accessible.CheckBox
+                Accessible.checked: on
+                Accessible.name: qsTr("Sandbox")
+                onClicked: Sessions.sandbox = !Sessions.sandbox
+                contentItem: Item {
+                    Row {
+                        id: sandboxRow
+                        anchors.centerIn: parent
+                        spacing: Theme.spaceXs + 1
+                        SxIcon {
+                            name: "box"
+                            size: Theme.sizeIconSm
+                            color: sandboxChip.on ? Theme.accent : sandboxChip.hovered ? Theme.textPrimary : Theme.textMuted
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        SxLabel {
+                            visible: !root.narrow
+                            text: qsTr("Sandbox")
+                            font.pixelSize: Theme.fontSizeSm
+                            color: sandboxChip.on ? Theme.accent : sandboxChip.hovered ? Theme.textPrimary : Theme.textSecondary
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+                background: Rectangle {
+                    radius: Theme.radiusSm
+                    color: sandboxChip.on ? Theme.accentMuted : sandboxChip.hovered ? Theme.bgHover : "transparent"
+                    border.width: sandboxChip.visualFocus ? 2 : 0
+                    border.color: Theme.focusRing
+                    Behavior on color { enabled: !Theme.reduceMotion; ColorAnimation { duration: Theme.motionFast } }
+                }
+                SxToolTip {
+                    visible: sandboxChip.hovered
+                    text: sandboxChip.on
+                          ? qsTr("Sandbox on: the agent works in its own copy of the project (a git worktree). Your folder changes only when you apply its work.")
+                          : qsTr("Work in a sandbox: the agent gets its own copy of the project, your folder stays untouched until you apply the changes.")
+                }
+            }
 
             Item { Layout.fillWidth: true; visible: !root.voiceActive }
 

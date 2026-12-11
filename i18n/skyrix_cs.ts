@@ -794,6 +794,18 @@
         <source>Drop to attach</source>
         <translation>Pusťte pro přiložení</translation>
     </message>
+    <message>
+        <source>Sandbox</source>
+        <translation>Sandbox</translation>
+    </message>
+    <message>
+        <source>Sandbox on: the agent works in its own copy of the project (a git worktree). Your folder changes only when you apply its work.</source>
+        <translation>Sandbox zapnutý: agent pracuje ve vlastní kopii projektu (git worktree). Vaše složka se změní, až když jeho práci použijete.</translation>
+    </message>
+    <message>
+        <source>Work in a sandbox: the agent gets its own copy of the project, your folder stays untouched until you apply the changes.</source>
+        <translation>Pracovat v sandboxu: agent dostane vlastní kopii projektu a vaše složka zůstane nedotčená, dokud změny nepoužijete.</translation>
+    </message>
 </context>
 <context>
     <name>ConnectionsPage</name>
@@ -4121,6 +4133,57 @@
     </message>
 </context>
 <context>
+    <name>SandboxBadge</name>
+    <message>
+        <source>Sandbox</source>
+        <translation>Sandbox</translation>
+    </message>
+    <message>
+        <source>Preparing sandbox…</source>
+        <translation>Připravuji sandbox…</translation>
+    </message>
+    <message>
+        <source>Creating the sandbox: a separate copy of the project on its own branch.</source>
+        <translation>Vytvářím sandbox: samostatnou kopii projektu na vlastní větvi.</translation>
+    </message>
+    <message>
+        <source>The agent works in its own copy of the project on branch %1. Your folder changes only when you apply its work.</source>
+        <translation>Agent pracuje ve vlastní kopii projektu na větvi %1. Vaše složka se změní, až když jeho práci použijete.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n changed file(s)</source>
+        <translation>
+            <numerusform>%1 · %n změněný soubor</numerusform>
+            <numerusform>%1 · %n změněné soubory</numerusform>
+            <numerusform>%1 · %n změněných souborů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Apply changes to project</source>
+        <translation>Použít změny v projektu</translation>
+    </message>
+    <message>
+        <source>Discard sandbox…</source>
+        <translation>Zahodit sandbox…</translation>
+    </message>
+    <message>
+        <source>Discard sandbox?</source>
+        <translation>Zahodit sandbox?</translation>
+    </message>
+    <message>
+        <source>The sandbox and everything the agent changed in it that you have not applied will be deleted. Your project folder is not touched. The session continues in the project folder.</source>
+        <translation>Sandbox a všechny změny agenta, které jste nepoužili, se smažou. Složky projektu se to nedotkne. Relace bude pokračovat ve složce projektu.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Zahodit</translation>
+    </message>
+</context>
+<context>
     <name>SessionRow</name>
     <message>
         <source>Waiting for you: an approval or an answer</source>
@@ -6767,6 +6830,33 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     </message>
 </context>
 <context>
+    <name>skyrix::Sandbox</name>
+    <message>
+        <source>Git is not installed.</source>
+        <translation>Git není nainstalovaný.</translation>
+    </message>
+    <message>
+        <source>Git could not be started.</source>
+        <translation>Git se nepodařilo spustit.</translation>
+    </message>
+    <message>
+        <source>The sandbox needs a git repository with at least one commit.</source>
+        <translation>Sandbox potřebuje git repozitář s alespoň jedním commitem.</translation>
+    </message>
+    <message>
+        <source>The sandbox could not be created: %1</source>
+        <translation>Sandbox se nepodařilo vytvořit: %1</translation>
+    </message>
+    <message>
+        <source>Applied with conflicts: resolve the marked places in the project&apos;s files.</source>
+        <translation>Použito s konflikty: vyřešte označená místa v souborech projektu.</translation>
+    </message>
+    <message>
+        <source>The changes could not be applied: %1</source>
+        <translation>Změny se nepodařilo použít: %1</translation>
+    </message>
+</context>
+<context>
     <name>skyrix::SessionManager</name>
     <message>
         <source>now</source>
@@ -7320,6 +7410,34 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Paused after %1 tool steps; your queued message continues it.</source>
         <translation>Pozastaveno po %1 krocích nástrojů; pokračuje vaše zpráva z fronty.</translation>
+    </message>
+    <message>
+        <source>Sandbox not created</source>
+        <translation>Sandbox nebyl vytvořen</translation>
+    </message>
+    <message>
+        <source>Your message waits in the queue. Fix the problem, or start a session without the sandbox.</source>
+        <translation>Vaše zpráva čeká ve frontě. Opravte problém, nebo začněte relaci bez sandboxu.</translation>
+    </message>
+    <message>
+        <source>Changes not applied</source>
+        <translation>Změny nebyly použity</translation>
+    </message>
+    <message>
+        <source>Nothing to apply: the sandbox has no changes.</source>
+        <translation>Není co použít: sandbox nemá žádné změny.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Applied %n changed file(s) to the project folder.</source>
+        <translation>
+            <numerusform>Do složky projektu byl použit %n změněný soubor.</numerusform>
+            <numerusform>Do složky projektu byly použity %n změněné soubory.</numerusform>
+            <numerusform>Do složky projektu bylo použito %n změněných souborů.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sandbox discarded. This session now works in the project folder.</source>
+        <translation>Sandbox zahozen. Relace teď pracuje ve složce projektu.</translation>
     </message>
 </context>
 <context>

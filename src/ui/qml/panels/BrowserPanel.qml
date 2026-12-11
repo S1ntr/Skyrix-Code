@@ -13,7 +13,8 @@ Item {
     id: root
     property bool active: false
     readonly property bool available: typeof skyrixHasWebEngine !== "undefined" && skyrixHasWebEngine
-    readonly property string projectPath: Workspace.currentProject ? Workspace.currentProject.path : ""
+    // The open session's folder: its sandbox (git worktree), else the project.
+    readonly property string projectPath: Sessions.currentRoot
     readonly property bool probing: probe.busy
     // The session whose browser shows ("" = the draft).
     readonly property string sessionKey: Sessions.currentSessionId

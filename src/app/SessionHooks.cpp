@@ -119,7 +119,14 @@ QString SessionManager::hooksSettingsFile() const
 QString SessionManager::rootOf(const QString &sessionId) const
 {
     const auto s = m_store.session(sessionId);
-    const auto p = s ? project(s->projectId) : std::nullopt;
+    if (!s)
+        return {};
+    // A sandbox works in its worktree; side chats and subagents in their parent's folder.
+    if (!s->worktree.isEmpty())
+        return QDir::cleanPath(s->worktree);
+    if (!s->parentId.isEmpty() && s->parentId != sessionId)
+        return rootOf(s->parentId);
+    const auto p = project(s->projectId);
     return p ? QDir::cleanPath(p->path) : QString();
 }
 

@@ -44,6 +44,10 @@ void SessionManager::setLspHost(LspHost *host)
 
 QString SessionManager::currentProjectPath() const
 {
+    // The open session's folder (its sandbox), else the project's (a draft).
+    if (!m_currentSession.isEmpty())
+        if (const QString root = rootOf(m_currentSession); !root.isEmpty())
+            return root;
     const auto p = project(m_currentProject);
     return p ? QDir::cleanPath(p->path) : QString();
 }
@@ -54,9 +58,8 @@ ITool *SessionManager::toolFor(const QString &sessionId, const QString &name) co
         return t;
     if (!m_mcp || !name.startsWith(QLatin1String("mcp__")))
         return nullptr;
-    const auto s = m_store.session(sessionId);
-    const auto p = s ? project(s->projectId) : std::nullopt;
-    return p ? m_mcp->find(QDir::cleanPath(p->path), name) : nullptr;
+    const QString root = rootOf(sessionId);
+    return root.isEmpty() ? nullptr : m_mcp->find(root, name);
 }
 
 QList<ToolSpec> SessionManager::toolSpecs(const QString &root, const QString &mode) const

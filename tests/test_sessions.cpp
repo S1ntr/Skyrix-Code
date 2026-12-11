@@ -27,6 +27,28 @@
 
 using namespace skyrix;
 
+// A sandbox service without git: "creates" a folder, counts apply/discard calls.
+struct FakeSandbox : skyrix::ISandbox {
+    QString dir;
+    int applied = 0, discarded = 0;
+    void create(const QString &, const QString &, const QString &, Created done) override
+    {
+        QDir().mkpath(dir);
+        QTimer::singleShot(10, [this, done] { done({dir, "base-1", "skyrix/fix-1"}, {}); });
+    }
+    void changes(const QString &, const QString &, Changes done) override { done({"a.txt"}); }
+    void apply(const QString &, const skyrix::SandboxInfo &, Applied done) override
+    {
+        ++applied;
+        done({"a.txt"}, "base-2", {});
+    }
+    void discard(const QString &, const skyrix::SandboxInfo &, Done done) override
+    {
+        ++discarded;
+        done({});
+    }
+};
+
 class TestSessions : public QObject {
     Q_OBJECT
 
@@ -2674,6 +2696,50 @@ private slots:
         QCOMPARE(t->rowCount(), 2);
         QCOMPARE(t->data(t->index(1, 0), TranscriptModel::KindRole).toString(),
                  QStringLiteral("error"));
+    }
+
+    // Sandbox: the first message waits for the worktree, then the agent works there; the
+    // changes apply to the project folder, or the sandbox is discarded.
+    void sandboxSessionWorksInItsWorktree()
+    {
+        Env env;
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        QDir().mkpath(env.projectDir + "/.git"); // a repository (enough for the toggle)
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.sandboxAvailable());
+        auto fake = std::make_unique<FakeSandbox>();
+        FakeSandbox *sb = fake.get();
+        sb->dir = env.dir.filePath("wt/proj-fix");
+        sm.setSandboxService(std::move(fake));
+        sm.setSandbox(true);
+
+        QVERIFY(sm.send("fix the bug"));
+        QVERIFY(sm.sandboxInfo()["preparing"].toBool());
+        QCOMPARE(env.server.requests().size(), 0); // not before the worktree exists
+        QTRY_VERIFY(sm.sandboxInfo()["active"].toBool());
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(env.server.requests().size(), 1);
+        const QJsonObject body = lastRequest(env.server);
+        const QString system =
+            QJsonDocument(body["system"].toArray()).toJson() + body["system"].toString();
+        QVERIFY2(system.contains(QDir::toNativeSeparators(sb->dir).replace("\\", "\\\\")) ||
+                     system.contains(QDir::toNativeSeparators(sb->dir)),
+                 qPrintable(system.left(400)));
+        QCOMPARE(QDir::cleanPath(sm.currentRoot()), QDir::cleanPath(sb->dir));
+        QCOMPARE(sm.sandboxInfo()["branch"].toString(), QString("skyrix/fix-1"));
+        QVERIFY(
+            sm.projects().first().toMap()["sessions"].toList().first().toMap()["sandbox"].toBool());
+
+        sm.applySandbox();
+        QCOMPARE(sb->applied, 1);
+        QCOMPARE(sm.sandboxInfo()["changes"].toInt(), 0);
+
+        sm.discardSandbox();
+        QCOMPARE(sb->discarded, 1);
+        QVERIFY(!sm.sandboxInfo()["active"].toBool());
+        QCOMPARE(QDir::cleanPath(sm.currentRoot()), QDir::cleanPath(env.projectDir));
     }
 };
 

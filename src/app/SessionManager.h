@@ -18,6 +18,7 @@
 #include "core/CommandOutput.h"
 #include "core/Hooks.h"
 #include "core/PermissionService.h"
+#include "core/Sandbox.h"
 #include "core/SessionStore.h"
 #include "mcp/McpClient.h"
 #include "tools/BackgroundProcesses.h"
@@ -104,6 +105,15 @@ class SessionManager : public QObject {
     Q_PROPERTY(QString model READ model WRITE setModel NOTIFY runSettingsChanged)
     Q_PROPERTY(QString effort READ effort WRITE setEffort NOTIFY runSettingsChanged)
     Q_PROPERTY(QString permission READ permission WRITE setPermission NOTIFY runSettingsChanged)
+    // A new session works in a sandbox (a git worktree) instead of the project folder.
+    Q_PROPERTY(bool sandbox READ sandbox WRITE setSandbox NOTIFY runSettingsChanged)
+    // The current project can have sandboxes (it is a git repository).
+    Q_PROPERTY(bool sandboxAvailable READ sandboxAvailable NOTIFY currentChanged)
+    // The folder the open session works in: its sandbox, else the project (a draft: the project).
+    Q_PROPERTY(QString currentRoot READ currentRoot NOTIFY sandboxChanged)
+    // The open session's sandbox: {active, preparing, busy, branch, worktree, changes (-1
+    // unknown)}.
+    Q_PROPERTY(QVariantMap sandboxInfo READ sandboxInfo NOTIFY sandboxChanged)
     // Settings → Advanced. Full auto (no approvals at all) is off until the user allows it;
     // while off, "full" anywhere (old sessions, plan approval) runs as Auto-edit.
     Q_PROPERTY(bool fullAutoAllowed READ fullAutoAllowed WRITE setFullAutoAllowed NOTIFY
@@ -148,6 +158,13 @@ public:
     QString model() const { return m_model; }
     QString effort() const { return m_effort; }
     QString permission() const { return m_permission; }
+    bool sandbox() const { return m_sandbox; }
+    void setSandbox(bool on);
+    bool sandboxAvailable() const;
+    QString currentRoot() const;
+    QVariantMap sandboxInfo() const;
+    // Tests: the git worktree service.
+    void setSandboxService(std::unique_ptr<ISandbox> s) { m_sandboxSvc = std::move(s); }
     void setModel(const QString &model);
     void setEffort(const QString &effort);
     void setPermission(const QString &permission);
@@ -159,6 +176,11 @@ public:
     Q_INVOKABLE void newSession(const QString &projectId);
     Q_INVOKABLE void openSession(const QString &id);
     Q_INVOKABLE void deleteSession(const QString &id);
+    // Sandbox of the open session: count its changes, write them into the project folder,
+    // or remove it (the session then works in the project folder).
+    Q_INVOKABLE void refreshSandbox();
+    Q_INVOKABLE void applySandbox();
+    Q_INVOKABLE void discardSandbox();
     // Stops a background command of the current session.
     Q_INVOKABLE void stopBackground(const QString &id);
     // A title of the user's (empty = keep the current one).
@@ -348,6 +370,7 @@ signals:
     void watchedBackgroundChanged();
     void backgroundOutputChanged();
     void runSettingsChanged();
+    void sandboxChanged();
     void permissionChanged();
     void questionChanged();
     void planChanged();
@@ -483,6 +506,10 @@ private:
     void touch(const QString &sessionId);
     void setCurrent(const QString &projectId, const QString &sessionId);
     void persistRunSettings();
+    // Sandbox (SessionSandbox.cpp).
+    void startSandboxed(const QString &sessionId, const QString &text,
+                        const QVariantList &attachments);
+    QString worktreesDir() const;
     // The sidebar's projects and sessions changed: rebuilt once per event loop pass, however
     // many changes a step makes (a send stops a turn, adds a message and starts a turn).
     void rebuildProjects();
@@ -524,6 +551,10 @@ private:
     QString m_effort = QStringLiteral("high");
     QString m_permission = QStringLiteral("ask");
     bool m_fullAutoAllowed = false;
+    bool m_sandbox = false;
+    std::unique_ptr<ISandbox> m_sandboxSvc = std::make_unique<Sandbox>();
+    QSet<QString> m_sandboxBusy;          // sessions whose sandbox is being made or applied
+    QHash<QString, int> m_sandboxChanges; // session -> changed files (last count)
     // Estimated context right after a compaction, until the next request reports usage.
     QHash<QString, qint64> m_compactedAt;
     QHash<QString, QVariantMap> m_contextDetail; // per session, from probeContext()

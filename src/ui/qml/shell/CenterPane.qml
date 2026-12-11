@@ -67,6 +67,10 @@ Rectangle {
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
+            SandboxBadge {
+                visible: root.session !== null && !root.watching && (info.active === true || preparing)
+                Layout.alignment: Qt.AlignVCenter
+            }
             // Side panel hidden: its controls stay at the same place, here.
             PanelCluster {
                 visible: !root.panelOpen

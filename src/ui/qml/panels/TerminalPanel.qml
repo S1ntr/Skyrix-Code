@@ -8,7 +8,8 @@ import Skyrix
 Item {
     id: root
     property bool active: false
-    readonly property string projectPath: Workspace.currentProject ? Workspace.currentProject.path : ""
+    // The open session's folder: its sandbox (git worktree), else the project.
+    readonly property string projectPath: Sessions.currentRoot
     property int current: 0
     property int serial: 0
     readonly property var palette: [

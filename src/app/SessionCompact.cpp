@@ -127,10 +127,11 @@ void SessionManager::refreshContextDetail()
         cached.value("forTokens").toLongLong() == tokens)
         return; // nothing new since it was counted
     const auto session = m_store.session(id);
-    const auto proj = session ? project(session->projectId) : std::nullopt;
+    auto proj = session ? project(session->projectId) : std::nullopt;
     IProvider *provider = m_registry->providerForModel(m_model);
     if (!proj || !provider)
         return;
+    proj->path = rootOf(id);
     const QString model = m_model;
     m_contextProbing.insert(id);
     const bool asked = provider->probeContext(id, model, proj->path, this,
@@ -167,9 +168,10 @@ bool SessionManager::compactSession(const QString &id, const QString &instructio
     if (id.isEmpty() || m_runs.contains(id))
         return false;
     const auto session = m_store.session(id);
-    const auto proj = session ? project(session->projectId) : std::nullopt;
+    auto proj = session ? project(session->projectId) : std::nullopt;
     if (!session || !proj || !m_registry)
         return false;
+    proj->path = rootOf(id);
     const QString model = session->model.isEmpty() ? m_model : session->model;
     IProvider *provider = nullptr;
     if (!session->provider.isEmpty())

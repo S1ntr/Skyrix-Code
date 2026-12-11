@@ -7,7 +7,8 @@ import Skyrix
 // system) and deleted here; the tree follows the disk by itself.
 Item {
     id: root
-    readonly property string projectPath: Workspace.currentProject ? Workspace.currentProject.path : ""
+    // The open session's folder: its sandbox (git worktree), else the project.
+    readonly property string projectPath: Sessions.currentRoot
     property bool active: false
     onProjectPathChanged: Files.root = projectPath
     onActiveChanged: if (active) Files.refreshSoon()

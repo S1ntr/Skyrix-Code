@@ -11,6 +11,7 @@ T.ItemDelegate {
     property string agent
     property string time
     property bool running: false
+    property bool sandbox: false // works in its own git worktree
     property bool waiting: false // the agent waits for an approval or an answer
     property bool active: false
     property bool last: false
@@ -111,12 +112,22 @@ T.ItemDelegate {
         SxLabel {
             visible: !root.editing
             anchors.left: parent.left
-            anchors.right: timeLabel.left
+            anchors.right: sandboxMark.visible ? sandboxMark.left : timeLabel.left
             anchors.rightMargin: Theme.spaceSm
             anchors.verticalCenter: parent.verticalCenter
             text: root.title
             color: root.active || root.hovered ? Theme.textPrimary : Theme.textSecondary
             font.weight: root.active ? Theme.fontWeightMedium : Theme.fontWeightRegular
+        }
+        SxIcon {
+            id: sandboxMark
+            visible: root.sandbox && !root.editing
+            anchors.right: timeLabel.left
+            anchors.rightMargin: Theme.spaceSm
+            anchors.verticalCenter: parent.verticalCenter
+            name: "box"
+            size: Theme.sizeIconSm
+            color: Theme.textMuted
         }
         // When it was last active; on hover the session's menu takes its place.
         // The dot on the thread already says whether the agent works or waits.

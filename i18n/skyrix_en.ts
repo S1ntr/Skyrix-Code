@@ -269,6 +269,16 @@
     </message>
 </context>
 <context>
+    <name>SandboxBadge</name>
+    <message numerus="yes">
+        <source>%1 · %n changed file(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>SettingsDialog</name>
     <message numerus="yes">
         <source>An agent is working in %n session(s). Restarting stops it.</source>
@@ -429,6 +439,13 @@
         <translation>
             <numerusform>%n report</numerusform>
             <numerusform>%n reports</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Applied %n changed file(s) to the project folder.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
         </translation>
     </message>
 </context>

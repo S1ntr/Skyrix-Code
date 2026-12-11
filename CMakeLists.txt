@@ -150,6 +150,7 @@ add_library(skyrix_core STATIC
   src/app/SessionTodos.cpp
   src/app/SessionBackground.cpp
   src/app/SessionBrowser.cpp
+  src/app/SessionSandbox.cpp
   src/app/SessionMcp.cpp
   src/app/McpController.cpp src/app/McpController.h
   src/app/AttachmentsController.cpp src/app/AttachmentsController.h
@@ -157,6 +158,7 @@ add_library(skyrix_core STATIC
   src/tools/BrowserTools.cpp src/tools/BrowserTools.h
   src/core/AgentTodos.cpp src/core/AgentTodos.h
   src/core/AgentDefs.cpp src/core/AgentDefs.h
+  src/core/Sandbox.cpp src/core/Sandbox.h
   src/core/GitInfo.cpp src/core/GitInfo.h
   src/core/Hooks.cpp src/core/Hooks.h
   src/tools/TodoTool.cpp src/tools/TodoTool.h
@@ -377,6 +379,7 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/shell/NotificationCenter.qml
     src/ui/qml/shell/ProjectFolderDialog.qml
     src/ui/qml/shell/ProjectPicker.qml
+    src/ui/qml/shell/SandboxBadge.qml
     src/ui/qml/chat/Transcript.qml
     src/ui/qml/chat/QueueTray.qml
     src/ui/qml/chat/TodoTray.qml

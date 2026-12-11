@@ -153,6 +153,7 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     m_fullAutoAllowed =
         m_store.setting(QStringLiteral("security.allowFullAuto")) == QLatin1String("1");
     m_permission = effectiveMode(m_store.setting(QStringLiteral("run.permission"), m_permission));
+    m_sandbox = m_store.setting(QStringLiteral("run.sandbox")) == QLatin1String("1");
     const QList<ProjectRecord> projects = m_store.projects();
     const QString last = m_store.setting(QStringLiteral("ui.project"));
     for (const ProjectRecord &p : projects)
@@ -738,6 +739,7 @@ void SessionManager::computeProjects()
                                         {"agent", s.model},
                                         {"time", relativeTime(s.updatedAt, now)},
                                         {"running", m_runs.contains(s.id)},
+                                        {"sandbox", s.sandboxed()},
                                         {"waiting", m_waiting.contains(s.id)}});
         }
         out.append(QVariantMap{{"id", p.id},
@@ -821,6 +823,8 @@ void SessionManager::setCurrent(const QString &projectId, const QString &session
     m_store.setSetting(QStringLiteral("ui.project"), projectId);
     emit currentChanged();
     emit runningChanged();
+    emit sandboxChanged();
+    refreshSandbox();
 }
 
 void SessionManager::newSession(const QString &projectId)
@@ -869,6 +873,13 @@ void SessionManager::deleteSession(const QString &id)
     m_permissions.forgetSession(id);
     m_checkpoints.forgetSession(id);
     m_todos.remove(id);
+    // Its sandbox (worktree and branch) goes with it; applied work stays in the project.
+    if (const auto s = m_store.session(id); s && s->sandboxed())
+        if (const auto p = project(s->projectId))
+            m_sandboxSvc->discard(QDir::cleanPath(p->path),
+                                  {s->worktree, s->sandboxBase, s->sandboxBranch},
+                                  [](const QString &) {});
+    m_sandboxChanges.remove(id);
     m_store.removeSession(id);
     if (TranscriptModel *t = m_transcripts.take(id))
         t->deleteLater();
@@ -1166,7 +1177,7 @@ bool SessionManager::send(const QString &rawText, const QVariantList &attachment
             sendSide(question);
         return true;
     }
-    if (running()) {
+    if (running() || m_sandboxBusy.contains(m_currentSession)) {
         m_queues[m_currentSession].append({newId(), text, attachments});
         saveQueues();
         emit queueChanged();
@@ -1197,6 +1208,11 @@ bool SessionManager::send(const QString &rawText, const QVariantList &attachment
             m_browser->adoptDraft(s.id); // pages opened in the draft stay with it
         emit draftStarted(m_currentProject, s.id);
         setCurrent(m_currentProject, s.id);
+        // A sandbox first (a git worktree); the message goes once it is ready.
+        if (m_sandbox && sandboxAvailable() && !compactCommand(text)) {
+            startSandboxed(s.id, text, attachments);
+            return true;
+        }
     }
 
     return deliver(m_currentSession, text, attachments);
@@ -1211,9 +1227,7 @@ QString SessionManager::commandsDir() const
 
 QVariantList SessionManager::slashCommandList() const
 {
-    QString root;
-    if (const auto p = project(m_currentProject))
-        root = p->path;
+    const QString root = currentProjectPath();
     QVariantList out;
     for (const SlashCommand &c : slashCommands(root, commandsDir()))
         out.append(QVariantMap{{"name", c.name},
@@ -1258,7 +1272,9 @@ bool SessionManager::deliver(const QString &sessionId, const QString &typed,
     // "/mcp__server__prompt args": the server's prompt (prompts/get) is what gets sent.
     if (relayFrom.isEmpty() && sess && typed.startsWith(QLatin1String("/mcp__"))) {
         const QString command = typed.mid(1).section(QLatin1Char(' '), 0, 0);
-        const auto p = project(sess->projectId);
+        auto p = project(sess->projectId);
+        if (p)
+            p->path = rootOf(sessionId);
         for (const McpPromptRef &ref : mcpPrompts(p ? p->path : QString())) {
             if (ref.command != command)
                 continue;
@@ -1329,7 +1345,9 @@ bool SessionManager::deliverNow(const QString &sessionId, const QString &typed,
         QStringLiteral("^/([A-Za-z0-9][A-Za-z0-9_-]*)(?:\\s+|$)"));
     if (const auto match = slash.match(typed); match.hasMatch()) {
         const auto sess = m_store.session(sessionId);
-        const auto proj = sess ? project(sess->projectId) : std::nullopt;
+        auto proj = sess ? project(sess->projectId) : std::nullopt;
+        if (proj)
+            proj->path = rootOf(sessionId);
         if (const auto c =
                 findSlashCommand(match.captured(1), proj ? proj->path : QString(), commandsDir())) {
             text = expandSlashCommand(*c, typed.mid(match.capturedLength()));
@@ -1624,12 +1642,13 @@ void SessionManager::addTaskNotice(const QString &sessionId, const QString &task
 void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
 {
     const auto session = m_store.session(sessionId);
-    const auto proj = session ? project(session->projectId) : std::nullopt;
+    auto proj = session ? project(session->projectId) : std::nullopt;
     if (!session || !proj) {
         m_runs.remove(sessionId);
         runEnded(sessionId);
         return;
     }
+    proj->path = rootOf(sessionId); // the sandbox's worktree when the session has one
 
     const QString model = session->model.isEmpty() ? m_model : session->model;
     // The session's provider wins when several providers list the same model id.
@@ -2235,6 +2254,8 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
         emit runningChanged();
     noteSide(sessionId);
     runEnded(sessionId);
+    if (sessionId == m_currentSession)
+        refreshSandbox(); // the sandbox's change count follows the agent's work
     // Stop hooks may send the agent back to work (at most three times until the user writes).
     if (ok && m_stopHookRounds.value(sessionId) < kMaxStopHookRounds)
         runHooks(sessionId, QStringLiteral("Stop"), {},
@@ -2948,10 +2969,7 @@ QVariantList SessionManager::turnChanges(int turnSeq) const
     QVariantList out;
     if (m_currentSession.isEmpty())
         return out;
-    QString root;
-    if (const auto s = m_store.session(m_currentSession))
-        if (const auto p = project(s->projectId))
-            root = QDir::cleanPath(p->path);
+    const QString root = rootOf(m_currentSession);
     for (const CheckpointStore::Snapshot &snap : m_checkpoints.turn(m_currentSession, turnSeq)) {
         QFile f(snap.path);
         const bool exists = f.exists();
@@ -3135,6 +3153,13 @@ void SessionManager::seedDemo()
         m.stopReason = stop;
         m_store.appendMessage(m);
     };
+    // One session works in a sandbox (header badge, sidebar mark).
+    if (auto rec = m_store.session(QStringLiteral("s-provider"))) {
+        rec->worktree = demoRoot + QStringLiteral("-sandbox");
+        rec->sandboxBase = QStringLiteral("HEAD");
+        rec->sandboxBranch = QStringLiteral("skyrix/provider-registry");
+        m_store.updateSession(*rec);
+    }
     const QString s = QStringLiteral("s-tokens");
     // Permission rules as a user would write them.
     setPermissionRules(

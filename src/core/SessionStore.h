@@ -30,6 +30,12 @@ struct SessionRecord {
     QDateTime updatedAt;
     QString parentId; // the session it belongs to (side chat, subagent); "" for its own
     QString kind;     // under a parent: "" = side chat, "agent" = a subagent's run
+    // Sandbox: the git worktree the session works in ("" = the project folder), the commit
+    // it started from (what "apply" diffs against) and its branch.
+    QString worktree;
+    QString sandboxBase;
+    QString sandboxBranch;
+    bool sandboxed() const { return !worktree.isEmpty(); }
     bool isSide() const { return !parentId.isEmpty() && kind.isEmpty(); }
     bool isAgent() const { return kind == QLatin1String("agent"); }
 };

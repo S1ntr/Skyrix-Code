@@ -25,12 +25,15 @@ SessionRecord readSession(const QSqlQuery &q)
     s.updatedAt = fromMs(q.value(8));
     s.parentId = q.value(9).toString();
     s.kind = q.value(10).toString();
+    s.worktree = q.value(11).toString();
+    s.sandboxBase = q.value(12).toString();
+    s.sandboxBranch = q.value(13).toString();
     return s;
 }
 
 const char *kSessionColumns =
     "id, project_id, title, model, provider, effort, permission, created_at, updated_at, parent_id,"
-    " kind";
+    " kind, worktree, sandbox_base, sandbox_branch";
 
 } // namespace
 
@@ -157,8 +160,9 @@ QList<SessionRecord> SessionStore::agentSessions(const QString &parentId) const
 bool SessionStore::addSession(const SessionRecord &s)
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(QStringLiteral("INSERT INTO sessions(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                  .arg(QLatin1String(kSessionColumns)));
+    q.prepare(
+        QStringLiteral("INSERT INTO sessions(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .arg(QLatin1String(kSessionColumns)));
     q.addBindValue(s.id);
     q.addBindValue(s.projectId);
     q.addBindValue(s.title);
@@ -170,6 +174,9 @@ bool SessionStore::addSession(const SessionRecord &s)
     q.addBindValue(s.updatedAt.toMSecsSinceEpoch());
     q.addBindValue(s.parentId.isNull() ? QStringLiteral("") : s.parentId); // NOT NULL column
     q.addBindValue(s.kind.isNull() ? QStringLiteral("") : s.kind);
+    q.addBindValue(s.worktree.isNull() ? QStringLiteral("") : s.worktree);
+    q.addBindValue(s.sandboxBase.isNull() ? QStringLiteral("") : s.sandboxBase);
+    q.addBindValue(s.sandboxBranch.isNull() ? QStringLiteral("") : s.sandboxBranch);
     return q.exec();
 }
 
@@ -177,13 +184,17 @@ bool SessionStore::updateSession(const SessionRecord &s)
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare(QStringLiteral("UPDATE sessions SET title = ?, model = ?, provider = ?, effort = ?,"
-                             " permission = ?, updated_at = ? WHERE id = ?"));
+                             " permission = ?, updated_at = ?, worktree = ?, sandbox_base = ?,"
+                             " sandbox_branch = ? WHERE id = ?"));
     q.addBindValue(s.title);
     q.addBindValue(s.model);
     q.addBindValue(s.provider);
     q.addBindValue(s.effort);
     q.addBindValue(s.permission);
     q.addBindValue(s.updatedAt.toMSecsSinceEpoch());
+    q.addBindValue(s.worktree.isNull() ? QStringLiteral("") : s.worktree);
+    q.addBindValue(s.sandboxBase.isNull() ? QStringLiteral("") : s.sandboxBase);
+    q.addBindValue(s.sandboxBranch.isNull() ? QStringLiteral("") : s.sandboxBranch);
     q.addBindValue(s.id);
     return q.exec();
 }

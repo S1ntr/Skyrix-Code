@@ -292,7 +292,9 @@ SessionManager::AgentJob *SessionManager::startAgent(const QString &parentId, co
 {
     auto *job = new AgentJob(this);
     const auto parent = m_store.session(parentId);
-    const auto proj = parent ? project(parent->projectId) : std::nullopt;
+    auto proj = parent ? project(parent->projectId) : std::nullopt;
+    if (proj)
+        proj->path = rootOf(parentId);
     const QString name = input.value("agent").toString().trimmed();
     const auto def = findAgent(name.isEmpty() ? QStringLiteral("general-purpose") : name,
                                proj ? proj->path : QString(), agentsDir());

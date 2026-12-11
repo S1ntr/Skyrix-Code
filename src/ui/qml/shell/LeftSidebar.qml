@@ -279,6 +279,7 @@ Rectangle {
                                 title: modelData.title
                                 agent: modelData.agent
                                 time: modelData.time
+                                sandbox: modelData.sandbox === true
                                 running: modelData.running
                                 waiting: modelData.waiting === true
                                 active: Workspace.currentSessionId === modelData.id

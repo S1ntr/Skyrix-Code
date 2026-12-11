@@ -32,7 +32,7 @@ T.MenuItem {
                 anchors.centerIn: parent
                 name: root.iconName
                 visible: root.iconName.length > 0
-                color: root.destructive ? Theme.danger : root.lit ? Theme.textPrimary : Theme.textSecondary
+                color: !root.enabled ? Theme.textMuted : root.destructive ? Theme.danger : root.lit ? Theme.textPrimary : Theme.textSecondary
                 Behavior on color { ColorAnimation { duration: Theme.motionFast } }
             }
         }
@@ -46,7 +46,7 @@ T.MenuItem {
             text: root.text
             font: root.font
             elide: Text.ElideRight
-            color: root.destructive ? Theme.danger : root.enabled ? Theme.textPrimary : Theme.textMuted
+            color: !root.enabled ? Theme.textMuted : root.destructive ? Theme.danger : Theme.textPrimary
         }
         Item {
             id: tail
