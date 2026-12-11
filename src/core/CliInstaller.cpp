@@ -251,9 +251,11 @@ QString CliInstaller::shimTarget(const QString &path)
         return {};
     const QString text = QString::fromUtf8(f.readAll());
     // `"%dp0%\node_modules\@opencode\cli\bin\opencode.exe"   %*` (npm's cmd-shim; older
-    // ones say %~dp0).
-    static const QRegularExpression target(QStringLiteral("\"%~?dp0%?\\\\([^\"]+\\.exe)\""),
-                                           QRegularExpression::CaseInsensitiveOption);
+    // ones say %~dp0). Only a program inside node_modules: a shim of a JavaScript package
+    // (Codex, Gemini CLI) also names `"%dp0%\node.exe"`, the node it prefers when present.
+    static const QRegularExpression target(
+        QStringLiteral("\"%~?dp0%?\\\\(node_modules\\\\[^\"]+\\.exe)\""),
+        QRegularExpression::CaseInsensitiveOption);
     QString rel;
     for (auto it = target.globalMatch(text); it.hasNext();)
         rel = it.next().captured(1);

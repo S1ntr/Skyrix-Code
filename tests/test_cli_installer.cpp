@@ -125,9 +125,12 @@ private slots:
         const QString program = dir.path() + "/node_modules/@opencode/cli/bin/opencode.exe";
         QCOMPARE(CliInstaller::shimTarget(native), program);
         // A package run with node, or no shim at all: no program.
-        const QString script =
-            write("codex.cmd", "@ECHO off\r\nSET dp0=%~dp0\r\n\"%_prog%\"  "
-                               "\"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js\" %*\r\n");
+        const QString script = write(
+            "codex.cmd",
+            "@ECHO off\r\nSET dp0=%~dp0\r\n"
+            "IF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n) ELSE (\r\n"
+            "  SET \"_prog=node\"\r\n)\r\n\"%_prog%\"  "
+            "\"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js\" %*\r\n");
         QCOMPARE(CliInstaller::shimTarget(script), QString());
         QCOMPARE(CliInstaller::shimTarget(dir.filePath("opencode.exe")), QString());
 
