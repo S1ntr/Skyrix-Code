@@ -73,6 +73,7 @@ Rectangle {
         interactive: contentHeight > height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        SxNestedWheel { flickable: body }
 
         TextEdit {
             id: text

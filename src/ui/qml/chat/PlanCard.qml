@@ -69,6 +69,7 @@ Rectangle {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 T.ScrollBar.vertical: SxScrollBar {}
+                SxNestedWheel { flickable: planFlick }
                 MarkdownView {
                     id: planText
                     width: planFlick.width - Theme.spaceSm

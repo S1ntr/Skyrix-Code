@@ -3145,7 +3145,22 @@ void SessionManager::seedDemo()
                 {"thinking",
                  QStringLiteral("The user wants achromatic backgrounds. I should keep the "
                                 "gradient as a dedicated signal token and check WCAG contrast "
-                                "for muted text in all three themes.")},
+                                "for muted text in all three themes.\n\n"
+                                "Plan: first list every colour token in design/tokens.json and "
+                                "group them by role (canvas, surfaces, text, borders, signal). "
+                                "The canvas and the surfaces lose their blue tint: graphite "
+                                "steps from #0A0A0A to #2A2A2A in dark, and the mirror steps "
+                                "in light.\n\n"
+                                "Text: primary #EDEDED, secondary #A1A1A1 and muted #7A7A7A. "
+                                "Muted is the risky one; 4.5:1 is the floor for body text, so "
+                                "I compute the contrast against the canvas and the raised "
+                                "surface, not only the canvas.\n\n"
+                                "The gradient: it marks agent activity only (the signal line, "
+                                "the running dot), so it becomes signalStart / signalEnd and "
+                                "every other place that used the accent gradient gets the flat "
+                                "accent instead.\n\n"
+                                "Then regenerate Theme.qml with tools/gen_theme.py and look at "
+                                "the sidebar, the composer and a code block in both themes.")},
                 {"signature", "demo"}},
             QJsonObject{
                 {"type", "text"},

@@ -128,22 +128,50 @@ ListView {
         duration: Theme.motionFast
         easing.type: Easing.OutCubic
     }
+    function scrollChatBy(dy, precise) {
+        if (dy === 0) return
+        const from = wheelGlide.running ? wheelGlide.to : root.contentY
+        const to = Math.max(root.originY, Math.min(root.maxContentY, from + dy))
+        wheelGlide.stop()
+        if (precise) root.contentY = to
+        else { wheelGlide.from = root.contentY; wheelGlide.to = to; wheelGlide.start() }
+        root.pinned = to >= root.maxContentY - 1
+    }
+    // One wheel gesture scrolls one thing (SxNestedWheel): the conversation, or an opened
+    // block that scrolls on its own (a thought, a command's output, code, a diff). The
+    // gesture's owner is latched until the wheel rests for a moment.
+    readonly property bool sxWheelRoot: true
+    property QtObject wheelOwner: null
+    function latchWheel(owner) {
+        wheelOwner = owner
+        wheelRest.restart()
+    }
+    // A step of a gesture: to its owner (the conversation when it started over it).
+    function wheelScroll(dx, dy, precise) {
+        // No owner yet, or a block that no longer scrolls (it shrank, it was closed).
+        if (!wheelOwner || (wheelOwner !== root && !wheelOwner.enabled)) wheelOwner = root
+        wheelRest.restart()
+        if (wheelOwner !== root && wheelOwner.scrollBy(dx, dy, precise)) return
+        if (wheelOwner !== root) return // a block at its end keeps the gesture
+        scrollChatBy(dy, precise)
+    }
+    Timer {
+        id: wheelRest
+        interval: 500
+        onTriggered: root.wheelOwner = null
+    }
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         acceptedModifiers: Qt.NoModifier
         onWheel: (event) => {
             if (root.autoScroller.active) return
             // A touchpad reports pixels: follow them exactly; a wheel notch glides.
-            const precise = event.pixelDelta.y !== 0
-            const dy = precise ? -event.pixelDelta.y
-                               : -event.angleDelta.y / 120 * Qt.styleHints.wheelScrollLines * Theme.fontSizeLg * 2
-            if (dy === 0) return
-            const from = wheelGlide.running ? wheelGlide.to : root.contentY
-            const to = Math.max(root.originY, Math.min(root.maxContentY, from + dy))
-            wheelGlide.stop()
-            if (precise) root.contentY = to
-            else { wheelGlide.from = root.contentY; wheelGlide.to = to; wheelGlide.start() }
-            root.pinned = to >= root.maxContentY - 1
+            const precise = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0
+            const notch = Qt.styleHints.wheelScrollLines * Theme.fontSizeLg * 2 / 120
+            const dx = precise ? -event.pixelDelta.x : -event.angleDelta.x * notch
+            const dy = precise ? -event.pixelDelta.y : -event.angleDelta.y * notch
+            if (dx === 0 && dy === 0) return
+            root.wheelScroll(dx, dy, precise)
         }
     }
     // A finger still drags the conversation.
@@ -636,10 +664,11 @@ ListView {
             onHeightChanged: if (detail.follow && detail.stuck) toEnd()
             // Only the user moves it otherwise: up lets go of the end, back down holds it.
             onContentYChanged: if (!placing) detail.stuck = atEnd
+            SxNestedWheel { flickable: detailFlick }
             SxLabel {
                 id: detailText
                 visible: !detail.markdown
-                width: parent.width
+                width: parent.width - Theme.spaceMd // room for the scroll bar
                 text: detail.markdown ? "" : detail.text
                 textFormat: Text.PlainText
                 mono: detail.code
@@ -653,14 +682,55 @@ ListView {
             MarkdownView {
                 id: detailMd
                 visible: detail.markdown
-                width: parent.width
+                width: parent.width - Theme.spaceMd
                 markdown: detail.markdown ? detail.text : ""
                 fontSize: Theme.fontSizeMd
                 textColor: Theme.textSecondary
             }
         }
+        // Text scrolled past an edge fades out there instead of being cut.
+        Rectangle {
+            x: detailFlick.x
+            y: detailFlick.y
+            width: detailFlick.width
+            height: Theme.spaceLg
+            visible: detailFlick.contentY > 1
+            gradient: Gradient {
+                GradientStop { position: 0; color: detail.code ? Theme.codeBg : Theme.bgApp }
+                GradientStop { position: 1; color: Qt.alpha(detail.code ? Theme.codeBg : Theme.bgApp, 0) }
+            }
+        }
+        Rectangle {
+            x: detailFlick.x
+            y: detailFlick.y + detailFlick.height - height
+            width: detailFlick.width
+            height: Theme.spaceLg
+            visible: detailFlick.endY > 0 && !detailFlick.atEnd
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(detail.code ? Theme.codeBg : Theme.bgApp, 0) }
+                GradientStop { position: 1; color: detail.code ? Theme.codeBg : Theme.bgApp }
+            }
+        }
+        // Where in the block the view is; it can be dragged. Not attached to the Flickable:
+        // it would write contentY back and let go of the end while the text streams.
+        SxScrollBar {
+            parent: detail
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Theme.spaceXxs
+            // Ends above the "to the end" button when it shows.
+            anchors.bottomMargin: toEndButton.visible ? toEndButton.height + 2 * Theme.spaceXs : Theme.spaceXxs
+            orientation: Qt.Vertical
+            autoScroll: false
+            size: detailFlick.visibleArea.heightRatio
+            position: detailFlick.visibleArea.yPosition
+            active: hovered || pressed || (root.wheelOwner !== null && root.wheelOwner.flickable === detailFlick)
+            onPositionChanged: if (pressed) detailFlick.contentY = Math.max(0, Math.min(detailFlick.endY, position * detailFlick.contentHeight))
+        }
         // Back to the end (and following it again while it streams).
         Rectangle {
+            id: toEndButton
             objectName: "detailToEnd"
             anchors.right: parent.right
             anchors.bottom: parent.bottom

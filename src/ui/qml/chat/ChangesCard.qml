@@ -177,6 +177,7 @@ Rectangle {
                         clip: true
                         HoverHandler { id: hunkHover }
                         Flickable {
+                            id: hunkFlick
                             anchors.fill: parent
                             anchors.topMargin: Theme.spaceXs
                             anchors.bottomMargin: Theme.spaceXs
@@ -184,6 +185,7 @@ Rectangle {
                             contentHeight: hunkLines.implicitHeight
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
+                            SxNestedWheel { flickable: hunkFlick }
                             Column {
                                 id: hunkLines
                                 width: Math.max(parent.width, implicitWidth)

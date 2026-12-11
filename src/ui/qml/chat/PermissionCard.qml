@@ -115,6 +115,7 @@ Rectangle {
                 contentHeight: previewCol.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+                SxNestedWheel { flickable: pf }
                 Column {
                     id: previewCol
                     Repeater {
