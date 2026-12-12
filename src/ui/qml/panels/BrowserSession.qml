@@ -155,6 +155,8 @@ Item {
                                     : "Could not open " + tab.view.url + ": " + error
                     for (const id of ids) Sessions.browser.reply(id, ok, text)
                 }
+                // A picked element goes to this session's message, wherever the user is now.
+                function onPicked(pick, ticket) { session.panel.takePick(session.key, pick, ticket) }
             }
             // Window size emulation (browser_viewport): the page lays out at this size;
             // shrunk to fit the panel when it is larger. 0 = the panel's own size.

@@ -76,6 +76,7 @@ Rectangle {
             root.attachments = list
         }
         function onFailed(ticket, errors) {
+            if (!root.attachments.some(a => a.loading && a.ticket === ticket)) return // not ours
             root.attachments = root.attachments.filter(a => !(a.loading && a.ticket === ticket))
             Workspace.toastRequested(errors.join("\n"), "danger")
         }
@@ -342,28 +343,36 @@ Rectangle {
     }
     function setText(t) { input.text = t; input.cursorPosition = t.length }
     // Brings text back for editing without losing what is already typed.
-    function editText(t) {
+    // `noFocus`: the composer is not on screen, the keys stay where they are.
+    function editText(t, noFocus) {
         setText(input.text.trim().length > 0 ? input.text.replace(/\s+$/, "") + "\n" + t : t)
-        input.forceActiveFocus()
+        if (!noFocus) input.forceActiveFocus()
     }
     // A message taken back (queue edit, rewind): {text, attachments}. Its pictures and files
     // join what is already attached, each once.
-    function editMessage(m, replace) {
+    function editMessage(m, replace, noFocus) {
         if (!m) return
         if (replace) setText(m.text || "")
-        else if ((m.text || "").length > 0) editText(m.text)
+        else if ((m.text || "").length > 0) editText(m.text, noFocus)
         const list = replace ? [] : attachments.slice()
         for (const a of (m.attachments || [])) {
             if (list.some(x => !x.loading && x.path === a.path)) continue
             list.push(Object.assign({ key: ++attachmentKey, ticket: -1, loading: false }, a))
         }
         attachments = list
-        input.forceActiveFocus()
+        if (!noFocus) input.forceActiveFocus()
     }
     Connections {
         target: Workspace
-        // Only the composer on screen (the new-session view and a session each have one).
-        function onComposerInsertRequested(t) { if (root.visible) root.editText(t) }
+        // Text and pictures for this session's message (the browser's element picker): the
+        // composer that shows that session takes them, also while it is hidden under a
+        // watched subagent (its draft lives here then, not in Workspace); the focus only
+        // when it is on screen.
+        function onComposerAddRequested(key, text, attachments) {
+            if (!root.draftLoaded || root.draftKey !== key || Workspace.composerTook) return
+            Workspace.composerTook = true
+            root.editMessage({ text: text, attachments: attachments }, false, !root.visible)
+        }
     }
 
     implicitHeight: col.implicitHeight + 2 * Theme.spaceMd

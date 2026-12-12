@@ -35,6 +35,15 @@ Attachment prepareAttachment(const QString &sourcePath, const QString &storeDir,
 Attachment prepareImage(const QImage &image, const QString &name, const QString &storeDir,
                         const AttachmentLimits &limits = {});
 
+// A picture of a page's visible part with an outline drawn around one element, for the
+// browser's element picker. `elementRect` and `viewport` are in the page's CSS pixels (the
+// element's client rect and the window's inner size, taken together), so the outline sits
+// right whatever the scroll position, zoom and screen scale. The outline lies just outside
+// the element (its edges stay visible) and is kept inside the picture when the element is
+// larger than the visible part. `shot` comes back unchanged when the element is not on it.
+QImage outlineElement(const QImage &shot, const QRectF &elementRect, const QSizeF &viewport,
+                      const QColor &color);
+
 // The message content block for a prepared attachment: an image block
 // ({type: image, source: {base64}}, the data added by inlineImage) or the file's text (<file
 // name="…">…</file>). Carries "skyrix_mention" for the transcript chip

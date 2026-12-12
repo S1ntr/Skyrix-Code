@@ -212,9 +212,10 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
                 if (rows == 0)
                     qWarning("--input: centered: '%s' shows no rows", qPrintable(name));
             });
-        } else if (verb == QLatin1String("release")) {
+        } else if (verb == QLatin1String("release")) { // release x,y [ms to wait after it]
+            const int after = rest.section(QLatin1Char(' '), 1, 1).toInt();
             add([=] { sendMouse(w, QEvent::MouseButtonRelease, a, Qt::LeftButton, Qt::NoButton); },
-                250);
+                after > 0 ? after : 250);
         } else if (verb == QLatin1String("session")) { // switches to a session by its id
             add([rest] { qml::SessionsSingleton::instance->openSession(rest); }, 400);
         } else if (verb == QLatin1String("command")) { // a command by its id ("voice.toggle")

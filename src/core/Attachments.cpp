@@ -10,6 +10,9 @@
 #include <QPainter>
 #include <QStringDecoder>
 
+#include <algorithm>
+#include <cmath>
+
 namespace skyrix {
 
 namespace {
@@ -39,6 +42,47 @@ QByteArray encode(const QImage &image, const char *format, int quality = -1)
 }
 
 } // namespace
+
+QImage outlineElement(const QImage &shot, const QRectF &elementRect, const QSizeF &viewport,
+                      const QColor &color)
+{
+    if (shot.isNull() || viewport.width() <= 0 || viewport.height() <= 0 ||
+        elementRect.width() <= 0 || elementRect.height() <= 0)
+        return shot;
+    const qreal sx = shot.width() / viewport.width();
+    const qreal sy = shot.height() / viewport.height();
+    const QRectF bounds(0, 0, shot.width(), shot.height());
+    const QRectF element(elementRect.x() * sx, elementRect.y() * sy, elementRect.width() * sx,
+                         elementRect.height() * sy);
+    if (!element.intersects(bounds))
+        return shot;
+    // The same weight on a small and a big (HiDPI) picture.
+    const qreal line =
+        std::clamp(std::round(std::min(shot.width(), shot.height()) / 240.0), 3.0, 8.0);
+    const qreal gap = line; // between the element's edge and the line
+    const QRectF ring =
+        element.adjusted(-gap - line / 2, -gap - line / 2, gap + line / 2, gap + line / 2)
+            .intersected(bounds.adjusted(line, line, -line, -line));
+    if (ring.isEmpty())
+        return shot;
+    QImage out = shot.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    // Painted in the picture's own pixels: a HiDPI grab carries its screen's ratio, which
+    // would make QPainter work in logical units.
+    out.setDevicePixelRatio(1);
+    QPainter p(&out);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setBrush(Qt::NoBrush);
+    const qreal radius = line * 1.5;
+    // A light halo under the line: it stays visible on dark pages and on the accent itself.
+    QColor halo(Qt::white);
+    halo.setAlphaF(0.85);
+    p.setPen(QPen(halo, line * 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawRoundedRect(ring, radius, radius);
+    p.setPen(QPen(color, line, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawRoundedRect(ring, radius, radius);
+    p.end();
+    return out;
+}
 
 Attachment prepareImage(const QImage &source, const QString &name, const QString &storeDir,
                         const AttachmentLimits &limits)

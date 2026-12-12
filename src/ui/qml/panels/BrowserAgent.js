@@ -115,18 +115,32 @@ function evaluate(script) {
 }
 
 // --- Element picker (the user points at an element to send it to the chat) ----------
-// Starts picking: an outline follows the pointer; a click takes the element without the
-// page seeing the click; Esc cancels. The result waits in window.__skyrixPick.
-var pickStart = "(function () {\n" +
+// Starts picking: an outline follows the pointer (and the page when it scrolls); a click
+// takes the element; Esc cancels. A transparent sheet over the page takes the pointer, so
+// the page never sees the click, a press or a hover of its own: links do not open,
+// buttons do not fire, nothing gets focus. The wheel still scrolls the page. The result
+// waits in window.__skyrixPick; the element in window.__skyrixPickEl.
+// `outline`: the colour of the outline (the theme's accent).
+function pickStart(outline) {
+    return "(function () {\n" +
 "  if (window.__skyrixPickStop) window.__skyrixPickStop();\n" +
 "  window.__skyrixPick = null;\n" +
+"  window.__skyrixPickEl = null;\n" +
+"  window.__skyrixPickLast = null;\n" +
+"  const colour = " + JSON.stringify(String(outline || "#3B8BFF")) + ";\n" +
+"  const sheet = document.createElement('div');\n" +
+"  sheet.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:crosshair;background:transparent';\n" +
 "  const box = document.createElement('div');\n" +
-"  box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:1.5px solid #3B8BFF;' +\n" +
-"    'background:rgba(59,139,255,0.08);border-radius:3px;transition:all 60ms ease-out;display:none';\n" +
+"  box.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;box-sizing:border-box;' +\n" +
+"    'border:1.5px solid ' + colour + ';border-radius:3px;display:none';\n" +
+"  const tint = document.createElement('div');\n" +
+"  tint.style.cssText = 'position:absolute;inset:0;background:' + colour + ';opacity:0.08';\n" +
+"  box.append(tint);\n" +
 "  const tag = document.createElement('div');\n" +
 "  tag.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;font:500 11px/1.6 system-ui,sans-serif;' +\n" +
-"    'color:#fff;background:#3B8BFF;padding:0 6px;border-radius:3px;display:none;white-space:nowrap';\n" +
-"  document.documentElement.append(box, tag);\n" +
+"    'color:#fff;background:' + colour + ';padding:0 6px;border-radius:3px;display:none;white-space:nowrap';\n" +
+"  document.documentElement.append(sheet, box, tag);\n" +
+"  const ours = new Set([sheet, box, tint, tag]);\n" +
 "  const css = s => window.CSS && CSS.escape ? CSS.escape(s) : s;\n" +
 "  const selectorOf = el => {\n" +
 "    const parts = [];\n" +
@@ -141,53 +155,103 @@ var pickStart = "(function () {\n" +
 "    }\n" +
 "    return parts.join(' > ');\n" +
 "  };\n" +
-"  let current = null;\n" +
-"  const move = ev => {\n" +
-"    const el = document.elementFromPoint(ev.clientX, ev.clientY);\n" +
-"    if (!el || el === current) return;\n" +
-"    current = el;\n" +
-"    const r = el.getBoundingClientRect();\n" +
+"  const under = (x, y) => document.elementsFromPoint(x, y).find(e => !ours.has(e)) || null;\n" +
+"  let current = null, lastX = -1, lastY = -1;\n" +
+"  const show = () => {\n" +
+"    if (!current || !current.isConnected) { box.style.display = 'none'; tag.style.display = 'none'; return; }\n" +
+"    const r = current.getBoundingClientRect();\n" +
 "    Object.assign(box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });\n" +
-"    tag.textContent = selectorOf(el).split(' > ').pop() + '  ' + Math.round(r.width) + '×' + Math.round(r.height);\n" +
-"    Object.assign(tag.style, { display: 'block', left: Math.max(0, r.left) + 'px', top: Math.max(0, r.top - 19) + 'px' });\n" +
+"    tag.textContent = selectorOf(current).split(' > ').pop() + '  ' + Math.round(r.width) + '×' + Math.round(r.height);\n" +
+"    Object.assign(tag.style, { display: 'block', left: Math.max(0, r.left) + 'px', top: (r.top >= 19 ? r.top - 19 : Math.max(0, r.bottom)) + 'px' });\n" +
 "  };\n" +
-"  const swallow = ev => { ev.preventDefault(); ev.stopPropagation(); };\n" +
-"  const click = ev => {\n" +
+"  const point = (x, y) => { lastX = x; lastY = y; const el = under(x, y); if (el !== current) { current = el; show(); } };\n" +
+"  const move = ev => { ev.stopPropagation(); point(ev.clientX, ev.clientY); };\n" +
+"  // Scrolled under a still pointer: what is under it now, and where it is.\n" +
+"  const scrolled = () => { if (lastX >= 0) { current = under(lastX, lastY); } show(); };\n" +
+"  const swallow = ev => { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); };\n" +
+"  const take = ev => {\n" +
 "    swallow(ev);\n" +
-"    const el = current || document.elementFromPoint(ev.clientX, ev.clientY);\n" +
+"    if (ev.button !== undefined && ev.button !== 0) return;\n" +
+"    const el = under(ev.clientX, ev.clientY) || current;\n" +
 "    if (!el) return;\n" +
 "    const text = (el.innerText || el.value || el.getAttribute('aria-label') || el.alt || '').replace(/\\s+/g, ' ').trim();\n" +
 "    const html = el.outerHTML.replace(/\\s+/g, ' ');\n" +
+"    const r = el.getBoundingClientRect();\n" +
+"    window.__skyrixPickEl = el;\n" +
 "    window.__skyrixPick = { selector: selectorOf(el), text: text.slice(0, 160), html: html.slice(0, 400),\n" +
-"                            url: location.href };\n" +
+"                            url: location.href, at: performance.now(),\n" +
+"                            rect: { x: r.left, y: r.top, w: r.width, h: r.height } };\n" +
 "    stop();\n" +
 "  };\n" +
 "  const key = ev => { if (ev.key === 'Escape') { swallow(ev); window.__skyrixPick = { cancelled: true }; stop(); } };\n" +
+"  const blocked = ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick', 'auxclick', 'contextmenu',\n" +
+"                   'touchstart', 'touchend', 'mouseover', 'mouseout', 'pointerover', 'pointerout'];\n" +
 "  const stop = () => {\n" +
-"    removeEventListener('mousemove', move, true);\n" +
-"    for (const t of ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup']) removeEventListener(t, t === 'click' ? click : swallow, true);\n" +
+"    sheet.removeEventListener('mousemove', move, true);\n" +
+"    sheet.removeEventListener('click', take, true);\n" +
+"    for (const t of blocked) sheet.removeEventListener(t, swallow, true);\n" +
 "    removeEventListener('keydown', key, true);\n" +
-"    box.remove(); tag.remove();\n" +
+"    removeEventListener('scroll', scrolled, true);\n" +
+"    removeEventListener('resize', scrolled, true);\n" +
+"    sheet.remove(); box.remove(); tag.remove();\n" +
 "    window.__skyrixPickStop = null;\n" +
 "  };\n" +
-"  addEventListener('mousemove', move, true);\n" +
-"  for (const t of ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup']) addEventListener(t, t === 'click' ? click : swallow, true);\n" +
+"  sheet.addEventListener('mousemove', move, true);\n" +
+"  sheet.addEventListener('click', take, true);\n" +
+"  for (const t of blocked) sheet.addEventListener(t, swallow, true);\n" +
 "  addEventListener('keydown', key, true);\n" +
+"  addEventListener('scroll', scrolled, true);\n" +
+"  addEventListener('resize', scrolled, true);\n" +
 "  window.__skyrixPickStop = stop;\n" +
 "  return true;\n" +
-"})()";
+"})()"
+}
 
-// Takes the picked element (once), or null while the user is still pointing.
-var pickPoll = "(function () { const p = window.__skyrixPick; window.__skyrixPick = null; return p; })()";
-var pickStop = "(function () { if (window.__skyrixPickStop) window.__skyrixPickStop(); return true; })()";
+// Takes the picked element (once), or null while the user is still pointing. Measured
+// again here, together with the window's size, so the outline drawn on the picture taken
+// right after sits where the element is now. `age`: ms since the click (the picture waits
+// until the picker's own outline has gone from the screen).
+var pickTake = "  const p = window.__skyrixPick;\n" +
+"  window.__skyrixPick = null;\n" +
+"  const el = window.__skyrixPickEl;\n" +
+"  window.__skyrixPickEl = null;\n" +
+"  if (!p || p.cancelled) return p;\n" +
+"  window.__skyrixPickLast = el;\n" +
+"  if (el && el.isConnected) { const r = el.getBoundingClientRect(); p.rect = { x: r.left, y: r.top, w: r.width, h: r.height }; }\n" +
+"  p.viewport = { w: innerWidth, h: innerHeight };\n" +
+"  p.age = performance.now() - p.at;\n" +
+"  return p;\n"
+var pickPoll = "(function () {\n" + pickTake + "})()"
+// Where the taken element is right now (and the window's size), measured again just before
+// the picture is taken: the page may still have been scrolling. null when it is gone.
+var pickMeasure = "(function () {\n" +
+"  const el = window.__skyrixPickLast;\n" +
+"  window.__skyrixPickLast = null;\n" +
+"  if (!el || !el.isConnected) return null;\n" +
+"  const r = el.getBoundingClientRect();\n" +
+"  return { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, viewport: { w: innerWidth, h: innerHeight } };\n" +
+"})()"
 
-// The picked element as a message part the user can edit before sending.
-function pickedText(p) {
+// Ends picking; an element already clicked (not yet taken) comes back, so it is not lost
+// when picking ends right after the click (another session, another tab).
+var pickStop = "(function () {\n  if (window.__skyrixPickStop) window.__skyrixPickStop();\n" + pickTake + "})()"
+
+// The picked element as a message part the user can edit before sending. `withShot`: a
+// picture of the page with the element outlined goes with it.
+function pickedText(p, withShot) {
     const where = /^(data|about|blob):/.test(p.url) ? "on the page" : "in " + p.url
     let out = "Element " + where + ": `" + p.selector + "`"
     if (p.text.length > 0) out += " (“" + p.text + "”)"
+    if (withShot) out += "\nThe attached screenshot shows the visible part of the page; the element is outlined."
     out += "\n```html\n" + p.html + "\n```\n"
     return out
+}
+
+// The picture's file name: the element's last selector part, e.g. "Element button.save.png".
+function pickedName(p) {
+    const last = String(p.selector || "").split(" > ").pop()
+        .replace(/:[a-z-]+(\([^)]*\))?/g, "").replace(/[\\/:*?"<>|]+/g, "").slice(0, 40)
+    return "Element" + (last.length > 0 ? " " + last : "") + ".png"
 }
 
 // The snapshot as the model reads it.

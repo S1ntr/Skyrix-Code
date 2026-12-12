@@ -1,6 +1,9 @@
 #pragma once
 
+#include <QColor>
 #include <QObject>
+#include <QRectF>
+#include <QSizeF>
 #include <QStringList>
 #include <QUrl>
 #include <QVariantList>
@@ -22,6 +25,12 @@ public:
     // The picture on the clipboard (a screenshot); -1 when there is none.
     Q_INVOKABLE int pasteImage();
     Q_INVOKABLE bool clipboardHasImage() const;
+    // The browser's element picker: a picture of the page (grabToImage's image) with the
+    // picked element outlined (outlineElement: rect and viewport in CSS px). -1 when the
+    // picture is empty.
+    Q_INVOKABLE int addPickedElement(const QVariant &image, const QRectF &elementRect,
+                                     const QSizeF &viewport, const QColor &color,
+                                     const QString &name);
     // Local files a file manager put on the clipboard (Copy in Explorer / Finder).
     Q_INVOKABLE QVariantList clipboardFiles() const;
     // Splits dropped or picked files: text files inside `projectRoot` become @mentions

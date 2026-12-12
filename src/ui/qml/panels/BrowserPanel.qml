@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 import Skyrix
+import "BrowserAgent.js" as Agent
 
 // Side panel → Browser: every session has a browser of its own (BrowserSession: tabs,
 // pages, a clean profile), the panel shows the current session's. Agents of several
@@ -195,13 +196,57 @@ Item {
     Connections {
         target: root.view
         function onUrlChanged() { root.syncAddress() }
-        // A picked element goes into the message being written.
-        function onPicked(text) {
-            Workspace.composerInsertRequested(text)
-            Workspace.toastRequested(qsTr("Element added to your message"), "success")
+    }
+
+    // --- A picked element (WebView.picked through its BrowserSession): the picture of the
+    // page with the element outlined becomes a picture attachment, its details the text,
+    // both in the message of the session it was picked in (the draft: its project's new
+    // session), even when the user has gone to another session meanwhile.
+    property var pickTickets: ({}) // Attachments ticket → {target, pick}
+    function takePick(key, pick, ticket) {
+        const target = key.length > 0 ? key : "draft:" + (pick.project || Sessions.currentProjectId)
+        if (ticket < 0) { deliverPick(target, pick, []); return }
+        const all = Object.assign({}, pickTickets)
+        all[ticket] = { target: target, pick: pick }
+        pickTickets = all
+    }
+    function takeTicket(ticket) {
+        const e = pickTickets[ticket]
+        if (!e) return null
+        const all = Object.assign({}, pickTickets)
+        delete all[ticket]
+        pickTickets = all
+        return e
+    }
+    function deliverPick(target, pick, pictures) {
+        const shot = pictures.length > 0
+        const here = Workspace.addToComposer(target, Agent.pickedText(pick, shot), pictures)
+        if (shot && here)
+            Workspace.toastRequested(qsTr("Element and screenshot added to your message"), "success")
+        else if (shot)
+            Workspace.toastRequested(qsTr("Element and screenshot added to the message of the session it was picked in"), "success")
+        else if (here)
+            Workspace.toastRequested(qsTr("The screenshot could not be taken: only the element's details were added"), "warning")
+        else
+            Workspace.toastRequested(qsTr("The screenshot could not be taken: the element's details were added to the message of the session it was picked in"), "warning")
+    }
+    Connections {
+        target: Attachments
+        function onPrepared(ticket, items) {
+            const e = root.takeTicket(ticket)
+            if (e) root.deliverPick(e.target, e.pick, items)
+        }
+        function onFailed(ticket, errors) {
+            const e = root.takeTicket(ticket)
+            if (e) root.deliverPick(e.target, e.pick, [])
         }
     }
-    onPageChanged: if (view && view.picking) view.stopPicking()
+    // Esc ends picking wherever the keys are (the page has them only after a click in it).
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.view !== null && root.view.picking
+        onActivated: root.view.stopPicking()
+    }
 
     // Dev hooks: --open panel:browser (a local page), panel:browser:empty (the empty tab).
     Connections {
@@ -283,7 +328,7 @@ Item {
                 size: Theme.sizeControlSm + 2; iconSize: Theme.sizeIconSm
                 tooltip: root.view && root.view.picking ? qsTr("Stop picking (Esc)") : qsTr("Pick an element for the chat")
                 active: root.view !== null && root.view.picking
-                enabled: root.view !== null && !root.view.loading
+                enabled: root.view !== null && !root.view.loading && !root.view.capturing
                 opacity: enabled ? 1 : 0.4
                 onClicked: root.view.picking ? root.view.stopPicking() : root.view.startPicking()
             }

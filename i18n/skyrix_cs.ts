@@ -394,10 +394,6 @@
         <translation>Stránka</translation>
     </message>
     <message>
-        <source>Element added to your message</source>
-        <translation>Prvek přidán do zprávy</translation>
-    </message>
-    <message>
         <source>Back</source>
         <translation>Zpět</translation>
     </message>
@@ -492,6 +488,22 @@
     <message>
         <source>Actual size</source>
         <translation>Skutečná velikost</translation>
+    </message>
+    <message>
+        <source>Element and screenshot added to your message</source>
+        <translation>Prvek a snímek přidány do zprávy</translation>
+    </message>
+    <message>
+        <source>Element and screenshot added to the message of the session it was picked in</source>
+        <translation>Prvek a snímek přidány do zprávy relace, ve které byl vybrán</translation>
+    </message>
+    <message>
+        <source>The screenshot could not be taken: only the element&apos;s details were added</source>
+        <translation>Snímek se nepodařilo pořídit: přidány jen údaje o prvku</translation>
+    </message>
+    <message>
+        <source>The screenshot could not be taken: the element&apos;s details were added to the message of the session it was picked in</source>
+        <translation>Snímek se nepodařilo pořídit: údaje o prvku přidány do zprávy relace, ve které byl vybrán</translation>
     </message>
 </context>
 <context>

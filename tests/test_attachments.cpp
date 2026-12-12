@@ -210,6 +210,72 @@ private slots:
         QCOMPARE(prepared[0][1].toList()[0].toMap()["kind"].toString(), QStringLiteral("image"));
     }
 
+    void pickedElementIsOutlined()
+    {
+        const QColor accent(0x20, 0x60, 0xF0);
+        auto isAccent = [&](const QImage &img, int x, int y) {
+            const QColor c = img.pixelColor(x, y);
+            return c.blue() > 200 && c.red() < 120 && c.green() < 160;
+        };
+        auto isWhite = [](const QImage &img, int x, int y) {
+            return img.pixelColor(x, y) == QColor(Qt::white);
+        };
+        // A page of 200×100 CSS px grabbed at twice the size (zoom or a HiDPI screen).
+        QImage shot(400, 200, QImage::Format_ARGB32);
+        shot.fill(Qt::white);
+        const QImage out = outlineElement(shot, QRectF(50, 25, 40, 20), QSizeF(200, 100), accent);
+        QCOMPARE(out.size(), shot.size());
+        // The element is at 100,50 100×40 in the picture: the line runs just outside it.
+        QVERIFY(isAccent(out, 96, 70));  // left
+        QVERIFY(isAccent(out, 184, 70)); // right
+        QVERIFY(isAccent(out, 140, 46)); // top
+        QVERIFY(isAccent(out, 140, 94)); // bottom
+        QVERIFY(isWhite(out, 101, 70));  // the element's edge stays visible
+        QVERIFY(isWhite(out, 140, 70));  // and its inside
+        QVERIFY(isWhite(out, 20, 20));   // the rest of the page too
+        QVERIFY(!isAccent(out, 90, 70)); // nothing further out
+
+        // A HiDPI grab (it carries the screen's ratio): the same pixels get the outline.
+        QImage hidpi = shot;
+        hidpi.setDevicePixelRatio(2);
+        const QImage outHi =
+            outlineElement(hidpi, QRectF(50, 25, 40, 20), QSizeF(200, 100), accent);
+        QVERIFY(isAccent(outHi, 96, 70));
+        QVERIFY(isAccent(outHi, 184, 70));
+        QVERIFY(isWhite(outHi, 140, 70));
+
+        // Larger than the visible part: the outline stays inside the picture.
+        const QImage big =
+            outlineElement(shot, QRectF(-30, -10, 400, 300), QSizeF(200, 100), accent);
+        QVERIFY(isAccent(big, 2, 100));
+        QVERIFY(isAccent(big, 397, 100));
+        QVERIFY(isAccent(big, 200, 2));
+        QVERIFY(isWhite(big, 200, 100));
+
+        // Not on the picture (or nothing to measure by): the picture as it was.
+        QCOMPARE(outlineElement(shot, QRectF(300, 300, 10, 10), QSizeF(200, 100), accent), shot);
+        QCOMPARE(outlineElement(shot, QRectF(10, 10, 10, 10), QSizeF(), accent), shot);
+
+        // Through the controller: stored as a picture attachment; no picture, no ticket.
+        QTemporaryDir dir;
+        AttachmentsController c(dir.filePath("store"));
+        QCOMPARE(
+            c.addPickedElement(QVariant(), QRectF(1, 1, 5, 5), QSizeF(200, 100), accent, "x.png"),
+            -1);
+        QSignalSpy prepared(&c, &AttachmentsController::prepared);
+        const int ticket = c.addPickedElement(QVariant::fromValue(shot), QRectF(50, 25, 40, 20),
+                                              QSizeF(200, 100), accent, "Element button.png");
+        QVERIFY(ticket > 0);
+        QTRY_COMPARE(prepared.size(), 1);
+        QCOMPARE(prepared[0][0].toInt(), ticket);
+        const QVariantMap item = prepared[0][1].toList().value(0).toMap();
+        QCOMPARE(item["kind"].toString(), QStringLiteral("image"));
+        QCOMPARE(item["name"].toString(), QStringLiteral("Element button.png"));
+        const QImage stored(item["path"].toString());
+        QCOMPARE(stored.size(), shot.size());
+        QVERIFY(isAccent(stored, 96, 70));
+    }
+
     void providersGetPictures()
     {
         const QJsonObject o =

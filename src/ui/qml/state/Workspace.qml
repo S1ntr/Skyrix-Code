@@ -21,8 +21,6 @@ QtObject {
     signal panelRequested(string tab)
     // A short message in the corner (kind: info | success | warning | danger).
     signal toastRequested(string text, string kind)
-    // Adds text to the composer that is on screen (an element picked in the browser).
-    signal composerInsertRequested(string text)
     // Shows a picture (an attachment) over the whole window.
     signal imageRequested(url source, string name)
     // Runs a command in the side panel's terminal (shown first), e.g. one the agent ran.
@@ -162,6 +160,29 @@ QtObject {
         if (!d || (d.text.length === 0 && d.attachments.length === 0)) delete all[key]
         else all[key] = d
         composerDrafts = all
+    }
+    // Adds text and ready attachments ({path, name, kind, …}) to the message of session `key`
+    // (a session id or "draft:<project>") without losing what is written or attached there:
+    // the composer on screen takes it (and the focus) when it is that session's, otherwise
+    // it waits in the session's draft. True when the composer on screen took it.
+    signal composerAddRequested(string key, string text, var attachments)
+    property bool composerTook: false // set by the composer that took the last request
+    property int draftAttachmentKey: 0
+    function addToComposer(key, text, attachments) {
+        if (!key) return false
+        composerTook = false
+        composerAddRequested(key, text, attachments)
+        if (composerTook) return true
+        const d = composerDraft(key) || { text: "", cursor: 0, attachments: [] }
+        const t = d.text.trim().length > 0 ? d.text.replace(/\s+$/, "") + "\n" + text : text
+        const list = d.attachments.slice()
+        for (const a of attachments) {
+            if (list.some(x => x.path === a.path)) continue
+            // Keys below zero: never one a composer hands out (they count up from 1).
+            list.push(Object.assign({ key: -(++draftAttachmentKey), ticket: -1, loading: false }, a))
+        }
+        keepComposerDraft(key, { text: t, cursor: t.length, attachments: list })
+        return false
     }
 
     // Voice input belongs to the session it was started in. When that session's composer

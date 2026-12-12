@@ -49,6 +49,7 @@ WebEngineView {
     onLoadingChanged: (info) => {
         if (info.status === WebEngineView.LoadStartedStatus) {
             picking = false // a new page drops the picker
+            documents += 1
             loadError = ""
         } else if (info.status === WebEngineView.LoadSucceededStatus) {
             loadError = ""
@@ -81,24 +82,98 @@ WebEngineView {
     function resetZoom() { zoomFactor = 1 }
 
     // --- Element picker: the user points at an element, it goes to the chat ----------
+    // A click takes the element; right after, the page's visible part is grabbed and the
+    // element outlined on it (Attachments.addPickedElement). `picked(pick, ticket)`: the
+    // element's details ({selector, text, html, url, rect, viewport}) and the Attachments
+    // ticket of the picture, -1 when none could be taken (the page changed meanwhile, or
+    // it is not on screen).
     property bool picking: false
-    signal picked(string text)
+    property bool capturing: false
+    signal picked(var pick, int ticket)
     function startPicking() {
-        runJavaScript(Agent.pickStart, WebEngineScript.ApplicationWorld, (ok) => { picking = ok === true })
+        if (capturing) return // the last element is still being captured
+        const c = Theme.accent
+        const colour = "rgb(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + ")"
+        runJavaScript(Agent.pickStart(colour), WebEngineScript.ApplicationWorld, (ok) => { picking = ok === true })
     }
+    // An element clicked just before (not yet taken by the poll) is still captured.
     function stopPicking() {
         picking = false
-        runJavaScript(Agent.pickStop, WebEngineScript.ApplicationWorld)
+        runJavaScript(Agent.pickStop, WebEngineScript.ApplicationWorld, (p) => {
+            if (p && !p.cancelled && p.selector !== undefined) capture(p)
+        })
     }
+    // Off screen (another tab) or out of reach (another session shown): picking ends; a
+    // picture already being taken still goes to the session it was picked in.
+    onVisibleChanged: if (!visible && picking) stopPicking()
+    onEnabledChanged: if (!enabled && picking) stopPicking()
+    // Counts the documents: a picture taken after the next one started is not this page's.
+    property int documents: 0
     Timer {
         interval: 120
         repeat: true
         running: view.picking
+        // Whichever of the poll and stopPicking() reaches the page first takes the element
+        // (the page runs them in order), so it is captured exactly once.
         onTriggered: view.runJavaScript(Agent.pickPoll, WebEngineScript.ApplicationWorld, (p) => {
             if (!p) return
             view.picking = false
-            if (!p.cancelled) view.picked(Agent.pickedText(p))
+            if (!p.cancelled) view.capture(p)
         })
+    }
+    function capture(p) {
+        const documentAt = documents
+        const urlAt = url.toString()
+        const samePage = () => documentAt === documents && urlAt === url.toString()
+        let done = false
+        const finish = (ticket) => {
+            if (done) return
+            done = true
+            captureLimit.stop()
+            capturing = false
+            picked(p, ticket)
+        }
+        capturing = true
+        captureLimit.finish = finish
+        captureLimit.restart()
+        // The project whose new session a draft browser's element goes to: the one open now.
+        p.project = Sessions.currentProjectId
+        let r = p.rect, vp = p.viewport
+        const shoot = () => {
+            if (done) return
+            if (!r || !vp || !visible || width < 1 || height < 1) { finish(-1); return }
+            // The picture goes to C++ straight from the grab: passed on through another
+            // JavaScript function first, it arrives empty.
+            const started = grabToImage(result => {
+                if (done) return
+                finish(samePage() ? Attachments.addPickedElement(result.image, Qt.rect(r.x, r.y, r.w, r.h),
+                                                                  Qt.size(vp.w, vp.h), Theme.accent,
+                                                                  Agent.pickedName(p))
+                                  : -1)
+            })
+            if (!started) finish(-1)
+        }
+        // Measured once more right before the picture (a scroll may still have been going).
+        const grab = () => {
+            if (done) return
+            runJavaScript(Agent.pickMeasure, WebEngineScript.ApplicationWorld, (m) => {
+                if (m && m.rect && m.viewport) { r = m.rect; vp = m.viewport }
+                shoot()
+            })
+        }
+        // The picker's outline left the page at the click: a frame or two later it is off
+        // the screen too.
+        const wait = Math.max(0, 60 - (p.age || 0))
+        if (wait > 0) { captureDelay.next = grab; captureDelay.interval = wait; captureDelay.restart() }
+        else grab()
+    }
+    Timer { id: captureDelay; property var next: null; onTriggered: if (next) next() }
+    // A grab that never answers (the window went away): the details still go to the chat.
+    Timer {
+        id: captureLimit
+        interval: 3000
+        property var finish: null
+        onTriggered: if (finish) finish(-1)
     }
 
     // --- The agent's actions (BrowserPanel calls them; `done(ok, text)`) -------------

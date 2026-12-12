@@ -130,6 +130,25 @@ int AttachmentsController::pasteImage()
     });
 }
 
+int AttachmentsController::addPickedElement(const QVariant &image, const QRectF &elementRect,
+                                            const QSizeF &viewport, const QColor &color,
+                                            const QString &name)
+{
+    const QImage shot = qvariant_cast<QImage>(image);
+    if (shot.isNull())
+        return -1;
+    const QString dir = m_dir;
+    return run(
+        [shot, elementRect, viewport, color, name, dir](QVariantList &items, QStringList &errors) {
+            const Attachment a =
+                prepareImage(outlineElement(shot, elementRect, viewport, color), name, dir);
+            if (a.error.isEmpty())
+                items << attachmentToVariant(a);
+            else
+                errors << a.error;
+        });
+}
+
 bool AttachmentsController::looksLikeImage(const QString &path)
 {
     static const QList<QByteArray> formats = QImageReader::supportedImageFormats();
