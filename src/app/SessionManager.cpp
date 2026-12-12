@@ -1406,6 +1406,9 @@ bool SessionManager::deliverNow(const QString &sessionId, const QString &typed,
         first.insert("skyrix_relay", relayFrom);
         m.content[0] = first;
     }
+    // Loaded before the message is stored: a transcript built afterwards (a new subagent's
+    // session) would read it from the store and then show it a second time.
+    TranscriptModel *transcript = transcriptFor(sessionId);
     // Reports still waiting (the last turn was stopped): before the message, in its turn.
     if (const QStringList reports = takeAgentReports(sessionId); !reports.isEmpty()) {
         MessageRecord r;
@@ -1425,7 +1428,7 @@ bool SessionManager::deliverNow(const QString &sessionId, const QString &typed,
         item.text = text.mid(text.indexOf(QLatin1String("\n\n")) + 2);
     item.meta = mentionChips(m.content);
     item.title = QString::number(m.seq);
-    transcriptFor(sessionId)->append(item);
+    transcript->append(item);
     touch(sessionId);
     m_runs[sessionId].turnSeq = m.seq; // startTurn keeps it
     startTurn(sessionId);

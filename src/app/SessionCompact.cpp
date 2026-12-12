@@ -288,8 +288,9 @@ void SessionManager::finishCompaction(const QString &sessionId, bool ok, const Q
         if (keepFrom > 0)
             block.insert("skyrix_keep_from", keepFrom);
         b.content = QJsonArray{block};
+        TranscriptModel *transcript = transcriptFor(sessionId); // before: no second row
         m_store.appendMessage(b);
-        transcriptFor(sessionId)->append({QStringLiteral("compact"), summary});
+        transcript->append({QStringLiteral("compact"), summary});
         m_compactedAt.insert(sessionId,
                              estimateTokens(buildHistory(m_store.messages(sessionId)), {}));
         if (sessionId == m_currentSession)

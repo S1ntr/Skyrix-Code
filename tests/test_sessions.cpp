@@ -901,6 +901,15 @@ private slots:
         QVERIFY(w->data(w->index(0, 0), TranscriptModel::TextRole)
                     .toString()
                     .contains("Where is main()?"));
+        auto promptRows = [](QAbstractItemModel *t) {
+            int n = 0;
+            for (int r = 0; r < t->rowCount(); ++r)
+                n += t->data(t->index(r, 0), TranscriptModel::TextRole)
+                         .toString()
+                         .contains("Where is main()?");
+            return n;
+        };
+        QCOMPARE(promptRows(w), 1);   // its task once, not twice
         QVERIFY(!sm.watchAgent(sid)); // only a subagent of this session
         QVERIFY(sm.watchAgent({}));
         QVERIFY(sm.watchedAgent().isEmpty());
@@ -911,6 +920,7 @@ private slots:
         QCOMPARE(agentLink(again.transcript()), child);
         QVERIFY(again.watchAgent(child));
         QCOMPARE(again.watchedAgent()["title"].toString(), QStringLiteral("Find main"));
+        QCOMPARE(promptRows(again.watchedTranscript()), 1);
         again.newSession(store.projects().first().id); // another session ends watching
         QVERIFY(again.watchedAgent().isEmpty());
     }
