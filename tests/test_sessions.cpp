@@ -2185,7 +2185,7 @@ private slots:
         // Allowed by the mode: runs at once.
         QString text;
         bool isError = true, answered = false;
-        auto reply = [&](const QString &t, bool e) {
+        auto reply = [&](const QString &t, bool e, const QJsonArray &) {
             text = t;
             isError = e;
             answered = true;

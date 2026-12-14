@@ -105,7 +105,15 @@ void BrowserBridge::request(const QString &requester, const QString &action,
         finish(id,
                {false, {}, QStringLiteral("The browser did not finish “%1” in time.").arg(action)});
     });
-    timer->start(timeoutMs);
+    // Waiting, a script's Promise and an action's effects on the page take their own time.
+    int extra = 0;
+    if (action == QLatin1String("wait"))
+        extra = args.value(QStringLiteral("seconds")).toInt() * 1000;
+    else if (action == QLatin1String("eval"))
+        extra = 30000;
+    else if (QStringList{"click", "type", "press", "select", "hover", "navigate"}.contains(action))
+        extra = 10000;
+    timer->start(timeoutMs + extra);
     m_pending.insert(id, {session, std::move(done), timer});
     updateActive();
     emit requested(id, session, action, args.toVariantMap());
@@ -152,8 +160,9 @@ void BrowserBridge::replyImage(int id, const QVariant &image, const QString &tex
                     return;
                 }
                 BrowserReply r{true,
-                               text + QStringLiteral("\nScreenshot: ") +
-                                   QDir::toNativeSeparators(a.path),
+                               text + QStringLiteral("\n(If you cannot see the picture, read it "
+                                                     "from: %1)")
+                                          .arg(QDir::toNativeSeparators(a.path)),
                                {},
                                QJsonArray{toolImageBlock(a)}};
                 self->finish(id, r);

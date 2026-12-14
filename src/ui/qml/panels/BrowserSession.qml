@@ -100,8 +100,8 @@ Item {
         const pg = pages.itemAt(i >= 0 ? i : current)
         if (!pg || !pg.view) { reply(false, "No page is open in the browser. Use browser_open first."); return }
         if (action === "snapshot") pg.view.agentSnapshot(reply)
-        else if (action === "click") pg.view.agentClick(args.ref, reply)
-        else if (action === "type") pg.view.agentType(args.ref, args.text, args.submit === true, reply)
+        else if (action === "click") pg.view.agentClick({ ref: args.ref, target: args.target, x: args.x, y: args.y }, reply)
+        else if (action === "type") pg.view.agentType(args, reply)
         else if (action === "eval") pg.view.agentEval(args.script, reply)
         else if (action === "console") pg.view.agentConsole(args.errorsOnly === true, reply)
         else if (action === "network") { if (args.url) pg.view.agentResponses(args.url, reply); else pg.view.agentNetwork(reply) }
@@ -111,9 +111,9 @@ Item {
         else if (action === "screenshot") { reply.id = id; pg.view.agentScreenshot(reply) }
         else if (action === "scroll") pg.view.agentScroll(args.ref || 0, args.pixels || 0, args.to || "", reply)
         else if (action === "press") pg.view.agentPress(args.keys, reply)
-        else if (action === "hover") pg.view.agentHover(args.ref, reply)
+        else if (action === "hover") pg.view.agentHover({ ref: args.ref, target: args.target, x: args.x, y: args.y }, reply)
         else if (action === "select") pg.view.agentSelect(args.ref, args.option, reply)
-        else if (action === "wait") pg.view.agentWait(args.text, args.gone === true, args.seconds || 10, reply)
+        else if (action === "wait") pg.view.agentWait(args.text || "", args.gone === true, args.seconds || 10, reply)
         else if (action === "navigate") pg.view.agentNavigate(args.action, reply)
         else reply(false, "Unknown browser action: " + action)
     }
@@ -148,12 +148,19 @@ Item {
             }
             Connections {
                 target: tab.view
+                // Answered with the page itself: the agent needs no snapshot to start.
                 function onLoadFinished(ok, error) {
                     const ids = tab.pendingOpens
                     tab.pendingOpens = []
-                    const text = ok ? "Opened “" + (tab.view.title || tab.view.url) + "” (" + tab.view.url + "). Take a browser_snapshot to read it."
-                                    : "Could not open " + tab.view.url + ": " + error
-                    for (const id of ids) Sessions.browser.reply(id, ok, text)
+                    if (ids.length === 0) return
+                    if (!ok) {
+                        for (const id of ids) Sessions.browser.reply(id, false, "Could not open " + tab.view.url + ": " + error)
+                        return
+                    }
+                    tab.view.agentSnapshot((read, text) => {
+                        const lead = "Opened “" + (tab.view.title || tab.view.url) + "” (" + tab.view.url + ")."
+                        for (const id of ids) Sessions.browser.reply(id, true, read ? lead + "\n\n" + text : lead + " Take a browser_snapshot to read it.")
+                    })
                 }
                 // A picked element goes to this session's message, wherever the user is now.
                 function onPicked(pick, ticket) { session.panel.takePick(session.key, pick, ticket) }

@@ -117,9 +117,7 @@ public:
         QString prompt;
         // Skyrix's own tools, served to the agent as the MCP server "skyrix" for this turn.
         QList<ToolSpec> hostTools;
-        std::function<void(const QString &, const QJsonObject &,
-                           std::function<void(const QString &, bool)>)>
-            runHostTool;
+        std::function<void(const QString &, const QJsonObject &, HostToolReply)> runHostTool;
     };
     Stream(Setup setup,
            std::function<void(bool ok, const QString &sessionId, const QJsonArray &content,

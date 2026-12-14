@@ -259,15 +259,33 @@ void PermissionBridge::respond(const QString &requestId, bool allow, const QStri
     reply(p.socket, 200, QJsonDocument(rpcResult(p.rpcId, result)).toJson(QJsonDocument::Compact));
 }
 
-void PermissionBridge::answerTool(const QString &requestId, const QString &text, bool isError)
+void PermissionBridge::answerTool(const QString &requestId, const QString &text, bool isError,
+                                  const QJsonArray &images)
 {
     const auto it = m_toolCalls.find(requestId);
     if (it == m_toolCalls.end())
         return;
     const Pending p = std::move(*it);
     m_toolCalls.erase(it);
-    const QJsonObject result{{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}},
-                             {"isError", isError}};
+    QJsonArray content{QJsonObject{{"type", "text"}, {"text", text}}};
+    // Pictures (a browser screenshot) go as MCP image content: the model sees them at once
+    // instead of reading the file. Image blocks by reference carry the file; inline ones
+    // their data.
+    for (const auto &v : images) {
+        const QJsonObject block = v.toObject();
+        const QJsonObject source = block.value("source").toObject();
+        QString mime = source.value("media_type").toString(QStringLiteral("image/png"));
+        QByteArray data = source.value("data").toString().toLatin1();
+        if (data.isEmpty()) {
+            QFile f(block.value("skyrix_file").toString());
+            if (f.size() > 0 && f.size() <= 8 * 1024 * 1024 && f.open(QIODevice::ReadOnly))
+                data = f.readAll().toBase64();
+        }
+        if (!data.isEmpty())
+            content.append(QJsonObject{
+                {"type", "image"}, {"data", QString::fromLatin1(data)}, {"mimeType", mime}});
+    }
+    const QJsonObject result{{"content", content}, {"isError", isError}};
     if (p.socket)
         reply(p.socket, 200,
               QJsonDocument(rpcResult(p.rpcId, result)).toJson(QJsonDocument::Compact));

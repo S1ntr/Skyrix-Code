@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QPointer>
+#include <QRegularExpression>
 
 #include "core/EditPatch.h"
 #include "core/TextDiff.h"
@@ -212,6 +213,15 @@ Decoder::Tool Decoder::tool(const QJsonObject &call) const
     const QJsonArray locations = call.value("locations").toArray();
     const QString firstPath =
         locations.isEmpty() ? QString() : locations.first().toObject().value("path").toString();
+    // An MCP tool some agents (Antigravity) report as a command titled "MCP Tool <name>":
+    // shown as that tool with its own input, like a CLI's mcp__server__tool.
+    static const QRegularExpression mcpTitle(QStringLiteral(R"(^MCP Tool:?\s+([\w.-]+)\s*$)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (const auto m = mcpTitle.match(title); m.hasMatch() && !raw.contains("command")) {
+        t.name = m.captured(1);
+        t.input = raw;
+        return t;
+    }
     if (t.kind == QLatin1String("execute")) {
         t.name = QStringLiteral("shell");
         QString command = raw.value("command").toString();
@@ -516,10 +526,12 @@ void Stream::start()
                             b->answerTool(id, tr("Not available now."), true);
                             return;
                         }
-                        m_setup.runHostTool(name, input, [b, id](const QString &text, bool err) {
-                            if (b)
-                                b->answerTool(id, text, err);
-                        });
+                        m_setup.runHostTool(
+                            name, input,
+                            [b, id](const QString &text, bool err, const QJsonArray &images) {
+                                if (b)
+                                    b->answerTool(id, text, err, images);
+                            });
                     });
         }
     }

@@ -755,10 +755,11 @@ void Stream::setBridge(PermissionBridge *bridge, HostToolRunner runHostTool)
                     b->answerTool(id, tr("Not available now."), true);
                     return;
                 }
-                runHostTool(name, input, [b, id](const QString &text, bool isError) {
-                    if (b)
-                        b->answerTool(id, text, isError);
-                });
+                runHostTool(name, input,
+                            [b, id](const QString &text, bool isError, const QJsonArray &images) {
+                                if (b)
+                                    b->answerTool(id, text, isError, images);
+                            });
             });
     connect(
         bridge, &PermissionBridge::requested, this,

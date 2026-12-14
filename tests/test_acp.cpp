@@ -362,6 +362,21 @@ private slots:
         QCOMPARE(out.last().text, QString("1 passing"));
     }
 
+    // Antigravity reports an MCP tool as a command titled "MCP Tool <name>": shown as that tool.
+    void mcpToolTitledAsCommand()
+    {
+        Decoder d("C:/proj");
+        d.consume({{"sessionUpdate", "tool_call"},
+                   {"toolCallId", "m"},
+                   {"title", "MCP Tool browser_click"},
+                   {"kind", "execute"},
+                   {"status", "pending"},
+                   {"rawInput", QJsonObject{{"ref", 15}}}});
+        const Decoder::Tool t = d.knownTool("m");
+        QCOMPARE(t.name, QString("browser_click"));
+        QCOMPARE(t.input.value("ref").toInt(), 15);
+    }
+
     void decodes()
     {
         Decoder d("C:/proj");
@@ -432,8 +447,7 @@ private slots:
         ToolSpec lsp;
         lsp.name = "lsp";
         req.hostTools = {lsp}; // Skyrix's own tools: the MCP server "skyrix" over HTTP
-        req.runHostTool = [](const QString &, const QJsonObject &,
-                             std::function<void(const QString &, bool)> reply) {
+        req.runHostTool = [](const QString &, const QJsonObject &, skyrix::HostToolReply reply) {
             reply("ok", false);
         };
         ProviderStream *s = p.stream(req, this);

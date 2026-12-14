@@ -7,8 +7,31 @@
 #include <QStringList>
 
 #include <functional>
+#include <type_traits>
 
 namespace skyrix {
+
+// How a Skyrix tool a CLI called over Skyrix's MCP bridge answers: its text, whether it
+// failed, and pictures for the model (image blocks by reference, as ToolResult::images).
+class HostToolReply {
+public:
+    using Fn = std::function<void(const QString &text, bool isError, const QJsonArray &images)>;
+    HostToolReply() = default;
+    template <typename F, typename = std::enable_if_t<std::is_invocable_v<F, const QString &, bool,
+                                                                          const QJsonArray &>>>
+    HostToolReply(F fn) : m_fn(std::move(fn)) // NOLINT(google-explicit-constructor)
+    {
+    }
+    void operator()(const QString &text, bool isError, const QJsonArray &images = {}) const
+    {
+        if (m_fn)
+            m_fn(text, isError, images);
+    }
+    explicit operator bool() const { return bool(m_fn); }
+
+private:
+    Fn m_fn;
+};
 
 // How a model accepts thinking configuration.
 enum class ThinkingMode {
@@ -81,8 +104,7 @@ struct ChatRequest {
     // For CLI model sources: the user's permission rules in the CLI's own terms.
     QStringList allowedTools;
     QStringList disallowedTools;
-    std::function<void(const QString &name, const QJsonObject &input,
-                       std::function<void(const QString &, bool)> reply)>
+    std::function<void(const QString &name, const QJsonObject &input, HostToolReply reply)>
         runHostTool;
 };
 

@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QJsonDocument>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLineF>
@@ -17,6 +18,8 @@
 
 #include <memory>
 
+#include "app/SessionManager.h"
+#include "tools/BrowserTools.h"
 #include "ui/QmlSingletons.h"
 
 namespace skyrix {
@@ -218,6 +221,34 @@ void runDevInput(QQuickWindow *w, const QString &script, std::function<void()> d
                 after > 0 ? after : 250);
         } else if (verb == QLatin1String("session")) { // switches to a session by its id
             add([rest] { qml::SessionsSingleton::instance->openSession(rest); }, 400);
+        } else if (verb == QLatin1String("tool")) {
+            // tool <browser tool> <json input>: runs it as the current session's agent would
+            // and prints the answer (the agent's browser tools, checked end to end).
+            const QString name = rest.section(QLatin1Char(' '), 0, 0);
+            const QJsonObject input =
+                QJsonDocument::fromJson(rest.section(QLatin1Char(' '), 1).toUtf8()).object();
+            add([name, input] {
+                auto *sessions = qml::SessionsSingleton::instance;
+                static auto tools = BrowserTool::all([] {
+                    return static_cast<IBrowser *>(qml::SessionsSingleton::instance->browser());
+                });
+                ITool *tool = nullptr;
+                for (auto &t : tools)
+                    if (t->name() == name)
+                        tool = t.get();
+                if (!tool) {
+                    qWarning("--input: tool: no browser tool '%s'", qPrintable(name));
+                    return;
+                }
+                ToolContext ctx;
+                ctx.sessionId = sessions->currentSessionId();
+                ToolJob *job = tool->start(input, ctx, sessions);
+                QObject::connect(job, &ToolJob::finished, [name, job](const ToolResult &r) {
+                    job->deleteLater();
+                    fprintf(stderr, "tool %s%s:\n%s\n-----\n", qPrintable(name),
+                            r.isError ? " (error)" : "", qPrintable(r.content));
+                });
+            });
         } else if (verb == QLatin1String("command")) { // a command by its id ("voice.toggle")
             add([rest] { qml::CommandsSingleton::instance->trigger(rest); }, 400);
         } else if (verb == QLatin1String("stalls")) {

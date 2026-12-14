@@ -46,9 +46,56 @@ private:
     bool m_cancelled = false;
 };
 
+// A whole number from a number or a numeric string ("12", "12.0", "e12" → 12); 0 when none.
+int intOf(const QJsonValue &v)
+{
+    if (v.isDouble())
+        return int(v.toDouble());
+    if (v.isString()) {
+        static const QRegularExpression number(
+            QStringLiteral(R"(^\s*[a-zA-Z#]{0,3}\s*(-?\d+(?:\.\d+)?)\s*(?:px)?\s*$)"));
+        const auto m = number.match(v.toString());
+        if (m.hasMatch())
+            return int(m.captured(1).toDouble());
+    }
+    return 0;
+}
+
+bool hasNumber(const QJsonValue &v)
+{
+    return v.isDouble() || (v.isString() && !v.toString().trimmed().isEmpty() &&
+                            (intOf(v) != 0 || v.toString().trimmed().startsWith(QLatin1Char('0'))));
+}
+
+bool boolOf(const QJsonValue &v)
+{
+    if (v.isBool())
+        return v.toBool();
+    if (v.isDouble())
+        return v.toDouble() != 0;
+    const QString s = v.toString().trimmed().toLower();
+    return s == QLatin1String("true") || s == QLatin1String("yes") || s == QLatin1String("1");
+}
+
+// The first of `keys` the input has.
+QJsonValue first(const QJsonObject &input, std::initializer_list<const char *> keys)
+{
+    for (const char *k : keys) {
+        const QJsonValue v = input.value(QLatin1String(k));
+        if (!v.isUndefined() && !v.isNull())
+            return v;
+    }
+    return {};
+}
+
+QString stringOf(const QJsonValue &v)
+{
+    return v.isDouble() ? QString::number(v.toDouble()) : v.toString();
+}
+
 QString urlOf(const QJsonObject &input)
 {
-    QString url = input.value(QStringLiteral("url")).toString().trimmed();
+    QString url = stringOf(first(input, {"url", "href", "address", "link", "uri"})).trimmed();
     // A scheme of its own (javascript:, file:, …) stays as given so start() can refuse it;
     // "localhost:5173" is a host and a port, not a scheme.
     static const QRegularExpression scheme(QStringLiteral(R"(^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d))"));
@@ -60,10 +107,82 @@ QString urlOf(const QJsonObject &input)
     return url;
 }
 
+// The element ref: `ref` (or a name models use for it), a number or "e12"; 0 when none.
 int refOf(const QJsonObject &input)
 {
-    const QJsonValue v = input.value(QStringLiteral("ref"));
-    return v.isDouble() ? v.toInt() : v.toString().remove(QLatin1Char('e')).toInt();
+    return intOf(
+        first(input, {"ref", "element_ref", "elementRef", "element", "element_id", "ref_id"}));
+}
+
+// An element given by its text instead of a ref ("Next"), also when a model puts the text in
+// `ref`.
+QString targetTextOf(const QJsonObject &input)
+{
+    QString t = stringOf(
+        first(input, {"text", "element_text", "label", "name", "target", "selector_text"}));
+    const QJsonValue ref = first(input, {"ref", "element"});
+    if (t.isEmpty() && ref.isString() && intOf(ref) == 0)
+        t = ref.toString();
+    return t.trimmed();
+}
+
+// A point (pixels of the screenshot): x and y, or coordinate / coordinates: [x, y].
+bool pointOf(const QJsonObject &input, int *x, int *y)
+{
+    const QJsonValue pair = first(input, {"coordinate", "coordinates", "point", "position"});
+    if (pair.isArray() && pair.toArray().size() >= 2) {
+        *x = intOf(pair.toArray().at(0));
+        *y = intOf(pair.toArray().at(1));
+        return true;
+    }
+    if (pair.isObject()) {
+        *x = intOf(pair.toObject().value(QStringLiteral("x")));
+        *y = intOf(pair.toObject().value(QStringLiteral("y")));
+        return true;
+    }
+    if (hasNumber(input.value(QStringLiteral("x"))) &&
+        hasNumber(input.value(QStringLiteral("y")))) {
+        *x = intOf(input.value(QStringLiteral("x")));
+        *y = intOf(input.value(QStringLiteral("y")));
+        return true;
+    }
+    return false;
+}
+
+QString scriptOf(const QJsonObject &input)
+{
+    return stringOf(first(input, {"script", "expression", "code", "js", "javascript", "function",
+                                  "source", "command"}));
+}
+
+QString keysOf(const QJsonObject &input)
+{
+    const QJsonValue v = first(input, {"keys", "key", "combo", "shortcut", "text"});
+    if (v.isArray()) { // ["Control", "a"]
+        QStringList parts;
+        for (const auto &p : v.toArray())
+            parts << p.toString();
+        return parts.join(QLatin1Char('+'));
+    }
+    return stringOf(v);
+}
+
+QString typedTextOf(const QJsonObject &input)
+{
+    return stringOf(first(input, {"text", "value", "content", "input", "string"}));
+}
+
+// Wait time in seconds: `seconds`, or time / timeout / duration (ms when it is large).
+int secondsOf(const QJsonObject &input, int fallback)
+{
+    const QJsonValue s = input.value(QStringLiteral("seconds"));
+    if (hasNumber(s))
+        return intOf(s);
+    const QJsonValue v = first(input, {"time", "timeout", "duration", "delay", "wait"});
+    if (!hasNumber(v))
+        return fallback;
+    const double d = v.isDouble() ? v.toDouble() : stringOf(v).toDouble();
+    return d > 120 ? qRound(d / 1000) : qMax(1, qRound(d));
 }
 
 QJsonObject prop(const char *type, const char *description)
@@ -128,24 +247,33 @@ QString BrowserTool::description() const
         return QStringLiteral(
             "Open a page in the browser next to the chat (the user sees it), e.g. the project's "
             "dev server at http://localhost:5173. Use it to check how the app looks and "
-            "behaves after a change. Answers with the page title.");
+            "behaves after a change. Answers with the page as browser_snapshot reads it.");
     case Action::Snapshot:
         return QStringLiteral(
             "Read the page open in the browser: its title, address, visible text, the "
-            "interactive elements numbered as [ref=N] for browser_click and browser_type, and "
-            "recent console messages (errors first). Take a new snapshot after the page changes: "
-            "refs from an older one go stale.");
+            "interactive elements numbered as [ref=N] for browser_click, browser_type and the "
+            "others (links, buttons, fields, and elements the page made clickable itself, shown "
+            "as \"clickable\"), and recent console messages (errors first). A ref stays valid "
+            "while its element is on the page; every action reports what it changed, so a new "
+            "snapshot is needed only after a big change.");
     case Action::Click:
         return QStringLiteral(
-            "Click an element of the page by its ref from the latest browser_snapshot.");
+            "Click an element of the page, as the user would: by its `ref` from browser_snapshot "
+            "(best), or by its visible `text` (e.g. \"Next\"), or at `x`, `y` (pixels of the "
+            "latest browser_screenshot). Answers with what changed on the page (new text, new "
+            "or changed elements, a new address), so you see the effect without another "
+            "snapshot.");
     case Action::Type:
         return QStringLiteral(
-            "Type text into a field of the page by its ref from the latest browser_snapshot "
-            "(replaces what is there). submit: true presses Enter afterwards.");
+            "Type text into a field of the page: `ref` from browser_snapshot (without one, into "
+            "the field that has the focus). Replaces what is there (append: true adds to it); "
+            "submit: true presses Enter afterwards. Answers with what changed on the page.");
     case Action::Eval:
         return QStringLiteral(
-            "Run JavaScript in the page and get the result (the value of the last expression, "
-            "as JSON). For reading state the snapshot does not show; prefer browser_snapshot.");
+            "Run JavaScript in the page and get the result as JSON: the value of the last "
+            "expression; a function is called; a Promise or `await` is waited for (30 s at "
+            "most). For reading state the snapshot does not show. To act, prefer browser_click "
+            "and browser_type: they act as the user would.");
     case Action::Console:
         return QStringLiteral(
             "Read the console of the page open in the browser (logs, warnings, errors with their "
@@ -159,20 +287,21 @@ QString BrowserTool::description() const
     case Action::Screenshot:
         return QStringLiteral(
             "Take a screenshot of the page in the browser and see it: layout, colours, what is "
-            "visible. Use it to check how a page looks; read text and refs with browser_snapshot.");
+            "visible, which answer is marked. Read text and refs with browser_snapshot; "
+            "browser_click takes x and y in pixels of this picture for what has no ref.");
     case Action::Scroll:
         return QStringLiteral(
-            "Scroll the page: by `pixels` (negative scrolls up), or to element `ref` from the "
-            "latest browser_snapshot, or to `to`: top or bottom.");
+            "Scroll the page: by `pixels` (negative scrolls up), or `direction` up or down (a "
+            "screenful), or to element `ref` from browser_snapshot, or to `to`: top or bottom.");
     case Action::Press:
         return QStringLiteral(
             "Press a key or a combination in the page, as the user would: Enter, Tab, Escape, "
-            "ArrowDown, PageDown, Ctrl+A, Shift+Tab … Focus a field first (browser_click) to "
-            "type into it.");
+            "ArrowDown, PageDown, Ctrl+A, Shift+Tab, or one character (y, 2, ý). Goes to the "
+            "focused element (click a field first). Answers with what changed on the page.");
     case Action::Hover:
         return QStringLiteral(
-            "Move the pointer over element `ref` from the latest browser_snapshot (menus and "
-            "tooltips that open on hover).");
+            "Move the pointer over an element (menus and tooltips that open on hover): `ref` "
+            "from browser_snapshot, or its visible `text`, or `x`, `y` of the screenshot.");
     case Action::Select:
         return QStringLiteral(
             "Choose an option of a <select> element `ref` from the latest browser_snapshot, by "
@@ -180,9 +309,12 @@ QString BrowserTool::description() const
     case Action::Wait:
         return QStringLiteral(
             "Wait until `text` appears on the page (or until it disappears with gone: true), at "
-            "most `seconds` (default 10). Use it after an action that loads something.");
+            "most `seconds` (default 10); without `text`, just wait `seconds`. Actions already "
+            "wait for the page to settle: use this only for something slow.");
     case Action::Navigate:
-        return QStringLiteral("Go back, forward, or reload the page in the browser.");
+        return QStringLiteral(
+            "Go back, forward, or reload the page in the browser (`action`), or open `url`. "
+            "Answers with the page once it has loaded.");
     case Action::Tabs:
         return QStringLiteral(
             "The browser's tabs: list them, open a new one (with `url`), switch to one "
@@ -219,14 +351,19 @@ QJsonObject BrowserTool::inputSchema() const
     case Action::Snapshot:
         break;
     case Action::Click:
-        props.insert("ref", prop("integer", "Element ref from the latest snapshot"));
-        required = {"ref"};
+        props.insert("ref", prop("integer", "Element ref from browser_snapshot (preferred)"));
+        props.insert("text", prop("string", "Or: the visible text of the element, e.g. Next"));
+        props.insert("x", prop("integer", "Or: x in pixels of the latest browser_screenshot"));
+        props.insert("y", prop("integer", "Or: y in pixels of the latest browser_screenshot"));
         break;
     case Action::Type:
-        props.insert("ref", prop("integer", "Field ref from the latest snapshot"));
+        props.insert(
+            "ref", prop("integer", "Field ref from browser_snapshot (default: the focused field)"));
         props.insert("text", prop("string", "Text to type"));
         props.insert("submit", prop("boolean", "Press Enter afterwards"));
-        required = {"ref", "text"};
+        props.insert("append",
+                     prop("boolean", "Add to what the field holds instead of replacing it"));
+        required = {"text"};
         break;
     case Action::Eval:
         props.insert("script", prop("string", "JavaScript; the last expression is the result"));
@@ -258,6 +395,7 @@ QJsonObject BrowserTool::inputSchema() const
         break;
     case Action::Scroll:
         props.insert("pixels", prop("integer", "How far to scroll (negative: up)"));
+        props.insert("direction", prop("string", "up or down: a screenful"));
         props.insert("ref", prop("integer", "Element to scroll to"));
         props.insert("to", prop("string", "top or bottom"));
         break;
@@ -266,8 +404,10 @@ QJsonObject BrowserTool::inputSchema() const
         required = {"keys"};
         break;
     case Action::Hover:
-        props.insert("ref", prop("integer", "Element ref from the latest snapshot"));
-        required = {"ref"};
+        props.insert("ref", prop("integer", "Element ref from browser_snapshot (preferred)"));
+        props.insert("text", prop("string", "Or: the visible text of the element"));
+        props.insert("x", prop("integer", "Or: x in pixels of the latest browser_screenshot"));
+        props.insert("y", prop("integer", "Or: y in pixels of the latest browser_screenshot"));
         break;
     case Action::Select:
         props.insert("ref", prop("integer", "The <select> element's ref"));
@@ -275,20 +415,18 @@ QJsonObject BrowserTool::inputSchema() const
         required = {"ref", "option"};
         break;
     case Action::Wait:
-        props.insert("text", prop("string", "Text to wait for"));
+        props.insert("text", prop("string", "Text to wait for (none: just wait `seconds`)"));
         props.insert("gone", prop("boolean", "Wait until the text is gone instead"));
         props.insert("seconds", prop("integer", "At most this long (1–60, default 10)"));
-        required = {"text"};
         break;
     case Action::Navigate:
         props.insert("action", prop("string", "back, forward or reload"));
-        required = {"action"};
+        props.insert("url", prop("string", "Or: an address to open"));
         break;
     case Action::Tabs:
-        props.insert("action", prop("string", "list, new, switch or close"));
+        props.insert("action", prop("string", "list (default), new, switch or close"));
         props.insert("index", prop("integer", "Tab number from the list (switch, close)"));
         props.insert("url", prop("string", "Address for a new tab"));
-        required = {"action"};
         break;
     }
     QJsonObject schema{{"type", "object"}, {"properties", props}};
@@ -341,11 +479,25 @@ QString BrowserTool::title(const QJsonObject &input) const
     case Action::Snapshot:
         return QObject::tr("Read the page");
     case Action::Click:
-        return QObject::tr("Click element %1").arg(refOf(input));
+    case Action::Hover: {
+        const bool click = m_action == Action::Click;
+        int x = 0, y = 0;
+        if (refOf(input) > 0)
+            return (click ? QObject::tr("Click element %1") : QObject::tr("Hover element %1"))
+                .arg(refOf(input));
+        if (const QString t = targetTextOf(input); !t.isEmpty())
+            return (click ? QObject::tr("Click “%1”") : QObject::tr("Hover “%1”")).arg(t.left(60));
+        if (pointOf(input, &x, &y))
+            return (click ? QObject::tr("Click at %1, %2") : QObject::tr("Hover at %1, %2"))
+                .arg(x)
+                .arg(y);
+        return click ? QObject::tr("Click") : QObject::tr("Hover");
+    }
     case Action::Type:
-        return QObject::tr("Type into element %1").arg(refOf(input));
+        return refOf(input) > 0 ? QObject::tr("Type into element %1").arg(refOf(input))
+                                : QObject::tr("Type into the focused field");
     case Action::Eval:
-        return input.value(QStringLiteral("script")).toString().simplified().left(100);
+        return scriptOf(input).simplified().left(100);
     case Action::Console:
         return QObject::tr("Read the console");
     case Action::Network:
@@ -373,27 +525,32 @@ QString BrowserTool::title(const QJsonObject &input) const
     }
     case Action::Screenshot:
         return QObject::tr("Looked at the page");
-    case Action::Scroll:
+    case Action::Scroll: {
+        const QString to = input.value(QStringLiteral("to")).toString();
+        const QString dir = input.value(QStringLiteral("direction")).toString();
         return refOf(input) > 0 ? QObject::tr("Scroll to element %1").arg(refOf(input))
-               : input.value(QStringLiteral("to")).toString().isEmpty()
-                   ? QObject::tr("Scroll %1 px").arg(input.value(QStringLiteral("pixels")).toInt())
-                   : QObject::tr("Scroll to the %1")
-                         .arg(input.value(QStringLiteral("to")).toString());
+               : !to.isEmpty()  ? QObject::tr("Scroll to the %1").arg(to)
+               : !dir.isEmpty() ? QObject::tr("Scroll %1").arg(dir)
+                                : QObject::tr("Scroll %1 px")
+                                      .arg(intOf(first(input, {"pixels", "amount", "distance"})));
+    }
     case Action::Press:
-        return input.value(QStringLiteral("keys")).toString();
-    case Action::Hover:
-        return QObject::tr("Hover element %1").arg(refOf(input));
+        return keysOf(input);
     case Action::Select:
         return QObject::tr("Choose “%1” in element %2")
             .arg(input.value(QStringLiteral("option")).toString().left(60))
             .arg(refOf(input));
-    case Action::Wait:
-        return QObject::tr("Wait for “%1”")
-            .arg(input.value(QStringLiteral("text")).toString().left(60));
+    case Action::Wait: {
+        const QString text = stringOf(first(input, {"text", "for", "until"}));
+        return text.isEmpty() ? QObject::tr("Wait %1 s").arg(secondsOf(input, 1))
+                              : QObject::tr("Wait for “%1”").arg(text.left(60));
+    }
     case Action::Navigate:
-        return input.value(QStringLiteral("action")).toString();
+        return urlOf(input).isEmpty() ? stringOf(first(input, {"action", "direction"}))
+                                      : urlOf(input);
     case Action::Tabs:
-        return input.value(QStringLiteral("action")).toString();
+        return stringOf(first(input, {"action"})).isEmpty() ? QStringLiteral("list")
+                                                            : stringOf(first(input, {"action"}));
     }
     return name();
 }
@@ -403,70 +560,101 @@ QString BrowserTool::preview(const QJsonObject &input, const ToolContext &ctx) c
     Q_UNUSED(ctx);
     switch (m_action) {
     case Action::Type:
-        return QObject::tr("Type “%1” into element %2")
-            .arg(input.value(QStringLiteral("text")).toString().left(200))
-            .arg(refOf(input));
+        return refOf(input) > 0 ? QObject::tr("Type “%1” into element %2")
+                                      .arg(typedTextOf(input).left(200))
+                                      .arg(refOf(input))
+                                : QObject::tr("Type “%1” into the focused field")
+                                      .arg(typedTextOf(input).left(200));
     case Action::Eval:
-        return input.value(QStringLiteral("script")).toString().left(2000);
+        return scriptOf(input).left(2000);
     default:
         return title(input);
     }
 }
 
+// Only web pages: file:, javascript:, view-source:, chrome: … would let the agent read files
+// outside the project (open + snapshot) without being asked. "" when `url` may be opened.
+static QString refusedUrl(const QString &url)
+{
+    const QUrl u(url);
+    const QString scheme = u.scheme().toLower();
+    if (scheme == QLatin1String("http") || scheme == QLatin1String("https") ||
+        u.toString() == QLatin1String("about:blank"))
+        return {};
+    return QStringLiteral("Only http and https pages can be opened (not %1:). "
+                          "Read local files with the file tools.")
+        .arg(scheme);
+}
+
 ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QObject *parent)
 {
-    Q_UNUSED(ctx);
+    // Models name arguments their own way (x/y for a click, `expression` for a script, `key`
+    // for a key, numbers as strings): the common ones are understood, not refused.
     QJsonObject args;
     QString action;
     QString invalid;
+    const int ref = refOf(input);
+    auto aimAt = [&](const char *what) {
+        int x = 0, y = 0;
+        args.insert("ref", ref);
+        if (ref > 0)
+            return;
+        if (const QString t = targetTextOf(input); !t.isEmpty()) {
+            args.insert("target", t);
+            return;
+        }
+        if (pointOf(input, &x, &y) && x >= 0 && y >= 0) {
+            args.insert("x", x);
+            args.insert("y", y);
+            return;
+        }
+        invalid = QStringLiteral("Say which element to %1: `ref` from browser_snapshot, or its "
+                                 "visible `text`, or `x` and `y` in pixels of the screenshot.")
+                      .arg(QLatin1String(what));
+    };
     switch (m_action) {
     case Action::Open:
         action = QStringLiteral("open");
         args.insert("url", urlOf(input));
-        if (urlOf(input).isEmpty()) {
-            invalid = QStringLiteral("Give the address to open in `url`.");
-        } else {
-            // Web pages only. file:, javascript:, view-source:, chrome: … would let the
-            // agent read files outside the project (open + snapshot) without being asked.
-            const QUrl url(urlOf(input));
-            const QString scheme = url.scheme().toLower();
-            if (scheme != QLatin1String("http") && scheme != QLatin1String("https") &&
-                url.toString() != QLatin1String("about:blank"))
-                invalid = QStringLiteral("Only http and https pages can be opened (not %1:). "
-                                         "Read local files with the file tools.")
-                              .arg(scheme);
-        }
+        invalid = urlOf(input).isEmpty() ? QStringLiteral("Give the address to open in `url`.")
+                                         : refusedUrl(urlOf(input));
         break;
     case Action::Snapshot:
         action = QStringLiteral("snapshot");
         break;
     case Action::Click:
         action = QStringLiteral("click");
-        args.insert("ref", refOf(input));
-        if (refOf(input) <= 0)
-            invalid = QStringLiteral("Give the element's ref from browser_snapshot in `ref`.");
+        aimAt("click");
         break;
-    case Action::Type:
+    case Action::Hover:
+        action = QStringLiteral("hover");
+        aimAt("hover");
+        break;
+    case Action::Type: {
         action = QStringLiteral("type");
-        args.insert("ref", refOf(input));
-        args.insert("text", input.value(QStringLiteral("text")).toString());
-        args.insert("submit", input.value(QStringLiteral("submit")).toBool());
-        if (refOf(input) <= 0)
-            invalid = QStringLiteral("Give the field's ref from browser_snapshot in `ref`.");
+        const QJsonValue text = first(input, {"text", "value", "content", "input", "string"});
+        args.insert("ref", ref);
+        args.insert("text", typedTextOf(input));
+        args.insert("submit",
+                    boolOf(first(input, {"submit", "enter", "press_enter", "pressEnter"})));
+        args.insert("append", boolOf(first(input, {"append", "add"})));
+        if (text.isUndefined() || text.isNull())
+            invalid = QStringLiteral("Give the text to type in `text`.");
         break;
+    }
     case Action::Eval:
         action = QStringLiteral("eval");
-        args.insert("script", input.value(QStringLiteral("script")).toString());
-        if (input.value(QStringLiteral("script")).toString().trimmed().isEmpty())
+        args.insert("script", scriptOf(input));
+        if (scriptOf(input).trimmed().isEmpty())
             invalid = QStringLiteral("Give the JavaScript to run in `script`.");
         break;
     case Action::Console:
         action = QStringLiteral("console");
-        args.insert("errorsOnly", input.value(QStringLiteral("errors_only")).toBool());
+        args.insert("errorsOnly", boolOf(first(input, {"errors_only", "errorsOnly", "errors"})));
         break;
     case Action::Network:
         action = QStringLiteral("network");
-        args.insert("url", input.value(QStringLiteral("url")).toString().trimmed());
+        args.insert("url", stringOf(first(input, {"url", "filter"})).trimmed());
         break;
     case Action::Storage: {
         action = QStringLiteral("storage");
@@ -497,8 +685,8 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
     case Action::Viewport: {
         action = QStringLiteral("viewport");
         const QString preset = input.value(QStringLiteral("preset")).toString().toLower();
-        int w = input.value(QStringLiteral("width")).toInt();
-        int h = input.value(QStringLiteral("height")).toInt();
+        int w = intOf(input.value(QStringLiteral("width")));
+        int h = intOf(input.value(QStringLiteral("height")));
         if (preset == QLatin1String("mobile"))
             w = 390, h = 844;
         else if (preset == QLatin1String("tablet"))
@@ -518,64 +706,78 @@ ToolJob *BrowserTool::start(const QJsonObject &input, const ToolContext &ctx, QO
     case Action::Screenshot:
         action = QStringLiteral("screenshot");
         break;
-    case Action::Scroll:
+    case Action::Scroll: {
         action = QStringLiteral("scroll");
-        args.insert("ref", refOf(input));
-        args.insert("pixels", input.value(QStringLiteral("pixels")).toInt());
-        args.insert("to", input.value(QStringLiteral("to")).toString());
-        if (refOf(input) <= 0 && input.value(QStringLiteral("pixels")).toInt() == 0 &&
-            input.value(QStringLiteral("to")).toString().isEmpty())
-            invalid = QStringLiteral("Give `pixels`, `ref` or `to` (top, bottom).");
+        QString to = input.value(QStringLiteral("to")).toString().trimmed().toLower();
+        int pixels = intOf(first(input, {"pixels", "amount", "distance", "delta", "dy", "y"}));
+        const QString dir = stringOf(first(input, {"direction", "dir"})).trimmed().toLower();
+        if (dir == QLatin1String("top") || dir == QLatin1String("bottom"))
+            to = dir;
+        else if (dir == QLatin1String("up") || dir == QLatin1String("down"))
+            pixels = (dir == QLatin1String("up") ? -1 : 1) * (pixels != 0 ? qAbs(pixels) : 600);
+        else if (!dir.isEmpty())
+            invalid = QStringLiteral("`direction` is up or down.");
+        args.insert("ref", ref);
+        args.insert("pixels", pixels);
+        args.insert("to", to);
+        if (invalid.isEmpty() && ref <= 0 && pixels == 0 && to.isEmpty())
+            invalid = QStringLiteral(
+                "Give `pixels`, `direction` (up, down), `ref` or `to` (top, bottom).");
         break;
+    }
     case Action::Press:
         action = QStringLiteral("press");
-        args.insert("keys", input.value(QStringLiteral("keys")).toString());
-        if (input.value(QStringLiteral("keys")).toString().trimmed().isEmpty())
+        args.insert("keys", keysOf(input));
+        if (keysOf(input).isEmpty())
             invalid = QStringLiteral("Give the key to press in `keys`, e.g. Enter.");
-        break;
-    case Action::Hover:
-        action = QStringLiteral("hover");
-        args.insert("ref", refOf(input));
-        if (refOf(input) <= 0)
-            invalid = QStringLiteral("Give the element's ref from browser_snapshot in `ref`.");
         break;
     case Action::Select:
         action = QStringLiteral("select");
-        args.insert("ref", refOf(input));
-        args.insert("option", input.value(QStringLiteral("option")).toString());
-        if (refOf(input) <= 0)
+        args.insert("ref", ref);
+        args.insert("option",
+                    stringOf(first(input, {"option", "value", "label", "text", "values"})));
+        if (ref <= 0)
             invalid = QStringLiteral("Give the <select> element's ref in `ref`.");
         break;
-    case Action::Wait:
+    case Action::Wait: {
         action = QStringLiteral("wait");
-        args.insert("text", input.value(QStringLiteral("text")).toString());
-        args.insert("gone", input.value(QStringLiteral("gone")).toBool());
-        args.insert("seconds", qBound(1, input.value(QStringLiteral("seconds")).toInt(10), 60));
-        if (input.value(QStringLiteral("text")).toString().isEmpty())
-            invalid = QStringLiteral("Give the text to wait for in `text`.");
+        const QString text =
+            stringOf(first(input, {"text", "for", "until", "textGone", "text_gone"}));
+        const bool gone = boolOf(input.value(QStringLiteral("gone"))) ||
+                          input.contains(QStringLiteral("textGone")) ||
+                          input.contains(QStringLiteral("text_gone"));
+        args.insert("text", text);
+        args.insert("gone", gone);
+        args.insert("seconds", qBound(1, secondsOf(input, text.isEmpty() ? 1 : 10), 60));
         break;
+    }
     case Action::Navigate: {
+        const QString a = stringOf(first(input, {"action", "direction"})).trimmed().toLower();
+        if (a.isEmpty() && !urlOf(input).isEmpty()) { // an address: opened
+            action = QStringLiteral("open");
+            args.insert("url", urlOf(input));
+            invalid = refusedUrl(urlOf(input));
+            break;
+        }
         action = QStringLiteral("navigate");
-        const QString a = input.value(QStringLiteral("action")).toString();
-        args.insert("action", a);
-        if (a != QLatin1String("back") && a != QLatin1String("forward") &&
-            a != QLatin1String("reload"))
-            invalid = QStringLiteral("`action` is back, forward or reload.");
+        args.insert("action", a == QLatin1String("refresh") ? QStringLiteral("reload") : a);
+        if (!QStringList{"back", "forward", "reload", "refresh"}.contains(a))
+            invalid = QStringLiteral("`action` is back, forward or reload (or give a `url`).");
         break;
     }
     case Action::Tabs: {
         action = QStringLiteral("tabs");
-        const QString a = input.value(QStringLiteral("action")).toString();
+        QString a = stringOf(first(input, {"action", "op"})).trimmed().toLower();
+        if (a.isEmpty())
+            a = QStringLiteral("list");
         args.insert("action", a);
-        args.insert("index", input.value(QStringLiteral("index")).toInt());
+        args.insert("index", intOf(first(input, {"index", "tab", "number"})));
         args.insert("url", urlOf(input));
         if (!QStringList{"list", "new", "switch", "close"}.contains(a))
             invalid = QStringLiteral("`action` is list, new, switch or close.");
-        if (a == QLatin1String("new") && !urlOf(input).isEmpty()) {
-            const QString scheme = QUrl(urlOf(input)).scheme().toLower();
-            if (scheme != QLatin1String("http") && scheme != QLatin1String("https"))
+        if (a == QLatin1String("new") && !urlOf(input).isEmpty())
+            if (const QString why = refusedUrl(urlOf(input)); !why.isEmpty())
                 invalid = QStringLiteral("Only http and https pages can be opened.");
-        }
         break;
     }
     }

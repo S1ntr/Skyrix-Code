@@ -16,7 +16,8 @@ namespace skyrix {
 //   <ms> · release x,y [ms to wait after it] · probe x,y (prints the items under the point) ·
 //   stalls [label] (prints and restarts the stall measurement) · centered <objectName> (warns for
 //   each row of that list view that is not centred in it) · session <id> (opens that session) ·
-//   command <id> (triggers a command, e.g. voice.toggle)
+//   command <id> (triggers a command, e.g. voice.toggle) · tool <browser tool> <json input> (runs
+//   it as the current session's agent would, prints the answer)
 // Calls `done` after the last step.
 void runDevInput(QQuickWindow *window, const QString &script, std::function<void()> done);
 

@@ -39,7 +39,8 @@ public:
     {
         return QStringLiteral("mcp__skyrix__") + name;
     }
-    void answerTool(const QString &requestId, const QString &text, bool isError);
+    void answerTool(const QString &requestId, const QString &text, bool isError,
+                    const QJsonArray &images = {});
 
     void respond(const QString &requestId, bool allow, const QString &message = {});
     void denyAll(const QString &message);

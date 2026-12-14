@@ -124,9 +124,65 @@ private slots:
             QVERIFY(r.content.contains("Only http and https"));
         }
         QVERIFY(run(*find(tools, "browser_click"), {}).isError);
-        QVERIFY(run(*find(tools, "browser_type"), {{"text", "x"}}).isError);
+        QVERIFY(run(*find(tools, "browser_type"), {{"ref", 2}}).isError); // no text
         QVERIFY(run(*find(tools, "browser_eval"), {{"script", "  "}}).isError);
+        QVERIFY(run(*find(tools, "browser_navigate"), {{"url", "file:///C:/x"}}).isError);
+        QVERIFY(run(*find(tools, "browser_scroll"), {{"direction", "sideways"}}).isError);
         QVERIFY(fake.requests.isEmpty());
+    }
+
+    // Models name arguments their own way: the common names and shapes are understood.
+    void argumentsModelsUse()
+    {
+        FakeBrowser fake;
+        auto tools = BrowserTool::all([&fake]() -> IBrowser * { return &fake; });
+        auto last = [&] { return fake.requests.last(); };
+
+        // A click by a point of the screenshot (numbers as strings), by text, by a text in `ref`.
+        QVERIFY(!run(*find(tools, "browser_click"), {{"x", "503"}, {"y", "455"}}).isError);
+        QCOMPARE(last().second["x"].toInt(), 503);
+        QCOMPARE(last().second["y"].toInt(), 455);
+        QCOMPARE(last().second["ref"].toInt(), 0);
+        QVERIFY(!run(*find(tools, "browser_click"), {{"coordinate", QJsonArray{10, 20}}}).isError);
+        QCOMPARE(last().second["y"].toInt(), 20);
+        QVERIFY(!run(*find(tools, "browser_click"), {{"text", "Další »"}}).isError);
+        QCOMPARE(last().second["target"].toString(), QStringLiteral("Další »"));
+        QVERIFY(!run(*find(tools, "browser_click"), {{"ref", "Next"}}).isError);
+        QCOMPARE(last().second["target"].toString(), QStringLiteral("Next"));
+        QVERIFY(!run(*find(tools, "browser_click"), {{"ref", "12"}}).isError);
+        QCOMPARE(last().second["ref"].toInt(), 12);
+        QVERIFY(!run(*find(tools, "browser_hover"), {{"element", 4}}).isError);
+        QCOMPARE(last().first, QStringLiteral("hover"));
+        QCOMPARE(last().second["ref"].toInt(), 4);
+
+        // A script as `expression`, a key as `key`, typing into the focused field.
+        QVERIFY(!run(*find(tools, "browser_eval"), {{"expression", "1+1"}}).isError);
+        QCOMPARE(last().second["script"].toString(), QStringLiteral("1+1"));
+        QVERIFY(!run(*find(tools, "browser_press"), {{"key", "Tab"}}).isError);
+        QCOMPARE(last().second["keys"].toString(), QStringLiteral("Tab"));
+        QVERIFY(
+            !run(*find(tools, "browser_press"), {{"keys", QJsonArray{"Control", "a"}}}).isError);
+        QCOMPARE(last().second["keys"].toString(), QStringLiteral("Control+a"));
+        QVERIFY(!run(*find(tools, "browser_type"), {{"value", "abc"}, {"submit", "true"}}).isError);
+        QCOMPARE(last().second["text"].toString(), QStringLiteral("abc"));
+        QCOMPARE(last().second["ref"].toInt(), 0);
+        QVERIFY(last().second["submit"].toBool());
+
+        // Scrolling by direction, waiting a while, an address to navigate to, tabs listed.
+        QVERIFY(!run(*find(tools, "browser_scroll"), {{"direction", "up"}}).isError);
+        QCOMPARE(last().second["pixels"].toInt(), -600);
+        QVERIFY(!run(*find(tools, "browser_wait"), {{"time", "1"}}).isError);
+        QCOMPARE(last().second["seconds"].toInt(), 1);
+        QVERIFY(last().second["text"].toString().isEmpty());
+        QVERIFY(!run(*find(tools, "browser_wait"), {{"timeout", 5000}, {"text", "Done"}}).isError);
+        QCOMPARE(last().second["seconds"].toInt(), 5);
+        QVERIFY(!run(*find(tools, "browser_navigate"), {{"url", "example.com/x"}}).isError);
+        QCOMPARE(last().first, QStringLiteral("open"));
+        QCOMPARE(last().second["url"].toString(), QStringLiteral("https://example.com/x"));
+        QVERIFY(!run(*find(tools, "browser_navigate"), {{"action", "refresh"}}).isError);
+        QCOMPARE(last().second["action"].toString(), QStringLiteral("reload"));
+        QVERIFY(!run(*find(tools, "browser_tabs"), {}).isError);
+        QCOMPARE(last().second["action"].toString(), QStringLiteral("list"));
     }
 
     void permissionKinds()

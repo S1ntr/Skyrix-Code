@@ -171,8 +171,7 @@ public:
     static QByteArray userLine(const QByteArray &prompt, const QString &uuid);
     void answerPermission(const QString &requestId, bool allow, const QString &message) override;
     // Ask mode: prompts go to the user through this bridge (owned by the stream).
-    using HostToolRunner = std::function<void(const QString &, const QJsonObject &,
-                                              std::function<void(const QString &, bool)>)>;
+    using HostToolRunner = std::function<void(const QString &, const QJsonObject &, HostToolReply)>;
     void setBridge(PermissionBridge *bridge, HostToolRunner runHostTool = {});
 
 private:

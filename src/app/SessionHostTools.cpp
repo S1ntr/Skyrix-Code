@@ -61,7 +61,7 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
     req.hostTools = specs;
     QPointer<SessionManager> self(this);
     req.runHostTool = [self, sessionId](const QString &name, const QJsonObject &input,
-                                        std::function<void(const QString &, bool)> reply) {
+                                        HostToolReply reply) {
         if (!self) {
             reply(QStringLiteral("Skyrix is closing."), true);
             return;
@@ -98,15 +98,18 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
                     [](const QString &n) { return n.startsWith(QLatin1String("browser_")); }))
         notes << QStringLiteral(
             "The user's browser panel in Skyrix is available through the mcp__skyrix__browser_* "
-            "tools (open a page, read it, click, type).");
+            "tools (open a page, read it, click, type). Work from browser_snapshot: act on "
+            "elements by their ref (browser_click, browser_type, browser_select); each action "
+            "answers with what it changed on the page, so take a new snapshot only after a big "
+            "change and a screenshot only to check how something looks. Do not drive the page "
+            "with browser_eval scripts when a click or typing can do it.");
     if (!notes.isEmpty())
         req.appendSystem += (req.appendSystem.isEmpty() ? QString() : QStringLiteral("\n\n")) +
                             notes.join(QStringLiteral("\n\n"));
 }
 
 void SessionManager::runHostTool(const QString &sessionId, const QString &name,
-                                 const QJsonObject &input,
-                                 std::function<void(const QString &, bool)> reply)
+                                 const QJsonObject &input, HostToolReply reply)
 {
     auto it = m_runs.find(sessionId);
     ITool *tool = toolFor(sessionId, name);
@@ -144,8 +147,7 @@ void SessionManager::runHostTool(const QString &sessionId, const QString &name,
 }
 
 void SessionManager::startHostTool(const QString &sessionId, const QString &name,
-                                   const QJsonObject &input,
-                                   std::function<void(const QString &, bool)> reply)
+                                   const QJsonObject &input, HostToolReply reply)
 {
     const auto it = m_runs.constFind(sessionId);
     ITool *tool = toolFor(sessionId, name);
@@ -182,7 +184,7 @@ void SessionManager::startHostTool(const QString &sessionId, const QString &name
                 reportBlocks(sessionId, reports); // their rows
                 text += QStringLiteral("\n\n") + reports.join(QStringLiteral("\n\n---\n\n"));
             }
-        reply(text, r.isError);
+        reply(text, r.isError, r.images);
     });
 }
 

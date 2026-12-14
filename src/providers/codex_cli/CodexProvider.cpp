@@ -494,10 +494,12 @@ void Stream::start()
                             b->answerTool(id, tr("Not available now."), true);
                             return;
                         }
-                        m_setup.runHostTool(name, input, [b, id](const QString &text, bool err) {
-                            if (b)
-                                b->answerTool(id, text, err);
-                        });
+                        m_setup.runHostTool(
+                            name, input,
+                            [b, id](const QString &text, bool err, const QJsonArray &images) {
+                                if (b)
+                                    b->answerTool(id, text, err, images);
+                            });
                     });
         }
     }
