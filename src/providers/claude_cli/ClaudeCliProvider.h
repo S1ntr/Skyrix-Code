@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QUuid>
 
 #include <functional>
 #include <memory>
@@ -191,11 +192,13 @@ private:
     std::function<void(const Outcome &)> m_outcomeSink;
     CliProcess *m_cli;
     bool m_adopted = false; // m_cli was already running
+    // This turn's message, as the CLI echoes it.
+    const QString m_uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
     std::function<void(CliProcess *)> m_keep;
     QByteArray m_buffer;
     QByteArray m_stderr;
     LineDecoder m_decoder;
-    PermissionBridge *m_bridge = nullptr;
+    QPointer<PermissionBridge> m_bridge; // lives with the process, may go before the stream
     bool m_sawOutput = false;
     bool m_done = false;
     qint64 m_lines = 0; // stdout lines read (a held result waits for silence)

@@ -73,6 +73,45 @@ class TestClaudeCli : public QObject {
         return path;
     }
 
+    // A running CLI as kept from the turn before: the first line it reads (the interrupt)
+    // it answers with the stopped turn's result, the second (the new message) with its
+    // echo and a whole turn. Then it stays until it is killed.
+    CliProcess *startKeptCli()
+    {
+        const QByteArray stale =
+            R"({"type":"result","subtype":"error_during_execution","is_error":true,"usage":{}})";
+        const QByteArray init =
+            R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})";
+        const QByteArray done =
+            R"({"type":"result","subtype":"success","is_error":false,"result":"4","usage":{}})";
+        auto *cli = new CliProcess;
+#ifdef Q_OS_WIN
+        const QString path = m_dir.filePath("keptclaude.cmd");
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly))
+            return nullptr;
+        f.write("@echo off\r\nsetlocal EnableDelayedExpansion\r\nset /p line=\r\necho " + stale +
+                "\r\nset /p line=\r\necho {\"isReplay\":true,!line:~1!\r\necho " + init +
+                "\r\necho " + done + "\r\nset /p line=\r\n");
+#else
+        const QString path = m_dir.filePath("keptclaude.sh");
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly))
+            return nullptr;
+        f.write("#!/bin/sh\nread -r line\necho '" + stale +
+                "'\nread -r line\nprintf '{\"isReplay\":true,%s\\n' \"${line#?}\"\necho '" + init +
+                "'\necho '" + done + "'\nread -r line\n");
+        f.setPermissions(f.permissions() | QFileDevice::ExeUser);
+#endif
+        f.close();
+        cli->proc.start(path, QStringList());
+        if (!cli->proc.waitForStarted(10000)) {
+            delete cli;
+            return nullptr;
+        }
+        return cli;
+    }
+
     // The prompt of the user message the fake CLI read (stream-json input).
     QString sentPrompt()
     {
@@ -991,6 +1030,62 @@ private slots:
         QSignalSpy finished(s, &ProviderStream::finished);
         QVERIFY(finished.wait(5000));
         QCOMPARE(finished.first().at(0).toBool(), false);
+        QVERIFY(!QFile::exists(m_dir.filePath("args.txt")));
+    }
+
+    // "Send now" while the agent works and a background task runs: the next turn takes the
+    // running process, which prints the stopped turn's result before the new message is
+    // written. That end is not the new turn's (it used to end it: the process was given
+    // away and start() crashed on it, or the message was never sent).
+    void keptProcessMayFinishTheStoppedTurnBeforeTheNextStarts_data()
+    {
+        QTest::addColumn<bool>("withTask");
+        QTest::newRow("background task running") << true;
+        QTest::newRow("no task left") << false;
+    }
+    void keptProcessMayFinishTheStoppedTurnBeforeTheNextStarts()
+    {
+        QFETCH(bool, withTask);
+        QPointer<CliProcess> cli = startKeptCli();
+        QVERIFY(cli);
+        if (withTask)
+            cli->tasks.insert("b1", "Build");
+        CliProcess *given = nullptr;
+        Stream s(AccountRef(), {}, "and now?", m_dir.path(), {}, {}, nullptr, cli);
+        s.setKeeper([&given](CliProcess *c) { given = c; });
+        QSignalSpy finished(&s, &ProviderStream::finished);
+        QSignalSpy read(&cli->proc, &QProcess::readyReadStandardOutput);
+        cli->writeLine({{"type", "control_request"}}); // the interrupt
+        QTRY_VERIFY_WITH_TIMEOUT(!read.isEmpty(), 10000);
+        QTest::qWait(50);
+        QCOMPARE(finished.size(), 0);
+        QVERIFY(!given);
+        s.start();
+        QTRY_VERIFY_WITH_TIMEOUT(s.waitingForBackground() || !finished.isEmpty(), 10000);
+        if (withTask) {
+            s.yieldTurn(); // answered; the task runs on
+            QCOMPARE(given, cli.data());
+        }
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+        if (given)
+            given->release(0);
+    }
+
+    // Stopped in the moment between a turn's creation and its start: nothing is started.
+    void stoppedBeforeItStarts()
+    {
+        AccountRef acc;
+        acc.id = "acc1";
+        acc.executable = fakeCli(turn());
+        acc.signedIn = true;
+        QFile::remove(m_dir.filePath("args.txt"));
+        Stream s(acc, {"x"}, "hi", m_dir.path(), {}, {}, nullptr);
+        QSignalSpy finished(&s, &ProviderStream::finished);
+        s.cancel();
+        s.start();
+        QTest::qWait(200);
+        QCOMPARE(finished.size(), 1);
         QVERIFY(!QFile::exists(m_dir.filePath("args.txt")));
     }
 

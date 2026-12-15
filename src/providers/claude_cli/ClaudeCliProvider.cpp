@@ -510,6 +510,9 @@ Stream::Stream(const AccountRef &account, QStringList args, QByteArray prompt, Q
         m_cli->setParent(this);
         m_decoder.setTasks(m_cli->tasks);
         m_cli->tasks.clear();
+        // From the first line on, not only once the message is written: the end of a turn
+        // just stopped ("send now") may arrive before start() and is not this turn's.
+        m_decoder.expectReplay(m_uuid);
     }
     QProcess &p = m_cli->proc;
     connect(&p, &QProcess::readyReadStandardOutput, this, &Stream::onStdout);
@@ -543,15 +546,15 @@ QByteArray Stream::userLine(const QByteArray &prompt, const QString &uuid)
 
 void Stream::start()
 {
-    const QString uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (m_done || !m_cli)
+        return; // stopped or ended before it began: the process is gone already
     if (m_adopted) {
         // The process is running: the message goes to it, its tasks run on.
         if (!m_cli->running()) {
             fail(QStringLiteral("cli_error"), tr("Claude Code exited before the turn began."));
             return;
         }
-        m_decoder.expectReplay(uuid);
-        m_cli->proc.write(userLine(m_prompt, uuid));
+        m_cli->proc.write(userLine(m_prompt, m_uuid));
         // Lines it printed while it was kept wait in the pipe.
         if (m_cli->proc.bytesAvailable() > 0)
             QTimer::singleShot(0, this, &Stream::onStdout);
@@ -571,11 +574,13 @@ void Stream::start()
     // Input stays open (stream-json): the session's next turn may come to this process
     // while background tasks it started still run. It is closed when the turn ends
     // without them, and the CLI exits.
-    p.write(userLine(m_prompt, uuid));
+    p.write(userLine(m_prompt, m_uuid));
 }
 
 void Stream::onStdout()
 {
+    if (m_done || !m_cli)
+        return; // a queued read after the turn ended: the output is the next turn's
     m_buffer += m_cli->proc.readAllStandardOutput();
     qsizetype nl;
     while ((nl = m_buffer.indexOf('\n')) >= 0 && !m_done) {
@@ -751,6 +756,8 @@ void Stream::setBridge(PermissionBridge *bridge, HostToolRunner runHostTool)
     connect(bridge, &PermissionBridge::toolCalled, this,
             [this, runHostTool](const QString &id, const QString &name, const QJsonObject &input) {
                 QPointer<PermissionBridge> b = m_bridge;
+                if (!b)
+                    return;
                 if (m_done || !runHostTool) {
                     b->answerTool(id, tr("Not available now."), true);
                     return;
@@ -764,6 +771,8 @@ void Stream::setBridge(PermissionBridge *bridge, HostToolRunner runHostTool)
     connect(
         bridge, &PermissionBridge::requested, this,
         [this](const QString &id, const QString &tool, const QJsonObject &input, const QString &) {
+            if (!m_bridge)
+                return;
             if (m_done) {
                 m_bridge->respond(id, false, tr("The turn ended."));
                 return;
@@ -792,8 +801,8 @@ void Stream::cancel()
         m_bridge->denyAll(tr("The user stopped the turn."));
     if (m_outcomeSink)
         m_outcomeSink({false, m_sawOutput, m_decoder.sessionId(), {}, true});
-    CliProcess *cli = std::exchange(m_cli, nullptr);
-    cli->release(0);
+    if (CliProcess *cli = std::exchange(m_cli, nullptr))
+        cli->release(0);
     emit finished(false, {}, {});
 }
 

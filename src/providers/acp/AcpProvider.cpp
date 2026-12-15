@@ -505,6 +505,8 @@ Stream::~Stream()
 
 void Stream::start()
 {
+    if (m_done)
+        return; // stopped before it began
     if (!m_setup.account.signedIn || m_setup.account.executable.isEmpty()) {
         fail(QStringLiteral("authentication_error"),
              tr("No signed-in %1 account. Add one in Settings → Subscriptions.")

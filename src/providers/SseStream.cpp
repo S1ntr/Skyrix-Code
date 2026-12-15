@@ -63,7 +63,11 @@ QPair<QString, QString> SseStream::parseHttpError(int status, const QByteArray &
     return {type, message};
 }
 
-void SseStream::start() { send(); }
+void SseStream::start()
+{
+    if (!m_done) // else stopped before it began
+        send();
+}
 
 void SseStream::send()
 {
