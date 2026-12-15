@@ -289,6 +289,8 @@ Rectangle {
             if (panel === "files") // open files without unsaved changes go with it
                 for (let i = Editor.documents.length - 1; i >= 0; --i)
                     if (!Editor.documents[i].dirty) Editor.close(i)
+            if (panel === "browser") // this session's tabs go; its logins stay
+                Sessions.browser.saveTabs(Sessions.currentSessionId, {})
             Panels.close(panel)
         }
 

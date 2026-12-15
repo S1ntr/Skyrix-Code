@@ -5846,6 +5846,10 @@
         <source>The page could not be loaded.</source>
         <translation>Stránku se nepodařilo načíst.</translation>
     </message>
+    <message>
+        <source>The page crashed.</source>
+        <translation>Stránka spadla.</translation>
+    </message>
 </context>
 <context>
     <name>Workspace</name>

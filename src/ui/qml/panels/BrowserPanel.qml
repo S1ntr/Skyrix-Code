@@ -5,7 +5,7 @@ import Skyrix
 import "BrowserAgent.js" as Agent
 
 // Side panel → Browser: every session has a browser of its own (BrowserSession: tabs,
-// pages, a clean profile), the panel shows the current session's. Agents of several
+// pages, a profile of its own, kept over a restart), the panel shows the current session's. Agents of several
 // sessions use their browsers at the same time; a session never sees another's pages.
 // Back, forward, reload and the address field work on the shown one. An empty tab offers
 // to find the project's running dev server. Typing "localhost:5173" opens a dev server;
@@ -69,9 +69,9 @@ Item {
             current: root.shown !== null && index === root.shown.current
             // A page without a <title> reports its address: show the host instead.
             text: {
-                if (!pg || !pg.view) return qsTr("New tab")
+                const u = pg ? (pg.view ? pg.view.url.toString() : pg.url) : ""
+                if (u.length === 0) return qsTr("New tab")
                 const t = pg.title
-                const u = pg.view.url.toString()
                 if (t.length > 0 && t !== u && !/^data:/.test(t)) return t
                 const host = u.replace(/^[a-z]+:\/\/([^\/?#]+).*$/i, "$1")
                 return host !== u ? host : qsTr("Page")
@@ -367,7 +367,7 @@ Item {
                 id: browsers
                 model: sessionKeys
                 delegate: BrowserSession {
-                    required property string key
+                    required key // the model's, into the session's own property (not a second one)
                     panel: root
                     anchors.fill: parent
                     shown: key === root.sessionKey

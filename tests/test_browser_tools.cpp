@@ -1,7 +1,11 @@
+#include <QDir>
+#include <QFile>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "core/BrowserBridge.h"
+#include "core/CookieJournal.h"
 #include "tools/BrowserTools.h"
 
 using namespace skyrix;
@@ -304,6 +308,115 @@ private slots:
         QCOMPARE(bridge.activeSessions(), QStringList{"new"});
         bridge.closeSession("new"); // its pending request goes with it
         QCOMPARE(answers, 4);
+    }
+
+    // A restart (or a crash: nothing is done at exit) finds the sessions' tabs and profiles.
+    void storeKeepsBrowsersOverARestart()
+    {
+        QTemporaryDir dir;
+        const QString root = dir.filePath("browser");
+        const auto tabs = [](const QString &url) {
+            return QVariantMap{
+                {"tabs", QVariantList{QVariantMap{{"url", url}, {"title", "T"}, {"agent", true}},
+                                      QVariantMap{{"url", ""}}}},
+                {"current", 7}};
+        };
+        QString profileA;
+        {
+            BrowserBridge bridge;
+            QVERIFY(bridge.profileFor("a").isEmpty()); // not opened: memory only
+            bridge.saveTabs("a", tabs("http://a"));
+            QVERIFY(bridge.savedTabs("a").isEmpty());
+
+            QVERIFY(bridge.store().open(root));
+            bridge.saveTabs("empty", {{"tabs", QVariantList{QVariantMap{{"url", ""}}}}});
+            QVERIFY(bridge.savedTabs("empty").isEmpty());
+            bridge.saveTabs("a", tabs("http://a"));
+            profileA = bridge.profileFor("a").value("path").toString();
+            QVERIFY(QDir(profileA).exists());
+            QCOMPARE(bridge.profileFor("a").value("path").toString(), profileA);
+            bridge.saveTabs("b", tabs("http://b"));
+            QVERIFY(bridge.profileFor("b").value("path").toString() != profileA);
+            // The draft's browser goes with the session it becomes; the next draft is new.
+            bridge.saveTabs("", tabs("http://draft"));
+            const QString draft = bridge.profileFor("").value("path").toString();
+            bridge.adoptDraft("c");
+            QCOMPARE(bridge.profileFor("c").value("path").toString(), draft);
+            QVERIFY(bridge.savedTabs("").isEmpty());
+            QVERIFY(bridge.profileFor("").value("path").toString() != draft);
+            bridge.closeSession("b");
+
+            // A second running app does not share the profiles.
+            BrowserStore second;
+            QVERIFY(!second.open(root));
+            QVERIFY(!second.persistent());
+        }
+        BrowserStore store;
+        QVERIFY(store.open(root));
+        const QVariantMap a = store.tabs("a");
+        QCOMPARE(a.value("tabs").toList().size(), 2);
+        QCOMPARE(a.value("tabs").toList()[0].toMap().value("url").toString(), QString("http://a"));
+        QVERIFY(a.value("tabs").toList()[0].toMap().value("agent").toBool());
+        QCOMPARE(a.value("current").toInt(), 1); // within the tabs
+        QCOMPARE(store.profile("a").value("path").toString(), profileA);
+        QVERIFY(store.tabs("b").isEmpty());
+        QCOMPARE(QDir(root + "/profiles").entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 4);
+        // "c" was deleted while the app was not looking; b's folder has no owner.
+        store.cleanup([](const QString &id) { return id == "a"; });
+        QVERIFY(store.tabs("c").isEmpty());
+        QTRY_COMPARE(QDir(root + "/profiles").entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(),
+                     2); // a and the draft
+        QVERIFY(QDir(profileA).exists());
+        // Closing the tabs keeps the logins.
+        store.setTabs("a", {});
+        QVERIFY(store.tabs("a").isEmpty());
+        QCOMPARE(store.profile("a").value("path").toString(), profileA);
+    }
+
+    // The cookies Chromium has not saved yet survive a crash; saved ones leave the file.
+    void journalKeepsTheNewestCookies()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("recent.json");
+        QNetworkCookie host("sid", "token-1");
+        host.setDomain("app.example.com");
+        host.setPath("/");
+        host.setHttpOnly(true);
+        host.setSecure(true);
+        host.setSameSitePolicy(QNetworkCookie::SameSite::Lax);
+        QNetworkCookie wide("lang", "cs");
+        wide.setDomain(".example.com");
+        wide.setPath("/shop");
+        {
+            CookieJournal j(file);
+            QVERIFY(j.pending().isEmpty());
+            j.note(host, false);
+            host.setValue("token-2"); // renewed: only the newest counts
+            j.note(host, false);
+            j.note(wide, true);
+            QTRY_VERIFY(QFile::exists(file)); // written while it runs, not at exit
+        }
+        CookieJournal j(file);
+        QCOMPARE(j.pending().size(), 2);
+        const QNetworkCookie c = j.pending()[0].cookie;
+        QCOMPARE(c.value(), QByteArray("token-2"));
+        QCOMPARE(c.domain(), QString("app.example.com"));
+        QVERIFY(c.isHttpOnly() && c.isSecure());
+        QCOMPARE(c.sameSitePolicy(), QNetworkCookie::SameSite::Lax);
+        QVERIFY(!j.pending()[0].removed);
+        QVERIFY(j.pending()[1].removed);
+        // One host's cookie names no domain, a site-wide one does.
+        QCOMPARE(CookieJournal::originOf(c), QUrl("https://app.example.com/"));
+        QVERIFY(CookieJournal::forOrigin(c).domain().isEmpty());
+        const QNetworkCookie w = j.pending()[1].cookie;
+        QCOMPARE(CookieJournal::originOf(w), QUrl("https://example.com/shop"));
+        QCOMPARE(CookieJournal::forOrigin(w).domain(), QString(".example.com"));
+        // A crash right after the start still finds them; a minute later they are gone.
+        j.flush();
+        QCOMPARE(CookieJournal(file).pending().size(), 2);
+        j.keepMs = 0;
+        j.flush();
+        QVERIFY(!QFile::exists(file));
     }
 
     void closedBrowserOpensForTheAgent()

@@ -1,9 +1,9 @@
 import QtQuick
 import Skyrix
 
-// One session's browser in the side panel: its tabs and pages, and a clean profile of its
-// own (cookies, storage and cache in memory only), so sessions never see each other's pages
-// or logins. Every session that used the browser keeps one alive; the panel shows the
+// One session's browser in the side panel: its tabs and pages, and a profile of its own, so
+// sessions never see each other's pages or logins. Both are kept on disk (BrowserStore): a
+// restart or a crash brings the same tabs back, still signed in. Every session that used the browser keeps one alive; the panel shows the
 // current session's, the others keep working behind it (their agents run at the same time).
 Item {
     id: session
@@ -24,18 +24,55 @@ Item {
     function pageAt(i) { return pages.count > i ? pages.itemAt(i) : null }
 
     ListModel { id: tabs }
-    Component.onCompleted: if (tabs.count === 0) newTab("")
+    Component.onCompleted: restore()
+
+    // --- Kept over a restart -----------------------------------------------------------
+    // The tabs as they were. Their pages load when they are first seen or the agent uses
+    // them (WebEngine is heavy: a restart does not open every session's pages at once).
+    function restore() {
+        const saved = Sessions.browser.savedTabs(key)
+        for (const t of saved.tabs || [])
+            addTab({ startUrl: t.url, agent: t.agent, title: t.title, startW: t.width, startH: t.height, restored: t.url.length > 0 })
+        if (tabs.count === 0) { newTab(""); return }
+        current = Math.min(saved.current, tabs.count - 1)
+    }
+    function save() {
+        saver.stop()
+        const out = []
+        for (let i = 0; i < tabs.count; ++i) {
+            const pg = pages.itemAt(i)
+            if (!pg) return // being built or torn down
+            out.push({ url: pg.address(), title: pg.title, agent: tabs.get(i).agent, width: pg.emuW, height: pg.emuH })
+        }
+        Sessions.browser.saveTabs(key, { tabs: out, current: current })
+    }
+    function saveSoon() { saver.restart() }
+    Timer { id: saver; interval: 250; onTriggered: session.save() }
+    onCurrentChanged: saveSoon()
+    Connections {
+        target: tabs
+        function onCountChanged() { session.saveSoon() }
+        function onDataChanged() { session.saveSoon() } // which tab is the agent's
+    }
 
     // This session's profile, made with its first page (WebEngine is only loaded then).
     property var profile: null
     function ensureProfile() {
-        if (!profile) profile = Qt.createComponent("BrowserProfile.qml").createObject(session)
+        if (!profile) {
+            const own = Sessions.browser.profileFor(key)
+            const p = Qt.createComponent("BrowserProfile.qml").createObject(session)
+            if (own.path) p.keepIn(own.name, own.path)
+            profile = p
+        }
         return profile
     }
 
-    function newTab(url) {
+    function addTab(tab) {
         serial += 1
-        tabs.append({ number: serial, startUrl: url, agent: false })
+        tabs.append(Object.assign({ number: serial, startUrl: "", agent: false, title: "", startW: 0, startH: 0, restored: false }, tab))
+    }
+    function newTab(url) {
+        addTab({ startUrl: url })
         current = tabs.count - 1
     }
     function closeTab(i) {
@@ -57,7 +94,7 @@ Item {
             let out = []
             for (let i = 0; i < tabs.count; ++i) {
                 const pg = pages.itemAt(i)
-                out.push((i + 1) + ". " + (pg && pg.title ? pg.title : "(empty)") + " – " + (pg && pg.view ? pg.view.url : tabs.get(i).startUrl || "about:blank")
+                out.push((i + 1) + ". " + (pg && pg.title ? pg.title : "(empty)") + " – " + (pg && pg.address() || "about:blank")
                          + (tabs.get(i).agent ? "  [agent]" : "") + (i === current ? "  [shown]" : ""))
             }
             return out.join("\n")
@@ -66,8 +103,7 @@ Item {
         if (args.action === "list") { reply(true, tabs.count > 0 ? list() : "No tabs open."); return }
         if (args.action === "new") {
             for (let k = 0; k < tabs.count; ++k) tabs.setProperty(k, "agent", false)
-            serial += 1
-            tabs.append({ number: serial, startUrl: args.url || "", agent: true })
+            addTab({ startUrl: args.url || "", agent: true })
             current = tabs.count - 1
             reply(true, "Opened tab " + tabs.count + (args.url ? " with " + args.url : "") + ". It is the agent's tab now.")
             return
@@ -87,8 +123,7 @@ Item {
         if (action === "open") {
             let i = agentTab()
             if (i < 0) {
-                serial += 1
-                tabs.append({ number: serial, startUrl: "", agent: true })
+                addTab({ agent: true })
                 i = tabs.count - 1
             }
             current = i // the user watches it work
@@ -98,6 +133,8 @@ Item {
         if (action === "tabs") { agentTabs(args, reply); return }
         const i = agentTab()
         const pg = pages.itemAt(i >= 0 ? i : current)
+        // A page from before a restart: loaded first, then the agent goes on with it.
+        if (pg && pg.waking(() => session.handleAgent(id, action, args))) return
         if (!pg || !pg.view) { reply(false, "No page is open in the browser. Use browser_open first."); return }
         if (action === "snapshot") pg.view.agentSnapshot(reply)
         else if (action === "click") pg.view.agentClick({ ref: args.ref, target: args.target, x: args.x, y: args.y }, reply)
@@ -128,17 +165,57 @@ Item {
             required property int index
             required property string startUrl
             required property bool agent
+            required property int startW
+            required property int startH
+            required property bool restored
+            required property var model
             property string url: startUrl
             property bool lookedFor: false // a dev server search found nothing
             readonly property var view: loader.item
-            readonly property string title: view ? view.title : ""
+            // A restored page that is not loaded yet shows the title it had.
+            readonly property string title: view && (settled || view.title.length > 0) ? view.title : model.title
             anchors.fill: parent
             visible: index === session.current
             function open(u) {
                 lookedFor = false
                 if (view) view.url = u
-                else url = u
+                else { url = u; asleep = false }
             }
+            function address() {
+                if (!view) return url
+                if (view.loadError.length > 0) return view.failedUrl
+                return view.url.toString() || url
+            }
+            // Restored and not seen yet: no page, no process. It loads once it is shown or
+            // the agent needs it.
+            property bool asleep: restored
+            readonly property bool seen: visible && session.shown
+            onSeenChanged: if (seen) asleep = false
+            Component.onCompleted: {
+                if (seen) asleep = false
+                if (startW > 0 && startH > 0) { emuW = startW; emuH = startH }
+            }
+            // The agent asks for a restored page: true while it still loads, `then` runs
+            // when it is there (or takes too long: the action answers for itself).
+            property bool settled: !restored
+            property var afterWake: []
+            function waking(then) {
+                if (settled) return false
+                asleep = false
+                afterWake = afterWake.concat([then])
+                wakeLimit.start()
+                return true
+            }
+            function settle() {
+                wakeLimit.stop()
+                settled = true
+                const all = afterWake
+                afterWake = []
+                for (const then of all) then()
+            }
+            Timer { id: wakeLimit; interval: 8000; onTriggered: tab.settle() }
+            onEmuWChanged: session.saveSoon()
+            onEmuHChanged: session.saveSoon()
             // browser_open: answered when the page has loaded (or failed).
             property var pendingOpens: []
             function agentOpen(id, u) {
@@ -148,8 +225,11 @@ Item {
             }
             Connections {
                 target: tab.view
+                function onUrlChanged() { session.saveSoon() }
+                function onTitleChanged() { session.saveSoon() }
                 // Answered with the page itself: the agent needs no snapshot to start.
                 function onLoadFinished(ok, error) {
+                    if (!tab.settled) tab.settle()
                     const ids = tab.pendingOpens
                     tab.pendingOpens = []
                     if (ids.length === 0) return
@@ -196,7 +276,7 @@ Item {
                 height: tab.emulating ? tab.emuH : stage.height
                 scale: tab.emulating ? Math.min(1, (stage.width - 2 * Theme.spaceXs) / tab.emuW,
                                                 (stage.height - 2 * Theme.spaceXs) / tab.emuH) : 1
-                active: tab.url.length > 0 && session.panel.available
+                active: tab.url.length > 0 && !tab.asleep && session.panel.available
                 // The page gets the session's own profile before it loads anything.
                 function load() {
                     if (active && !item && status !== Loader.Loading)
@@ -219,7 +299,7 @@ Item {
             }
             EmptyState {
                 anchors.fill: parent
-                visible: !loader.active
+                visible: !loader.active && !tab.asleep
                 lookedFor: tab.lookedFor
             }
             // A page that could not load: our own page (Chromium's is a bare white sheet in

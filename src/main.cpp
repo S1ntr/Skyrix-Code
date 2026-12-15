@@ -690,6 +690,12 @@ int main(int argc, char *argv[])
     // Screenshots and self-tests never show the first-run introduction on their own.
     engine.rootContext()->setContextProperty(QStringLiteral("skyrixDevRun"), devRun);
 #ifdef SKYRIX_HAS_WEBENGINE
+    // Every session's browser keeps its tabs and logins over a restart or a crash.
+    sessions.browser()->store().open(dataDir + (parser.isSet(demoUsageOpt)
+                                                    ? QStringLiteral("/demo-browser")
+                                                    : QStringLiteral("/browser")));
+    sessions.browser()->store().cleanup(
+        [&sessions](const QString &id) { return sessions.hasSession(id); });
     // The agent's browser tools stay available with the panel closed: it opens for them.
     sessions.browser()->setOpenable(true);
     engine.rootContext()->setContextProperty(QStringLiteral("skyrixHasWebEngine"), true);

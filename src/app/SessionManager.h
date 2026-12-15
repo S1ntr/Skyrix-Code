@@ -150,6 +150,7 @@ public:
     QVariantMap planRequest() const;
     QVariantList todos() const;
     BrowserBridge *browser() const { return m_browser; }
+    bool hasSession(const QString &id) const { return m_store.session(id).has_value(); }
     qint64 contextTokens() const;
     qint64 contextWindow() const;
     QVariantMap contextInfo() const;

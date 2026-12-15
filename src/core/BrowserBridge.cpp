@@ -61,6 +61,7 @@ void BrowserBridge::adoptDraft(const QString &id)
             w.session = id;
     if (m_lingerUntil.contains(QString()))
         m_lingerUntil.insert(id, m_lingerUntil.take(QString()));
+    m_store.rename(QString(), id);
     emit sessionRenamed(QString(), id);
     updateActive();
 }
@@ -75,6 +76,7 @@ void BrowserBridge::closeSession(const QString &id)
             m_waiting.takeAt(i).done({false, {}, QStringLiteral("The session was closed.")});
     m_lingerUntil.remove(id);
     emit sessionClosed(id);
+    m_store.remove(id); // after the panel closed it: nothing saves it again
     updateActive();
 }
 

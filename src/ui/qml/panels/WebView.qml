@@ -62,6 +62,18 @@ WebEngineView {
             loadFinished(false, info.errorString)
         }
     }
+    // The page's process died (out of memory, a crash in the page): the page loads again by
+    // itself. One that keeps dying stays down, with the error page's retry.
+    property var crashes: []
+    onRenderProcessTerminated: (status, code) => {
+        if (status === WebEngineView.NormalTerminationStatus) return
+        const now = Date.now()
+        crashes = crashes.filter(t => now - t < 60000).concat([now])
+        if (crashes.length <= 2) { Qt.callLater(view.reload); return }
+        failedUrl = url.toString()
+        loadError = qsTr("The page crashed.")
+        loadFinished(false, loadError)
+    }
     function retry() {
         const u = failedUrl.length > 0 ? failedUrl : url.toString()
         loadError = ""

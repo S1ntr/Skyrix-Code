@@ -155,6 +155,8 @@ add_library(skyrix_core STATIC
   src/app/McpController.cpp src/app/McpController.h
   src/app/AttachmentsController.cpp src/app/AttachmentsController.h
   src/core/BrowserBridge.cpp src/core/BrowserBridge.h
+  src/core/BrowserStore.cpp src/core/BrowserStore.h
+  src/core/CookieJournal.cpp src/core/CookieJournal.h
   src/tools/BrowserTools.cpp src/tools/BrowserTools.h
   src/core/AgentTodos.cpp src/core/AgentTodos.h
   src/core/AgentDefs.cpp src/core/AgentDefs.h
@@ -286,6 +288,7 @@ qt_add_qml_module(skyrix_code
     src/ui/SvgIcon.cpp src/ui/SvgIcon.h
     src/ui/TextViewport.cpp src/ui/TextViewport.h
     src/ui/PageInput.cpp src/ui/PageInput.h
+    src/ui/BrowserCookies.cpp src/ui/BrowserCookies.h
   QML_FILES
     src/ui/qml/Main.qml
     ${SKYRIX_THEME_QML}

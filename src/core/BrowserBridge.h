@@ -12,6 +12,8 @@
 
 #include <functional>
 
+#include "core/BrowserStore.h"
+
 namespace skyrix {
 
 struct BrowserReply {
@@ -88,6 +90,19 @@ public:
                                 const QVariantMap &args);
     Q_INVOKABLE int pendingCount() const { return int(m_pending.size()); }
 
+    // What the sessions' browsers keep on disk (tabs, profiles), for the panel: see
+    // BrowserStore. A renamed or deleted session's entry follows it by itself.
+    BrowserStore &store() { return m_store; }
+    Q_INVOKABLE QVariantMap savedTabs(const QString &session) const
+    {
+        return m_store.tabs(session);
+    }
+    Q_INVOKABLE void saveTabs(const QString &session, const QVariantMap &state)
+    {
+        m_store.setTabs(session, state);
+    }
+    Q_INVOKABLE QVariantMap profileFor(const QString &session) { return m_store.profile(session); }
+
     int timeoutMs = 20000;     // opening a page may take a while
     int openTimeoutMs = 15000; // the panel coming up for a request while it was closed
     int activeLingerMs = 3000; // a session stays active this long after its last request
@@ -111,6 +126,7 @@ private:
         QTimer *timer = nullptr;
     };
     QHash<int, Pending> m_pending;
+    BrowserStore m_store;
     int m_nextId = 1;
     bool m_openable = false;
     std::function<QString(const QString &)> m_resolve;
