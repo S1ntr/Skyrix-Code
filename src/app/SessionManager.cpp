@@ -858,6 +858,8 @@ void SessionManager::setCurrent(const QString &projectId, const QString &session
         }
     }
     m_store.setSetting(QStringLiteral("ui.project"), projectId);
+    if (!m_estimatedContext.contains(sessionId))
+        estimateContext(sessionId); // a session whose source never reported its context
     emit currentChanged();
     emit runningChanged();
     emit sandboxChanged();
@@ -1456,6 +1458,7 @@ bool SessionManager::deliverNow(const QString &sessionId, const QString &typed,
     }
     if (!m_store.appendMessage(m))
         return false;
+    estimateContext(sessionId); // until the source reports it (some only when the turn ends)
     TranscriptModel::Item item{
         relayFrom.isEmpty() ? QStringLiteral("user") : QStringLiteral("relay"), text};
     item.icon = relayFrom;
@@ -2047,6 +2050,7 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                                               call.value("input").toObject(), e.input));
             t->setStreaming(row, false);
             run.status = tr("Working");
+            estimateRunningContext(sessionId, run);
         }
         break;
     case T::PermissionRequest:
@@ -2277,6 +2281,7 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
                        : it->interrupted ? QStringLiteral("interrupted")
                                          : QStringLiteral("failed");
         m_store.appendMessage(m);
+        estimateContext(sessionId);
     }
     if (ok && stopReason == QLatin1String("tool_use")) {
         startTools(sessionId, content); // the run continues
@@ -2809,7 +2814,50 @@ qint64 SessionManager::contextTokens() const
     // A source that reports its own context knows it better than the summed usage of a turn.
     if (const qint64 reported = reportedContext(m_currentSession); reported > 0)
         return reported;
-    return m_store.lastContextTokens(m_currentSession);
+    if (const qint64 last = m_store.lastContextTokens(m_currentSession); last > 0)
+        return last;
+    return m_estimatedContext.value(m_currentSession, -1);
+}
+
+bool SessionManager::contextEstimated() const
+{
+    return !m_currentSession.isEmpty() && !m_compactedAt.contains(m_currentSession) &&
+           reportedContext(m_currentSession) <= 0 &&
+           m_store.lastContextTokens(m_currentSession) <= 0 &&
+           m_estimatedContext.value(m_currentSession) > 0;
+}
+
+void SessionManager::estimateContext(const QString &sessionId)
+{
+    // Only while nothing better is known: what the source reports replaces it.
+    if (sessionId.isEmpty() || reportedContext(sessionId) > 0 ||
+        m_store.lastContextTokens(sessionId) > 0) {
+        m_estimatedContext.remove(sessionId);
+        m_estimatedHistory.remove(sessionId);
+        return;
+    }
+    const qint64 tokens = estimateTokens(buildHistory(m_store.messages(sessionId)), {});
+    m_estimatedHistory.insert(sessionId, tokens);
+    if (tokens <= 0 || m_estimatedContext.value(sessionId) == tokens)
+        return;
+    m_estimatedContext.insert(sessionId, tokens);
+    if (sessionId == m_currentSession)
+        emit contextChanged();
+}
+
+void SessionManager::estimateRunningContext(const QString &sessionId, const Run &run)
+{
+    const auto base = m_estimatedHistory.constFind(sessionId);
+    if (base == m_estimatedHistory.constEnd() || reportedContext(sessionId) > 0)
+        return; // reported (or known from usage): nothing to estimate
+    const QJsonArray turn{
+        QJsonObject{{"role", "assistant"}, {"content", partialTurn(sessionId, run)}}};
+    const qint64 tokens = *base + estimateTokens(turn, {});
+    if (m_estimatedContext.value(sessionId) == tokens)
+        return;
+    m_estimatedContext.insert(sessionId, tokens);
+    if (sessionId == m_currentSession)
+        emit contextChanged();
 }
 
 qint64 SessionManager::contextWindow() const

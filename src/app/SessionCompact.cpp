@@ -102,6 +102,7 @@ QVariantMap SessionManager::contextInfo() const
     const bool canCompact = !m_currentSession.isEmpty() && !m_runs.contains(m_currentSession) &&
                             provider && provider->isConfigured() && !own && contextTokens() > 0;
     return {{"tokens", contextTokens()},
+            {"estimated", contextEstimated()}, // counted here from the conversation
             {"window", window},
             {"autoCompactAt", window > 0 && !own ? window - compactReserve(window, maxOut) : 0},
             {"canCompact", canCompact},

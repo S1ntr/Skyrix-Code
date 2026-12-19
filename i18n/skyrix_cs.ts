@@ -1016,6 +1016,10 @@
         <source>Nothing sent yet. The meter fills as the conversation grows.</source>
         <translation>Zatím nic neodesláno. Ukazatel se plní s tím, jak konverzace roste.</translation>
     </message>
+    <message>
+        <source>Estimated from the conversation until %1 reports it.</source>
+        <translation>Odhadnuto z konverzace, dokud ho %1 nenahlásí.</translation>
+    </message>
 </context>
 <context>
     <name>ContextMeter</name>
@@ -1094,6 +1098,14 @@
     <message>
         <source>Compact</source>
         <translation>Zhutnit</translation>
+    </message>
+    <message>
+        <source>Estimated from the conversation until %1 reports it.</source>
+        <translation>Odhadnuto z konverzace, dokud ho %1 nenahlásí.</translation>
+    </message>
+    <message>
+        <source>the agent</source>
+        <translation type="unfinished">agent</translation>
     </message>
 </context>
 <context>

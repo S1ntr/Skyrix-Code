@@ -560,6 +560,14 @@ private:
     QHash<QString, int> m_sandboxChanges; // session -> changed files (last count)
     // Estimated context right after a compaction, until the next request reports usage.
     QHash<QString, qint64> m_compactedAt;
+    // The conversation's own size, while the source has reported no context for the session
+    // yet (OpenCode reports it when a turn ends, some agents never): estimateContext().
+    QHash<QString, qint64> m_estimatedContext;
+    QHash<QString, qint64> m_estimatedHistory; // of the stored messages alone
+    void estimateContext(const QString &sessionId);
+    // A running turn grows it by what it has done so far.
+    void estimateRunningContext(const QString &sessionId, const Run &run);
+    bool contextEstimated() const;
     QHash<QString, QVariantMap> m_contextDetail; // per session, from probeContext()
     QSet<QString> m_contextProbing;
     // Sources that report their own context (official CLIs, ContextUpdate): used tokens of

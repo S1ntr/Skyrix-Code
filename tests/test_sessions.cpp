@@ -630,6 +630,36 @@ private slots:
         QVERIFY(sm2.contextTokens() != store.lastContextTokens(sm.currentSessionId()));
     }
 
+    // A source that has reported no context (OpenCode reports it when a turn ends, some agents
+    // never): the conversation's own size shows, marked as an estimate, until it does.
+    void contextEstimatedUntilReported()
+    {
+        Env env;
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(QUrl::fromLocalFile(env.projectDir).toString());
+        SessionStore store(env.db.connectionName());
+        const QString project = store.projects().first().id;
+        const QDateTime t = QDateTime::currentDateTime();
+        QVERIFY(store.addSession(
+            {"cli", project, "T", "m", "opencode-subscription", "high", "ask", t, t}));
+        for (const char *role : {"user", "assistant"}) {
+            MessageRecord m;
+            m.sessionId = "cli";
+            m.role = QString::fromLatin1(role);
+            m.content =
+                QJsonArray{QJsonObject{{"type", "text"}, {"text", QString(4000, QChar('x'))}}};
+            QVERIFY(store.appendMessage(m));
+        }
+        sm.openSession("cli");
+        QVERIFY2(sm.contextTokens() >= 2000, qPrintable(QString::number(sm.contextTokens())));
+        QVERIFY(sm.contextInfo().value("estimated").toBool());
+
+        QVERIFY(store.setSetting("context.cli", "54321")); // what the agent reported
+        QCOMPARE(sm.contextTokens(), qint64(54321));
+        QVERIFY(!sm.contextInfo().value("estimated").toBool());
+    }
+
     void customSlashCommand()
     {
         Env env;

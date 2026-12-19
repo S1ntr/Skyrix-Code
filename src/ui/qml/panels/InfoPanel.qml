@@ -49,6 +49,8 @@ Item {
     readonly property var contextDetail: contextInfo.detail || ({})
     readonly property bool contextCounted: contextDetail.categories !== undefined
     readonly property real contextUsed: contextCounted ? contextDetail.total : root.tokens
+    // Counted here from the conversation until the source reports it.
+    readonly property string approx: !contextCounted && contextInfo.estimated === true ? "≈" : ""
     readonly property real contextWindow: contextCounted && contextDetail.window > 0 ? contextDetail.window : contextInfo.window || 0
     // The details stay open or closed across restarts.
     property bool contextOpen: LayoutState.globalValue("info.contextOpen", "false") === "true"
@@ -268,9 +270,9 @@ Item {
                     SxLabel {
                         text: root.contextUsed < 0 ? qsTr("nothing sent yet")
                             : contextHead.fraction >= 0
-                              ? qsTr("%1 · %2 of %3").arg(contextHead.fraction > 0 && contextHead.fraction < 0.01 ? "<1%" : Math.round(contextHead.fraction * 100) + "%")
-                                                       .arg(root.count(root.contextUsed)).arg(root.count(root.contextWindow))
-                            : root.count(root.contextUsed)
+                              ? qsTr("%1 · %2 of %3").arg(contextHead.fraction > 0 && contextHead.fraction < 0.01 ? "<1%" : root.approx + Math.round(contextHead.fraction * 100) + "%")
+                                                       .arg(root.approx + root.count(root.contextUsed)).arg(root.count(root.contextWindow))
+                            : root.approx + root.count(root.contextUsed)
                         font.pixelSize: Theme.fontSizeSm
                         font.features: { "tnum": 1 }
                         color: contextHead.fraction >= 0.95 ? Theme.danger : contextHead.fraction >= 0.8 ? Theme.warning : Theme.textMuted

@@ -15,6 +15,9 @@ T.AbstractButton {
     readonly property real tokens: hasDetail ? detail.total : info.tokens !== undefined ? info.tokens : -1
     readonly property real window: hasDetail && detail.window > 0 ? detail.window : info.window || 0
     readonly property bool sent: tokens >= 0
+    // Counted here from the conversation: the source has not reported it yet.
+    readonly property bool estimated: !hasDetail && info.estimated === true
+    function approx(text) { return estimated && text.charAt(0) !== "<" ? "≈" + text : text }
     readonly property bool known: sent && window > 0
     readonly property real fraction: known ? Math.min(1, tokens / window) : 0
     // Kept free for compacting (part of the window, not free to use).
@@ -59,7 +62,7 @@ T.AbstractButton {
             SxLabel {
                 visible: root.compactLabel && root.sent
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.known ? root.pct(root.fraction) : root.shortCount(root.tokens)
+                text: root.approx(root.known ? root.pct(root.fraction) : root.shortCount(root.tokens))
                 font.pixelSize: Theme.fontSizeSm
                 font.features: { "tnum": 1 }
                 color: root.known && root.fraction >= 0.8 ? root.tone
@@ -70,8 +73,8 @@ T.AbstractButton {
     SxToolTip {
         visible: root.hovered && !pop.visible
         text: !root.sent ? qsTr("Context window")
-            : root.known ? qsTr("Context: %1 of %2 tokens").arg(root.shortCount(root.tokens)).arg(root.shortCount(root.window))
-            : qsTr("Context: %1 tokens").arg(root.shortCount(root.tokens))
+            : root.known ? qsTr("Context: %1 of %2 tokens").arg(root.approx(root.shortCount(root.tokens))).arg(root.shortCount(root.window))
+            : qsTr("Context: %1 tokens").arg(root.approx(root.shortCount(root.tokens)))
     }
 
     // Dev hook (--open popover:context).
@@ -141,7 +144,7 @@ T.AbstractButton {
                 RowLayout {
                     spacing: Theme.spaceXs
                     SxLabel {
-                        text: root.known ? root.pct(root.fraction) : root.shortCount(root.tokens)
+                        text: root.approx(root.known ? root.pct(root.fraction) : root.shortCount(root.tokens))
                         font.pixelSize: Theme.fontSizeXl
                         font.weight: Theme.fontWeightSemibold
                         font.features: { "tnum": 1 }
@@ -175,7 +178,7 @@ T.AbstractButton {
                 component Val: SxLabel { font.pixelSize: Theme.fontSizeSm; font.features: { "tnum": 1 }; Layout.alignment: Qt.AlignRight }
 
                 Key { text: qsTr("Used") }
-                Val { text: root.known ? qsTr("%1 / %2").arg(root.full(root.tokens)).arg(root.full(root.window)) : root.full(root.tokens) }
+                Val { text: root.known ? qsTr("%1 / %2").arg(root.approx(root.full(root.tokens))).arg(root.full(root.window)) : root.approx(root.full(root.tokens)) }
                 Key { visible: root.known; text: qsTr("Free") }
                 Val { visible: root.known; text: root.full(Math.max(0, root.window - root.tokens - root.reserved)) }
                 Key { visible: root.compactAt > 0; text: qsTr("Compacts at") }
@@ -211,10 +214,11 @@ T.AbstractButton {
             }
 
             SxLabel {
-                visible: !root.sent || !root.known
+                visible: !root.sent || !root.known || root.estimated
                 Layout.fillWidth: true
                 text: !root.sent ? qsTr("Nothing sent yet. The meter fills as the conversation grows.")
-                                 : qsTr("This model does not report the size of its context window.")
+                    : root.estimated ? qsTr("Estimated from the conversation until %1 reports it.").arg(root.info.source || qsTr("the agent"))
+                    : qsTr("This model does not report the size of its context window.")
                 secondary: true
                 font.pixelSize: Theme.fontSizeSm
                 wrapMode: Text.Wrap

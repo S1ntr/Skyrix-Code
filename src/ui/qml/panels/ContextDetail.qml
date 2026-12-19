@@ -17,6 +17,9 @@ ColumnLayout {
     readonly property real used: hasDetail ? detail.total : (info.tokens !== undefined ? info.tokens : -1)
     readonly property real compactAt: hasDetail ? detail.compactAt : (info.autoCompactAt || 0)
     readonly property bool sent: used >= 0
+    // Counted here from the conversation: the source has not reported it yet.
+    readonly property bool estimated: !hasDetail && info.estimated === true
+    function approx(text) { return estimated && text.charAt(0) !== "<" ? "≈" + text : text }
     readonly property bool known: sent && window > 0
     readonly property real fraction: known ? Math.min(1, used / window) : 0
     readonly property var parts: hasDetail ? detail.categories.filter(c => c.kind === "used" && c.tokens > 0)
@@ -77,7 +80,7 @@ ColumnLayout {
         spacing: Theme.spaceLg
         SxLabel {
             Layout.alignment: Qt.AlignBottom
-            text: root.known ? root.pct(root.fraction) : root.count(root.used)
+            text: root.approx(root.known ? root.pct(root.fraction) : root.count(root.used))
             font.pixelSize: Theme.fontSizeXl + 8
             font.weight: Theme.fontWeightSemibold
             font.features: { "tnum": 1 }
@@ -91,7 +94,7 @@ ColumnLayout {
             SxLabel { text: parent.value; font.pixelSize: Theme.fontSizeSm; font.weight: Theme.fontWeightMedium; font.features: { "tnum": 1 } }
             SxLabel { text: parent.label; muted: true; font.pixelSize: Theme.fontSizeXs }
         }
-        Figure { visible: root.known; label: qsTr("used"); value: root.count(root.used) }
+        Figure { visible: root.known; label: qsTr("used"); value: root.approx(root.count(root.used)) }
         Figure { visible: root.known; label: qsTr("free"); value: root.count(root.free) }
         Figure { visible: root.known; label: qsTr("window"); value: root.count(root.window) }
         Item { Layout.fillWidth: true }
@@ -303,6 +306,7 @@ ColumnLayout {
         Layout.topMargin: root.sent ? Theme.spaceMd : 0
         text: !root.sent ? qsTr("Nothing sent yet. The meter fills as the conversation grows.")
             : root.hasDetail ? qsTr("Counted by %1 · %2").arg(root.detail.by || qsTr("the agent")).arg(root.ago(root.detail.at))
+            : root.estimated ? qsTr("Estimated from the conversation until %1 reports it.").arg(root.info.source || qsTr("the agent"))
             : root.info.ownContext ? qsTr("What fills it appears after the next turn.")
             : qsTr("This source reports the total only.")
         muted: true
