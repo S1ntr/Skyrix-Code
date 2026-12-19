@@ -94,6 +94,25 @@ void TranscriptModel::setPatch(int row, const QJsonArray &patch)
     emit dataChanged(i, i, {PatchRole});
 }
 
+void TranscriptModel::updateCall(int row, const Item &call)
+{
+    if (row < 0 || row >= m_items.size() || m_items[row].kind != QLatin1String("tool"))
+        return;
+    Item &it = m_items[row];
+    if (it.tool == call.tool && it.title == call.title && it.meta == call.meta &&
+        it.icon == call.icon && it.command == call.command)
+        return;
+    it.tool = call.tool;
+    it.title = call.title;
+    if (!it.failed) // a failed call keeps saying so
+        it.meta = call.meta;
+    it.icon = call.icon;
+    it.command = call.command;
+    const QModelIndex i = index(row);
+    emit dataChanged(i, i, {TitleRole, MetaRole, IconRole, CommandRole, LabelRole, CodeRole});
+    touchRun(row); // the folded run's summary counts the lines too
+}
+
 TranscriptModel::Run TranscriptModel::runOf(int row) const
 {
     if (m_runsDirty) {

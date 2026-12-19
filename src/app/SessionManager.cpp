@@ -2015,6 +2015,15 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
             if (run.status.isEmpty())
                 run.status = tr("Working");
             run.awaitingModel = false; // the CLI runs the tool, however long it takes
+        } else if (run.cliTools && !e.toolId.isEmpty()) {
+            // Told again with more of it (an ACP agent announces a call before its input is
+            // known): the row shows the file and the lines the edit changed, not "+0 −0".
+            const QJsonObject call{{"name", e.toolName}, {"input", e.input}};
+            if (run.cliToolCalls.value(e.toolId) != call) {
+                run.cliToolCalls.insert(e.toolId, call);
+                t->updateCall(run.cliToolRows.value(e.toolId),
+                              cliToolItem(e.toolName, e.input, m_tools.get(), run.ctx.projectRoot));
+            }
         }
         break;
     case T::ToolOutput:

@@ -303,7 +303,18 @@ QList<AgentEvent> EventDecoder::consume(const QJsonObject &m)
             bool isError = false;
             const QString text = toolOutput(item, &isError);
             QJsonObject b = m_blocks[m_toolBlock.value(id)].toObject();
-            b.insert("input", toolInput(item)); // complete now (a command's final form)
+            const QJsonObject input = toolInput(item); // complete now (a command's final form)
+            if (b.value("input").toObject() != input) {
+                // Told again: the row shows the final call (a file change's lines).
+                AgentEvent again;
+                again.type = AgentEvent::Type::BlockStop;
+                again.blockKind = QStringLiteral("tool_use");
+                again.toolId = id;
+                again.toolName = name;
+                again.input = input;
+                out << again;
+            }
+            b.insert("input", input);
             b.insert("result", text.left(kMaxResult));
             b.insert("is_error", isError);
             m_blocks[m_toolBlock.value(id)] = b;

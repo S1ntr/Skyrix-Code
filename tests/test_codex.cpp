@@ -176,6 +176,46 @@ private slots:
         QCOMPARE(stored[2].toObject().value("text").toString(), QString("Hello"));
     }
 
+    // A file change started without its diff: when it completes, the call is told again with
+    // the diff, so the row shows the lines it changed.
+    void fileChangeToldAgainWhenComplete()
+    {
+        EventDecoder d;
+        QList<AgentEvent> all;
+        all += d.consume(note("item/started", {{"item", QJsonObject{{"type", "fileChange"},
+                                                                    {"id", "f"},
+                                                                    {"changes", QJsonArray{}},
+                                                                    {"status", "inProgress"}}}}));
+        all += d.consume(note(
+            "item/completed",
+            {{"item", QJsonObject{{"type", "fileChange"},
+                                  {"id", "f"},
+                                  {"changes",
+                                   QJsonArray{QJsonObject{
+                                       {"path", "a.py"}, {"diff", "@@ -1 +1,2 @@\n-x\n+y\n+z\n"}}}},
+                                  {"status", "completed"}}}}));
+        QList<AgentEvent> told;
+        for (const AgentEvent &e : all)
+            if (e.type == AgentEvent::Type::BlockStop && e.toolId == QLatin1String("f"))
+                told << e;
+        QCOMPARE(told.size(), 2);
+        QCOMPARE(cliEditMeta(told.last().toolName, told.last().input), QString("+2 −1"));
+        QCOMPARE(all.last().type, AgentEvent::Type::ToolResult);
+
+        // Unchanged at the end (decodesATurn): told once.
+        EventDecoder same;
+        const QJsonObject item{{"type", "commandExecution"}, {"id", "c"}, {"command", "ls"}};
+        QJsonObject started = item, completed = item;
+        started.insert("status", "inProgress");
+        completed.insert("status", "completed");
+        int stops = 0;
+        for (const auto &m : {note("item/started", {{"item", started}}),
+                              note("item/completed", {{"item", completed}})})
+            for (const AgentEvent &e : same.consume(m))
+                stops += e.type == AgentEvent::Type::BlockStop && e.toolId == QLatin1String("c");
+        QCOMPARE(stops, 1);
+    }
+
     void commandOutputComesLive()
     {
         EventDecoder d;

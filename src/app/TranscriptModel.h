@@ -70,6 +70,9 @@ public:
     void setLiveText(int row, const QString &text);
     void setLink(int row, const QString &link);
     void setPatch(int row, const QJsonArray &patch);
+    // A tool call's row told again with more of the call (an agent that announces it before
+    // its input is known): its tool, title, status, icon and command from `call`.
+    void updateCall(int row, const Item &call);
     void flush();
     const Item &at(int row) const { return m_items.at(row); }
     // Opens / closes the folded run that `row` belongs to.

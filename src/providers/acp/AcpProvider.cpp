@@ -243,8 +243,29 @@ Decoder::Tool Decoder::tool(const QJsonObject &call) const
         t.name = QStringLiteral("apply_patch");
         QStringList diff, paths;
         QJsonArray patch; // what changed, shown as code (core/EditPatch)
-        const QJsonArray content = call.value("content").toArray();
+        QJsonArray content = call.value("content").toArray();
         int files = 0;
+        for (const auto &v : content)
+            files += v.toObject().value("type").toString() == QLatin1String("diff") ? 1 : 0;
+        if (files == 0) {
+            // No diff yet (OpenCode sends it only when the edit is done): the call's own input,
+            // {filePath, oldString, newString} or a write's {filePath, content}.
+            auto field = [&raw](std::initializer_list<const char *> keys) -> QJsonValue {
+                for (const char *k : keys)
+                    if (raw.value(QLatin1String(k)).isString())
+                        return raw.value(QLatin1String(k));
+                return {};
+            };
+            const QJsonValue path = field({"filePath", "file_path", "path"});
+            const QJsonValue oldText = field({"oldString", "old_string"});
+            const QJsonValue newText = field({"newString", "new_string", "content"});
+            if (newText.isString() && (path.isString() || !firstPath.isEmpty()))
+                content.append(QJsonObject{{"type", "diff"},
+                                           {"path", path.toString(firstPath)},
+                                           {"oldText", oldText.toString()},
+                                           {"newText", newText.toString()}});
+        }
+        files = 0;
         for (const auto &v : content)
             files += v.toObject().value("type").toString() == QLatin1String("diff") ? 1 : 0;
         for (const auto &v : content) {
@@ -356,7 +377,19 @@ QList<AgentEvent> Decoder::consume(const QJsonObject &update)
         const Tool t = tool(state);
         if (t.kind == QLatin1String("think") || t.kind == QLatin1String("switch_mode"))
             return out; // the agent's own bookkeeping, nothing to show
+        const Tool told = m_tools.value(id);
         m_tools.insert(id, t);
+        if (m_toolBlock.contains(id) && (told.name != t.name || told.input != t.input)) {
+            // Announced before its input was known (OpenCode: a pending "edit" with nothing
+            // in it): told again, so the row shows the file and the lines it changed.
+            AgentEvent e;
+            e.type = AgentEvent::Type::BlockStop;
+            e.blockKind = QStringLiteral("tool_use");
+            e.toolId = id;
+            e.toolName = t.name;
+            e.input = t.input;
+            out << e;
+        }
         if (!m_toolBlock.contains(id)) {
             closeText(out);
             m_toolBlock.insert(id, int(m_blocks.size()));

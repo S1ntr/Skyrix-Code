@@ -362,6 +362,59 @@ private slots:
         QCOMPARE(out.last().text, QString("1 passing"));
     }
 
+    // OpenCode announces an edit before its input is known ({title: "edit", rawInput: {}}),
+    // then sends the input, then the diff: the call is told again each time it changes, so
+    // the row shows the file and the lines, not "edit" and "+0 −0".
+    void editAnnouncedBeforeItsInput()
+    {
+        Decoder d("C:/proj");
+        QList<AgentEvent> out = d.consume({{"sessionUpdate", "tool_call"},
+                                           {"toolCallId", "e"},
+                                           {"title", "edit"},
+                                           {"kind", "edit"},
+                                           {"status", "pending"},
+                                           {"locations", QJsonArray{}},
+                                           {"rawInput", QJsonObject{}}});
+        QCOMPARE(out.last().type, AgentEvent::Type::BlockStop);
+        QCOMPARE(cliEditMeta(out.last().toolName, out.last().input), QString("+0 −0"));
+
+        const QJsonObject raw{{"filePath", "C:/proj/src/a.py"},
+                              {"oldString", "a = 1\n"},
+                              {"newString", "a = 2\nb = 3\n"}};
+        out = d.consume({{"sessionUpdate", "tool_call_update"},
+                         {"toolCallId", "e"},
+                         {"status", "in_progress"},
+                         {"title", "src/a.py"},
+                         {"locations", QJsonArray{QJsonObject{{"path", "C:/proj/src/a.py"}}}},
+                         {"rawInput", raw}});
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out.first().type, AgentEvent::Type::BlockStop);
+        QCOMPARE(out.first().toolId, QString("e"));
+        QCOMPARE(out.first().input.value("file_path").toString(), QString("src/a.py"));
+        QCOMPARE(cliEditMeta(out.first().toolName, out.first().input), QString("+2 −1"));
+        QVERIFY(!out.first().input.value("patch").toArray().isEmpty());
+
+        // The same input again: nothing to tell.
+        QVERIFY(
+            d.consume(
+                 {{"sessionUpdate", "tool_call_update"}, {"toolCallId", "e"}, {"rawInput", raw}})
+                .isEmpty());
+
+        // Done, with the diff: the same lines, one result.
+        out = d.consume({{"sessionUpdate", "tool_call_update"},
+                         {"toolCallId", "e"},
+                         {"status", "completed"},
+                         {"content", QJsonArray{QJsonObject{{"type", "diff"},
+                                                            {"path", "C:/proj/src/a.py"},
+                                                            {"oldText", "a = 1\n"},
+                                                            {"newText", "a = 2\nb = 3\n"}}}}});
+        QCOMPARE(out.last().type, AgentEvent::Type::ToolResult);
+        const QJsonObject stored =
+            d.assistantContent().first().toObject().value("input").toObject();
+        QCOMPARE(stored.value("file_path").toString(), QString("src/a.py"));
+        QCOMPARE(cliEditMeta("apply_patch", stored), QString("+2 −1"));
+    }
+
     // Antigravity reports an MCP tool as a command titled "MCP Tool <name>": shown as that tool.
     void mcpToolTitledAsCommand()
     {
