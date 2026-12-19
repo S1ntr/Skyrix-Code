@@ -630,10 +630,14 @@ QString SessionManager::shellCommandOf(const QString &tool, const QJsonObject &i
     return input.value(QStringLiteral("command")).toString().trimmed();
 }
 
-TranscriptModel::Item SessionManager::cliToolItem(const QString &name, const QJsonObject &input,
+TranscriptModel::Item SessionManager::cliToolItem(const QString &nameIn, const QJsonObject &inputIn,
                                                   const ToolRegistry *tools,
                                                   const QString &projectRoot)
 {
+    // Calls stored before the wrapped MCP form was understood read as the tool they called.
+    QString name = nameIn;
+    QJsonObject input = inputIn;
+    unwrapMcpCall(&name, &input);
     TranscriptModel::Item t{QStringLiteral("tool")};
     t.command = shellCommandOf(name, input);
     t.tool = name;

@@ -138,6 +138,19 @@ QString ownName(const QString &name)
 }
 } // namespace
 
+bool unwrapMcpCall(QString *name, QJsonObject *input)
+{
+    const QString tool = input->value(QLatin1String("ToolName")).toString();
+    const QJsonValue args = input->value(QLatin1String("Arguments"));
+    if (tool.isEmpty() || !input->contains(QLatin1String("ServerName")) ||
+        !(args.isObject() || args.isUndefined() || args.isNull()))
+        return false;
+    const QString server = input->value(QLatin1String("ServerName")).toString();
+    *name = server.isEmpty() ? tool : QStringLiteral("mcp__%1__%2").arg(server, tool);
+    *input = args.toObject();
+    return true;
+}
+
 QString toolDisplayName(const QString &nameIn)
 {
     const QString name = nameIn.trimmed();
@@ -368,7 +381,7 @@ WorkSummary summarizeWork(const QList<WorkStep> &steps)
             out.added += a;
             out.removed += r;
         }
-        const QString n = s.tool.toLower();
+        const QString n = ownName(s.tool).toLower();
         Kind k = OtherK;
         if (n == "read_file" || n == "read")
             k = ReadK;

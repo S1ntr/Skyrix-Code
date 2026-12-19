@@ -377,6 +377,23 @@ private slots:
         QCOMPARE(t.input.value("ref").toInt(), 15);
     }
 
+    // Newer Antigravity wraps the call: {"ServerName", "ToolName", "Arguments"}.
+    void mcpToolWrapped()
+    {
+        Decoder d("C:/proj");
+        d.consume({{"sessionUpdate", "tool_call"},
+                   {"toolCallId", "w"},
+                   {"title", "MCP Tool browser_click"},
+                   {"kind", "execute"},
+                   {"status", "pending"},
+                   {"rawInput", QJsonObject{{"Arguments", QJsonObject{{"ref", 35}}},
+                                            {"ServerName", "skyrix"},
+                                            {"ToolName", "browser_click"}}}});
+        const Decoder::Tool t = d.knownTool("w");
+        QCOMPARE(t.name, QString("mcp__skyrix__browser_click"));
+        QCOMPARE(t.input, QJsonObject({{"ref", 35}}));
+    }
+
     void decodes()
     {
         Decoder d("C:/proj");

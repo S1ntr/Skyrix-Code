@@ -137,6 +137,34 @@ private slots:
                  QStringLiteral("Searched the web"));
     }
 
+    // Antigravity wraps an MCP call: {"ServerName", "ToolName", "Arguments"}.
+    void wrappedMcpCallUnwraps()
+    {
+        QString name = "browser_click";
+        QJsonObject input{{"ServerName", "skyrix"},
+                          {"ToolName", "browser_click"},
+                          {"Arguments", QJsonObject{{"ref", 35}}}};
+        QVERIFY(unwrapMcpCall(&name, &input));
+        QCOMPARE(name, QStringLiteral("mcp__skyrix__browser_click"));
+        QCOMPARE(input, QJsonObject({{"ref", 35}}));
+        // No arguments at all (browser_snapshot): an empty input.
+        name = "browser_snapshot";
+        input = {{"ServerName", "skyrix"}, {"ToolName", "browser_snapshot"}};
+        QVERIFY(unwrapMcpCall(&name, &input));
+        QVERIFY(input.isEmpty());
+        // Anything else stays as it is.
+        name = "shell";
+        input = {{"command", "ls"}, {"ToolName", "x"}};
+        QVERIFY(!unwrapMcpCall(&name, &input));
+        QCOMPARE(name, QStringLiteral("shell"));
+        QCOMPARE(input.value("command").toString(), QStringLiteral("ls"));
+        // Skyrix's own tools called over the bridge count as what they are.
+        QCOMPARE(summarizeWork({{"mcp__skyrix__browser_click", "", "", false},
+                                {"mcp__skyrix__todo", "", "", false}})
+                     .text,
+                 QStringLiteral("Used the browser"));
+    }
+
     void writeOverAFileIsAnEdit()
     {
         // Claude Code's and Skyrix's results for a new file and for one that was there.

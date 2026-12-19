@@ -15,6 +15,12 @@ struct ToolLabel {
     bool code = false; // the target is code (a command, a pattern): set in mono
 };
 
+// An MCP call some agents (Antigravity) report wrapped, its input being
+// {"ServerName": "skyrix", "ToolName": "browser_click", "Arguments": {...}}: becomes
+// mcp__skyrix__browser_click with the arguments as its input. False (nothing changed) for
+// any other call.
+bool unwrapMcpCall(QString *name, QJsonObject *input);
+
 // The label of a tool by name; an unknown tool keeps its name.
 ToolLabel toolLabel(const QString &name);
 

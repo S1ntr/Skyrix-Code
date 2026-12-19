@@ -9,6 +9,7 @@
 
 #include "core/EditPatch.h"
 #include "core/TextDiff.h"
+#include "core/ToolLabels.h"
 #include "providers/claude_cli/ClaudeCliProvider.h"
 #include "providers/claude_cli/PermissionBridge.h"
 
@@ -217,6 +218,11 @@ Decoder::Tool Decoder::tool(const QJsonObject &call) const
     // shown as that tool with its own input, like a CLI's mcp__server__tool.
     static const QRegularExpression mcpTitle(QStringLiteral(R"(^MCP Tool:?\s+([\w.-]+)\s*$)"),
                                              QRegularExpression::CaseInsensitiveOption);
+    // Newer Antigravity wraps it: {"ServerName", "ToolName", "Arguments"} → mcp__server__tool.
+    if (QJsonObject input = raw; unwrapMcpCall(&t.name, &input)) {
+        t.input = std::move(input);
+        return t;
+    }
     if (const auto m = mcpTitle.match(title); m.hasMatch() && !raw.contains("command")) {
         t.name = m.captured(1);
         t.input = raw;
