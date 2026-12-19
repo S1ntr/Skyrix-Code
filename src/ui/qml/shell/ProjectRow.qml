@@ -38,15 +38,33 @@ T.ItemDelegate {
                 Behavior on opacity { NumberAnimation { duration: Theme.motionFast } }
             }
         }
-        SxLabel {
+        // The name, and right after it a pin when the project is pinned to the top.
+        Row {
+            id: title
             anchors.left: mono.right
             anchors.leftMargin: Theme.spaceSm + Theme.spaceXxs // lines up with the session titles
             anchors.right: tail.left
             anchors.rightMargin: Theme.spaceXs
             anchors.verticalCenter: parent.verticalCenter
-            text: Workspace.projectLabel(root.project.name)
-            font.weight: Theme.fontWeightMedium
-            color: root.current || root.hovered ? Theme.textPrimary : Theme.textSecondary
+            spacing: Theme.spaceXs + Theme.spaceXxs
+            readonly property bool pinned: root.project.pinned === true
+            SxLabel {
+                id: name
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, title.width - (title.pinned ? pin.width + title.spacing : 0))
+                text: Workspace.projectLabel(root.project.name)
+                font.weight: Theme.fontWeightMedium
+                color: root.current || root.hovered ? Theme.textPrimary : Theme.textSecondary
+            }
+            SxIcon {
+                id: pin
+                visible: title.pinned
+                anchors.verticalCenter: parent.verticalCenter
+                name: "pin"
+                size: Theme.sizeIconSm
+                color: Theme.textMuted
+                Accessible.name: qsTr("Pinned")
+            }
         }
         // Count of sessions; on hover the project's actions (new session, menu).
         Row {

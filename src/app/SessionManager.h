@@ -174,6 +174,8 @@ public:
     Q_INVOKABLE QString addProject(const QString &pathOrUrl);
     Q_INVOKABLE void removeProject(const QString &id);
     Q_INVOKABLE void setExpanded(const QString &id, bool expanded);
+    // Pinned projects stay at the top of the sidebar, in the order they were pinned.
+    Q_INVOKABLE void setPinned(const QString &id, bool pinned);
     Q_INVOKABLE void newSession(const QString &projectId);
     Q_INVOKABLE void openSession(const QString &id);
     Q_INVOKABLE void deleteSession(const QString &id);

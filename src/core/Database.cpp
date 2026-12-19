@@ -114,6 +114,10 @@ bool Database::migrate()
             "ALTER TABLE sessions ADD COLUMN sandbox_base TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE sessions ADD COLUMN sandbox_branch TEXT NOT NULL DEFAULT ''",
         },
+        // 8: projects pinned to the top of the sidebar (when, ms; 0 = not pinned).
+        {
+            "ALTER TABLE projects ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;

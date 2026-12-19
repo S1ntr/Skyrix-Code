@@ -730,14 +730,24 @@ void SessionManager::computeProjects()
     if (!m_runs.isEmpty() && !m_waitingCheck.isActive())
         m_waitingCheck.start();
     const QDateTime now = QDateTime::currentDateTime();
-    QVariantList out;
+    // The sidebar's order: pinned projects (as they were pinned), then those where an agent
+    // works or waits, then the rest, most recently active first.
+    struct Row {
+        QVariantMap map;
+        qint64 pinnedAt;
+        bool active;
+        qint64 lastActive;
+    };
+    QList<Row> rows;
     for (const ProjectRecord &p : m_store.projects()) {
         if (!m_branches.contains(p.id))
             m_branches.insert(p.id, readBranch(p.path));
         QVariantList sessions;
         QDateTime lastActive = p.createdAt;
+        bool active = false;
         for (const SessionRecord &s : m_store.sessions(p.id)) {
             lastActive = std::max(lastActive, s.updatedAt);
+            active = active || m_runs.contains(s.id) || m_waiting.contains(s.id);
             sessions.append(QVariantMap{{"id", s.id},
                                         {"title", s.title},
                                         {"agent", s.model},
@@ -746,16 +756,30 @@ void SessionManager::computeProjects()
                                         {"sandbox", s.sandboxed()},
                                         {"waiting", m_waiting.contains(s.id)}});
         }
-        out.append(QVariantMap{{"id", p.id},
-                               {"name", p.name},
-                               {"path", QDir::toNativeSeparators(p.path)},
-                               {"displayPath", displayPath(p.path)},
-                               {"time", relativeTime(lastActive, now)},
-                               {"branch", m_branches.value(p.id)},
-                               {"expanded", p.expanded},
-                               {"lastActive", lastActive.toMSecsSinceEpoch()},
-                               {"sessions", sessions}});
+        rows.append({QVariantMap{{"id", p.id},
+                                 {"name", p.name},
+                                 {"path", QDir::toNativeSeparators(p.path)},
+                                 {"displayPath", displayPath(p.path)},
+                                 {"time", relativeTime(lastActive, now)},
+                                 {"branch", m_branches.value(p.id)},
+                                 {"expanded", p.expanded},
+                                 {"pinned", p.pinnedAt > 0},
+                                 {"active", active},
+                                 {"lastActive", lastActive.toMSecsSinceEpoch()},
+                                 {"sessions", sessions}},
+                     p.pinnedAt, active, lastActive.toMSecsSinceEpoch()});
     }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+        const int ga = a.pinnedAt > 0 ? 0 : a.active ? 1 : 2;
+        const int gb = b.pinnedAt > 0 ? 0 : b.active ? 1 : 2;
+        if (ga != gb)
+            return ga < gb;
+        return ga == 0 ? a.pinnedAt < b.pinnedAt : a.lastActive > b.lastActive;
+    });
+    QVariantList out;
+    out.reserve(rows.size());
+    for (const Row &r : std::as_const(rows))
+        out.append(r.map);
     m_projects = out;
 }
 
@@ -801,6 +825,15 @@ void SessionManager::removeProject(const QString &id)
 void SessionManager::setExpanded(const QString &id, bool expanded)
 {
     m_store.setExpanded(id, expanded);
+    rebuildProjects();
+}
+
+void SessionManager::setPinned(const QString &id, bool pinned)
+{
+    const auto p = project(id);
+    if (!p || (p->pinnedAt > 0) == pinned)
+        return;
+    m_store.setPinned(id, pinned ? QDateTime::currentMSecsSinceEpoch() : 0);
     rebuildProjects();
 }
 

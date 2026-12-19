@@ -1638,6 +1638,14 @@
         <source>Automatic</source>
         <translation>Automaticky</translation>
     </message>
+    <message>
+        <source>Unpin</source>
+        <translation>Odepnout</translation>
+    </message>
+    <message>
+        <source>Pin to top</source>
+        <translation>Připnout nahoru</translation>
+    </message>
 </context>
 <context>
     <name>Main</name>
@@ -2954,6 +2962,10 @@
         <source>New session in %1</source>
         <translation>Nová relace v %1</translation>
     </message>
+    <message>
+        <source>Pinned</source>
+        <translation>Připnuto</translation>
+    </message>
 </context>
 <context>
     <name>ProviderRow</name>
@@ -4212,6 +4224,46 @@
     <message>
         <source>Finishing the install…</source>
         <translation>Dokončuje se instalace…</translation>
+    </message>
+    <message>
+        <source>Click “%1”</source>
+        <translation>Klik na „%1“</translation>
+    </message>
+    <message>
+        <source>Hover “%1”</source>
+        <translation>Najetí na „%1“</translation>
+    </message>
+    <message>
+        <source>Click at %1, %2</source>
+        <translation>Klik na %1, %2</translation>
+    </message>
+    <message>
+        <source>Hover at %1, %2</source>
+        <translation>Najetí na %1, %2</translation>
+    </message>
+    <message>
+        <source>Click</source>
+        <translation>Klik</translation>
+    </message>
+    <message>
+        <source>Hover</source>
+        <translation>Najetí</translation>
+    </message>
+    <message>
+        <source>Type into the focused field</source>
+        <translation>Psaní do aktivního pole</translation>
+    </message>
+    <message>
+        <source>Scroll %1</source>
+        <translation>Posun %1</translation>
+    </message>
+    <message>
+        <source>Wait %1 s</source>
+        <translation>Čekání %1 s</translation>
+    </message>
+    <message>
+        <source>Type “%1” into the focused field</source>
+        <translation>Psaní „%1“ do aktivního pole</translation>
     </message>
 </context>
 <context>

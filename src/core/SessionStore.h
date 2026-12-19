@@ -16,6 +16,7 @@ struct ProjectRecord {
     QString path;
     QDateTime createdAt;
     bool expanded = true;
+    qint64 pinnedAt = 0; // when it was pinned to the top (ms since epoch); 0 = not pinned
 };
 
 struct SessionRecord {
@@ -65,6 +66,8 @@ public:
     bool addProject(const ProjectRecord &p);
     bool removeProject(const QString &id); // cascades to sessions + messages
     bool setExpanded(const QString &id, bool expanded);
+    // Pins the project to the top of the sidebar (`at` = when, ms) or unpins it (0).
+    bool setPinned(const QString &id, qint64 at);
 
     QList<SessionRecord>
     sessions(const QString &projectId) const; // most recent first, no side chats

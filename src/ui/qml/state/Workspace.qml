@@ -90,6 +90,7 @@ QtObject {
     }
 
     function setExpanded(id, expanded) { Sessions.setExpanded(id, expanded) }
+    function setPinned(id, pinned) { Sessions.setPinned(id, pinned) }
     function newSession(projectId) { Sessions.newSession(projectId) }
     function openSession(sessionId) { Sessions.openSession(sessionId) }
 

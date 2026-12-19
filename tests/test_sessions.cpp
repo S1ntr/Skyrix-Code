@@ -463,6 +463,39 @@ private slots:
         QCOMPARE(sm.searchSessions("").size(), sm.projects().size());
     }
 
+    // The sidebar: pinned projects first (in the order pinned), then the most recent.
+    void pinnedProjectsComeFirst()
+    {
+        Env env;
+        const QDateTime t0 = QDateTime::currentDateTime().addDays(-1);
+        {
+            SessionStore store(env.db.connectionName());
+            QVERIFY(store.addProject({"a", "A", "/tmp/a", t0, true}));
+            QVERIFY(store.addProject({"b", "B", "/tmp/b", t0.addSecs(60), true}));
+            QVERIFY(store.addProject({"c", "C", "/tmp/c", t0.addSecs(120), true}));
+        }
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        const auto order = [&sm] {
+            QStringList ids;
+            for (const QVariant &p : sm.projects())
+                ids << p.toMap()["id"].toString() + (p.toMap()["pinned"].toBool() ? "*" : "");
+            return ids.join(' ');
+        };
+        QCOMPARE(order(), QString("c b a"));
+        sm.setPinned("a", true);
+        QCOMPARE(order(), QString("a* c b"));
+        sm.setPinned("b", true);
+        QCOMPARE(order(), QString("a* b* c"));
+        sm.setPinned("b", true); // already pinned: keeps its place
+        QCOMPARE(order(), QString("a* b* c"));
+        sm.setPinned("a", false);
+        QCOMPARE(order(), QString("b* c a"));
+        sm.setPinned("missing", true); // unknown id: nothing happens
+        QCOMPARE(order(), QString("b* c a"));
+        QCOMPARE(SessionStore(env.db.connectionName()).projects()[1].pinnedAt > 0, true);
+        QVERIFY(!sm.projects()[0].toMap()["active"].toBool());
+    }
+
     void historyStartsAtCompactBoundary()
     {
         auto msg = [](int seq, const char *role, const QJsonArray &content) {

@@ -206,6 +206,23 @@ Rectangle {
                         required property var modelData
                         required property int index
                         width: tree.width
+                        readonly property bool pinned: modelData.pinned === true
+                        // A hairline closes the pinned projects off from the rest.
+                        readonly property bool afterPins: !pinned && index > 0
+                                                          && root.shownProjects[index - 1].pinned === true
+
+                        Item {
+                            visible: projectBlock.afterPins
+                            width: parent.width
+                            height: Theme.spaceSm
+                            Rectangle {
+                                x: Theme.spaceXs + 2
+                                width: parent.width - 2 * x
+                                height: 1
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: Theme.border
+                            }
+                        }
 
                         ProjectRow {
                             width: parent.width
@@ -234,6 +251,11 @@ Rectangle {
                                     text: qsTr("New session")
                                     iconName: "plus"
                                     onTriggered: Workspace.newSession(projectBlock.modelData.id)
+                                }
+                                SxMenuItem {
+                                    text: projectBlock.pinned ? qsTr("Unpin") : qsTr("Pin to top")
+                                    iconName: projectBlock.pinned ? "pin-off" : "pin"
+                                    onTriggered: Workspace.setPinned(projectBlock.modelData.id, !projectBlock.pinned)
                                 }
                                 SxMenuItem {
                                     text: qsTr("Name and color…")

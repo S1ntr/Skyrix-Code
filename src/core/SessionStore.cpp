@@ -43,11 +43,11 @@ QList<ProjectRecord> SessionStore::projects() const
 {
     QList<ProjectRecord> out;
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.exec(QStringLiteral(
-        "SELECT id, name, path, created_at, expanded FROM projects ORDER BY created_at, rowid"));
+    q.exec(QStringLiteral("SELECT id, name, path, created_at, expanded, pinned FROM projects"
+                          " ORDER BY created_at, rowid"));
     while (q.next())
         out.append({q.value(0).toString(), q.value(1).toString(), q.value(2).toString(),
-                    fromMs(q.value(3)), q.value(4).toBool()});
+                    fromMs(q.value(3)), q.value(4).toBool(), q.value(5).toLongLong()});
     return out;
 }
 
@@ -62,13 +62,14 @@ std::optional<ProjectRecord> SessionStore::projectByPath(const QString &path) co
 bool SessionStore::addProject(const ProjectRecord &p)
 {
     QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(QStringLiteral(
-        "INSERT INTO projects(id, name, path, created_at, expanded) VALUES(?, ?, ?, ?, ?)"));
+    q.prepare(QStringLiteral("INSERT INTO projects(id, name, path, created_at, expanded, pinned)"
+                             " VALUES(?, ?, ?, ?, ?, ?)"));
     q.addBindValue(p.id);
     q.addBindValue(p.name);
     q.addBindValue(p.path);
     q.addBindValue(p.createdAt.toMSecsSinceEpoch());
     q.addBindValue(p.expanded ? 1 : 0);
+    q.addBindValue(p.pinnedAt);
     return q.exec();
 }
 
@@ -100,6 +101,15 @@ bool SessionStore::setExpanded(const QString &id, bool expanded)
     q.addBindValue(expanded ? 1 : 0);
     q.addBindValue(id);
     return q.exec();
+}
+
+bool SessionStore::setPinned(const QString &id, qint64 at)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("UPDATE projects SET pinned = ? WHERE id = ?"));
+    q.addBindValue(at);
+    q.addBindValue(id);
+    return q.exec() && q.numRowsAffected() > 0;
 }
 
 QList<SessionRecord> SessionStore::sessions(const QString &projectId) const
