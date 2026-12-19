@@ -8,6 +8,9 @@
 #include <QHash>
 #include <QSaveFile>
 
+#include <algorithm>
+#include <utility>
+
 namespace skyrix {
 
 EditorController::EditorController(QObject *parent) : QObject(parent)
@@ -30,6 +33,75 @@ void EditorController::setRoot(const QString &root)
     emit documentsChanged();
     emit currentChanged();
     emit textReloaded();
+}
+
+void EditorController::show(const QString &session, const QString &root)
+{
+    if (session == m_session) {
+        setRoot(root); // the same session in another folder (its sandbox was made)
+        return;
+    }
+    // Put the shown session's tabs away (none, or the session was deleted: nothing to keep).
+    const bool dropped = std::exchange(m_dropShown, false);
+    if (!m_docs.isEmpty() && !dropped)
+        m_shelves.insert(m_session, {m_root, m_docs, m_current});
+    else
+        m_shelves.remove(m_session);
+    m_session = session;
+    const QString clean = root.isEmpty() ? QString() : QDir::cleanPath(root);
+    Shelf shelf = m_shelves.take(session);
+    const bool rootChange = clean != m_root;
+    m_root = clean;
+    if (shelf.root != clean) // opened in another folder: those paths mean other files here
+        shelf = {};
+    m_docs = shelf.docs;
+    m_current = m_docs.isEmpty() ? -1 : std::clamp(shelf.current, 0, int(m_docs.size()) - 1);
+    // What changed on disk while the session was away: unchanged tabs follow it, edited
+    // ones say so (as while shown).
+    for (Doc &d : m_docs) {
+        const QFileInfo fi(absolute(d.path));
+        if (fi.lastModified() == d.modified) // a missing file's is invalid, as when it was
+            continue;
+        if (d.text == d.saved)
+            load(d);
+        else
+            d.changedOnDisk = true;
+    }
+    rewatch();
+    if (rootChange)
+        emit rootChanged();
+    emit documentsChanged();
+    emit currentChanged();
+    emit textReloaded();
+}
+
+void EditorController::renameSession(const QString &from, const QString &to)
+{
+    if (from == to || to.isEmpty())
+        return;
+    if (m_session == from)
+        m_session = to;
+    else if (m_shelves.contains(from))
+        m_shelves.insert(to, m_shelves.take(from));
+}
+
+void EditorController::forgetSession(const QString &session)
+{
+    m_shelves.remove(session);
+    if (session == m_session)
+        m_dropShown = true; // still on screen until another session shows: not kept then
+}
+
+void EditorController::rewatch()
+{
+    if (!m_watcher.files().isEmpty())
+        m_watcher.removePaths(m_watcher.files());
+    QStringList paths;
+    for (const Doc &d : m_docs)
+        if (const QString abs = absolute(d.path); QFileInfo::exists(abs))
+            paths << abs;
+    if (!paths.isEmpty())
+        m_watcher.addPaths(paths);
 }
 
 QString EditorController::absolute(const QString &relativePath) const
@@ -88,7 +160,7 @@ void EditorController::load(Doc &d)
         // Shown by the view straight from the file; nothing to read here.
     } else if (fi.size() > kMaxBytes) {
         d.problem =
-            tr("The file is too large to open here (%1 MB).").arg(fi.size() / (1024 * 1024));
+            tr("The file is too large to open here (%1 MB).").arg(fi.size() / (1024LL * 1024));
     } else if (!f.open(QIODevice::ReadOnly)) {
         d.problem = tr("The file cannot be read: %1").arg(f.errorString());
     } else {

@@ -108,6 +108,87 @@ private slots:
         QVERIFY(!e.changedOnDisk());
     }
 
+    // Each session keeps its tabs: switching away and back shows them as they were (unsaved
+    // text and the current tab too), other sessions start with their own.
+    void sessionsKeepTheirTabs()
+    {
+        QTemporaryDir dir;
+        QTemporaryDir other;
+        write(dir.filePath("a.txt"), "a\n");
+        write(dir.filePath("b.txt"), "b\n");
+        write(dir.filePath("c.txt"), "c\n");
+        write(other.filePath("x.txt"), "x\n");
+        EditorController e;
+        e.show("s1", dir.path());
+        e.open("a.txt");
+        e.open("b.txt");
+        e.edit("b edited\n");
+        e.setCurrent(0);
+
+        QSignalSpy reloaded(&e, &EditorController::textReloaded);
+        e.show("s2", dir.path()); // the same project: its own tabs
+        QVERIFY(e.documents().isEmpty());
+        QCOMPARE(e.current(), -1);
+        QVERIFY(reloaded.size() >= 1);
+        e.open("c.txt");
+
+        e.show("s3", other.path()); // another project
+        QCOMPARE(e.root(), QDir::cleanPath(other.path()));
+        QVERIFY(e.documents().isEmpty());
+        e.open("x.txt");
+
+        e.show("s1", dir.path());
+        QCOMPARE(e.root(), QDir::cleanPath(dir.path()));
+        QCOMPARE(e.documents().size(), 2);
+        QCOMPARE(e.path(), QString("a.txt"));
+        e.setCurrent(1);
+        QCOMPARE(e.text(), QString("b edited\n")); // unsaved text kept
+        QVERIFY(e.dirty());
+
+        e.show("s3", other.path());
+        QCOMPARE(e.path(), QString("x.txt"));
+        e.show("s2", dir.path());
+        QCOMPARE(e.path(), QString("c.txt"));
+
+        // Changed on disk while away: an unchanged tab follows, an edited one says so.
+        QTest::qWait(1100);
+        write(dir.filePath("a.txt"), "a2\n");
+        write(dir.filePath("b.txt"), "b2\n");
+        e.show("s1", dir.path());
+        e.setCurrent(0);
+        QCOMPARE(e.text(), QString("a2\n"));
+        e.setCurrent(1);
+        QCOMPARE(e.text(), QString("b edited\n"));
+        QVERIFY(e.changedOnDisk());
+
+        // A draft that became a session keeps its tabs.
+        e.show("draft:p", dir.path());
+        e.open("c.txt");
+        e.renameSession("draft:p", "s4");
+        e.show("s1", dir.path());
+        e.show("draft:p", dir.path());
+        QVERIFY(e.documents().isEmpty()); // a new draft starts empty
+        e.show("s4", dir.path());
+        QCOMPARE(e.path(), QString("c.txt"));
+
+        // A deleted session's tabs go, also the one on screen.
+        e.forgetSession("s2");
+        e.show("s2", dir.path());
+        QVERIFY(e.documents().isEmpty());
+        e.show("s4", dir.path());
+        e.forgetSession("s4");
+        e.show("s1", dir.path());
+        e.show("s4", dir.path());
+        QVERIFY(e.documents().isEmpty());
+
+        // Its folder changed while away (a sandbox made): the old tabs do not apply.
+        e.show("s1", dir.path());
+        QCOMPARE(e.documents().size(), 2);
+        e.show("s3", other.path());
+        e.show("s1", other.path());
+        QVERIFY(e.documents().isEmpty());
+    }
+
     void highlightsWholeDocument()
     {
         QTextDocument doc;

@@ -7,12 +7,51 @@ import Skyrix
 // system) and deleted here; the tree follows the disk by itself.
 Item {
     id: root
-    // The open session's folder: its sandbox (git worktree), else the project.
-    readonly property string projectPath: Sessions.currentRoot
+    // The shown session's folder: its sandbox (git worktree), else the project.
+    readonly property string projectPath: Workspace.panelRoot
     property bool active: false
     onProjectPathChanged: Files.root = projectPath
     onActiveChanged: if (active) Files.refreshSoon()
-    Component.onCompleted: Files.root = projectPath
+    Component.onCompleted: { Files.root = projectPath; shownSession = Workspace.panelSession }
+
+    // Each session keeps the tree as it left it: open folders, selection, filter, scroll.
+    property string shownSession: ""
+    property var sessionViews: ({})
+    // Set while a session's tree is being brought back (its folder may still be read):
+    // where it was scrolled. The open folders are in `expanded` meanwhile.
+    property var pendingView: null
+    Connections {
+        target: Workspace
+        function onPanelSessionLeaving(session) {
+            if (session !== root.shownSession) return
+            const open = []
+            for (let r = 0; r < tree.rows; ++r)
+                if (tree.isExpanded(r)) open.push(Files.pathOf(tree.index(r, 0)))
+            root.sessionViews[session] = {
+                folder: Files.root, expanded: open, selected: root.selected,
+                selection: root.selection, filter: filterField.text, contentY: tree.contentY
+            }
+        }
+        function onPanelSessionChanged() { root.showSession(Workspace.panelSession) }
+        function onPanelSessionRenamed(from, to) {
+            if (root.shownSession === from) root.shownSession = to
+        }
+        function onPanelSessionClosed(session) { delete root.sessionViews[session] }
+    }
+    function showSession(key) {
+        if (key === shownSession) return
+        shownSession = key
+        const v = sessionViews[key]
+        delete sessionViews[key]
+        const same = v !== undefined && v.folder === Files.root
+        filterField.text = same ? v.filter : ""
+        expanded = same ? v.expanded : []
+        selected = same ? v.selected : ""
+        selection = same ? v.selection : []
+        pendingView = { contentY: same ? v.contentY : 0 }
+        tree.collapseRecursively()
+        restore.restart() // again when the folder has been read (onModelReset)
+    }
 
     function focusFilter() { filterField.forceActiveFocus(); filterField.selectAll() }
     function collapseAll() { root.expanded = []; tree.collapseRecursively() }
@@ -120,12 +159,15 @@ Item {
     Connections {
         target: Files
         function onModelAboutToBeReset() {
+            if (root.pendingView) return // a session's tree is still being brought back
             const out = []
             for (let r = 0; r < tree.rows; ++r)
                 if (tree.isExpanded(r)) out.push(Files.pathOf(tree.index(r, 0)))
             if (out.length > 0 || Files.root === root.projectPath) root.expanded = out
         }
         function onModelReset() { restore.restart() }
+        // Another folder: what was open there means nothing here (a session's own comes
+        // after this, showSession).
         function onRootChanged() { root.expanded = []; root.selected = ""; root.selection = [] }
         function onFailed(message) { Workspace.toastRequested(message, "danger") }
         function onDone(paths) {
@@ -154,6 +196,12 @@ Item {
             }
             if (root.selectAfterReset.length > 0 && root.reveal(root.selectAfterReset))
                 root.selectAfterReset = ""
+            // A session shown again: where its tree was scrolled (once its rows are there).
+            if (root.pendingView && (tree.rows > 0 || !Files.loading)) {
+                tree.forceLayout()
+                tree.contentY = Math.max(0, Math.min(root.pendingView.contentY, tree.contentHeight - tree.height))
+                root.pendingView = null
+            }
         }
     }
 

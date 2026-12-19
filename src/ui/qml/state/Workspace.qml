@@ -40,6 +40,47 @@ QtObject {
     // Empty = drafting a new session in the current project.
     readonly property string currentSessionId: Sessions.currentSessionId
 
+    // The side panel's session: the open one, or "draft:<project>" for a new one. Each keeps
+    // its own files (the editor's tabs, the tree's open folders) and terminals; switching
+    // sessions puts one's away and brings the other's back as it was. `panelRoot` is its
+    // folder (its sandbox, else the project); both change together (the folder first), after
+    // panelSessionLeaving(the one going away).
+    property string panelSession: ""
+    property string panelRoot: ""
+    signal panelSessionLeaving(string session)
+    signal panelSessionRenamed(string from, string to) // a draft became a session
+    signal panelSessionClosed(string session)          // a session was deleted
+    function syncPanelSession() {
+        const key = currentSessionId.length > 0 ? currentSessionId : "draft:" + currentProjectId
+        const folder = Sessions.currentRoot
+        if (key === panelSession && folder === panelRoot) return
+        if (key !== panelSession) panelSessionLeaving(panelSession)
+        Editor.show(key, folder)
+        panelRoot = folder // first: a panel shows the session's own state in its folder
+        panelSession = key
+    }
+    Component.onCompleted: syncPanelSession()
+    readonly property Connections panelRouting: Connections {
+        target: Sessions
+        function onCurrentChanged() { ws.syncPanelSession() }
+        function onSandboxChanged() { ws.syncPanelSession() }
+        // Before the session shows: the draft's panels are the new session's.
+        function onDraftStarted(projectId, sessionId) {
+            const from = "draft:" + projectId
+            if (ws.panelSession !== from) return
+            Editor.renameSession(from, sessionId)
+            ws.panelSessionRenamed(from, sessionId) // first: the panels keep what they show
+            ws.panelSession = sessionId
+        }
+    }
+    readonly property Connections panelClosing: Connections {
+        target: Sessions.browser
+        function onSessionClosed(session) {
+            Editor.forgetSession(session)
+            ws.panelSessionClosed(session)
+        }
+    }
+
     readonly property var currentProject: projectById(currentProjectId)
     readonly property var currentSession: sessionById(currentSessionId)
 

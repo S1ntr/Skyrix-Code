@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QFileSystemWatcher>
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -46,7 +47,7 @@ class EditorController : public QObject {
 public:
     explicit EditorController(QObject *parent = nullptr);
 
-    static constexpr qint64 kMaxBytes = 4 * 1024 * 1024;
+    static constexpr qint64 kMaxBytes = 4LL * 1024 * 1024;
 
     QString root() const { return m_root; }
     void setRoot(const QString &root);
@@ -64,6 +65,16 @@ public:
     bool image() const;
     QUrl imageUrl() const;
     static bool isImage(const QString &fileName);
+
+    // Each session keeps its own tabs (unsaved text too): showing another session puts the
+    // shown one's away and brings back that one's, as it was. `root` is the session's folder;
+    // a session shown in another folder than its tabs were opened in starts empty.
+    QString session() const { return m_session; }
+    Q_INVOKABLE void show(const QString &session, const QString &root);
+    // A draft became a session: its tabs are that session's now.
+    Q_INVOKABLE void renameSession(const QString &from, const QString &to);
+    // A deleted session's tabs go.
+    Q_INVOKABLE void forgetSession(const QString &session);
 
     // Opens (or focuses) a file by path relative to the project. Returns its tab.
     Q_INVOKABLE int open(const QString &relativePath);
@@ -121,10 +132,21 @@ private:
     void load(Doc &d);
     void onFileChanged(const QString &absolutePath);
     const Doc *cur() const;
+    void rewatch();
+
+    // The tabs of a session that is not shown.
+    struct Shelf {
+        QString root;
+        QList<Doc> docs;
+        int current = -1;
+    };
 
     QString m_root;
     QList<Doc> m_docs;
     int m_current = -1;
+    QString m_session;
+    QHash<QString, Shelf> m_shelves;
+    bool m_dropShown = false;
     QFileSystemWatcher m_watcher;
 
     // Language server of the current file.
