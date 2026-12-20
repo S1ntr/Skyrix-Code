@@ -231,6 +231,9 @@ bool SessionManager::startCompaction(const QString &sessionId, IProvider *provid
     run.compacting = true;
     run.continueAfterCompact = continueTurn;
     run.keepFrom = keepFrom;
+    run.awaitingModel = true;
+    run.heard.start();
+    startCall(run, provider, req);
 
     ProviderStream *stream = provider->stream(req, this);
     run.stream = stream;
@@ -238,6 +241,8 @@ bool SessionManager::startCompaction(const QString &sessionId, IProvider *provid
         auto it = m_runs.find(sessionId);
         if (it == m_runs.end() || !it->compacting)
             return;
+        it->heard.start();
+        trackCall(*it, e);
         if (e.type == AgentEvent::Type::UsageUpdate || e.type == AgentEvent::Type::MessageStop)
             it->usage = e.usage;
     });

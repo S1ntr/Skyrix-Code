@@ -139,6 +139,9 @@ public:
     bool waitingForModel() const;
     // Milliseconds since the current session's run last heard from its source (0: not running).
     Q_INVOKABLE qint64 quietMs() const;
+    // How far the current session's model call has got, 0..1, while it can be told: a local
+    // model reading a long conversation, or compacting. -1 = nothing to show.
+    Q_INVOKABLE double progress() const;
     bool canRetry() const;
     QVariantList queue() const;
     QVariantList backgroundCommands() const;
@@ -379,6 +382,9 @@ signals:
     void planChanged();
     void todosChanged();
     void contextChanged();
+    // A model on the user's own machine answered without a known context window: its server
+    // says it once the model is loaded (LM Studio), so the model list is worth fetching again.
+    void localModelLoaded(const QString &providerId);
     void changesRevisionChanged();
     void sideChanged();
     void permissionRulesChanged();
@@ -452,7 +458,16 @@ private:
         bool compacting = false;
         bool continueAfterCompact = false; // automatic: the request follows
         int keepFrom = 0;                  // first row kept verbatim (0 = all summarised)
+        // The model call's progress (see callprogress): a local model reads a long prompt
+        // for minutes before anything arrives.
+        bool local = false;
+        QElapsedTimer called;    // since the request went out
+        qint64 promptTokens = 0; // estimated
+        bool output = false;     // the model has started answering
+        qint64 written = 0;      // characters it wrote
     };
+
+    QHash<QString, double> m_readSpeed; // provider/model → measured prompt tokens per second
 
     struct Queued {
         QString id;
@@ -500,6 +515,11 @@ private:
     void addChangesCard(const QString &sessionId, int turnSeq);
     int lastUserTurnSeq(const QString &sessionId) const;
     void onEvent(const QString &sessionId, const AgentEvent &e);
+    // A model call starts: `promptTokens` to read before anything arrives.
+    void startCall(Run &run, IProvider *provider, const ChatRequest &req);
+    // Something arrived from the model: the first output measures its reading speed.
+    void trackCall(Run &run, const AgentEvent &e);
+    double readSpeed(const Run &run) const;
     void onFinished(const QString &sessionId, bool ok, const QJsonArray &content,
                     const QString &stopReason);
     void addError(const QString &sessionId, const QString &title, const QString &text);

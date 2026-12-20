@@ -15,6 +15,8 @@ struct ConnectResult {
     Status status = Status::Error;
     QString message;
     QList<ModelInfo> models; // model providers only, straight from the provider API
+    QString baseUrl;         // the address that answered when it differs from the one given
+    int httpStatus = 0;      // of the failed request (0: no HTTP answer)
 };
 
 // Verifies credentials against the provider itself and fetches its model list.
@@ -33,6 +35,8 @@ public:
                                   const QByteArray &body, const QString &errorString);
 
 private:
+    void checkKey(const ProviderSpec &spec, const QString &key, const QString &baseUrl,
+                  const ConnectResult &listed, const std::function<void(ConnectResult)> &done);
     void fetchPage(const ProviderSpec &spec, const QString &key, const QString &baseUrl,
                    const QString &cursor, QList<ModelInfo> acc, int pagesLeft,
                    std::function<void(ConnectResult)> done);

@@ -24,10 +24,13 @@ SseStream::SseStream(QNetworkAccessManager *nam, QNetworkRequest request, QByteA
     m_request.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
     m_request.setTransferTimeout(0); // responses stream; inactivity is handled below
     m_inactivity.setSingleShot(true);
-    m_inactivity.setInterval(m_opt.inactivityTimeoutMs);
     connect(&m_inactivity, &QTimer::timeout, this, [this] {
         dropReply();
-        fail(QStringLiteral("timeout"), tr("The provider stopped responding."),
+        const bool reading = !m_heard && m_opt.firstOutputTimeoutMs > m_opt.inactivityTimeoutMs;
+        fail(QStringLiteral("timeout"),
+             reading ? tr("The model did not start answering within %n minute(s).", nullptr,
+                          m_opt.firstOutputTimeoutMs / 60000)
+                     : tr("The provider stopped responding."),
              !m_decoder->sawContent());
     });
 }
@@ -36,7 +39,7 @@ QPair<QString, QString> SseStream::parseHttpError(int status, const QByteArray &
 {
     const QJsonDocument doc = QJsonDocument::fromJson(body);
     QJsonObject root = doc.object();
-    if (doc.isArray()) // Gemini sometimes wraps the error in an array
+    if (doc.isArray())                       // Gemini sometimes wraps the error in an array
         root = doc.array().at(0).toObject(); // safe when empty
     const QJsonValue errVal = root.value("error");
     const QJsonObject err = errVal.toObject();
@@ -77,7 +80,9 @@ void SseStream::send()
     m_reply = m_nam->post(m_request, m_body);
     connect(m_reply, &QNetworkReply::readyRead, this, &SseStream::onReadyRead);
     connect(m_reply, &QNetworkReply::finished, this, &SseStream::onFinished);
-    m_inactivity.start();
+    m_heard = false;
+    m_inactivity.start(m_opt.firstOutputTimeoutMs > 0 ? m_opt.firstOutputTimeoutMs
+                                                      : m_opt.inactivityTimeoutMs);
 }
 
 bool SseStream::emitAll(const QList<AgentEvent> &events)
@@ -105,7 +110,8 @@ void SseStream::onReadyRead()
 {
     if (!m_reply || m_done)
         return;
-    m_inactivity.start();
+    m_heard = true;
+    m_inactivity.start(m_opt.inactivityTimeoutMs);
     const int status = m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray chunk = m_reply->readAll();
     if (status >= 400) {

@@ -1,9 +1,13 @@
 #include "providers/openai/ChatCompletions.h"
 
+#include <QHostAddress>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QTimer>
+#include <QUrl>
+
+#include <algorithm>
 
 namespace skyrix::openai {
 
@@ -345,6 +349,23 @@ bool CompatProvider::isConfigured() const
     return m_spec.needsKey() ? !m_apiKey.isEmpty() : !m_models.isEmpty();
 }
 
+bool CompatProvider::isLocal() const
+{
+    if (m_spec.local)
+        return true;
+    const QString host = QUrl(m_baseUrl.isEmpty() ? m_spec.baseUrl : m_baseUrl).host();
+    if (host.isEmpty())
+        return false;
+    if (host.compare(QLatin1String("localhost"), Qt::CaseInsensitive) == 0 ||
+        host.endsWith(QLatin1String(".local"), Qt::CaseInsensitive))
+        return true;
+    const QHostAddress address(host);
+    if (address.isNull())
+        return false;
+    return address.isLoopback() || address.isPrivateUse() || address.isLinkLocal() ||
+           address.isSiteLocal() || address.isUniqueLocalUnicast();
+}
+
 ProviderStream *CompatProvider::stream(const ChatRequest &request, QObject *parent)
 {
     CompatOptions opts = m_compat;
@@ -355,9 +376,18 @@ ProviderStream *CompatProvider::stream(const ChatRequest &request, QObject *pare
     opts.reasoningParam = opts.reasoningParam && effort; // only where the API says it is accepted
     const QJsonObject body = buildBody(request, opts);
     QNetworkRequest req = authorizedRequest(m_spec, m_spec.chatPath, m_apiKey, {}, m_baseUrl);
+    TransportOptions transport = m_options;
+    if (isLocal()) {
+        // A slow machine reads a long conversation for many minutes before the first token
+        // and may write slowly: wait for it (Stop is always there) instead of failing at two
+        // minutes, after which a retry would only start the reading over.
+        transport.firstOutputTimeoutMs =
+            std::max(transport.firstOutputTimeoutMs, kLocalFirstOutputMs);
+        transport.inactivityTimeoutMs = std::max(transport.inactivityTimeoutMs, kLocalInactivityMs);
+    }
     auto *s = new SseStream(
         m_nam, req, QJsonDocument(body).toJson(QJsonDocument::Compact),
-        [] { return std::make_unique<Decoder>(); }, m_options, parent);
+        [] { return std::make_unique<Decoder>(); }, transport, parent);
     QTimer::singleShot(0, s, &SseStream::start); // let the caller connect signals first
     return s;
 }

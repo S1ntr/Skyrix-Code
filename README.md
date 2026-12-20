@@ -91,9 +91,11 @@ Skyrix Code is neither:
 
 ### Model sources
 
-- **API keys:** Anthropic, OpenAI (Responses API), Google Gemini, LM Studio and any
-  OpenAI- or Anthropic-compatible endpoint you add. Keys live in the system keychain, never
-  in plain text.
+- **API keys:** Anthropic, OpenAI (Responses API), Google Gemini, NVIDIA NIM, OpenRouter,
+  Mistral, xAI, DeepSeek, Groq and any OpenAI- or Anthropic-compatible endpoint you add.
+  Keys live in the system keychain, never in plain text.
+- **Local models:** LM Studio and Ollama on your machine or your network. Skyrix waits for a
+  slow machine to read a long conversation and shows how far it got.
 - **Subscriptions:** Claude (Claude Code CLI), ChatGPT (Codex CLI), Gemini CLI, Antigravity
   CLI and OpenCode (both over the Agent Client Protocol). Each runs through its own official
   CLI and its own sign-in. Skyrix never touches their credentials.

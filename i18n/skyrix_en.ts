@@ -449,4 +449,14 @@
         </translation>
     </message>
 </context>
+<context>
+    <name>skyrix::SseStream</name>
+    <message numerus="yes">
+        <source>The model did not start answering within %n minute(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+</context>
 </TS>

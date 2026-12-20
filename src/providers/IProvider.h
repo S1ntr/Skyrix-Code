@@ -64,6 +64,9 @@ public:
     // The model source runs its own tools (an official CLI): Skyrix sends none and
     // only shows the calls it reports.
     virtual bool runsOwnTools() const { return false; }
+    // The model runs on the user's own machine or network (Ollama, LM Studio, a server on
+    // the LAN): it can be slow to read a long prompt, and nothing arrives meanwhile.
+    virtual bool isLocal() const { return false; }
     // Such a source can also call Skyrix's own tools (side chat, browser, language servers,
     // subagents) over Skyrix's MCP bridge.
     virtual bool acceptsHostTools() const { return false; }

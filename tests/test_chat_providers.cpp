@@ -6,6 +6,7 @@
 #include "app/SessionManager.h"
 #include "providers/ProviderCatalog.h"
 #include "providers/SseParser.h"
+#include "providers/SseStream.h"
 #include "providers/google/Gemini.h"
 #include "providers/openai/ChatCompletions.h"
 #include "providers/openai/Responses.h"
@@ -210,6 +211,105 @@ private slots:
         m.id = "llama";
         p.setModels({m});
         QVERIFY(p.isConfigured());
+    }
+
+    // A model on the user's own machine or network (slow to read a long prompt).
+    void localProviders()
+    {
+        QNetworkAccessManager nam;
+        QVERIFY(openai::CompatProvider(&nam, *findProviderSpec("ollama")).isLocal());
+        QVERIFY(openai::CompatProvider(&nam, *findProviderSpec("lmstudio")).isLocal());
+        openai::CompatProvider remote(&nam, *findProviderSpec("deepseek"));
+        QVERIFY(!remote.isLocal());
+        for (const char *url :
+             {"http://localhost:8000/v1", "http://192.168.1.20:8000/v1", "http://10.0.0.5/v1",
+              "http://[::1]:8080", "http://gpu-box.local/v1"}) {
+            remote.setBaseUrl(QString::fromLatin1(url));
+            QVERIFY2(remote.isLocal(), url);
+        }
+        remote.setBaseUrl("https://api.example.com/v1");
+        QVERIFY(!remote.isLocal());
+    }
+
+    // Nothing arrives while a local model reads the prompt: the first output gets its own,
+    // longer wait; once the answer flows the usual silence limit applies.
+    void firstOutputWaitsLonger()
+    {
+        FakeHttpServer server;
+        FakeHttpServer::Response reading{200, {}, {}};
+        reading.stall = true;
+        server.enqueue(reading);
+        QNetworkAccessManager nam;
+        TransportOptions o;
+        o.maxRetries = 0;
+        o.inactivityTimeoutMs = 150;
+        o.firstOutputTimeoutMs = 60000 * 2; // reported in minutes
+        auto *s = new SseStream(
+            &nam, QNetworkRequest(QUrl(server.baseUrl() + "/v1/chat")), "{}",
+            [] { return std::make_unique<openai::Decoder>(); }, o, this);
+        bool done = false;
+        QString error;
+        connect(s, &ProviderStream::event, this, [&error](const AgentEvent &e) {
+            if (e.type == Type::Error)
+                error = e.text;
+        });
+        connect(s, &ProviderStream::finished, this, [&done] { done = true; });
+        s->start();
+        QTest::qWait(600); // well past the silence limit
+        QVERIFY(!done);
+        s->cancel();
+
+        FakeHttpServer::Response writing{200, {}, ": started\n\n"};
+        writing.stall = true;
+        server.enqueue(writing);
+        done = false;
+        auto *w = new SseStream(
+            &nam, QNetworkRequest(QUrl(server.baseUrl() + "/v1/chat")), "{}",
+            [] { return std::make_unique<openai::Decoder>(); }, o, this);
+        connect(w, &ProviderStream::event, this, [&error](const AgentEvent &e) {
+            if (e.type == Type::Error)
+                error = e.text;
+        });
+        connect(w, &ProviderStream::finished, this, [&done] { done = true; });
+        w->start();
+        QTRY_VERIFY_WITH_TIMEOUT(done, 3000);
+        QCOMPARE(error, QStringLiteral("The provider stopped responding."));
+
+        o.firstOutputTimeoutMs = 300;
+        o.inactivityTimeoutMs = 100;
+        FakeHttpServer::Response silent{200, {}, {}};
+        silent.stall = true;
+        server.enqueue(silent);
+        done = false;
+        auto *q = new SseStream(
+            &nam, QNetworkRequest(QUrl(server.baseUrl() + "/v1/chat")), "{}",
+            [] { return std::make_unique<openai::Decoder>(); }, o, this);
+        connect(q, &ProviderStream::event, this, [&error](const AgentEvent &e) {
+            if (e.type == Type::Error)
+                error = e.text;
+        });
+        connect(q, &ProviderStream::finished, this, [&done] { done = true; });
+        q->start();
+        QTRY_VERIFY_WITH_TIMEOUT(done, 3000);
+        QVERIFY2(error.contains("did not start answering"), qPrintable(error));
+    }
+
+    // LM Studio's own list: the context a loaded model runs with, no embedding models.
+    void lmStudioModels()
+    {
+        const QJsonObject page = QJsonDocument::fromJson(R"({"data":[
+            {"id":"inkling-2-mini","type":"vlm","state":"loaded","loaded_context_length":91904,
+             "max_context_length":1048576},
+            {"id":"qwen-coder","type":"llm","state":"not-loaded","max_context_length":131072},
+            {"id":"nomic-embed","type":"embeddings","state":"not-loaded"}]})")
+                                     .object();
+        const QList<ModelInfo> m = parseModels(*findProviderSpec("lmstudio"), page, nullptr);
+        QCOMPARE(m.size(), 2);
+        QCOMPARE(m[0].contextWindow, qint64(91904));
+        QVERIFY(m[0].supportsVision);
+        QCOMPARE(m[1].contextWindow, qint64(0)); // not loaded: unknown, not its maximum
+        QVERIFY(m[1].visionKnown && !m[1].supportsVision);
+        QCOMPARE(findProviderSpec("lmstudio")->modelsPath, QString("/api/v0/models"));
     }
 
     void geminiBody()

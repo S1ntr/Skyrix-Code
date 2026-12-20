@@ -130,7 +130,9 @@ Rectangle {
                 id: urlField
                 visible: root.p.urlConfigurable
                 Layout.fillWidth: true
-                placeholderText: root.p.id === "searxng" ? "https://searx.example.org" : "http://127.0.0.1:11434"
+                // The user's own server: its API address, usually with /v1 (tried when missing).
+                placeholderText: root.p.id === "searxng" ? "https://searx.example.org"
+                               : root.p.custom ? "https://api.example.com/v1" : "http://127.0.0.1:11434"
                 text: root.p.baseUrl
                 font.family: Theme.fontMonoResolved
                 enabled: !root.checking

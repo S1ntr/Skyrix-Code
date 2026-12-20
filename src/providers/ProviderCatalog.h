@@ -39,7 +39,11 @@ struct ProviderSpec {
     bool local = false;
     QByteArray keyHeader; // for AuthStyle::Header
     QByteArray checkMethod = "GET";
-    QByteArray checkBody;         // JSON body for POST key checks
+    QByteArray checkBody; // JSON body for POST key checks
+    // The model list needs no key: the key check runs after it, with "model" of checkBody
+    // set to a listed model, and only says whether the key is accepted (any answer but
+    // 401/403 passes: the request is meant to be rejected before any work).
+    bool keyCheckAuthOnly = false;
     bool urlConfigurable = false; // user supplies the base URL (SearXNG, Ollama)
     bool anthropicApi = false;    // speaks the Anthropic Messages API (Anthropic, custom ones)
     bool needsKey() const { return auth != AuthStyle::None; }

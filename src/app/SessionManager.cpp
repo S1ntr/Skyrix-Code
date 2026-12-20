@@ -4,6 +4,7 @@
 #include "tools/LspTool.h"
 
 #include "core/AgentDefs.h"
+#include "core/CallProgress.h"
 #include "core/EditPatch.h"
 #include "core/ToolLabels.h"
 #include "tools/GitTools.h"
@@ -1040,6 +1041,67 @@ qint64 SessionManager::quietMs() const
     return run->heard.isValid() ? run->heard.elapsed() : 0;
 }
 
+double SessionManager::progress() const
+{
+    const auto run = m_runs.constFind(m_currentSession);
+    if (m_currentSession.isEmpty() || run == m_runs.constEnd() || run->cliTools ||
+        !run->called.isValid() || (!run->local && !run->compacting))
+        return -1;
+    const double read = run->output ? 1.0
+                                    : callprogress::readFraction(run->promptTokens, readSpeed(*run),
+                                                                 run->called.elapsed());
+    if (run->compacting) // a summary is around a couple of thousand tokens
+        return callprogress::compactFraction(read,
+                                             callprogress::writeFraction(run->written / 4, 1500));
+    return run->output ? -1 : read; // then the text shows how far it got
+}
+
+void SessionManager::startCall(Run &run, IProvider *provider, const ChatRequest &req)
+{
+    run.local = provider->isLocal();
+    run.called.start();
+    run.promptTokens = estimateTokens(req.messages, req.system);
+    run.output = false;
+    run.written = 0;
+}
+
+double SessionManager::readSpeed(const Run &run) const
+{
+    return m_readSpeed.value(run.provider + u'/' + run.model,
+                             callprogress::defaultSpeed(run.local));
+}
+
+void SessionManager::trackCall(Run &run, const AgentEvent &e)
+{
+    using T = AgentEvent::Type;
+    switch (e.type) {
+    case T::Requesting: // sent again: reading starts over
+        run.called.start();
+        run.output = false;
+        run.written = 0;
+        return;
+    case T::TextDelta:
+    case T::ThinkingDelta:
+        run.written += e.text.size();
+        break;
+    case T::BlockStart:
+    case T::ThinkingProgress:
+        break;
+    default:
+        return;
+    }
+    if (run.output || !run.called.isValid())
+        return;
+    run.output = true;
+    if (const double measured = callprogress::measuredSpeed(run.promptTokens, run.called.elapsed());
+        measured > 0) {
+        const QString key = run.provider + u'/' + run.model;
+        m_readSpeed.insert(key, m_readSpeed.contains(key)
+                                    ? callprogress::blendSpeed(m_readSpeed.value(key), measured)
+                                    : measured);
+    }
+}
+
 bool SessionManager::waitingForModel() const
 {
     const auto run = m_runs.constFind(m_currentSession);
@@ -1920,7 +1982,10 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     run.inTools = false;
     run.model = model;
     run.provider = provider->id();
-    run.status = tr("Waiting for the model");
+    // A local model reads the whole conversation before it answers (minutes on a slow
+    // machine): the status says so and shows how far it got.
+    run.local = provider->isLocal();
+    run.status = run.local ? tr("Reading the conversation") : tr("Waiting for the model");
     run.awaitingModel = true;
     run.heard.start();
     run.mode = mode;
@@ -1930,6 +1995,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     run.cliToolCalls.clear();
     run.interrupted = false;
     run.ctx = {QDir::cleanPath(proj->path), sessionId};
+    startCall(run, provider, req);
     ProviderStream *stream = provider->stream(req, this);
     run.stream = stream;
     connect(stream, &ProviderStream::event, this,
@@ -1955,10 +2021,11 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     const QString before = run.status;
     const bool awaitedBefore = run.awaitingModel;
     run.heard.start();
+    trackCall(run, e);
     using T = AgentEvent::Type;
     switch (e.type) {
     case T::Requesting:
-        run.status = tr("Waiting for the model");
+        run.status = run.local ? tr("Reading the conversation") : tr("Waiting for the model");
         run.awaitingModel = true;
         break;
     case T::ThinkingProgress:
@@ -2268,6 +2335,15 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     }
     t->flush();
     recordUsage(sessionId, *it);
+    if (it->local && it->output && m_registry)
+        if (IProvider *p = m_registry->provider(it->provider)) {
+            qint64 window = 0;
+            for (const ModelInfo &mi : p->models())
+                if (mi.id == it->model)
+                    window = mi.contextWindow;
+            if (window <= 0)
+                emit localModelLoaded(p->id());
+        }
 
     // A stopped or failed turn keeps what it said and did: without it the history would
     // jump from one message of the user to the next, and the model would forget it too.

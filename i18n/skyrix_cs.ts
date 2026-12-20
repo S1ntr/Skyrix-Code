@@ -5619,6 +5619,10 @@
         <source>Copy image</source>
         <translation>Kopírovat obrázek</translation>
     </message>
+    <message>
+        <source>%1 · %2%</source>
+        <translation>%1 · %2 %</translation>
+    </message>
 </context>
 <context>
     <name>UpdatesPage</name>
@@ -7677,6 +7681,10 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>Sandbox discarded. This session now works in the project folder.</source>
         <translation>Sandbox zahozen. Relace teď pracuje ve složce projektu.</translation>
     </message>
+    <message>
+        <source>Reading the conversation</source>
+        <translation>Čte konverzaci</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SettingsIndex</name>
@@ -8672,6 +8680,14 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>The response ended unexpectedly.</source>
         <translation>Odpověď neočekávaně skončila.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The model did not start answering within %n minute(s).</source>
+        <translation>
+            <numerusform>Model nezačal odpovídat do %n minuty.</numerusform>
+            <numerusform>Model nezačal odpovídat do %n minut.</numerusform>
+            <numerusform>Model nezačal odpovídat do %n minut.</numerusform>
+        </translation>
     </message>
 </context>
 <context>

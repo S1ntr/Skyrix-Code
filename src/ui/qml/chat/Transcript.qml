@@ -20,7 +20,11 @@ ListView {
     // How long the model has owed an answer without sending anything (ms; 0 = it is
     // not the model's turn, e.g. a tool runs): said in the status line once it is long.
     property real quietFor: 0
-    readonly property bool quiet: running && quietFor >= 20000
+    // How far the model call has got (0..1: a local model reading a long conversation,
+    // compacting; -1 = cannot be told): a ring and a percentage instead of the silence.
+    property real progress: -1
+    readonly property bool measured: running && progress >= 0
+    readonly property bool quiet: running && !measured && quietFor >= 20000
     function clock(ms) {
         const s = Math.floor(ms / 1000)
         return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
@@ -267,11 +271,25 @@ ListView {
             visible: root.running
             spacing: Theme.spaceSm
             height: Theme.sizeControlSm
-            SxSignalDot { running: parent.visible; anchors.verticalCenter: parent.verticalCenter }
+            SxSignalDot {
+                visible: !root.measured
+                running: parent.visible && visible
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            SxProgressRing {
+                objectName: "callProgress"
+                visible: root.measured
+                anchors.verticalCenter: parent.verticalCenter
+                size: Theme.sizeIconSm
+                value: root.progress
+                fillColor: Theme.signalStart
+            }
             SxLabel {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, root.chatWidth - x)
-                text: root.quiet ? qsTr("%1 · no response for %2").arg(root.status)
+                text: root.measured ? qsTr("%1 · %2%").arg(root.status)
+                                                       .arg(Math.floor(root.progress * 100))
+                    : root.quiet ? qsTr("%1 · no response for %2").arg(root.status)
                                                                   .arg(root.clock(root.quietFor))
                                  : root.status
                 maximumLineCount: 1

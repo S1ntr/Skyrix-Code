@@ -660,6 +660,92 @@ private slots:
         QVERIFY(!sm.contextInfo().value("estimated").toBool());
     }
 
+    // A local model reads a long conversation for minutes before it answers: the status says
+    // so with how far it got, and compacting shows its progress too.
+    void localModelShowsProgress()
+    {
+        struct HeldStream : ProviderStream {
+            using ProviderStream::ProviderStream;
+            void cancel() override {}
+        };
+        struct LocalProvider : IProvider {
+            QPointer<HeldStream> held;
+            QString id() const override { return "local-test"; }
+            QString displayName() const override { return "Local"; }
+            QList<ModelInfo> models() const override
+            {
+                ModelInfo m;
+                m.id = "small";
+                m.provider = "local-test";
+                return {m};
+            }
+            bool isConfigured() const override { return true; }
+            void setApiKey(const QString &) override {}
+            void setModels(QList<ModelInfo>) override {}
+            void setBaseUrl(const QString &) override {}
+            bool isLocal() const override { return true; }
+            void testConnection(std::function<void(bool, QString)> done) override
+            {
+                done(true, {});
+            }
+            ProviderStream *stream(const ChatRequest &, QObject *parent) override
+            {
+                held = new HeldStream(parent);
+                return held;
+            }
+            void answer(const QString &text)
+            {
+                AgentEvent start;
+                start.type = AgentEvent::Type::BlockStart;
+                start.blockKind = "text";
+                emit held->event(start);
+                AgentEvent delta;
+                delta.type = AgentEvent::Type::TextDelta;
+                delta.text = text;
+                emit held->event(delta);
+                emit held->finished(true, QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}},
+                                    "end_turn");
+            }
+        };
+        QTemporaryDir dir;
+        Database db(dir.filePath("l.db"), "sessions-local");
+        ProviderRegistry registry;
+        auto owned = std::make_unique<LocalProvider>();
+        LocalProvider *local = owned.get();
+        registry.add(std::move(owned));
+        StatsController stats(db.connectionName());
+        QDir().mkpath(dir.filePath("proj"));
+        SessionManager sm(db.connectionName(), &registry, &stats);
+        sm.ensureModel();
+        sm.addProject(dir.filePath("proj"));
+
+        QVERIFY(sm.send(QString(40000, QChar('x')))); // ~10k tokens to read
+        QTRY_VERIFY(local->held);
+        QCOMPARE(sm.status(), QString("Reading the conversation"));
+        const double reading = sm.progress();
+        QVERIFY2(reading >= 0 && reading < 0.97, qPrintable(QString::number(reading)));
+        local->answer("Done.");
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(sm.progress(), -1.0);
+
+        local->held = nullptr;
+        QVERIFY(sm.send("/compact"));
+        QTRY_VERIFY(local->held);
+        QCOMPARE(sm.status(), QString("Compacting the conversation"));
+        const double compacting = sm.progress();
+        QVERIFY2(compacting >= 0 && compacting < 0.99, qPrintable(QString::number(compacting)));
+        AgentEvent delta;
+        delta.type = AgentEvent::Type::TextDelta;
+        delta.text = QString(3000, QChar('s'));
+        emit local->held->event(delta);
+        QVERIFY(sm.progress() > std::max(compacting, 0.7)); // read, writing the summary
+        local->answer("Summary.");
+        QVERIFY(waitIdle(sm));
+        auto *t = sm.transcript();
+        QCOMPARE(t->data(t->index(t->rowCount() - 1, 0), TranscriptModel::KindRole).toString(),
+                 QString("compact"));
+    }
+
     void customSlashCommand()
     {
         Env env;

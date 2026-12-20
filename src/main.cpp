@@ -207,8 +207,11 @@ int main(int argc, char *argv[])
         "Dev: real input events before the screenshot, e.g. "
         "\"click 900,120; rclick 900,160; move 10,10; type abc; key Ctrl+A; wait 300\".",
         "script");
+    QCommandLineOption devProvidersOpt(
+        "dev-providers",
+        "Dev: a screenshot or selftest run loads the saved model providers too (a local model).");
     parser.addOptions({inputOpt, screenshotOpt, sizeOpt, delayOpt, themeOpt, selftestOpt,
-                       settingsOpt, openOpt, demoUsageOpt, langOpt});
+                       settingsOpt, openOpt, demoUsageOpt, langOpt, devProvidersOpt});
     parser.process(app);
 
     const bool devRun = parser.isSet(screenshotOpt) || parser.isSet(selftestOpt);
@@ -412,7 +415,7 @@ int main(int argc, char *argv[])
     });
     if (parser.isSet(demoUsageOpt))
         stats.seedDemo();
-    if (!devRun)
+    if (!devRun || parser.isSet(devProvidersOpt))
         providers.load(); // network refresh only for real runs
     skyrix::qml::ProvidersSingleton::instance = &providers;
     skyrix::qml::StatsSingleton::instance = &stats;
@@ -437,6 +440,8 @@ int main(int argc, char *argv[])
                      &skyrix::SessionManager::ensureModel);
     QObject::connect(&providers, &skyrix::ProvidersController::changed, &sessions,
                      &skyrix::SessionManager::contextChanged); // context windows come from the API
+    QObject::connect(&sessions, &skyrix::SessionManager::localModelLoaded, &providers,
+                     &skyrix::ProvidersController::refresh);
     if (auto *search = dynamic_cast<skyrix::WebSearchTool *>(sessions.tools()->find("web_search")))
         search->setEndpointSource([&providers] { return providers.searchEndpoints(); });
     skyrix::qml::SessionsSingleton::instance = &sessions;

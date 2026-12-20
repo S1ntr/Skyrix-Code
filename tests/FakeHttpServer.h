@@ -89,7 +89,8 @@ private:
             out += h.first + ": " + h.second + "\r\n";
         if (resp.stall) {
             out += "Content-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n";
-            out += QByteArray::number(resp.body.size(), 16) + "\r\n" + resp.body + "\r\n";
+            if (!resp.body.isEmpty()) // an empty chunk would end the response
+                out += QByteArray::number(resp.body.size(), 16) + "\r\n" + resp.body + "\r\n";
             s->write(out);
             return;
         }

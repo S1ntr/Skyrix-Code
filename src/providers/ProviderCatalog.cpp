@@ -152,6 +152,18 @@ QList<ProviderSpec> builtinSpecs()
     s.append(model("groq", "Groq", "groq", "https://api.groq.com", "/openai/v1/models", "",
                    "https://console.groq.com/keys", "gsk_…", AuthStyle::Bearer));
     {
+        // NVIDIA's API catalog (build.nvidia.com): its model list needs no key, so the key
+        // is checked by a request the API authorises before it reads it.
+        ProviderSpec n =
+            model("nvidia", "NVIDIA NIM", "nvidia-color", "https://integrate.api.nvidia.com",
+                  "/v1/models", "/v1/chat/completions",
+                  "https://build.nvidia.com/settings/api-keys", "nvapi-…", AuthStyle::Bearer);
+        n.checkMethod = "POST";
+        n.checkBody = R"({"model":"","messages":[],"max_tokens":1})";
+        n.keyCheckAuthOnly = true;
+        s.append(n);
+    }
+    {
         ProviderSpec o = model("ollama", "Ollama", "ollama", "http://127.0.0.1:11434", "/api/tags",
                                "", "https://ollama.com/download", "", AuthStyle::None);
         o.local = true;
@@ -159,10 +171,11 @@ QList<ProviderSpec> builtinSpecs()
         s.append(o);
     }
     {
-        // LM Studio's local server speaks the OpenAI API (Developer → Start server).
+        // LM Studio's local server speaks the OpenAI API (Developer → Start server); its own
+        // model list also says the context a loaded model runs with.
         ProviderSpec l =
-            model("lmstudio", "LM Studio", "lmstudio", "http://127.0.0.1:1234", "/v1/models", "",
-                  "https://lmstudio.ai/download", "", AuthStyle::None);
+            model("lmstudio", "LM Studio", "lmstudio", "http://127.0.0.1:1234", "/api/v0/models",
+                  "", "https://lmstudio.ai/download", "", AuthStyle::None);
         l.local = true;
         l.urlConfigurable = true;
         s.append(l);
@@ -170,10 +183,11 @@ QList<ProviderSpec> builtinSpecs()
 
     // OpenAI-compatible chat endpoints (Anthropic and Gemini use their own APIs).
     const QList<QPair<QString, QString>> chatPaths = {
-        {"openai", "/v1/chat/completions"},  {"openrouter", "/api/v1/chat/completions"},
-        {"mistral", "/v1/chat/completions"}, {"xai", "/v1/chat/completions"},
-        {"deepseek", "/chat/completions"},   {"groq", "/openai/v1/chat/completions"},
-        {"ollama", "/v1/chat/completions"},  {"lmstudio", "/v1/chat/completions"},
+        {"openai", "/v1/chat/completions"},   {"openrouter", "/api/v1/chat/completions"},
+        {"mistral", "/v1/chat/completions"},  {"xai", "/v1/chat/completions"},
+        {"deepseek", "/chat/completions"},    {"groq", "/openai/v1/chat/completions"},
+        {"nvidia", "/v1/chat/completions"},   {"ollama", "/v1/chat/completions"},
+        {"lmstudio", "/v1/chat/completions"},
     };
     for (ProviderSpec &p : s)
         for (const auto &c : chatPaths)
@@ -410,6 +424,30 @@ QList<ModelInfo> parseModels(const ProviderSpec &spec, const QJsonObject &page, 
                 info.supportsEffort = true;
                 info.effortLevels = {QStringLiteral("low"), QStringLiteral("medium"),
                                      QStringLiteral("high")};
+            }
+        } else if (spec.id == "lmstudio") {
+            const QString type = m.value("type").toString();
+            if (type == QLatin1String("embeddings"))
+                continue;
+            // The context it was loaded with (the model's maximum is often far more than
+            // the machine runs it with); unknown while it is not loaded.
+            info.contextWindow = m.value("loaded_context_length").toInteger();
+            if (!type.isEmpty()) {
+                info.visionKnown = true;
+                info.supportsVision = type == QLatin1String("vlm");
+            }
+        } else if (spec.id == "nvidia") {
+            // Only some models say it; the list also has models of other APIs (embeddings,
+            // rerankers, its own endpoints), which say which ones they serve.
+            if (m.contains("supported_endpoints") &&
+                !m.value("supported_endpoints")
+                     .toArray()
+                     .contains(QJsonValue("/v1/chat/completions")))
+                continue;
+            info.contextWindow = m.value("context_window").toInteger();
+            if (m.contains("model_type")) {
+                info.visionKnown = true;
+                info.supportsVision = m.value("model_type").toString() == QLatin1String("vlm");
             }
         } else if (spec.id == "groq") {
             info.contextWindow = m.value("context_window").toInteger();

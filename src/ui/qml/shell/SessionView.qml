@@ -18,6 +18,17 @@ Item {
         onTriggered: quiet = Sessions.quietMs()
         onRunningChanged: quiet = 0
     }
+    // How far the model call has got (Sessions.progress), while it can be told.
+    Timer {
+        id: progressClock
+        property real value: -1
+        interval: 500
+        repeat: true
+        triggeredOnStart: true
+        running: Sessions.running
+        onTriggered: value = Sessions.progress()
+        onRunningChanged: value = -1
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -32,6 +43,7 @@ Item {
             running: Sessions.running
             status: Sessions.status
             quietFor: quietClock.quiet
+            progress: progressClock.value
             canRetry: Sessions.canRetry
             onRetryRequested: Sessions.retry()
             onRewound: (message) => { composer.editMessage(message, true); composer.focusInput() }

@@ -167,6 +167,7 @@ add_library(skyrix_core STATIC
   src/core/SessionStore.cpp src/core/SessionStore.h
   src/core/PermissionService.cpp src/core/PermissionService.h
   src/core/TextDiff.cpp src/core/TextDiff.h
+  src/core/CallProgress.cpp src/core/CallProgress.h
   src/core/EditPatch.cpp src/core/EditPatch.h
   src/core/GitDiff.cpp src/core/GitDiff.h
   src/core/CheckpointStore.cpp src/core/CheckpointStore.h

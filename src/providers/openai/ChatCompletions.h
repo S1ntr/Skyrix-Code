@@ -66,6 +66,10 @@ private:
 
 class CompatProvider : public IProvider {
 public:
+    // Waiting for a model on the user's own machine (see isLocal).
+    static constexpr int kLocalFirstOutputMs = 60 * 60 * 1000;
+    static constexpr int kLocalInactivityMs = 10 * 60 * 1000;
+
     CompatProvider(QNetworkAccessManager *nam, const ProviderSpec &spec);
 
     QString id() const override { return m_spec.id; }
@@ -78,6 +82,7 @@ public:
     ProviderStream *stream(const ChatRequest &request, QObject *parent) override;
     void testConnection(std::function<void(bool, QString)> done) override;
     void setTransportOptions(TransportOptions o) { m_options = o; }
+    bool isLocal() const override;
 
 protected:
     QNetworkAccessManager *m_nam;

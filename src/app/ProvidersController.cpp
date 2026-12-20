@@ -190,7 +190,7 @@ void ProvidersController::connectProvider(const QString &id, const QString &key,
             s.connected = true;
             s.status = QStringLiteral("connected");
             s.message.clear();
-            s.baseUrl = url;
+            s.baseUrl = r.baseUrl.isEmpty() ? url : r.baseUrl;
             s.connectedAt = QDateTime::currentDateTime();
             if (spec->kind == ProviderKind::Model) {
                 s.models = r.models;

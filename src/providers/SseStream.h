@@ -34,6 +34,9 @@ struct TransportOptions {
     int maxRetries = 3;               // only before the first content block
     int inactivityTimeoutMs = 120000; // long thinking pauses are normal
     int baseBackoffMs = 1000;
+    // Until the first byte of the answer (0 = inactivityTimeoutMs): a model on the user's own
+    // machine reads a long conversation for minutes before it sends anything.
+    int firstOutputTimeoutMs = 0;
 };
 
 // One streaming POST with retries before the first content (429/5xx/dropped
@@ -74,6 +77,7 @@ private:
     SseParser m_sse;
     QByteArray m_errorBody;
     int m_attempt = 0;
+    bool m_heard = false; // this attempt got some of the answer
     bool m_done = false;
     bool m_cancelled = false;
 };

@@ -47,6 +47,7 @@ const QList<VendorEntry> &vendors()
          {"moonshotai", "moonshot"}},
         {"zai", "Z.ai", "zai", "Z", {"glm"}, {"z-ai", "zhipu", "thudm"}},
         {"cohere", "Cohere", "cohere-color", "CO", {"command"}, {"cohere"}},
+        {"nvidia", "NVIDIA", "nvidia-color", "NV", {"nemotron"}, {"nvidia"}},
     };
     return v;
 }
