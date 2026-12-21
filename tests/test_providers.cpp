@@ -93,6 +93,32 @@ private slots:
         QCOMPARE(c.models().size(), 0);
     }
 
+    void staleModelListsRefreshThemselves()
+    {
+        QTemporaryDir dir;
+        Database db(dir.filePath("p.db"), "prov-stale");
+        FakeHttpServer server;
+        server.enqueue({200, {}, modelsPage("claude-opus-5-5", false, "claude-opus-5-5")});
+        QNetworkAccessManager nam;
+        InMemorySecretStore secrets;
+        ProvidersController c(&nam, &secrets, db.connectionName(), nullptr);
+        c.connectProvider("anthropic", "sk-ant-good-1234", server.baseUrl());
+        QTRY_COMPARE(row(c, "anthropic").value("status").toString(), QStringLiteral("connected"));
+        QCOMPARE(server.requests().size(), 1);
+
+        // Fresh list: nothing asked.
+        c.refreshStale();
+        QTest::qWait(50);
+        QCOMPARE(server.requests().size(), 1);
+
+        // Old enough: the provider's new model shows up without a restart.
+        server.enqueue({200, {}, modelsPage("claude-opus-5-6", false, "claude-opus-5-6")});
+        c.refreshStale(0);
+        QTRY_COMPARE(server.requests().size(), 2);
+        QTRY_COMPARE(c.models().first().toMap().value("id").toString(),
+                     QStringLiteral("claude-opus-5-6"));
+    }
+
     void dismissErrorKeepsSavedKey()
     {
         QTemporaryDir dir;

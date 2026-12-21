@@ -817,10 +817,16 @@ QList<ModelInfo> Provider::models() const
         return out;
     const AccountRef acc = m_account();
     if (!acc.models.isEmpty()) {
-        if (const QString key = acc.plan + acc.models; key != m_modelsKey) {
+        const QList<ReleasedModel> released = m_releases ? m_releases() : QList<ReleasedModel>();
+        QString key = acc.plan + acc.models;
+        for (const ReleasedModel &r : released)
+            key += QLatin1Char('|') + r.id;
+        if (key != m_modelsKey) {
             m_modelsKey = key;
-            m_models = InfoRequest::modelsFrom(QJsonDocument::fromJson(acc.models.toUtf8()).array(),
-                                               acc.plan);
+            QJsonArray reported = QJsonDocument::fromJson(acc.models.toUtf8()).array();
+            for (const auto &v : modelreleases::newerThanCli(reported, released))
+                reported.append(v);
+            m_models = InfoRequest::modelsFrom(reported, acc.plan);
             for (ModelInfo &m : m_models)
                 m.provider = id();
         }

@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 
+#include "core/ModelReleases.h"
 #include "platform/ProcessTree.h"
 #include "providers/IProvider.h"
 #include "providers/anthropic/AnthropicDecoder.h"
@@ -228,6 +229,10 @@ public:
     void testConnection(std::function<void(bool, QString)> done) override;
 
     void setAccountSource(AccountSource s) { m_account = std::move(s); }
+    // Claude models that are out (the public catalog): the ones newer than the installed CLI
+    // knows join its list, by full id, until the CLI itself lists them.
+    using ReleaseSource = std::function<QList<ReleasedModel>()>;
+    void setReleaseSource(ReleaseSource s) { m_releases = std::move(s); }
     void setSessionMap(SessionMap get, SessionStoreFn set)
     {
         m_getSession = std::move(get);
@@ -284,6 +289,7 @@ private:
     CliProcess *takeKept(const QString &key);
 
     AccountSource m_account;
+    ReleaseSource m_releases;
     QHash<QString, QPointer<CliProcess>> m_kept;
     SessionMap m_getSession;
     SessionStoreFn m_setSession;
@@ -292,7 +298,7 @@ private:
     bool m_bridgeEnabled = true;
     std::function<QString(const QString &)> m_pluginDir;
     std::function<QStringList(const QString &, const QString &)> m_foreignSkills;
-    mutable QString m_modelsKey; // plan + JSON that m_models was read from
+    mutable QString m_modelsKey; // plan + JSON + released ids that m_models was read from
     mutable QList<ModelInfo> m_models;
 };
 

@@ -39,6 +39,7 @@
 #include "app/LanguageController.h"
 #include "app/MarkdownService.h"
 #include "app/McpController.h"
+#include "app/ModelReleaseFeed.h"
 #include "app/PluginsController.h"
 #include "app/ProjectDiffModel.h"
 #include "app/ProvidersController.h"
@@ -308,8 +309,16 @@ int main(int argc, char *argv[])
     skyrix::AccountsController accounts(database.connectionName(), dataDir);
     accounts.setInfoEnabled(!devRun);
     skyrix::SessionStore cliSessions(database.connectionName());
+    // Which Claude models are out: a model released today shows up before the CLI knows it.
+    skyrix::ModelReleaseFeed modelReleases(
+        &nam, QDir(dataDir).filePath(QStringLiteral("model-releases.json")));
+    if (devRun)
+        modelReleases.loadCache(); // never the network in screenshot and selftest runs
+    else
+        modelReleases.start();
     {
         auto claudePlan = std::make_unique<skyrix::claudecli::Provider>();
+        claudePlan->setReleaseSource([&modelReleases] { return modelReleases.claudeModels(); });
         claudePlan->setAccountSource([&accounts] {
             skyrix::claudecli::AccountRef ref;
             if (const auto a = accounts.activeAccount(QStringLiteral("claude"))) {
@@ -417,6 +426,8 @@ int main(int argc, char *argv[])
         stats.seedDemo();
     if (!devRun || parser.isSet(devProvidersOpt))
         providers.load(); // network refresh only for real runs
+    if (!devRun)
+        providers.startAutoRefresh();
     skyrix::qml::ProvidersSingleton::instance = &providers;
     skyrix::qml::StatsSingleton::instance = &stats;
     skyrix::VoiceController voice(&layoutState);
@@ -623,6 +634,8 @@ int main(int argc, char *argv[])
                      &skyrix::McpController::reload);
     // Signing in, out or switching accounts changes which plan models exist.
     QObject::connect(&accounts, &skyrix::AccountsController::changed, &providers,
+                     &skyrix::ProvidersController::changed);
+    QObject::connect(&modelReleases, &skyrix::ModelReleaseFeed::changed, &providers,
                      &skyrix::ProvidersController::changed);
     if (parser.isSet(demoUsageOpt))
         accounts.seedDemo();

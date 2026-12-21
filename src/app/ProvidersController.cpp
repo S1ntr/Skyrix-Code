@@ -172,7 +172,7 @@ void ProvidersController::connectProvider(const QString &id, const QString &key,
     emit changed();
 
     const QString url = baseUrl.trimmed();
-    m_connector->verify(*spec, trimmed, url, [this, id, trimmed, url](ConnectResult r) {
+    m_connector->verify(*spec, trimmed, url, [this, id, trimmed, url](const ConnectResult &r) {
         const ProviderSpec *spec = findProviderSpec(id);
         State &s = m_state[id];
         switch (r.status) {
@@ -229,7 +229,7 @@ void ProvidersController::refresh(const QString &id)
         key = *secret;
     }
     m_connector->fetchModels(
-        *spec, key, m_state.value(id).baseUrl, [this, id, key](ConnectResult r) {
+        *spec, key, m_state.value(id).baseUrl, [this, id, key](const ConnectResult &r) {
             State &s = m_state[id];
             if (r.status == ConnectResult::Status::Ok) {
                 s.models = r.models;
@@ -247,6 +247,28 @@ void ProvidersController::refresh(const QString &id)
             }
             emit changed();
         });
+}
+
+void ProvidersController::refreshStale(qint64 maxAgeSecs)
+{
+    const QDateTime now = QDateTime::currentDateTime();
+    for (auto it = m_state.cbegin(); it != m_state.cend(); ++it) {
+        const ProviderSpec *spec = findProviderSpec(it.key());
+        if (!spec || spec->kind != ProviderKind::Model || !it->connected)
+            continue;
+        if (it->fetchedAt.isValid() && it->fetchedAt.secsTo(now) < maxAgeSecs)
+            continue;
+        refresh(it.key());
+    }
+}
+
+void ProvidersController::startAutoRefresh()
+{
+    if (m_refreshTimer.isActive())
+        return;
+    m_refreshTimer.setInterval(3600 * 1000);
+    connect(&m_refreshTimer, &QTimer::timeout, this, [this] { refreshStale(); });
+    m_refreshTimer.start();
 }
 
 void ProvidersController::removeProvider(const QString &id)

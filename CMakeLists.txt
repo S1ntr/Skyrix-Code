@@ -132,6 +132,8 @@ add_library(skyrix_core STATIC
   src/app/UpdatesController.cpp src/app/UpdatesController.h
   src/app/GitHubAccount.cpp src/app/GitHubAccount.h
   src/core/Updates.cpp src/core/Updates.h
+  src/core/ModelReleases.cpp src/core/ModelReleases.h
+  src/app/ModelReleaseFeed.cpp src/app/ModelReleaseFeed.h
   src/core/voice/SpeechModels.cpp src/core/voice/SpeechModels.h
   src/core/voice/Transcriber.cpp src/core/voice/Transcriber.h
   src/platform/AudioCapture.cpp src/platform/AudioCapture.h

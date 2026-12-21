@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QObject>
+#include <QTimer>
 #include <QVariantList>
 
 #include <memory>
@@ -49,6 +50,12 @@ public:
     Q_INVOKABLE QString addCustomProvider(const QString &name, bool needsKey,
                                           const QString &api = QStringLiteral("openai"));
     Q_INVOKABLE void refresh(const QString &id);
+    // Every connected model provider whose list is older than `maxAgeSecs`: a model the
+    // provider releases shows up without a restart.
+    void refreshStale(qint64 maxAgeSecs = kModelsMaxAgeSecs);
+    // Real runs: refreshStale every hour (load() already refreshed at start).
+    void startAutoRefresh();
+    static constexpr qint64 kModelsMaxAgeSecs = 6 * 3600;
     // Clears a failed check without touching a key that is already saved.
     Q_INVOKABLE void dismissError(const QString &id);
     Q_INVOKABLE QString providerName(const QString &id) const;
@@ -89,6 +96,7 @@ private:
     ProviderRegistry *m_registry;
     ProviderConnector *m_connector;
     QHash<QString, State> m_state;
+    QTimer m_refreshTimer;
 };
 
 } // namespace skyrix
