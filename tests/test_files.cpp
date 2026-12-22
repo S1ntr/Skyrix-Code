@@ -125,6 +125,50 @@ private slots:
                  qPrintable(all.join(',')));
     }
 
+    // Leaving a folder nothing changes in must not wait for a change there: the window hung.
+    void watcherStopsAtOnce()
+    {
+        QTemporaryDir a;
+        QTemporaryDir b;
+        DirWatcher w;
+        QElapsedTimer t;
+        t.start();
+        for (int i = 0; i < 400; ++i) {
+            w.setRoot(i % 2 ? a.path() : b.path());
+            if (i % 3 == 0)
+                write(a.filePath("x.txt"), QByteArray::number(i));
+        }
+        w.setRoot({});
+        QVERIFY2(t.elapsed() < 10000, qPrintable(QString::number(t.elapsed())));
+    }
+
+    // A folder without git is walked aside: asking for it returns at once.
+    void walkingDoesNotHoldTheCaller()
+    {
+        QTemporaryDir dir;
+        for (int i = 0; i < 50; ++i)
+            write(dir.filePath(QStringLiteral("d%1/f.txt").arg(i)), "x");
+        GitFileIndex index;
+        index.setGitExecutable({});
+        bool done = false;
+        FileScan out;
+        index.scan(dir.path(), [&](const FileScan &s) {
+            QCOMPARE(QThread::currentThread(), qApp->thread());
+            out = s;
+            done = true;
+        });
+        QVERIFY(!done);
+        QTRY_VERIFY(done);
+        QCOMPARE(out.files.size(), 50);
+        QVERIFY(!out.truncated);
+        // Deeper than Windows' old limit of 260 characters.
+        const QString deep = QStringList(6, QString(60, QLatin1Char('n'))).join(QLatin1Char('/'));
+        write(dir.filePath(deep + "/ž.txt"), "x");
+        QVERIFY(GitFileIndex::walk(dir.path(), 100).files.contains(deep + "/ž.txt"));
+        std::atomic_bool stop{true};
+        QVERIFY(GitFileIndex::walk(dir.path(), 100, &stop).truncated);
+    }
+
     void fileOperations()
     {
         QTemporaryDir dir;

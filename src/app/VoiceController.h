@@ -117,6 +117,7 @@ private:
     QString m_model;
     QTimer m_meter;
     QTimer m_live;              // the live preview's tick
+    QTimer m_rest;              // voice not used for a while: the model leaves memory
     bool m_previewBusy = false; // one preview at a time; a slow machine just gets fewer
     int m_session = 0;          // a preview of an older recording is dropped
     // A recording waiting for the model download.

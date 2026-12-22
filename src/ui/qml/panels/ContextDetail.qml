@@ -22,6 +22,9 @@ ColumnLayout {
     function approx(text) { return estimated && text.charAt(0) !== "<" ? "≈" + text : text }
     readonly property bool known: sent && window > 0
     readonly property real fraction: known ? Math.min(1, used / window) : 0
+    // Of the bar, never more than all of it: another session's numbers arrive one after the
+    // other, and an old reserve over a window not known (0) made millions of dots.
+    function share(tokens) { return window > 0 ? Math.max(0, Math.min(1, tokens / window)) : 0 }
     readonly property var parts: hasDetail ? detail.categories.filter(c => c.kind === "used" && c.tokens > 0)
                                                 .sort((a, b) => b.tokens - a.tokens) : []
     readonly property real largest: parts.length > 0 ? parts[0].tokens : 1
@@ -122,21 +125,22 @@ ColumnLayout {
                 Behavior on width { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
             }
             Row {
+                id: reserve
                 visible: root.reserved > 0
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: capacity.width * root.reserved / Math.max(1, root.window)
+                width: capacity.width * root.share(root.reserved)
                 spacing: 3
                 clip: true
                 Repeater {
-                    model: Math.floor(parent.width / 5)
+                    model: Math.floor(reserve.width / 5)
                     delegate: Rectangle { width: 2; height: 2; radius: 1; color: Theme.textMuted }
                 }
             }
         }
         Rectangle {
             visible: root.compactAt > 0
-            x: Math.round(parent.width * root.compactAt / root.window) - 1
+            x: Math.round(parent.width * root.share(root.compactAt)) - 1
             width: 2
             height: parent.height
             radius: 1

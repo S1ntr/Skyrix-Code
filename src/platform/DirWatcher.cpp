@@ -13,7 +13,6 @@
 #include <windows.h>
 
 #include <atomic>
-#include <chrono>
 #include <thread>
 #endif
 
@@ -34,20 +33,45 @@ struct DirWatcher::Impl {
     QString path; // native
     std::thread thread;
     std::atomic<bool> stop{false};
+    HANDLE wake = CreateEventW(nullptr, TRUE, FALSE, nullptr); // set = stop
 
     HANDLE reopen() const
     {
         return CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), FILE_LIST_DIRECTORY,
                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
+                           nullptr);
     }
 
-    ~Impl() { close(); }
+    // Waits for the next changes or for the stop; false = failed or stopped. The stop is an
+    // event, not only a cancelled read: a cancel that came just before the thread started
+    // reading was lost, and the UI thread then waited for it until something changed there.
+    bool read(void *buf, DWORD size, DWORD *bytes, HANDLE ready) const
+    {
+        OVERLAPPED o{};
+        o.hEvent = ready;
+        ResetEvent(ready);
+        if (!ReadDirectoryChangesW(dir, buf, size, TRUE,
+                                   FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
+                                       FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
+                                   nullptr, &o, nullptr))
+            return false;
+        const HANDLE either[] = {wake, ready};
+        if (WaitForMultipleObjects(2, either, FALSE, INFINITE) == WAIT_OBJECT_0)
+            CancelIoEx(dir, &o);
+        // Also after a cancel: the system writes into buf and o until the read has ended.
+        return GetOverlappedResult(dir, &o, bytes, TRUE) && !stop;
+    }
+
+    ~Impl()
+    {
+        close();
+        CloseHandle(wake);
+    }
     void close()
     {
         stop = true;
-        if (dir != INVALID_HANDLE_VALUE)
-            CancelIoEx(dir, nullptr);
+        SetEvent(wake);
         if (thread.joinable())
             thread.join();
         if (dir != INVALID_HANDLE_VALUE) {
@@ -55,6 +79,7 @@ struct DirWatcher::Impl {
             dir = INVALID_HANDLE_VALUE;
         }
         stop = false;
+        ResetEvent(wake);
     }
 };
 
@@ -75,13 +100,10 @@ void DirWatcher::setRoot(const QString &root)
     Impl *impl = d.get();
     impl->thread = std::thread([impl, self] {
         alignas(DWORD) char buf[64 * 1024];
+        const HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         while (!impl->stop) {
             DWORD bytes = 0;
-            const BOOL ok =
-                ReadDirectoryChangesW(impl->dir, buf, sizeof(buf), TRUE,
-                                      FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
-                                          FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
-                                      &bytes, nullptr, nullptr);
+            const bool ok = impl->read(buf, sizeof(buf), &bytes, ready);
             if (impl->stop)
                 break;
             if (!ok) {
@@ -95,9 +117,7 @@ void DirWatcher::setRoot(const QString &root)
                                 emit self->changed({QStringLiteral("*")});
                         },
                         Qt::QueuedConnection);
-                for (int i = 0; i < 20 && !impl->stop; ++i)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                if (impl->stop)
+                if (WaitForSingleObject(impl->wake, 1000) == WAIT_OBJECT_0)
                     break;
                 const HANDLE again = impl->reopen();
                 if (again == INVALID_HANDLE_VALUE)
@@ -131,6 +151,7 @@ void DirWatcher::setRoot(const QString &root)
                     },
                     Qt::QueuedConnection);
         }
+        CloseHandle(ready);
     });
 }
 

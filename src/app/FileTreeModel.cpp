@@ -22,6 +22,9 @@ namespace skyrix {
 namespace {
 constexpr int kMinRefreshGapMs = 100;
 constexpr int kMaxRefreshGapMs = 3000;
+// A slow scan (a big folder without git) rests this many times as long as it took.
+constexpr int kScanRest = 5;
+constexpr int kMaxRestMs = 60000;
 } // namespace
 
 FileTreeModel::FileTreeModel(IFileIndex *index, QObject *parent)
@@ -138,6 +141,7 @@ void FileTreeModel::setRoot(const QString &root)
     m_loading = false; // a scan of the previous folder no longer counts
     m_rescan = m_rescanNow = false;
     m_gapMs = kMinRefreshGapMs;
+    m_restMs = 0;
     m_undo.clear();
     emit undoChanged();
     emit rootChanged();
@@ -165,6 +169,8 @@ void FileTreeModel::refresh()
         if (!self || generation != self->m_generation)
             return; // another project meanwhile
         self->m_loading = false;
+        self->m_restMs =
+            int(std::min<qint64>(self->m_lastRefresh.elapsed() * kScanRest, kMaxRestMs));
         self->apply(scan);
         self->watch();
         const bool now = std::exchange(self->m_rescanNow, false);
@@ -195,8 +201,10 @@ void FileTreeModel::refreshSoon()
     const qint64 since = m_lastRefresh.isValid() ? m_lastRefresh.elapsed() : kMaxRefreshGapMs * 3;
     if (since > 2 * m_gapMs + 1000)
         m_gapMs = kMinRefreshGapMs; // it was quiet meanwhile
-    if (since < m_gapMs) {
-        m_debounce.start(int(m_gapMs - since));
+    // A quick scan does not count: only one that takes a while is spaced by its own length.
+    const int gap = m_restMs > kMaxRefreshGapMs ? m_restMs : m_gapMs;
+    if (since < gap) {
+        m_debounce.start(int(gap - since));
         return;
     }
     m_gapMs = std::min(m_gapMs * 2, kMaxRefreshGapMs);

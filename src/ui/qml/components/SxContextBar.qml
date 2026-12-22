@@ -43,6 +43,10 @@ Item {
         for (const p of parts || []) if (p.kind === "buffer") return p.tokens
         return 0
     }
+    // Never more than the whole bar. When another session shows, the window and the parts
+    // change one after the other: an old buffer over a window that is not known (0) made the
+    // hatching millions of lines wide, and the app hung on it.
+    function share(tokens) { return window > 0 ? Math.max(0, Math.min(1, tokens / window)) : 0 }
 
     implicitHeight: barHeight + 4
     implicitWidth: 200
@@ -64,7 +68,7 @@ Item {
                 delegate: Rectangle {
                     required property var modelData
                     height: track.height
-                    width: Math.max(2, track.width * modelData.tokens / root.window - 2)
+                    width: Math.max(2, track.width * root.share(modelData.tokens) - 2)
                     color: modelData.color
                     Behavior on width { NumberAnimation { duration: Theme.motionNormal; easing.type: Easing.OutCubic } }
                 }
@@ -72,16 +76,18 @@ Item {
         }
         // Kept free for compaction: hatched at the end of the window.
         Item {
+            id: hatched
+            objectName: "contextBuffer"
             visible: root.buffer > 0 && root.window > 0
             anchors.right: parent.right
             height: parent.height
-            width: track.width * root.buffer / Math.max(1, root.window)
+            width: track.width * root.share(root.buffer)
             clip: true
             Row {
                 x: -height
                 spacing: 3
                 Repeater {
-                    model: Math.ceil((parent.parent.width + track.height * 2) / 4)
+                    model: hatched.width > 0 ? Math.ceil((hatched.width + track.height * 2) / 4) : 0
                     delegate: Rectangle {
                         width: 1
                         height: track.height * 1.6
@@ -97,7 +103,7 @@ Item {
     // Where the agent compacts by itself.
     Rectangle {
         visible: root.compactAt > 0 && root.window > 0
-        x: Math.round(root.width * root.compactAt / root.window) - 1
+        x: Math.round(root.width * root.share(root.compactAt)) - 1
         anchors.verticalCenter: parent.verticalCenter
         width: 2
         height: root.barHeight + 6

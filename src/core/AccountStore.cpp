@@ -44,6 +44,8 @@ QString maskEmailsIn(const QString &text)
 
 namespace {
 
+int g_changes = 1; // counts the changes any store made (all on the UI thread)
+
 const char *kColumns = "id, service, label, config_dir, email, plan, signed_in, active, created_at,"
                        " checked_at, five_hour, weekly, five_hour_resets, weekly_resets, models";
 
@@ -101,46 +103,51 @@ void bind(QSqlQuery &q, const AgentAccount &a)
 
 AccountStore::AccountStore(QString connectionName) : m_conn(std::move(connectionName)) {}
 
-QList<AgentAccount> AccountStore::accounts(const QString &service) const
+const QList<AgentAccount> &AccountStore::all() const
 {
-    QList<AgentAccount> out;
-    QSqlQuery q(QSqlDatabase::database(m_conn));
-    if (service.isEmpty()) {
+    if (m_seen != g_changes) {
+        QList<AgentAccount> rows;
+        QSqlQuery q(QSqlDatabase::database(m_conn));
         q.exec(QStringLiteral("SELECT %1 FROM agent_accounts ORDER BY created_at, rowid")
                    .arg(QLatin1String(kColumns)));
-    } else {
-        q.prepare(QStringLiteral(
-                      "SELECT %1 FROM agent_accounts WHERE service = ? ORDER BY created_at, rowid")
-                      .arg(QLatin1String(kColumns)));
-        q.addBindValue(service);
-        q.exec();
+        while (q.next())
+            rows.append(read(q));
+        m_all = rows;
+        m_seen = g_changes;
     }
-    while (q.next())
-        out.append(read(q));
+    return m_all;
+}
+
+QList<AgentAccount> AccountStore::accounts(const QString &service) const
+{
+    if (service.isEmpty())
+        return all();
+    QList<AgentAccount> out;
+    for (const AgentAccount &a : all())
+        if (a.service == service)
+            out.append(a);
     return out;
 }
 
 std::optional<AgentAccount> AccountStore::account(const QString &id) const
 {
-    QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare(
-        QStringLiteral("SELECT %1 FROM agent_accounts WHERE id = ?").arg(QLatin1String(kColumns)));
-    q.addBindValue(id);
-    if (q.exec() && q.next())
-        return read(q);
+    for (const AgentAccount &a : all())
+        if (a.id == id)
+            return a;
     return std::nullopt;
 }
 
 std::optional<AgentAccount> AccountStore::active(const QString &service) const
 {
-    for (const AgentAccount &a : accounts(service))
-        if (a.active)
+    for (const AgentAccount &a : all())
+        if (a.active && a.service == service)
             return a;
     return std::nullopt;
 }
 
 bool AccountStore::add(const AgentAccount &a)
 {
+    ++g_changes;
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare(
         QStringLiteral(
@@ -153,6 +160,7 @@ bool AccountStore::add(const AgentAccount &a)
 
 bool AccountStore::update(const AgentAccount &a)
 {
+    ++g_changes;
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare(QStringLiteral(
         "UPDATE agent_accounts SET service = ?, label = ?, config_dir = ?, email = ?, plan = ?,"
@@ -165,6 +173,7 @@ bool AccountStore::update(const AgentAccount &a)
 
 bool AccountStore::remove(const QString &id)
 {
+    ++g_changes;
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare(QStringLiteral("DELETE FROM agent_accounts WHERE id = ?"));
     q.addBindValue(id);
@@ -176,6 +185,7 @@ bool AccountStore::setActive(const QString &id)
     const auto a = account(id);
     if (!a)
         return false;
+    ++g_changes;
     QSqlQuery q(QSqlDatabase::database(m_conn));
     q.prepare(QStringLiteral("UPDATE agent_accounts SET active = (id = ?) WHERE service = ?"));
     q.addBindValue(id);

@@ -138,6 +138,7 @@ private:
     // How long after one scan started the next may: each scan runs git three times, so a
     // folder that keeps changing (a build, a download) is read less and less often.
     int m_gapMs = 100;
+    int m_restMs = 0; // after a scan that took long
     int m_generation = 0;
     int m_contentSearch = 0;
     DirWatcher m_watcher; // the whole tree

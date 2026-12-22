@@ -39,6 +39,8 @@ QString maskEmail(const QString &email);
 // Every address inside `text` masked (a label the user typed may hold one).
 QString maskEmailsIn(const QString &text);
 
+// Reads the accounts once and keeps them: they are asked for many times whenever another
+// session shows. A change made through any store has all of them read again.
 class AccountStore {
 public:
     explicit AccountStore(QString connectionName);
@@ -54,7 +56,11 @@ public:
     bool setActive(const QString &id);
 
 private:
+    const QList<AgentAccount> &all() const;
+
     QString m_conn;
+    mutable QList<AgentAccount> m_all; // creation order
+    mutable int m_seen = 0;            // the change it was read after (0 = never)
 };
 
 } // namespace skyrix

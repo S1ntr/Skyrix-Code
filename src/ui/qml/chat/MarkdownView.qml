@@ -39,7 +39,7 @@ Column {
             id: blockLoader
             required property int index
             readonly property var block: root.blocks && index < root.blocks.length ? root.blocks[index] : ({})
-            readonly property string kind: block.type || ""
+            readonly property string kind: block ? block.type || "" : "" // no block while the view goes away
             width: root.width
             sourceComponent: {
                 switch (kind) {
@@ -77,14 +77,14 @@ Column {
     Component {
         id: paragraph
         RichText {
-            html: parent ? parent.block.html || "" : ""
+            html: parent && parent.block ? parent.block.html || "" : ""
         }
     }
 
     Component {
         id: heading
         Item {
-            readonly property var b: parent ? parent.block : ({})
+            readonly property var b: parent && parent.block ? parent.block : ({})
             implicitHeight: h.implicitHeight + (b.level <= 2 ? Theme.spaceXs : 0)
             RichText {
                 id: h
@@ -102,8 +102,8 @@ Column {
     Component {
         id: code
         CodeBlock {
-            language: parent ? parent.block.lang : ""
-            code: parent ? parent.block.code : ""
+            language: parent && parent.block ? parent.block.lang || "" : ""
+            code: parent && parent.block ? parent.block.code || "" : ""
         }
     }
 
@@ -118,7 +118,7 @@ Column {
     Component {
         id: quote
         Item {
-            readonly property var b: parent ? parent.block : ({})
+            readonly property var b: parent && parent.block ? parent.block : ({})
             implicitHeight: inner.implicitHeight
             Rectangle { width: 2; height: parent.height; radius: 1; color: Theme.borderStrong }
             Loader {
@@ -135,7 +135,7 @@ Column {
         id: list
         Column {
             id: lst
-            readonly property var b: parent ? parent.block : ({})
+            readonly property var b: parent && parent.block ? parent.block : ({})
             spacing: Theme.spaceXs + 1
             SlotModel { id: itemSlots; size: lst.b.items ? lst.b.items.length : 0 }
             Repeater {
@@ -206,7 +206,7 @@ Column {
         id: table
         Flickable {
             id: tf
-            readonly property var b: parent ? parent.block : ({})
+            readonly property var b: parent && parent.block ? parent.block : ({})
             readonly property int cols: b.header ? b.header.length : 0
             readonly property var allRows: {
                 const out = [{ cells: b.header || [], header: true }]

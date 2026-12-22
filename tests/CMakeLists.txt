@@ -31,6 +31,15 @@ skyrix_add_test(test_cli_installer)
 add_test(NAME ui_selftest
   COMMAND skyrix_code --selftest --settings-file ${CMAKE_CURRENT_BINARY_DIR}/selftest-layout.ini)
 set_tests_properties(ui_selftest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 60)
+
+# Going between sessions with everything about them shown (one's context window is known, the
+# next one's is not) must never hang the window: a hang runs into the timeout.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/switching)
+add_test(NAME ui_switching
+  COMMAND skyrix_code --selftest --demo-usage --size 1400x900
+    --settings-file ${CMAKE_CURRENT_BINARY_DIR}/switching/layout.ini
+    --input "session s-tokens$<SEMICOLON> command view.session$<SEMICOLON> wait 300$<SEMICOLON> session s-provider$<SEMICOLON> command view.session$<SEMICOLON> wait 300$<SEMICOLON> session s-tokens$<SEMICOLON> session s-pty$<SEMICOLON> session s-tokens$<SEMICOLON> session s-provider$<SEMICOLON> wait 300")
+set_tests_properties(ui_switching PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 60)
 skyrix_add_test(test_claude_cli)
 skyrix_add_test(test_files)
 skyrix_add_test(test_editor)

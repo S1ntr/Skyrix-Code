@@ -1,13 +1,16 @@
 #include "core/FileIndex.h"
 
+#include <QCoreApplication>
 #include <QDir>
-#include <QDirIterator>
+#include <QFile>
 #include <QPointer>
 #include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
+#include <QThread>
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 
 namespace skyrix {
@@ -39,11 +42,39 @@ QString statusLetter(char x, char y)
     }
 }
 
+// Names go over as the system has them: std's own conversion throws on an invalid one.
+std::filesystem::path nativePath(const QString &path)
+{
+#ifdef Q_OS_WIN
+    QString p = QDir::toNativeSeparators(path);
+    if (p.size() > 2 && p.at(1) == QLatin1Char(':')) // paths over 260 characters too
+        p.prepend(QStringLiteral("\\\\?\\"));
+    return p.toStdWString();
+#else
+    return QFile::encodeName(path).toStdString();
+#endif
+}
+
+QString nameOf(const std::filesystem::path &path)
+{
+#ifdef Q_OS_WIN
+    return QString::fromStdWString(path.filename().native());
+#else
+    return QFile::decodeName(path.filename().native().c_str());
+#endif
+}
+
 } // namespace
 
 GitFileIndex::GitFileIndex(QObject *parent) : QObject(parent)
 {
     m_git = QStandardPaths::findExecutable(QStringLiteral("git"));
+}
+
+GitFileIndex::~GitFileIndex()
+{
+    if (m_walkStop)
+        *m_walkStop = true;
 }
 
 QStringList GitFileIndex::parseLsFiles(const QByteArray &data)
@@ -93,53 +124,85 @@ QStringList GitFileIndex::emptyDirs(const QStringList &dirs, const QStringList &
     for (QString d : dirs) {
         if (d.endsWith(QLatin1Char('/')))
             d.chop(1);
-        if (!d.isEmpty() && !implied.contains(d) && !out.contains(d))
+        if (!d.isEmpty() && !implied.contains(d))
             out << d;
     }
+    out.removeDuplicates();
     std::sort(out.begin(), out.end());
     return out;
 }
 
-FileScan GitFileIndex::walk(const QString &root, int limit)
+FileScan GitFileIndex::walk(const QString &root, int limit, const std::atomic_bool *stop)
 {
     static const QStringList skip{".git", "node_modules", "build",  "dist",  "out", ".venv",
                                   "venv", "__pycache__",  "target", ".idea", ".vs", ".cache"};
+    static const QSet<QString> skipped(skip.cbegin(), skip.cend());
+    namespace fs = std::filesystem;
     FileScan scan;
     scan.root = QDir::cleanPath(root);
-    const QDir base(scan.root);
-    QList<QString> dirs{scan.root};
-    QStringList seen; // every folder walked, for the empty ones
-    while (!dirs.isEmpty()) {
-        const QString dir = dirs.takeFirst();
-        QDirIterator it(dir, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
-        while (it.hasNext()) {
-            it.next();
-            const QFileInfo fi = it.fileInfo();
-            if (fi.isDir()) {
-                if (!skip.contains(fi.fileName()) && !fi.isSymLink()) {
-                    dirs << fi.filePath();
-                    seen << base.relativeFilePath(fi.filePath());
-                }
+    // The listing itself says what an entry is. (QDirIterator asked the disk again about every
+    // one of them, which made a big folder take seconds.)
+    QStringList dirs{QString()}; // relative, breadth first
+    for (qsizetype i = 0; i < dirs.size() && !scan.truncated; ++i) {
+        const QString prefix = dirs.at(i).isEmpty() ? QString() : dirs.at(i) + QLatin1Char('/');
+        std::error_code ec;
+        fs::directory_iterator it(nativePath(scan.root + QLatin1Char('/') + dirs.at(i)),
+                                  fs::directory_options::skip_permission_denied, ec);
+        for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            if (stop && *stop) {
+                scan.truncated = true;
+                break;
+            }
+            const QString name = nameOf(it->path());
+            std::error_code typeError;
+            const fs::file_type type = it->symlink_status(typeError).type();
+            if (type == fs::file_type::directory) {
+                if (!skipped.contains(name))
+                    dirs << prefix + name;
                 continue;
             }
-            scan.files << base.relativeFilePath(fi.filePath());
+            // A link to a folder (or a Windows junction) can lead back up: not followed.
+            if (type != fs::file_type::regular && it->is_directory(typeError))
+                continue;
+            scan.files << prefix + name;
             if (scan.files.size() >= limit) {
                 scan.truncated = true;
-                dirs.clear();
                 break;
             }
         }
     }
+    dirs.removeFirst(); // the folder itself
     std::sort(scan.files.begin(), scan.files.end());
     if (!scan.truncated)
-        scan.dirs = emptyDirs(seen, scan.files);
+        scan.dirs = emptyDirs(dirs, scan.files);
     return scan;
+}
+
+void GitFileIndex::walkAside(const QString &root, std::function<void(const FileScan &)> done)
+{
+    m_walkRoot = root;
+    m_walkStop = std::make_shared<std::atomic_bool>(false);
+    QPointer<GitFileIndex> self(this);
+    QThread *worker = QThread::create([self, root, done = std::move(done), stop = m_walkStop] {
+        FileScan scan = walk(root, kWalkLimit, stop.get());
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, done, scan = std::move(scan)] {
+                if (self)
+                    done(scan);
+            },
+            Qt::QueuedConnection);
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start(QThread::LowPriority);
 }
 
 void GitFileIndex::scan(const QString &root, std::function<void(const FileScan &)> done)
 {
     const QString cleanRoot = QDir::cleanPath(root);
-    auto fallback = [cleanRoot, done] { done(walk(cleanRoot, kWalkLimit)); };
+    if (m_walkStop && m_walkRoot != cleanRoot)
+        *m_walkStop = true; // nobody waits for the previous folder any more
+    auto fallback = [this, cleanRoot, done] { walkAside(cleanRoot, done); };
     if (m_git.isEmpty() || !QDir(cleanRoot).exists()) {
         fallback();
         return;
@@ -154,7 +217,9 @@ void GitFileIndex::scan(const QString &root, std::function<void(const FileScan &
     QPointer<GitFileIndex> self(this);
     connect(ls, &QProcess::finished, this, [ls, cleanRoot, git, done, fallback, self](int code) {
         ls->deleteLater();
-        if (code != 0 || !self) {
+        if (!self)
+            return;
+        if (code != 0) {
             fallback(); // not a repository
             return;
         }

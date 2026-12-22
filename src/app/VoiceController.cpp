@@ -44,6 +44,11 @@ VoiceController::VoiceController(LayoutStateStore *settings, QObject *parent)
     connect(&m_meter, &QTimer::timeout, this, &VoiceController::levelChanged);
     m_live.setInterval(900);
     connect(&m_live, &QTimer::timeout, this, &VoiceController::preview);
+    // A large model takes a gigabyte or more; it loads again while the user speaks.
+    m_rest.setSingleShot(true);
+    m_rest.setInterval(5 * 60 * 1000);
+    connect(&m_rest, &QTimer::timeout, this,
+            [this] { m_speech.start([t = m_transcriber] { t->unload(); }); });
 }
 
 VoiceController::~VoiceController()
@@ -169,6 +174,10 @@ void VoiceController::setState(const QString &s)
     if (s == m_state)
         return;
     m_state = s;
+    if (s == QLatin1String("idle"))
+        m_rest.start();
+    else
+        m_rest.stop();
     emit stateChanged();
 }
 
