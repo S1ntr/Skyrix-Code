@@ -23,13 +23,9 @@ Item {
         height: root.height
         radius: height / 2
         color: Theme.signalStart
-        NumberAnimation on x {
-            running: root.running && root.visible && Theme.ambient
-            from: -sweep.width
-            to: root.width
-            duration: Theme.motionShimmer
-            loops: Animation.Infinite
-            easing.type: Easing.InOutQuad
-        }
+        readonly property real eased: Ambient.phase < 0.5 ? 2 * Ambient.phase * Ambient.phase
+                                                          : 1 - 2 * (1 - Ambient.phase) * (1 - Ambient.phase)
+        x: root.running && Ambient.running ? -width + (root.width + width) * eased : 0
+        readonly property SxAmbientUser travel: SxAmbientUser { active: root.running && root.visible }
     }
 }

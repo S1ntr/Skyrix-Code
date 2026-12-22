@@ -7590,6 +7590,22 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <translation>Čeká na úlohu na pozadí: %1</translation>
     </message>
     <message>
+        <source>Skyrix was closed while the agent was working.</source>
+        <translation>Skyrix se zavřel, když agent pracoval.</translation>
+    </message>
+    <message>
+        <source>Waiting for a background task</source>
+        <translation>Čeká na úlohu na pozadí</translation>
+    </message>
+    <message>
+        <source>Background task</source>
+        <translation>Úloha na pozadí</translation>
+    </message>
+    <message>
+        <source>ended</source>
+        <translation>skončilo</translation>
+    </message>
+    <message>
         <source>Started in the background: %1</source>
         <translation>Spuštěno na pozadí: %1</translation>
     </message>

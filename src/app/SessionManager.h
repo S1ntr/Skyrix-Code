@@ -264,6 +264,8 @@ public:
     Q_PROPERTY(QVariantMap projectInfo READ projectInfo NOTIFY projectInfoChanged)
     QVariantMap projectInfo() const { return m_projectInfo; }
     Q_INVOKABLE void refreshProjectInfo();
+    // The official CLI's process of a session is gone: nothing it left running runs any more.
+    void agentProcessEnded(const QString &sessionId) { endCliTasks(sessionId, false); }
     // Subagents of the current session, newest first: [{id, handle, name, title, state,
     // lastStep, report, meta, steps, waiting}].
     Q_PROPERTY(QVariantList agents READ agents NOTIFY agentsChanged)
@@ -465,6 +467,7 @@ private:
         qint64 promptTokens = 0; // estimated
         bool output = false;     // the model has started answering
         qint64 written = 0;      // characters it wrote
+        QElapsedTimer kept;      // since text still being written was last kept (keepRow)
     };
 
     QHash<QString, double> m_readSpeed; // provider/model → measured prompt tokens per second
@@ -477,6 +480,11 @@ private:
     };
 
     TranscriptModel *transcriptFor(const QString &sessionId);
+    // One row of a running turn as its message stores it; {} = not kept.
+    static QJsonObject rowBlock(const Run &run, const TranscriptModel::Item &item,
+                                const QString &toolId);
+    // Puts a row of the running turn on disk, so a crash does not lose the turn.
+    void keepRow(const QString &sessionId, const Run &run, int row, const QString &toolId = {});
     bool deliver(const QString &sessionId, const QString &text,
                  const QVariantList &attachments = {}, const QString &relayFrom = {});
     // After the prompt hooks: stores the message (with what the hooks added) and starts the turn.
@@ -486,6 +494,7 @@ private:
     void recordToolResult(const QString &sessionId, const ToolResult &result);
     void notifyHooks(const QString &sessionId, const QString &message); // Notification
     static constexpr int kMaxStopHookRounds = 3;
+    static constexpr int kKeepTextMs = 2000;
     void drainQueue(const QString &sessionId);
     void saveQueues(); // app setting "queues": {session id: [text]}
     QString commandsDir() const;
@@ -611,6 +620,7 @@ private:
         bool failed = false;
         bool stopped = false;
         bool stopAsked = false;
+        bool lost = false; // its process is gone without saying how the task ended
         QString summary;
         QDateTime startedAt;
         QDateTime endedAt;
@@ -618,7 +628,7 @@ private:
     QHash<QString, QList<CliTask>> m_cliTasks;
     void noteCliTask(const QString &sessionId, const AgentEvent &e);
     // The session's agent process ended with its background work (Stop).
-    void endCliTasks(const QString &sessionId);
+    void endCliTasks(const QString &sessionId, bool stopped = true);
     // The watched background output (Info panel).
     QString m_watchedBg;
     QString m_bgText;

@@ -46,6 +46,8 @@ public:
     Q_INVOKABLE void refresh();
     // Debounced refresh (any change under the root, finished agent turns).
     Q_INVOKABLE void refreshSoon();
+    // While paused (Skyrix is not the active app) changes only wait: one refresh catches up.
+    void setPaused(bool paused);
     Q_INVOKABLE QString pathOf(const QModelIndex &index) const;
     Q_INVOKABLE QModelIndex indexOfPath(const QString &relativePath) const;
     Q_INVOKABLE QString absolutePath(const QString &relativePath) const;
@@ -129,7 +131,13 @@ private:
     std::unique_ptr<Node> m_tree;
     QHash<QString, Node *> m_byPath;
     bool m_loading = false;
-    bool m_rescan = false; // changes came in during the running scan
+    bool m_rescan = false;    // changes came in during the running scan
+    bool m_rescanNow = false; // …and one of them was asked for (refresh())
+    bool m_paused = false;
+    bool m_missed = false; // changes came in while paused
+    // How long after one scan started the next may: each scan runs git three times, so a
+    // folder that keeps changing (a build, a download) is read less and less often.
+    int m_gapMs = 100;
     int m_generation = 0;
     int m_contentSearch = 0;
     DirWatcher m_watcher; // the whole tree

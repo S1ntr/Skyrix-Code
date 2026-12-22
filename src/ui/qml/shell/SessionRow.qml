@@ -72,13 +72,8 @@ T.ItemDelegate {
         anchors.verticalCenter: parent.verticalCenter
         color: Theme.warning
         z: 3
-        SequentialAnimation on opacity {
-            running: waitDot.visible && Theme.ambient
-            loops: Animation.Infinite
-            NumberAnimation { to: 0.2; duration: Theme.motionShimmer / 4; easing.type: Easing.InOutSine }
-            NumberAnimation { to: 1.0; duration: Theme.motionShimmer / 4; easing.type: Easing.InOutSine }
-            onStopped: waitDot.opacity = 1
-        }
+        readonly property SxAmbientUser pulse: SxAmbientUser { active: waitDot.visible }
+        opacity: pulse.active ? Ambient.blink : 1
     }
     SxSignalDot {
         visible: root.running && !root.waiting

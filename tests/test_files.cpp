@@ -248,6 +248,39 @@ private slots:
         QTRY_COMPARE(m.rowCount(), index.started);
     }
 
+    void scansBackOffAndPause()
+    {
+        // Each scan runs git: changes that never stop must not mean scans that never stop.
+        struct QuickIndex : IFileIndex {
+            int started = 0;
+            void scan(const QString &root, std::function<void(const FileScan &)> done) override
+            {
+                ++started;
+                FileScan s;
+                s.root = root;
+                done(s);
+            }
+        } index;
+        QTemporaryDir dir;
+        FileTreeModel m(&index);
+        m.setRoot(dir.path());
+        const int before = index.started;
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 2500) {
+            m.refreshSoon();
+            QTest::qWait(10);
+        }
+        QVERIFY2(index.started - before <= 6, qPrintable(QString::number(index.started - before)));
+        m.setPaused(true);
+        const int paused = index.started;
+        m.refreshSoon();
+        QTest::qWait(50);
+        QCOMPARE(index.started, paused);
+        m.setPaused(false); // catches up
+        QTRY_VERIFY(index.started > paused);
+    }
+
     void modelBuildsSortedTreeWithStatus()
     {
         FileTreeModel m(nullptr);

@@ -2048,6 +2048,31 @@ private slots:
         }
         spawned.toolId = "t1";
 
+        // A command that ran into its time limit goes on in the background unannounced: only
+        // its output file is told. It has its name all the same, and does not run forever
+        // once the agent's process is gone.
+        call.toolId = "t4";
+        call.input = QJsonObject{{"command", "hf download model"}, {"description", "Get it"}};
+        emit s->event(call);
+        file.taskId = "b4";
+        file.toolId = "t4";
+        emit s->event(file);
+        const auto find = [&sm](const QString &id) {
+            for (const QVariant &v : sm.backgroundCommands())
+                if (v.toMap()["id"] == id)
+                    return v.toMap();
+            return QVariantMap();
+        };
+        QCOMPARE(find("cli:b4")["command"].toString(), QStringLiteral("hf download model"));
+        QCOMPARE(find("cli:b4")["detail"].toString(), QStringLiteral("Get it"));
+        file.taskId = "b5";
+        file.toolId = "unknown";
+        emit s->event(file);
+        QVERIFY(!find("cli:b5")["command"].toString().isEmpty());
+        sm.agentProcessEnded(sm.currentSessionId());
+        QVERIFY(!find("cli:b4")["running"].toBool());
+        QCOMPARE(find("cli:b4")["status"].toString(), QStringLiteral("ended"));
+
         // Another one; Stop ends the agent and it.
         spawned.taskId = "b2";
         emit s->event(spawned);
@@ -2788,6 +2813,48 @@ private slots:
                  QStringList({"user", "assistant", "notice", "user", "thinking", "assistant"}));
         QCOMPARE(t->data(t->index(1, 0), TranscriptModel::TextRole).toString(),
                  QStringLiteral("Hello there."));
+    }
+
+    // Skyrix crashed (or was closed) while the agent worked: what the turn had said and done
+    // is back at the next start, and the conversation goes on from it.
+    void turnCutOffByACrashComesBack()
+    {
+        Env env;
+        FakeHttpServer::Response stalled = sse("anthropic_text_turn.sse");
+        stalled.body = stalled.body.left(stalled.body.indexOf("event: message_delta"));
+        stalled.stall = true;
+        env.server.enqueue(stalled);
+        env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionStore store(env.db.connectionName());
+        QString sid;
+        {
+            SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+            sm.ensureModel();
+            sm.addProject(env.projectDir);
+            QVERIFY(sm.send("long"));
+            sid = sm.currentSessionId();
+            QTRY_VERIFY_WITH_TIMEOUT(sm.transcript()->rowCount() >= 3, 5000);
+            QTest::qWait(200); // the block ends
+        } // gone without the turn ending
+        QCOMPARE(store.messages(sid).size(), 1);
+        QCOMPARE(store.recoverTurns(), 1);
+        QCOMPARE(store.recoverTurns(), 0); // once
+        const QList<MessageRecord> msgs = store.messages(sid);
+        QCOMPARE(msgs.size(), 2);
+        QCOMPARE(msgs[1].role, QStringLiteral("assistant"));
+        QCOMPARE(msgs[1].stopReason, QStringLiteral("closed"));
+
+        SessionManager again(env.db.connectionName(), &env.registry, &env.stats);
+        again.openSession(sid);
+        auto *t = again.transcript();
+        QCOMPARE(t->rowCount(), 3); // the message, the answer, a notice
+        QCOMPARE(t->data(t->index(1, 0), TranscriptModel::TextRole).toString(),
+                 QStringLiteral("Hello there."));
+        QVERIFY(again.canRetry());
+        QVERIFY(again.send("go on"));
+        QVERIFY(waitIdle(again));
+        QCOMPARE(sentMessages(env.server, 1).size(), 3); // the model knows what it said
+        QCOMPARE(store.recoverTurns(), 0);               // a finished turn leaves nothing
     }
 
     // A failed turn keeps its text too, and Retry still answers the message again.

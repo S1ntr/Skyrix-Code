@@ -426,8 +426,13 @@ private slots:
         d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
         d.consume(R"({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1",)"
                   R"("name":"Bash","input":{"command":"build","run_in_background":true}}]}})");
-        d.consume(R"({"type":"system","subtype":"background_tasks_changed","tasks":)"
-                  R"([{"task_id":"b1","description":"Build the installer"}]})");
+        const QString changed = R"({"type":"system","subtype":"background_tasks_changed","tasks":)"
+                                R"([{"task_id":"b1","description":"Build the installer"}]})";
+        const QList<AgentEvent> listed = d.consume(changed.toUtf8());
+        QCOMPARE(listed.size(), 1); // announced here alone when a command moved there later
+        QCOMPARE(listed[0].type, AgentEvent::Type::TaskSpawned);
+        QCOMPARE(listed[0].text, QString("Build the installer"));
+        QVERIFY(d.consume(changed.toUtf8()).isEmpty());
         const QList<AgentEvent> started = d.consume(
             R"({"type":"system","subtype":"task_started","task_id":"b1","tool_use_id":"t1",)"
             R"("description":"Build the installer","is_backgrounded":true})");

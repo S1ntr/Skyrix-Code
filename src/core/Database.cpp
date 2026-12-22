@@ -118,6 +118,14 @@ bool Database::migrate()
         {
             "ALTER TABLE projects ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
         },
+        // 9: the turn being written, block by block: a turn becomes a message only when it
+        // ends, and one cut off by a crash would be lost.
+        {
+            "CREATE TABLE IF NOT EXISTS turn_journal ("
+            " session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,"
+            " pos INTEGER NOT NULL, role TEXT NOT NULL, provider TEXT, block_json TEXT NOT NULL,"
+            " PRIMARY KEY(session_id, pos))",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;

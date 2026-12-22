@@ -135,10 +135,23 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
                                           : QStringLiteral("%1 %2").arg(status).arg(e.text);
             out << e;
         } else if (subtype == QLatin1String("background_tasks_changed")) {
-            m_tasks.clear();
+            const QHash<QString, QString> before = std::exchange(m_tasks, {});
             for (const auto &v : o.value("tasks").toArray()) {
                 const QJsonObject t = v.toObject();
-                m_tasks.insert(t.value("task_id").toString(), t.value("description").toString());
+                const QString id = t.value("task_id").toString();
+                if (id.isEmpty())
+                    continue;
+                m_tasks.insert(id, t.value("description").toString());
+                if (before.contains(id))
+                    continue;
+                // Work that moved to the background later (a command past its time limit)
+                // is announced nowhere else.
+                AgentEvent e;
+                e.type = AgentEvent::Type::TaskSpawned;
+                e.taskId = id;
+                e.toolId = t.value("tool_use_id").toString();
+                e.text = m_tasks.value(id);
+                out << e;
             }
         } else if (subtype == QLatin1String("task_started") &&
                    o.value("is_backgrounded").toBool()) {
@@ -401,6 +414,7 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
             m_waiting = true;
             e.stopReason = QStringLiteral("background_wait");
             QStringList what = m_tasks.values();
+            what.removeAll(QString());
             what.sort();
             e.text = what.join(QStringLiteral(", "));
         }
@@ -596,6 +610,12 @@ void Stream::onStdout()
             if (m_bridge && e.type == AgentEvent::Type::PermissionRequest && e.toolId.isEmpty())
                 continue;
             emit event(e);
+        }
+        // Which conversation the turn is in, remembered as a stopped turn's from the start:
+        // when Skyrix is closed or crashes meanwhile, the next message still resumes it.
+        if (!m_announced && !m_done && m_outcomeSink && !m_decoder.sessionId().isEmpty()) {
+            m_announced = true;
+            m_outcomeSink({false, true, m_decoder.sessionId(), {}, true});
         }
         if (m_decoder.finished()) {
             finishOnce(!m_decoder.failed());
@@ -1187,6 +1207,7 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     cli->model = args.value(args.indexOf(QStringLiteral("--model")) + 1);
     cli->permissionMode = args.value(args.indexOf(QStringLiteral("--permission-mode")) + 1);
     cli->cliSession = std::move(cliSession);
+    watchProcess(request.sessionKey, cli);
     if (mcpFile)
         mcpFile->setParent(cli);
     if (appendFile)
@@ -1197,6 +1218,20 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
         s->setBridge(bridge, request.runHostTool);
     QTimer::singleShot(0, s, &Stream::start);
     return s;
+}
+
+void Provider::watchProcess(const QString &sessionKey, CliProcess *cli)
+{
+    m_processes->latest.insert(sessionKey, cli);
+    std::weak_ptr<Processes> weak = m_processes; // it may outlive the provider
+    QObject::connect(cli, &QObject::destroyed, QCoreApplication::instance(), [weak, sessionKey] {
+        const auto all = weak.lock();
+        if (!all || all->latest.value(sessionKey))
+            return;
+        all->latest.remove(sessionKey);
+        if (all->ended)
+            all->ended(sessionKey);
+    });
 }
 
 void Provider::keep(const QString &key, CliProcess *cli)

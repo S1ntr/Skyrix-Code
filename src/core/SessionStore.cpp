@@ -1,9 +1,12 @@
 #include "core/SessionStore.h"
 
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QVariant>
+
+#include <algorithm>
 
 namespace skyrix {
 
@@ -298,7 +301,8 @@ QList<MessageRecord> SessionStore::messagesSinceAnswer(const QString &sessionId,
         if (m.role == QLatin1String("assistant")) {
             if (last && skipPartial &&
                 (m.stopReason == QLatin1String("interrupted") ||
-                 m.stopReason == QLatin1String("failed")))
+                 m.stopReason == QLatin1String("failed") ||
+                 m.stopReason == QLatin1String("closed")))
                 continue;
             break;
         }
@@ -331,6 +335,73 @@ bool SessionStore::appendMessage(MessageRecord &m)
         return false;
     m.id = q.lastInsertId().toLongLong();
     return true;
+}
+
+bool SessionStore::keepBlock(const QString &sessionId, int pos, const QString &role,
+                             const QString &provider, const QJsonObject &block)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("INSERT OR REPLACE INTO turn_journal(session_id, pos, role, provider,"
+                             " block_json) VALUES(?, ?, ?, ?, ?)"));
+    q.addBindValue(sessionId);
+    q.addBindValue(pos);
+    q.addBindValue(role);
+    q.addBindValue(provider);
+    q.addBindValue(QString::fromUtf8(QJsonDocument(block).toJson(QJsonDocument::Compact)));
+    return q.exec();
+}
+
+bool SessionStore::clearTurn(const QString &sessionId)
+{
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("DELETE FROM turn_journal WHERE session_id = ?"));
+    q.addBindValue(sessionId);
+    return q.exec();
+}
+
+bool SessionStore::finishTurn(MessageRecord &m)
+{
+    QSqlDatabase db = QSqlDatabase::database(m_conn);
+    db.transaction();
+    if (appendMessage(m) && clearTurn(m.sessionId))
+        return db.commit();
+    db.rollback();
+    return false;
+}
+
+int SessionStore::recoverTurns()
+{
+    QList<MessageRecord> turns;
+    {
+        QSqlQuery q(QSqlDatabase::database(m_conn));
+        q.setForwardOnly(true);
+        q.exec(QStringLiteral("SELECT session_id, role, provider, block_json FROM turn_journal"
+                              " ORDER BY session_id, pos"));
+        while (q.next()) {
+            const QString id = q.value(0).toString();
+            const QString role = q.value(1).toString();
+            if (turns.isEmpty() || turns.last().sessionId != id || turns.last().role != role) {
+                MessageRecord m;
+                m.sessionId = id;
+                m.role = role;
+                m.provider = q.value(2).toString();
+                if (role == QLatin1String("assistant"))
+                    m.stopReason = QStringLiteral("closed");
+                turns.append(m);
+            }
+            turns.last().content.append(QJsonDocument::fromJson(q.value(3).toByteArray()).object());
+        }
+    }
+    int recovered = 0;
+    for (MessageRecord &m : turns) {
+        // Only thinking is no answer worth keeping.
+        const bool worth = std::any_of(m.content.begin(), m.content.end(), [](const auto &b) {
+            return b.toObject().value("type").toString() != QLatin1String("thinking");
+        });
+        if (worth ? finishTurn(m) : clearTurn(m.sessionId))
+            recovered += worth;
+    }
+    return recovered;
 }
 
 qint64 SessionStore::lastContextTokens(const QString &sessionId) const

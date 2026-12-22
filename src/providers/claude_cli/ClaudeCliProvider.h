@@ -202,7 +202,8 @@ private:
     QPointer<PermissionBridge> m_bridge; // lives with the process, may go before the stream
     bool m_sawOutput = false;
     bool m_done = false;
-    qint64 m_lines = 0; // stdout lines read (a held result waits for silence)
+    bool m_announced = false; // the CLI's session id reported to the outcome sink
+    qint64 m_lines = 0;       // stdout lines read (a held result waits for silence)
 };
 
 // Claude Pro/Max as a model source: every turn runs the unmodified official CLI,
@@ -237,6 +238,11 @@ public:
     {
         m_getSession = std::move(get);
         m_setSession = std::move(set);
+    }
+    // Told the session whose CLI process ended: its background tasks ended with it.
+    void setProcessEndedSink(std::function<void(const QString &)> sink)
+    {
+        m_processes->ended = std::move(sink);
     }
     void setLimitSink(std::function<void(const LimitReport &)> sink)
     {
@@ -287,6 +293,14 @@ private:
     // exits); one the next turn cannot continue is ended.
     void keep(const QString &key, CliProcess *cli);
     CliProcess *takeKept(const QString &key);
+    // Reports a session's process that is gone (setProcessEndedSink), unless a newer one
+    // works for it already.
+    void watchProcess(const QString &sessionKey, CliProcess *cli);
+    struct Processes {
+        QHash<QString, QPointer<CliProcess>> latest; // session → its newest process
+        std::function<void(const QString &)> ended;
+    };
+    std::shared_ptr<Processes> m_processes = std::make_shared<Processes>();
 
     AccountSource m_account;
     ReleaseSource m_releases;

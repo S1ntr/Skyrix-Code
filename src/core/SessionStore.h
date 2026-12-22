@@ -90,6 +90,15 @@ public:
                                              bool skipPartial = false) const; // seq order
     // Assigns id and the next seq of the session.
     bool appendMessage(MessageRecord &m);
+    // The turn being written, kept block by block (`pos` orders them; the same one again
+    // replaces it) until finishTurn() stores the whole message, or clearTurn() drops it.
+    bool keepBlock(const QString &sessionId, int pos, const QString &role, const QString &provider,
+                   const QJsonObject &block);
+    bool finishTurn(MessageRecord &m); // appendMessage + clearTurn in one step
+    bool clearTurn(const QString &sessionId);
+    // Turns that never ended (the app crashed or was closed meanwhile) become messages, the
+    // agent's with the stop reason "closed". Only while no other instance writes turns.
+    int recoverTurns();
     // Rewind: drops the messages with seq >= fromSeq (the conversation goes back to
     // before that user message). The only operation that removes stored turns.
     bool truncateFrom(const QString &sessionId, int fromSeq);

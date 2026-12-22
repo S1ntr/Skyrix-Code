@@ -618,6 +618,9 @@ QList<TranscriptModel::Item> SessionManager::itemsFromMessages(const QList<Messa
             items.append({QStringLiteral("notice"), tr("Stopped.")});
         else if (m.stopReason == QLatin1String("failed"))
             items.append({QStringLiteral("notice"), tr("The response ended unexpectedly.")});
+        else if (m.stopReason == QLatin1String("closed"))
+            items.append(
+                {QStringLiteral("notice"), tr("Skyrix was closed while the agent was working.")});
     }
     closeTurn();
     return items;
@@ -2067,9 +2070,17 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     case T::TextDelta:
     case T::ThinkingDelta:
         t->appendText(run.rows.value(e.blockIndex, -1), e.text);
+        if (!run.kept.isValid())
+            run.kept.start();
+        if (run.kept.elapsed() > kKeepTextMs) { // a long answer is kept as it grows
+            run.kept.start();
+            keepRow(sessionId, run, run.rows.value(e.blockIndex, -1));
+        }
         break;
     case T::BlockStop:
         t->setStreaming(run.rows.value(e.blockIndex, -1), false);
+        if (e.toolId.isEmpty())
+            keepRow(sessionId, run, run.rows.value(e.blockIndex, -1));
         if (run.cliTools && e.toolName == QLatin1String("TodoWrite"))
             applyCliTodos(sessionId, e.input); // whole list: announcing it twice is harmless
         // A CLI model source runs the tool itself: show the call (partial stream and
@@ -2095,6 +2106,8 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                               cliToolItem(e.toolName, e.input, m_tools.get(), run.ctx.projectRoot));
             }
         }
+        if (run.cliTools && !e.toolId.isEmpty())
+            keepRow(sessionId, run, run.cliToolRows.value(e.toolId, -1), e.toolId);
         break;
     case T::ToolOutput:
         // A command the CLI runs prints: the row shows it as it comes (the result replaces it).
@@ -2116,6 +2129,7 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                 t->setPatch(row, cliEditPatch(call.value("name").toString(),
                                               call.value("input").toObject(), e.input));
             t->setStreaming(row, false);
+            keepRow(sessionId, run, row, e.toolId);
             run.status = tr("Working");
             estimateRunningContext(sessionId, run);
         }
@@ -2176,7 +2190,9 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         // The agent answered but its background tasks still run: the turn goes on
         // when they end (the agent is told and continues by itself).
         if (e.stopReason == QLatin1String("background_wait")) {
-            run.status = tr("Waiting for a background task: %1").arg(oneLine(e.text));
+            run.status = e.text.isEmpty()
+                             ? tr("Waiting for a background task")
+                             : tr("Waiting for a background task: %1").arg(oneLine(e.text));
             run.awaitingModel = false;
             // Messages queued while it worked go now; the work runs on.
             if (!m_queues.value(sessionId).isEmpty())
@@ -2271,8 +2287,44 @@ void SessionManager::recordUsage(const QString &sessionId, const Run &run)
 
 bool SessionManager::isPartialTurn(const MessageRecord &m)
 {
-    return m.role == QLatin1String("assistant") && (m.stopReason == QLatin1String("interrupted") ||
-                                                    m.stopReason == QLatin1String("failed"));
+    return m.role == QLatin1String("assistant") &&
+           (m.stopReason == QLatin1String("interrupted") ||
+            m.stopReason == QLatin1String("failed") || m.stopReason == QLatin1String("closed"));
+}
+
+QJsonObject SessionManager::rowBlock(const Run &run, const TranscriptModel::Item &item,
+                                     const QString &toolId)
+{
+    if (!toolId.isEmpty()) {
+        // A call the CLI ran itself: kept for display, as a finished turn keeps it.
+        const QJsonObject call = run.cliToolCalls.value(toolId);
+        return {{"type", "skyrix_tool"},
+                {"id", toolId},
+                {"name", call.value("name")},
+                {"input", call.value("input")},
+                {"result", item.text},
+                {"is_error", item.failed},
+                {"interrupted", item.streaming || item.meta == tr("interrupted")},
+                {"patch", item.patch}};
+    }
+    if (item.text.trimmed().isEmpty())
+        return {};
+    if (item.kind == QLatin1String("assistant"))
+        return {{"type", "text"}, {"text", item.text}};
+    // Unsigned, as a CLI's turn stores it; an API would refuse it without a signature.
+    if (item.kind == QLatin1String("thinking") && run.cliTools)
+        return {{"type", "thinking"}, {"thinking", item.text}};
+    return {};
+}
+
+void SessionManager::keepRow(const QString &sessionId, const Run &run, int row,
+                             const QString &toolId)
+{
+    const TranscriptModel *t = transcriptFor(sessionId);
+    if (row < 0 || row >= t->rowCount() || run.compacting)
+        return;
+    if (const QJsonObject block = rowBlock(run, t->at(row), toolId); !block.isEmpty())
+        m_store.keepBlock(sessionId, row, QStringLiteral("assistant"), run.provider, block);
 }
 
 QJsonArray SessionManager::partialTurn(const QString &sessionId, const Run &run)
@@ -2290,26 +2342,9 @@ QJsonArray SessionManager::partialTurn(const QString &sessionId, const Run &run)
     for (int row : rows) {
         if (row < 0 || row >= t->rowCount())
             continue;
-        const TranscriptModel::Item &item = t->at(row);
-        if (const auto id = toolAt.constFind(row); id != toolAt.constEnd()) {
-            // A call the CLI ran itself: kept for display, as a finished turn keeps it.
-            const QJsonObject call = run.cliToolCalls.value(*id);
-            const bool unanswered = item.meta == tr("interrupted");
-            out.append(QJsonObject{{"type", "skyrix_tool"},
-                                   {"id", *id},
-                                   {"name", call.value("name")},
-                                   {"input", call.value("input")},
-                                   {"result", item.text},
-                                   {"is_error", item.failed},
-                                   {"interrupted", unanswered},
-                                   {"patch", item.patch}});
-        } else if (item.kind == QLatin1String("assistant") && !item.text.trimmed().isEmpty()) {
-            out.append(QJsonObject{{"type", "text"}, {"text", item.text}});
-        } else if (item.kind == QLatin1String("thinking") && run.cliTools &&
-                   !item.text.trimmed().isEmpty()) {
-            // Unsigned, as a CLI's turn stores it; an API would refuse it without a signature.
-            out.append(QJsonObject{{"type", "thinking"}, {"thinking", item.text}});
-        }
+        if (const QJsonObject block = rowBlock(run, t->at(row), toolAt.value(row));
+            !block.isEmpty())
+            out.append(block);
     }
     // Only thinking is no answer worth keeping.
     for (const auto &b : out)
@@ -2356,8 +2391,10 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
         m.stopReason = ok                ? stopReason
                        : it->interrupted ? QStringLiteral("interrupted")
                                          : QStringLiteral("failed");
-        m_store.appendMessage(m);
+        m_store.finishTurn(m);
         estimateContext(sessionId);
+    } else {
+        m_store.clearTurn(sessionId);
     }
     if (ok && stopReason == QLatin1String("tool_use")) {
         startTools(sessionId, content); // the run continues
@@ -2727,6 +2764,7 @@ void SessionManager::recordToolResult(const QString &sessionId, const ToolResult
         block.insert("skyrix_meta", result.meta); // UI only, stripped before sending
     if (!result.patch.isEmpty())
         block.insert("skyrix_patch", result.patch); // likewise
+    m_store.keepBlock(sessionId, int(run.results.size()), QStringLiteral("user"), {}, block);
     run.results.append(block);
     TranscriptModel *t = transcriptFor(sessionId);
     t->setText(call.row, result.content.left(4000));
@@ -2768,7 +2806,7 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
         m.sessionId = sessionId;
         m.role = QStringLiteral("user");
         m.content = run.results;
-        m_store.appendMessage(m);
+        m_store.finishTurn(m);
     }
     const bool wasAwaiting = run.awaitingApproval;
     const bool wasAsking = run.awaitingAnswer;

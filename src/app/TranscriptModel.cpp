@@ -2,6 +2,8 @@
 
 #include "core/ToolLabels.h"
 
+#include <algorithm>
+
 namespace skyrix {
 
 TranscriptModel::TranscriptModel(QObject *parent) : QAbstractListModel(parent)
@@ -49,8 +51,9 @@ void TranscriptModel::appendText(int row, const QString &text)
         return;
     m_items[row].text += text;
     m_dirty.insert(row);
+    // The view parses and lays the message out again every time: a long one less often.
     if (!m_flush.isActive())
-        m_flush.start();
+        m_flush.start(std::clamp(int(m_items[row].text.size() / 100), 40, 120));
 }
 
 void TranscriptModel::setStreaming(int row, bool streaming)
@@ -192,7 +195,7 @@ void TranscriptModel::setLiveText(int row, const QString &text)
     it.text = text;
     m_dirty.insert(row);
     if (!m_flush.isActive())
-        m_flush.start();
+        m_flush.start(100); // a command's output: ten times a second reads as live
 }
 
 void TranscriptModel::flush()

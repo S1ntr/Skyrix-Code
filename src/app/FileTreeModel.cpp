@@ -20,7 +20,8 @@
 namespace skyrix {
 
 namespace {
-constexpr qint64 kMinRefreshGapMs = 100;
+constexpr int kMinRefreshGapMs = 100;
+constexpr int kMaxRefreshGapMs = 3000;
 } // namespace
 
 FileTreeModel::FileTreeModel(IFileIndex *index, QObject *parent)
@@ -28,7 +29,7 @@ FileTreeModel::FileTreeModel(IFileIndex *index, QObject *parent)
 {
     m_tree->dir = true;
     m_debounce.setSingleShot(true);
-    connect(&m_debounce, &QTimer::timeout, this, &FileTreeModel::refresh);
+    connect(&m_debounce, &QTimer::timeout, this, &FileTreeModel::refreshSoon);
     connect(&m_watcher, &DirWatcher::changed, this, &FileTreeModel::refreshSoon);
     if (QClipboard *c = QGuiApplication::clipboard())
         connect(c, &QClipboard::dataChanged, this, &FileTreeModel::clipboardChanged);
@@ -135,7 +136,8 @@ void FileTreeModel::setRoot(const QString &root)
         return;
     m_root = clean;
     m_loading = false; // a scan of the previous folder no longer counts
-    m_rescan = false;
+    m_rescan = m_rescanNow = false;
+    m_gapMs = kMinRefreshGapMs;
     m_undo.clear();
     emit undoChanged();
     emit rootChanged();
@@ -151,7 +153,7 @@ void FileTreeModel::refresh()
     if (m_loading) {
         // One scan at a time: a long one is not thrown away by the next change (the tree would
         // never update in a folder that keeps changing); the next starts as soon as it is in.
-        m_rescan = true;
+        m_rescan = m_rescanNow = true;
         return;
     }
     m_lastRefresh.start();
@@ -165,9 +167,12 @@ void FileTreeModel::refresh()
         self->m_loading = false;
         self->apply(scan);
         self->watch();
-        if (self->m_rescan) {
-            self->m_rescan = false;
-            self->refresh();
+        const bool now = std::exchange(self->m_rescanNow, false);
+        if (std::exchange(self->m_rescan, false)) {
+            if (now)
+                self->refresh();
+            else
+                self->refreshSoon();
         }
     });
 }
@@ -175,14 +180,34 @@ void FileTreeModel::refresh()
 void FileTreeModel::refreshSoon()
 {
     // Live: the first change refreshes at once; more changes within the next moment join one
-    // more refresh right after it (never waiting for the folder to be quiet).
+    // more refresh after it (never waiting for the folder to be quiet). Changes that do not
+    // stop are followed at a growing distance, up to kMaxRefreshGapMs.
+    if (m_paused) {
+        m_missed = true;
+        return;
+    }
+    if (m_loading) {
+        m_rescan = true;
+        return;
+    }
     if (m_debounce.isActive())
         return;
-    const qint64 since = m_lastRefresh.isValid() ? m_lastRefresh.elapsed() : kMinRefreshGapMs;
-    if (since >= kMinRefreshGapMs)
-        refresh();
-    else
-        m_debounce.start(int(kMinRefreshGapMs - since));
+    const qint64 since = m_lastRefresh.isValid() ? m_lastRefresh.elapsed() : kMaxRefreshGapMs * 3;
+    if (since > 2 * m_gapMs + 1000)
+        m_gapMs = kMinRefreshGapMs; // it was quiet meanwhile
+    if (since < m_gapMs) {
+        m_debounce.start(int(m_gapMs - since));
+        return;
+    }
+    m_gapMs = std::min(m_gapMs * 2, kMaxRefreshGapMs);
+    refresh();
+}
+
+void FileTreeModel::setPaused(bool paused)
+{
+    m_paused = paused;
+    if (!paused && std::exchange(m_missed, false))
+        refreshSoon();
 }
 
 void FileTreeModel::watch()

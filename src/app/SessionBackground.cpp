@@ -84,16 +84,21 @@ QVariantList SessionManager::backgroundCommands() const
             static const QRegularExpression exitCode(QStringLiteral("exit code (\\d+)"));
             const QRegularExpressionMatch m = exitCode.match(t.summary);
             status = t.stopped      ? tr("stopped")
+                     : t.lost       ? tr("ended")
                      : m.hasMatch() ? tr("exit %1").arg(m.captured(1))
                      : t.failed     ? tr("failed")
                                     : tr("done");
         }
+        // Never a row without a name.
+        const QString what = !t.command.isEmpty()       ? t.command
+                             : !t.description.isEmpty() ? t.description
+                                                        : tr("Background task");
         rows.append(
             {t.startedAt,
              {{"id", QString(kCliPrefix + t.taskId)},
-              {"command", commandLine(t.command.isEmpty() ? t.description : t.command)},
+              {"command", commandLine(what)},
               {"detail", t.command.isEmpty() ? QString() : purpose(t.description, t.command)},
-              {"full", t.command.isEmpty() ? t.description : t.command},
+              {"full", what},
               {"running", t.running},
               {"stopped", t.stopped},
               {"failed", t.failed && !t.stopped},
@@ -148,16 +153,20 @@ void SessionManager::noteCliTask(const QString &sessionId, const AgentEvent &e)
     }
     if (it->toolId.isEmpty())
         it->toolId = e.toolId;
-    if (e.type == T::TaskSpawned) {
+    if (e.type == T::TaskSpawned && !e.text.isEmpty())
         it->description = e.text;
-        // The call that started it: a shell command, or an agent's task.
-        const auto run = m_runs.constFind(sessionId);
-        if (run != m_runs.cend()) {
-            const QJsonObject call = run->cliToolCalls.value(e.toolId);
-            const QJsonObject input = call.value("input").toObject();
+    // The call that started it: a shell command, or an agent's task. Looked up whatever the
+    // first news is: a command that ran into its time limit goes on in the background without
+    // being announced, only its output file is told.
+    if (it->command.isEmpty() && !it->toolId.isEmpty()) {
+        if (const auto run = m_runs.constFind(sessionId); run != m_runs.cend()) {
+            const QJsonObject input = run->cliToolCalls.value(it->toolId).value("input").toObject();
             it->command = input.value("command").toString().trimmed();
+            if (it->description.isEmpty())
+                it->description = input.value("description").toString().trimmed();
         }
-    } else if (e.type == T::TaskOutputFile) {
+    }
+    if (e.type == T::TaskOutputFile) {
         it->outputPath = e.path;
     } else if (e.type == T::TaskFinished) {
         it->running = false;
@@ -173,14 +182,18 @@ void SessionManager::noteCliTask(const QString &sessionId, const AgentEvent &e)
     }
 }
 
-void SessionManager::endCliTasks(const QString &sessionId)
+void SessionManager::endCliTasks(const QString &sessionId, bool stopped)
 {
+    const auto tasks = m_cliTasks.find(sessionId);
+    if (tasks == m_cliTasks.end())
+        return;
     bool any = false;
-    for (CliTask &t : m_cliTasks[sessionId]) {
+    for (CliTask &t : *tasks) {
         if (!t.running)
             continue;
         t.running = false;
-        t.stopped = true;
+        t.stopped = stopped || t.stopAsked;
+        t.lost = !t.stopped;
         t.endedAt = QDateTime::currentDateTime();
         any = true;
     }

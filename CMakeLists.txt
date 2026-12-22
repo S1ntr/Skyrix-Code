@@ -29,6 +29,7 @@ if(NOT _gen_rc EQUAL 0)
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SKYRIX_TOKENS} ${SKYRIX_THEME_GEN})
 set_source_files_properties(src/ui/qml/state/Workspace.qml src/ui/qml/state/Prefs.qml
+  src/ui/qml/state/Ambient.qml
   PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(${SKYRIX_THEME_QML} PROPERTIES
   QT_QML_SINGLETON_TYPE TRUE
@@ -352,6 +353,8 @@ qt_add_qml_module(skyrix_code
     src/ui/qml/chat/SlotModel.qml
     src/ui/qml/state/Workspace.qml
     src/ui/qml/state/Prefs.qml
+    src/ui/qml/state/Ambient.qml
+    src/ui/qml/components/SxAmbientUser.qml
     src/ui/qml/shell/PanelCluster.qml
     src/ui/qml/shell/AgentWatchView.qml
     src/ui/qml/shell/CenterPane.qml

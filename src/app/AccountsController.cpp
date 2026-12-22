@@ -483,13 +483,34 @@ void AccountsController::refreshInfo()
 {
     // One account after another: CLIs started all at once sometimes answer before they
     // know the plan (a short fallback list of models).
+    if (m_paused) {
+        m_missed = true;
+        return;
+    }
     int delay = 0;
+    const QDateTime now = QDateTime::currentDateTime();
     for (const AgentAccount &a : m_store.accounts())
         if (a.signedIn) {
             const QString id = a.id;
+            // Each check starts the account's CLI (hundreds of MB for a moment): the one in
+            // use is asked often, the others and services that only list models seldom.
+            // (Switching accounts by usage asks again by itself when it needs to know.)
+            const bool limits =
+                a.service == QLatin1String("claude") || a.service == QLatin1String("codex");
+            const int freshSecs = !limits ? 3600 : a.active ? 60 : 15 * 60;
+            if (const QDateTime last = m_infoAt.value(id);
+                last.isValid() && last.secsTo(now) < freshSecs)
+                continue;
             QTimer::singleShot(delay, this, [this, id] { requestInfo(id, false); });
             delay += kInfoStaggerMs;
         }
+}
+
+void AccountsController::setPaused(bool paused)
+{
+    m_paused = paused;
+    if (!paused && std::exchange(m_missed, false))
+        refreshInfo();
 }
 
 bool AccountsController::shrunk(const QString &before, const QJsonArray &after)

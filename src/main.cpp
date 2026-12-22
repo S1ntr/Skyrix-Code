@@ -29,6 +29,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QSaveFile>
 
@@ -443,6 +444,12 @@ int main(int argc, char *argv[])
                      &QCoreApplication::quit, Qt::QueuedConnection);
     if (!devRun)
         updatesCtl.startAutoChecks();
+    // Turns a crash (or closing the app) cut off come back as far as they got. Another
+    // running instance may be writing its own: then they wait for the next start.
+    QLockFile instanceLock(dataDir + QStringLiteral("/skyrix.lock"));
+    instanceLock.setStaleLockTime(0); // stale only when its process is gone
+    if (instanceLock.tryLock(0))
+        skyrix::SessionStore(database.connectionName()).recoverTurns();
     skyrix::SessionManager sessions(database.connectionName(), &registry, &stats);
     if (parser.isSet(demoUsageOpt))
         sessions.seedDemo();
@@ -619,6 +626,13 @@ int main(int argc, char *argv[])
             });
     if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(
             registry.provider(QStringLiteral("claude-subscription"))))
+        plan->setProcessEndedSink(
+            [s = QPointer<skyrix::SessionManager>(&sessions)](const QString &session) {
+                if (s)
+                    s->agentProcessEnded(session);
+            });
+    if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(
+            registry.provider(QStringLiteral("claude-subscription"))))
         plan->setPluginDirSource([&skillCatalog, dataDir](const QString &workingDir) {
             const QString dir = dataDir + QStringLiteral("/claude-plugin");
             return skillCatalog.writePlugin(workingDir, dir) ? dir : QString();
@@ -665,6 +679,14 @@ int main(int argc, char *argv[])
                              files.refreshSoon();
                      });
     skyrix::qml::FilesSingleton::instance = &files;
+    // Nobody looks while another app is in front: git and the CLIs rest too.
+    const auto followFocus = [&files, &accounts](Qt::ApplicationState state) {
+        files.setPaused(state != Qt::ApplicationActive);
+        accounts.setPaused(state != Qt::ApplicationActive);
+    };
+    if (!devRun) {
+        QObject::connect(&app, &QGuiApplication::applicationStateChanged, &files, followFocus);
+    }
     skyrix::ProjectDiffModel projectDiff;
     projectDiff.setDemo(parser.isSet(demoUsageOpt));
     skyrix::qml::ProjectDiffSingleton::instance = &projectDiff;

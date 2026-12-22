@@ -89,8 +89,15 @@ Item {
     }
     // Git status while it shows and Skyrix is the active app (two git processes a run:
     // in the background they would cost CPU for nobody); coming back refreshes at once.
+    // The file watcher says when something changed; the slow timer is for what it cannot see
+    // (a sandbox's folder, a branch moved elsewhere).
     readonly property bool appActive: Qt.application.state === Qt.ApplicationActive
-    Timer { interval: 5000; repeat: true; running: root.visible && root.appActive; onTriggered: Sessions.refreshProjectInfo() }
+    Timer { interval: 20000; repeat: true; running: root.visible && root.appActive; onTriggered: Sessions.refreshProjectInfo() }
+    Timer { id: filesChanged; interval: 1500; onTriggered: if (root.visible && root.appActive) Sessions.refreshProjectInfo() }
+    Connections {
+        target: Files
+        function onStateChanged() { if (!Files.loading && root.visible && !filesChanged.running) filesChanged.start() }
+    }
     onAppActiveChanged: if (appActive && root.visible) Sessions.refreshProjectInfo()
 
     // A section title: muted, sentence case, with an optional figure on the right.

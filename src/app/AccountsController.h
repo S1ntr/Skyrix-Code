@@ -123,6 +123,8 @@ public:
     }
     // Dev runs with sample accounts: never ask a CLI by itself.
     void setInfoEnabled(bool on) { m_infoEnabled = on; }
+    // While paused (Skyrix is not the active app) the regular checks wait: each starts a CLI.
+    void setPaused(bool paused);
     void setLoginInNewConsole(bool on) { m_newConsole = on; }
 
     // The limit level (80 or 95 %) a window's use crossed going from `before` to `after`
@@ -181,6 +183,8 @@ private:
     bool m_hideEmails = false;
     bool m_infoEnabled = true;
     QHash<QString, QDateTime> m_infoAt; // account id → last asked
+    bool m_paused = false;
+    bool m_missed = false; // a check was due while paused
     // Answers that listed fewer models on the same plan, waiting for a second opinion.
     QHash<QString, int> m_shrunk;
     static constexpr int kInfoStaggerMs = 1500;

@@ -12,11 +12,6 @@ Rectangle {
     radius: size / 2
     color: Theme.signalStart
 
-    SequentialAnimation on opacity {
-        running: root.running && root.visible && Theme.ambient
-        loops: Animation.Infinite
-        NumberAnimation { to: 0.35; duration: Theme.motionShimmer / 2; easing.type: Easing.InOutSine }
-        NumberAnimation { to: 1.0; duration: Theme.motionShimmer / 2; easing.type: Easing.InOutSine }
-        onStopped: root.opacity = 1
-    }
+    readonly property SxAmbientUser pulse: SxAmbientUser { active: root.running && root.visible }
+    opacity: pulse.active ? Ambient.breath : 1
 }
