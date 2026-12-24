@@ -9,6 +9,8 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
+#include <utility>
 
 #include "core/ModelReleases.h"
 #include "platform/ProcessTree.h"
@@ -67,9 +69,27 @@ public:
     // not this turn's, except news about the tasks.
     void expectReplay(const QString &uuid)
     {
+        m_own = uuid;
         m_replay = uuid;
         m_begun = false;
     }
+    // This turn's message in a process started for it. A conversation resumed after its
+    // background tasks were cut off first tells the agent about them, with a `result` of its
+    // own: that one is not the end of this turn.
+    void setOwnMessage(const QString &uuid) { m_own = uuid; }
+    // The CLI has taken this turn's message (its conversation holds it from here on).
+    bool taken() const { return m_taken; }
+    // A message sent into the running turn (see ProviderStream::steer). Its echo cuts the
+    // turn: what was answered before it, the message, what follows.
+    void expectSteer(const QString &uuid, const QJsonArray &content)
+    {
+        m_steers.append({uuid, content});
+    }
+    bool steersPending() const { return !m_steers.isEmpty(); }
+    // Messages of this turn before the part still being answered: [{role, content}].
+    QJsonArray earlier() const { return m_earlier; }
+    // A command started in the foreground since the last call (the turn waits for it).
+    bool takeForegroundStarted() { return std::exchange(m_foregroundStarted, false); }
     // A result read after the echo but before this turn began (no `system/init` yet): the
     // CLI may echo a message on receipt, before it prints the end of the turn it stopped.
     // Held until the turn begins (then dropped) or the caller gives up waiting (released).
@@ -89,6 +109,15 @@ private:
     // it (ContextUpdate) so the meter follows the turn instead of waiting for its end.
     void noteContext(const QJsonObject &usage, const QString &model, QList<AgentEvent> &out);
 
+    // Whether a line says which messages it answers, and this turn's is one of them.
+    bool namesOwn(const QJsonObject &line) const;
+
+    QString m_own; // uuid of this turn's message
+    bool m_taken = false;
+    bool m_notified = false; // told about a background task before this turn's message
+    QList<std::pair<QString, QJsonArray>> m_steers; // sent into the turn, not echoed yet
+    QJsonArray m_earlier;
+    bool m_foregroundStarted = false;
     std::unique_ptr<anthropic::Decoder> m_call;
     int m_offset = 0; // block index offset of the current model call
     int m_maxIndex = -1;
@@ -121,6 +150,10 @@ struct Outcome {
     QString cliSession;     // as the CLI reported it (empty if it never did)
     QJsonArray content;     // stored assistant turn when ok
     bool cancelled = false; // the user stopped it
+    // The CLI's conversation holds the turn's message (else it stands where it stood).
+    bool taken = false;
+    // The turn's messages before `content`, when the user wrote into it: [{role, content}].
+    QJsonArray earlier;
 };
 
 // The CLI process and its process tree. Outlives the stream when the turn ends
@@ -148,6 +181,10 @@ public:
     // Detach from the stream: kill after `graceMs` (0 = now; < 0 = never: close its input
     // and let it end by itself), delete once exited.
     void release(int graceMs);
+    // Nobody continues this process (the session went on elsewhere): its background tasks run
+    // to their end, then it is ended. The agent itself does nothing more in it. `ended` is
+    // told about each task: its id, whether it failed, the CLI's summary.
+    void finishTasks(std::function<void(const QString &, bool, const QString &)> ended);
 };
 
 class Stream : public ProviderStream {
@@ -165,15 +202,20 @@ public:
     bool keepsBackgroundWork() const override;
     bool waitingForBackground() const override;
     void yieldTurn() override;
+    bool steer(const QString &id, const QJsonArray &content) override;
+    QString accountId() const override { return m_account.id; }
     bool stopTask(const QString &taskId) override;
     // Where a process this stream no longer needs goes while its background tasks run.
     void setKeeper(std::function<void(CliProcess *)> keep) { m_keep = std::move(keep); }
     CliProcess *process() const { return m_cli; }
     // The prompt as the stream-json user message the CLI reads (uuid = its echo's).
-    static QByteArray userLine(const QByteArray &prompt, const QString &uuid);
+    // `priority` "next": for a turn that runs already, read at its next step.
+    static QByteArray userLine(const QByteArray &prompt, const QString &uuid,
+                               const QString &priority = {});
     void answerPermission(const QString &requestId, bool allow, const QString &message) override;
     // Ask mode: prompts go to the user through this bridge (owned by the stream).
-    using HostToolRunner = std::function<void(const QString &, const QJsonObject &, HostToolReply)>;
+    using HostToolRunner =
+        std::function<void(const QString &, const QJsonObject &, const QString &, HostToolReply)>;
     void setBridge(PermissionBridge *bridge, HostToolRunner runHostTool = {});
 
 private:
@@ -182,6 +224,7 @@ private:
     static void trace(const QByteArray &line);
     void finishOnce(bool ok);
     void fail(const QString &type, const QString &message);
+    Outcome outcome(bool ok, const QJsonArray &content, bool cancelled) const;
     // Hands the process (and its running background tasks) to the keeper.
     void keepProcess();
 
@@ -202,7 +245,8 @@ private:
     QPointer<PermissionBridge> m_bridge; // lives with the process, may go before the stream
     bool m_sawOutput = false;
     bool m_done = false;
-    bool m_announced = false; // the CLI's session id reported to the outcome sink
+    // The turn's messages reported to the outcome sink so far (-1: nothing yet).
+    qsizetype m_announced = -1;
     qint64 m_lines = 0;       // stdout lines read (a held result waits for silence)
 };
 
@@ -224,6 +268,7 @@ public:
     void setBaseUrl(const QString &) override {}
     bool runsOwnTools() const override { return true; }
     bool acceptsHostTools() const override { return true; }
+    bool takesNote() const override { return true; }
     ProviderStream *stream(const ChatRequest &request, QObject *parent) override;
     bool probeContext(const QString &sessionKey, const QString &model, const QString &workingDir,
                       QObject *context, std::function<void(const QVariantMap &)> done) override;
@@ -243,6 +288,13 @@ public:
     void setProcessEndedSink(std::function<void(const QString &)> sink)
     {
         m_processes->ended = std::move(sink);
+    }
+    // Told how a background task ended in a process its session no longer uses (another
+    // account took over): session, task id, failed, summary.
+    void setTaskEndedSink(
+        std::function<void(const QString &, const QString &, bool, const QString &)> sink)
+    {
+        m_processes->taskEnded = std::move(sink);
     }
     void setLimitSink(std::function<void(const LimitReport &)> sink)
     {
@@ -264,6 +316,12 @@ public:
     // history is still exactly what that session saw (no rewind, no turn of
     // another model in between).
     static QString historyKey(const QJsonArray &messages, qsizetype count);
+    // What a CLI conversation that saw `history` still has to be told of `messages`:
+    // nullopt = it is not where Skyrix's history stands. `partial`: its last turn was stopped
+    // or failed midway, so it holds that turn's message and what the agent did of it.
+    static std::optional<QByteArray> continuation(const QJsonArray &messages,
+                                                  const QString &history, bool partial,
+                                                  const QString &note = {});
     // Copies the CLI conversation `cliSession` from one account's config folder to another's
     // (its .jsonl and the folder beside it), so the new account resumes it with everything
     // it holds: tool calls, results, the whole context. False when it is not there.
@@ -299,7 +357,10 @@ private:
     struct Processes {
         QHash<QString, QPointer<CliProcess>> latest; // session → its newest process
         std::function<void(const QString &)> ended;
+        std::function<void(const QString &, const QString &, bool, const QString &)> taskEnded;
     };
+    // The process's tasks run to their end without the session (see CliProcess::finishTasks).
+    void finishAlone(const QString &sessionKey, CliProcess *cli);
     std::shared_ptr<Processes> m_processes = std::make_shared<Processes>();
 
     AccountSource m_account;

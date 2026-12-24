@@ -92,7 +92,8 @@ public:
         // Skyrix's own tools, served to Codex as the MCP server "skyrix" for this turn.
         QString skillsRoot; // Skyrix's skills for this turn (a Codex extra skills root)
         QList<ToolSpec> hostTools;
-        std::function<void(const QString &, const QJsonObject &, HostToolReply)> runHostTool;
+        std::function<void(const QString &, const QJsonObject &, const QString &, HostToolReply)>
+            runHostTool;
     };
     Stream(Setup setup, std::function<void(const LimitReport &)> limitSink,
            std::function<void(bool ok, const QString &threadId, const QJsonArray &content,
@@ -101,6 +102,7 @@ public:
            QObject *parent);
     ~Stream() override;
     void start();
+    QString accountId() const override { return m_setup.account.id; }
     void cancel() override;
     void answerPermission(const QString &requestId, bool allow, const QString &message) override;
 

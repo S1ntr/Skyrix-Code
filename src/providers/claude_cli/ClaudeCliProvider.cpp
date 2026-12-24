@@ -46,6 +46,37 @@ QDateTime fromEpoch(const QJsonValue &v)
     return QDateTime::fromString(v.toString(), Qt::ISODate);
 }
 
+// What the CLI is told when a turn it already began starts again (it may not have got to the
+// request itself).
+QString againNote(const QString &note, const QString &request)
+{
+    return (note.isEmpty()
+                ? QStringLiteral("Your previous response was cut off before it was finished. "
+                                 "Continue exactly where you left off and do not repeat work "
+                                 "that is already done.")
+                : note) +
+           QStringLiteral("\n\nThe request was:\n\n") + request;
+}
+
+// Adds a message to a conversation as Skyrix's history builds it: two messages of the user in
+// a row are one.
+void appendMessage(QJsonArray &messages, const QJsonObject &message)
+{
+    if (!messages.isEmpty() && message.value("role").toString() == QLatin1String("user")) {
+        QJsonObject last = messages.last().toObject();
+        if (last.value("role").toString() == QLatin1String("user") &&
+            last.value("content").isArray()) {
+            QJsonArray content = last.value("content").toArray();
+            for (const auto &b : message.value("content").toArray())
+                content.append(b);
+            last.insert("content", content);
+            messages.replace(messages.size() - 1, last);
+            return;
+        }
+    }
+    messages.append(message);
+}
+
 } // namespace
 
 bool LineDecoder::isUsageLimitText(const QString &text)
@@ -61,6 +92,14 @@ bool LineDecoder::isUsageLimitText(const QString &text)
 
 // --- LineDecoder -------------------------------------------------------------------
 
+bool LineDecoder::namesOwn(const QJsonObject &line) const
+{
+    if (m_own.isEmpty())
+        return false;
+    return line.value("user_message_uuid").toString() == m_own ||
+           line.value("user_message_uuids").toArray().contains(QJsonValue(m_own));
+}
+
 QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
 {
     QList<AgentEvent> out;
@@ -71,9 +110,19 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
     // A turn sent to a process that was already running: until it echoes this turn's
     // message, what it prints closes the turn before (an interrupted answer, its result);
     // only news about the background tasks counts.
+    const QString echoed = type == QLatin1String("user") && o.value("isReplay").toBool()
+                               ? o.value("uuid").toString()
+                               : QString();
+    // A line that answers this turn's message (newer CLIs say so, before the echo even).
+    if (namesOwn(o)) {
+        m_taken = true;
+        m_begun = true;
+        m_replay.clear();
+        m_heldResult.clear(); // it was the stopped turn's
+    }
     if (!m_replay.isEmpty()) {
-        if (type == QLatin1String("user") && o.value("isReplay").toBool() &&
-            o.value("uuid").toString() == m_replay) {
+        if (echoed == m_replay) {
+            m_taken = true;
             m_replay.clear();
             return out;
         }
@@ -84,10 +133,44 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
         if (!taskNews)
             return out;
     }
-    if (type == QLatin1String("user") && o.value("isReplay").toBool())
-        return out; // the turn's own message, echoed
+    if (!echoed.isEmpty()) {
+        if (echoed == m_own) // the turn's own message
+            m_taken = true;
+        for (qsizetype i = 0; i < m_steers.size(); ++i) {
+            if (m_steers[i].first != echoed)
+                continue;
+            // The user wrote into the turn and the agent has read it: what it answered up to
+            // here is a message of its own, what follows answers the user's.
+            const QJsonArray before = assistantContent();
+            if (!before.isEmpty())
+                m_earlier.append(QJsonObject{{"role", "assistant"}, {"content", before}});
+            m_earlier.append(QJsonObject{{"role", "user"}, {"content", m_steers[i].second}});
+            m_steers.removeAt(i);
+            m_blocks = {};
+            m_toolBlock.clear();
+            m_waiting = false;
+            AgentEvent e;
+            e.type = AgentEvent::Type::MessageTaken;
+            e.toolId = echoed;
+            e.input = QJsonObject{{"content", before}};
+            out << e;
+            break;
+        }
+        return out;
+    }
     // Subagent traffic (parent_tool_use_id set) stays inside its tool call.
     const bool nested = !o.value("parent_tool_use_id").isNull() && o.contains("parent_tool_use_id");
+    // Without an echo (older CLIs): an answer is one to this turn's message, unless the CLI
+    // first tells the agent about tasks that were cut off.
+    if (!m_notified && !nested && m_replay.isEmpty() &&
+        (type == QLatin1String("assistant") || type == QLatin1String("stream_event")))
+        m_taken = true;
+    if (type == QLatin1String("system") && !m_taken &&
+        o.value("subtype").toString() == QLatin1String("task_notification"))
+        m_notified = true;
+    if (type == QLatin1String("result") && !m_own.isEmpty() && !m_taken &&
+        o.value("origin").toObject().value("kind").toString() == QLatin1String("task-notification"))
+        return out; // the end of that news, not of this turn: its message comes next
     if (!m_begun) {
         if (type == QLatin1String("system") && !nested &&
             o.value("subtype").toString() == QLatin1String("init")) {
@@ -154,7 +237,9 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
                 out << e;
             }
         } else if (subtype == QLatin1String("task_started") &&
-                   o.value("is_backgrounded").toBool()) {
+                   !o.value("is_backgrounded").toBool()) {
+            m_foregroundStarted = true; // the turn waits for it
+        } else if (subtype == QLatin1String("task_started")) {
             m_tasks.insert(o.value("task_id").toString(), o.value("description").toString());
             AgentEvent e;
             e.type = AgentEvent::Type::TaskSpawned;
@@ -404,6 +489,12 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
         }
         m_succeeded = true;
         m_stopReason = QStringLiteral("end_turn");
+        // The turn ended just before it could read what the user wrote into it: the CLI has
+        // the message and answers it next.
+        if (!m_steers.isEmpty()) {
+            m_finished = false;
+            return out;
+        }
         AgentEvent e;
         e.type = AgentEvent::Type::MessageStop;
         e.stopReason = m_stopReason;
@@ -511,6 +602,49 @@ void CliProcess::release(int graceMs)
     });
 }
 
+void CliProcess::finishTasks(std::function<void(const QString &, bool, const QString &)> ended)
+{
+    setParent(QCoreApplication::instance()); // ended with the app at the latest
+    proc.disconnect();
+    if (!running() || tasks.isEmpty()) {
+        release(0);
+        return;
+    }
+    if (bridge)
+        bridge->denyAll(tr("The session went on elsewhere."));
+    connect(&proc, &QProcess::finished, this, &QObject::deleteLater);
+    connect(&proc, &QProcess::readyReadStandardError, this,
+            [this] { proc.readAllStandardError(); });
+    const auto read = [this, ended = std::move(ended)] {
+        while (proc.canReadLine()) {
+            const QJsonObject o = QJsonDocument::fromJson(proc.readLine()).object();
+            const QString subtype = o.value("subtype").toString();
+            if (o.value("type").toString() != QLatin1String("system"))
+                continue;
+            if (subtype == QLatin1String("init")) {
+                // Told about a task, the agent would go on working here, unseen, next to the
+                // session's own.
+                control({{"subtype", "interrupt"}});
+            } else if (subtype == QLatin1String("task_notification")) {
+                const QString id = o.value("task_id").toString();
+                const QString what = tasks.take(id);
+                const QString summary = o.value("summary").toString();
+                if (ended)
+                    ended(id, o.value("status").toString() != QLatin1String("completed"),
+                          summary.isEmpty() ? what : summary);
+            } else if (subtype == QLatin1String("background_tasks_changed")) {
+                const QJsonArray left = o.value("tasks").toArray();
+                if (left.isEmpty()) {
+                    // The notification comes right before or after: give it a moment.
+                    QTimer::singleShot(1000, this, [this] { release(0); });
+                }
+            }
+        }
+    };
+    connect(&proc, &QProcess::readyReadStandardOutput, this, read);
+    QTimer::singleShot(0, this, read); // what it printed while it was kept
+}
+
 Stream::Stream(const AccountRef &account, QStringList args, QByteArray prompt, QString workingDir,
                std::function<void(const LimitReport &)> limitSink,
                std::function<void(const Outcome &)> outcomeSink, QObject *parent, CliProcess *cli)
@@ -527,6 +661,8 @@ Stream::Stream(const AccountRef &account, QStringList args, QByteArray prompt, Q
         // From the first line on, not only once the message is written: the end of a turn
         // just stopped ("send now") may arrive before start() and is not this turn's.
         m_decoder.expectReplay(m_uuid);
+    } else {
+        m_decoder.setOwnMessage(m_uuid);
     }
     QProcess &p = m_cli->proc;
     connect(&p, &QProcess::readyReadStandardOutput, this, &Stream::onStdout);
@@ -547,14 +683,16 @@ Stream::~Stream()
         m_cli->release(m_done ? 3000 : 0);
 }
 
-QByteArray Stream::userLine(const QByteArray &prompt, const QString &uuid)
+QByteArray Stream::userLine(const QByteArray &prompt, const QString &uuid, const QString &priority)
 {
-    const QJsonObject line{
+    QJsonObject line{
         {"type", "user"},
         {"uuid", uuid},
         {"session_id", ""},
         {"parent_tool_use_id", QJsonValue::Null},
         {"message", QJsonObject{{"role", "user"}, {"content", QString::fromUtf8(prompt)}}}};
+    if (!priority.isEmpty())
+        line.insert("priority", priority);
     return QJsonDocument(line).toJson(QJsonDocument::Compact) + '\n';
 }
 
@@ -613,10 +751,16 @@ void Stream::onStdout()
         }
         // Which conversation the turn is in, remembered as a stopped turn's from the start:
         // when Skyrix is closed or crashes meanwhile, the next message still resumes it.
-        if (!m_announced && !m_done && m_outcomeSink && !m_decoder.sessionId().isEmpty()) {
-            m_announced = true;
-            m_outcomeSink({false, true, m_decoder.sessionId(), {}, true});
+        // Again when it has taken a message the user wrote into the turn.
+        if (!m_done && m_outcomeSink && m_decoder.taken() &&
+            m_announced != m_decoder.earlier().size()) {
+            m_announced = m_decoder.earlier().size();
+            m_outcomeSink(outcome(false, {}, true));
         }
+        // The user's message waits for a command that has only started now: it goes on in the
+        // background as well.
+        if (m_decoder.takeForegroundStarted() && m_decoder.steersPending())
+            m_cli->control({{"subtype", "background_tasks"}});
         if (m_decoder.finished()) {
             finishOnce(!m_decoder.failed());
             return;
@@ -668,9 +812,34 @@ void Stream::yieldTurn()
     if (m_bridge)
         m_bridge->denyAll(tr("The user stopped the turn."));
     if (m_outcomeSink)
-        m_outcomeSink({false, m_sawOutput, m_decoder.sessionId(), {}, true});
+        m_outcomeSink(outcome(false, {}, true));
     keepProcess();
     emit finished(false, {}, {});
+}
+
+Outcome Stream::outcome(bool ok, const QJsonArray &content, bool cancelled) const
+{
+    Outcome o;
+    o.ok = ok;
+    o.sawOutput = m_sawOutput;
+    o.cliSession = m_decoder.sessionId();
+    o.content = content;
+    o.cancelled = cancelled;
+    o.taken = m_decoder.taken();
+    o.earlier = m_decoder.earlier();
+    return o;
+}
+
+bool Stream::steer(const QString &id, const QJsonArray &content)
+{
+    if (m_done || !m_cli || !m_cli->running() || content.isEmpty())
+        return false;
+    // The message first, then what the turn waits for moves aside (as Ctrl+B does in Claude
+    // Code): the command runs on to its end and the agent reads the message right away.
+    m_decoder.expectSteer(id, content);
+    m_cli->proc.write(userLine(textOf(content).toUtf8(), id, QStringLiteral("next")));
+    m_cli->control({{"subtype", "background_tasks"}});
+    return true;
 }
 
 bool Stream::stopTask(const QString &taskId)
@@ -758,7 +927,7 @@ void Stream::finishOnce(bool ok)
         m_bridge->denyAll(tr("The turn ended."));
     const QJsonArray content = ok ? m_decoder.assistantContent() : QJsonArray();
     if (m_outcomeSink)
-        m_outcomeSink({ok, m_sawOutput, m_decoder.sessionId(), content});
+        m_outcomeSink(outcome(ok, content, false));
     if (keep)
         keepProcess();
     else if (m_cli)
@@ -774,7 +943,8 @@ void Stream::setBridge(PermissionBridge *bridge, HostToolRunner runHostTool)
     m_cli->bridge = bridge;
     // A Skyrix tool Claude Code called: run it in Skyrix, answer the call.
     connect(bridge, &PermissionBridge::toolCalled, this,
-            [this, runHostTool](const QString &id, const QString &name, const QJsonObject &input) {
+            [this, runHostTool](const QString &id, const QString &name, const QJsonObject &input,
+                                const QString &callId) {
                 QPointer<PermissionBridge> b = m_bridge;
                 if (!b)
                     return;
@@ -782,7 +952,7 @@ void Stream::setBridge(PermissionBridge *bridge, HostToolRunner runHostTool)
                     b->answerTool(id, tr("Not available now."), true);
                     return;
                 }
-                runHostTool(name, input,
+                runHostTool(name, input, callId,
                             [b, id](const QString &text, bool isError, const QJsonArray &images) {
                                 if (b)
                                     b->answerTool(id, text, isError, images);
@@ -820,7 +990,7 @@ void Stream::cancel()
     if (m_bridge)
         m_bridge->denyAll(tr("The user stopped the turn."));
     if (m_outcomeSink)
-        m_outcomeSink({false, m_sawOutput, m_decoder.sessionId(), {}, true});
+        m_outcomeSink(outcome(false, {}, true));
     if (CliProcess *cli = std::exchange(m_cli, nullptr))
         cli->release(0);
     emit finished(false, {}, {});
@@ -922,11 +1092,18 @@ QByteArray Provider::promptFor(const ChatRequest &request, bool freshSession)
 {
     if (request.messages.isEmpty())
         return {};
-    const QString last = textOf(request.messages.last().toObject().value("content"));
-    if (!freshSession || request.messages.size() < 2)
+    QString last = textOf(request.messages.last().toObject().value("content"));
+    qsizetype count = request.messages.size() - 1; // what came before the new message
+    if (request.messages.last().toObject().value("role").toString() == QLatin1String("assistant")) {
+        last = request.note; // it only goes on from its own unfinished answer
+        ++count;
+    } else if (!request.note.isEmpty()) {
+        last += QStringLiteral("\n\n") + request.note;
+    }
+    if (!freshSession || count < 1)
         return last.toUtf8();
     QString earlier;
-    for (qsizetype i = 0; i + 1 < request.messages.size(); ++i) {
+    for (qsizetype i = 0; i < count; ++i) {
         const QJsonObject m = request.messages[i].toObject();
         const QString t = textOf(m.value("content")).trimmed();
         if (t.isEmpty())
@@ -950,6 +1127,54 @@ QString Provider::historyKey(const QJsonArray &messages, qsizetype count)
         QCryptographicHash::hash(QJsonDocument(prefix).toJson(QJsonDocument::Compact),
                                  QCryptographicHash::Sha256)
             .toHex());
+}
+
+std::optional<QByteArray> Provider::continuation(const QJsonArray &messages, const QString &history,
+                                                 bool partial, const QString &note)
+{
+    if (messages.isEmpty() || history.isEmpty())
+        return std::nullopt;
+    const qsizetype before = messages.size() - 1; // everything but the new message
+    const QJsonObject last = messages.last().toObject();
+    const QString asked = textOf(last.value("content"));
+    if (last.value("role").toString() == QLatin1String("assistant")) {
+        // What Skyrix kept of the turn that was cut off comes last: it only goes on.
+        if (partial && !note.isEmpty() && history == historyKey(messages, before))
+            return note.toUtf8();
+        return std::nullopt;
+    }
+    const QByteArray text =
+        (note.isEmpty() ? asked : asked + QStringLiteral("\n\n") + note).toUtf8();
+    if (!partial)
+        return before > 0 && history == historyKey(messages, before)
+                   ? std::optional<QByteArray>(text)
+                   : std::nullopt;
+    // What Skyrix kept of the turn that was cut off, then the new message.
+    if (before >= 2 &&
+        messages[before - 1].toObject().value("role").toString() == QLatin1String("assistant") &&
+        history == historyKey(messages, before - 1))
+        return text;
+    // The same without anything kept of it.
+    if (before > 0 && history == historyKey(messages, before))
+        return text;
+    // It was cut off before it showed anything: the new message follows the turn's own one
+    // directly, and Skyrix's history has both as one.
+    const QJsonArray blocks = last.value("content").toArray();
+    for (qsizetype k = blocks.size() - 1; k > 0; --k) {
+        QJsonArray head, rest;
+        for (qsizetype i = 0; i < blocks.size(); ++i)
+            (i < k ? head : rest).append(blocks[i]);
+        QJsonObject cut = last;
+        cut.insert("content", head);
+        QJsonArray seen = messages;
+        seen.replace(before, cut);
+        if (history == historyKey(seen, seen.size()))
+            return textOf(rest).toUtf8();
+    }
+    // The same request again (Retry): the agent goes on from what it did.
+    if (history == historyKey(messages, messages.size()))
+        return againNote(note, asked).toUtf8();
+    return std::nullopt;
 }
 
 bool Provider::carrySession(const QString &fromConfigDir, const QString &toConfigDir,
@@ -1010,35 +1235,28 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
     // accounts it is carried over instead of starting again from a plain-text summary.
     const QString lastKey = QStringLiteral("claude:last:%1").arg(request.sessionKey);
     const QString configDir = acc.env.value(QStringLiteral("CLAUDE_CONFIG_DIR"));
-    const qsizetype before = request.messages.size() - 1; // everything but the new message
-    // Whether a CLI conversation that saw `history` (whole, or up to a stopped turn) is
-    // still where Skyrix's history stands.
-    // A turn that was stopped or failed after it began is in the CLI's session, and Skyrix
-    // keeps what it showed of it as the message before the new one: resume past it.
-    auto continues = [&](const QString &history, bool partial) {
-        if (partial)
-            return before >= 2 &&
-                   request.messages[before - 1].toObject().value("role").toString() ==
-                       QLatin1String("assistant") &&
-                   history == historyKey(request.messages, before - 1);
-        return before > 0 && history == historyKey(request.messages, before);
-    };
     const QStringList stored =
         (m_getSession ? m_getSession(key) : QString()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    bool resume = (stored.size() == 3 && stored[2] == QLatin1String("partial") &&
-                   continues(stored[1], true)) ||
-                  (stored.size() == 2 && continues(stored[1], false));
+    // What the CLI conversation still has to be told, when it is where Skyrix's history
+    // stands (whole, or up to a turn that was cut off).
+    std::optional<QByteArray> next;
+    if (stored.size() == 2 || (stored.size() == 3 && stored[2] == QLatin1String("partial")))
+        next = continuation(request.messages, stored[1], stored.size() == 3, request.note);
+    bool resume = next.has_value();
     QString cliSession = resume ? stored[0] : QString();
     if (!resume && m_getSession) {
         const QJsonObject last = QJsonDocument::fromJson(m_getSession(lastKey).toUtf8()).object();
         const QString id = last.value("session").toString();
-        if (last.value("account").toString() != acc.id && !id.isEmpty() &&
-            continues(last.value("history").toString(), last.value("partial").toBool()) &&
-            carrySession(last.value("dir").toString(), configDir, id)) {
-            resume = true;
-            cliSession = id;
+        if (last.value("account").toString() != acc.id && !id.isEmpty()) {
+            next = continuation(request.messages, last.value("history").toString(),
+                                last.value("partial").toBool(), request.note);
+            if (next && carrySession(last.value("dir").toString(), configDir, id)) {
+                resume = true;
+                cliSession = id;
+            }
         }
     }
+    const QByteArray prompt = resume ? *next : promptFor(request, true);
     if (!resume)
         cliSession = QUuid::createUuid().toString(QUuid::WithoutBraces);
     // The session's process from the turn before still runs background tasks it started:
@@ -1049,6 +1267,13 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
         kept->release(0);
         kept = nullptr;
     }
+    // The session went on with another account: what the agent left running there runs to its
+    // end, without the agent.
+    const QString ofSession = QLatin1Char(':') + request.sessionKey;
+    for (const QString &other : m_kept.keys())
+        if (other != key && other.endsWith(ofSession))
+            if (CliProcess *cli = takeKept(other))
+                finishAlone(request.sessionKey, cli);
 
     auto setSession = m_setSession;
     const QJsonArray messages = request.messages;
@@ -1068,13 +1293,17 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
                                                       .toJson(QJsonDocument::Compact)));
         };
         const QString id = o.cliSession.isEmpty() ? cliSession : o.cliSession;
+        QJsonArray after = messages;
+        for (const auto &m : o.earlier) // the user wrote into the turn
+            appendMessage(after, m.toObject());
         if (o.ok) {
-            QJsonArray after = messages;
             after.append(QJsonObject{{"role", "assistant"}, {"content", o.content}});
             remember(id, historyKey(after, after.size()), false);
-        } else if (o.sawOutput) {
+        } else if (o.taken) {
             // Stopped or failed midway: the CLI saved what it got to.
-            remember(id, historyKey(messages, messages.size()), true);
+            remember(id, historyKey(after, after.size()), true);
+        } else if (o.sawOutput) {
+            // It never got to this turn's message: its conversation stands where it stood.
         } else if (resume && !o.cancelled) {
             // The CLI could not resume it: start over next time.
             setSession(key, QString());
@@ -1097,8 +1326,8 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             kept->control({{"subtype", "set_model"}, {"model", model}});
             kept->model = model;
         }
-        auto *s = new Stream(acc, {}, promptFor(request, false), request.workingDirectory,
-                             m_limitSink, onOutcome, parent, kept);
+        auto *s = new Stream(acc, {}, prompt, request.workingDirectory, m_limitSink, onOutcome,
+                             parent, kept);
         s->setKeeper(keeper);
         if (kept->bridge) {
             kept->bridge->setHostTools(request.hostTools);
@@ -1199,8 +1428,11 @@ ProviderStream *Provider::stream(const ChatRequest &request, QObject *parent)
             args << QStringLiteral("--mcp-config") << mcpFile->fileName();
         }
     }
-    auto *s = new Stream(acc, args, promptFor(request, !resume), request.workingDirectory,
-                         m_limitSink, onOutcome, parent);
+    // Background commands may run as long as they need (by default the CLI ends them a while
+    // after its input closes).
+    acc.env.insert(QStringLiteral("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), QStringLiteral("0"));
+    auto *s =
+        new Stream(acc, args, prompt, request.workingDirectory, m_limitSink, onOutcome, parent);
     s->setKeeper(keeper);
     // Removed with the process (a kept one still reads them).
     CliProcess *cli = s->process();
@@ -1234,6 +1466,15 @@ void Provider::watchProcess(const QString &sessionKey, CliProcess *cli)
     });
 }
 
+void Provider::finishAlone(const QString &sessionKey, CliProcess *cli)
+{
+    std::weak_ptr<Processes> weak = m_processes; // it may outlive the provider
+    cli->finishTasks([weak, sessionKey](const QString &task, bool failed, const QString &summary) {
+        if (const auto all = weak.lock(); all && all->taskEnded)
+            all->taskEnded(sessionKey, task, failed, summary);
+    });
+}
+
 void Provider::keep(const QString &key, CliProcess *cli)
 {
     if (QPointer<CliProcess> old = m_kept.take(key); old && old != cli)
@@ -1241,14 +1482,14 @@ void Provider::keep(const QString &key, CliProcess *cli)
     cli->setParent(QCoreApplication::instance());
     m_kept.insert(key, cli);
     QObject::connect(&cli->proc, &QProcess::finished, cli, &QObject::deleteLater);
-    // Not taken: its input closes, the CLI finishes the tasks and exits by itself.
+    // Not taken: its tasks run to their end, then it is ended.
     static constexpr int kKeptMs = 10 * 60 * 1000;
     QPointer<CliProcess> guard = cli;
     QTimer::singleShot(kKeptMs, cli, [this, key, guard] {
         if (!guard || m_kept.value(key) != guard)
             return;
         m_kept.remove(key);
-        guard->release(-1);
+        finishAlone(key.section(QLatin1Char(':'), 2), guard);
     });
     if (!cli->running())
         cli->release(0);

@@ -55,11 +55,15 @@ private slots:
 private:
     QPointer<QQuickItem> m_text;
     QPointer<QQuickItem> m_flickable;
-    QMetaObject::Connection m_x, m_y, m_w, m_h, m_doc;
+    QMetaObject::Connection m_x, m_y, m_w, m_h, m_doc, m_window, m_frame;
     QVariantList m_lines;
     int m_lineCount = 0;
     bool m_linesQueued = false;
     void queueLines();
+    void redraw(); // all of the view, in the next frame
+    void beforeFrame();
+    void watchWindow(QQuickWindow *window);
+    bool m_redraw = false;
     void loadStep();
     void finishLoad();
     QString m_pending; // what load() still has to put in

@@ -530,13 +530,23 @@ int main(int argc, char *argv[])
     sessions.setMcpHost(&mcpHost);
     // A plan's limit used up mid-turn: the next account of that plan takes over (Settings →
     // Advanced → Switch accounts by usage).
-    sessions.setLimitFailover([&accounts](const QString &provider) {
+    sessions.setLimitFailover([&accounts](const QString &provider, const QString &account) {
         if (provider == QLatin1String("claude-subscription"))
-            return accounts.failOver(QStringLiteral("claude"));
+            return accounts.failOver(QStringLiteral("claude"), account);
         if (provider == QLatin1String("codex-subscription"))
-            return accounts.failOver(QStringLiteral("codex"));
+            return accounts.failOver(QStringLiteral("codex"), account);
         return QString();
     });
+    // Another account of the plan is active: turns that stopped at the old one's limit go on
+    // there (queued: a switch may come from inside a turn's own event).
+    QObject::connect(
+        &accounts, &skyrix::AccountsController::activeChanged, &sessions,
+        [&accounts, &sessions](const QString &service) {
+            if (const auto a = accounts.activeAccount(service); a && a->signedIn)
+                sessions.accountSwitched(service + QStringLiteral("-subscription"),
+                                         accounts.displayName(*a));
+        },
+        Qt::QueuedConnection);
     // Language servers per project (~/.skyrix-code/lsp.json adds more), started on demand.
     skyrix::LspHost lspHost(QFileInfo(userSkills).absolutePath() + QStringLiteral("/lsp.json"));
     sessions.setLspHost(&lspHost);
@@ -630,6 +640,14 @@ int main(int argc, char *argv[])
             [s = QPointer<skyrix::SessionManager>(&sessions)](const QString &session) {
                 if (s)
                     s->agentProcessEnded(session);
+            });
+    if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(
+            registry.provider(QStringLiteral("claude-subscription"))))
+        plan->setTaskEndedSink(
+            [s = QPointer<skyrix::SessionManager>(&sessions)](
+                const QString &session, const QString &task, bool failed, const QString &summary) {
+                if (s)
+                    s->cliTaskEnded(session, task, failed, summary);
             });
     if (auto *plan = dynamic_cast<skyrix::claudecli::Provider *>(
             registry.provider(QStringLiteral("claude-subscription"))))

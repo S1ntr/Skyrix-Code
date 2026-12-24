@@ -59,6 +59,33 @@ QString BackgroundProcesses::start(const QString &command, const QString &cwd,
     QProcess *proc = p.process.get();
     proc->setWorkingDirectory(cwd);
     proc->setProcessChannelMode(QProcess::MergedChannels);
+    watch(id);
+    ShellTool::startShell(*proc, *p.tree, command);
+    proc->closeWriteChannel();
+    emit changed();
+    return id;
+}
+
+QString BackgroundProcesses::adopt(std::unique_ptr<QProcess> process,
+                                   std::unique_ptr<ProcessTree> tree, const QString &command,
+                                   const QString &sessionId, const QByteArray &output)
+{
+    const QString id = QStringLiteral("bg%1").arg(m_next++);
+    Proc &p = m_procs[id];
+    p.info = {id, sessionId, command, true, false, 0, QDateTime::currentDateTime(), {}, true};
+    p.process = std::move(process);
+    p.tree = std::move(tree);
+    append(p, output);
+    p.readFrom = p.output.size();
+    p.dropped = 0;
+    watch(id);
+    emit changed();
+    return id;
+}
+
+void BackgroundProcesses::watch(const QString &id)
+{
+    QProcess *proc = m_procs.at(id).process.get();
     connect(proc, &QProcess::readyRead, this, [this, id] {
         Proc &q = m_procs.at(id);
         append(q, q.process->readAll());
@@ -69,7 +96,11 @@ QString BackgroundProcesses::start(const QString &command, const QString &cwd,
         q.info.running = false;
         q.info.endedAt = QDateTime::currentDateTime();
         q.info.exitCode = status == QProcess::CrashExit ? -1 : code;
+        const bool moved = q.info.moved;
+        const QString session = q.info.sessionId;
         emit changed();
+        if (moved)
+            emit movedEnded(id, session);
     });
     connect(proc, &QProcess::errorOccurred, this, [this, id](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart)
@@ -83,10 +114,6 @@ QString BackgroundProcesses::start(const QString &command, const QString &cwd,
         q.info.exitCode = -1;
         emit changed();
     });
-    ShellTool::startShell(*proc, *p.tree, command);
-    proc->closeWriteChannel();
-    emit changed();
-    return id;
 }
 
 std::optional<QString> BackgroundProcesses::read(const QString &id, const QString &sessionId)

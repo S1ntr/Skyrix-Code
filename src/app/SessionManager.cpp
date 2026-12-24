@@ -192,6 +192,21 @@ SessionManager::SessionManager(QString dbConnection, ProviderRegistry *registry,
     connect(this, &SessionManager::currentChanged, this, &SessionManager::planChanged);
     connect(this, &SessionManager::currentChanged, this, &SessionManager::backgroundChanged);
     connect(&m_background, &BackgroundProcesses::changed, this, &SessionManager::backgroundChanged);
+    // A command that went on in the background by itself: the agent hears how it ended.
+    connect(&m_background, &BackgroundProcesses::movedEnded, this,
+            [this](const QString &id, const QString &sessionId) {
+                if (!m_store.session(sessionId))
+                    return;
+                QString command;
+                for (const auto &i : m_background.list(sessionId))
+                    if (i.id == id)
+                        command = i.command;
+                m_agentReports[sessionId].append(
+                    {id, QStringLiteral("The background command %1 (%2) ended:\n\n%3")
+                             .arg(id, oneLine(command),
+                                  m_background.read(id, sessionId).value_or(QString()))});
+                handOverReports(sessionId);
+            });
     // The watched background output (Info panel): read a few times a second while it runs;
     // another session shows its own.
     m_bgPoll.setInterval(250);
@@ -913,6 +928,7 @@ void SessionManager::deleteSession(const QString &id)
     m_runs.remove(id);
     if (m_queues.remove(id) > 0)
         saveQueues();
+    m_limitStopped.remove(id);
     m_permissions.forgetSession(id);
     m_checkpoints.forgetSession(id);
     m_todos.remove(id);
@@ -1510,6 +1526,22 @@ bool SessionManager::deliverNow(const QString &sessionId, const QString &typed,
         first.insert("skyrix_relay", relayFrom);
         m.content[0] = first;
     }
+    TranscriptModel::Item item{
+        relayFrom.isEmpty() ? QStringLiteral("user") : QStringLiteral("relay"), text};
+    item.icon = relayFrom;
+    // The heading line is for the model; the row says who wrote. A subagent's row shows
+    // its heading itself.
+    if (!relayFrom.isEmpty() && relayFrom != QLatin1String("agent"))
+        item.text = text.mid(text.indexOf(QLatin1String("\n\n")) + 2);
+    item.meta = mentionChips(m.content);
+    m_limitStopped.remove(sessionId); // the user goes on by themselves
+    // The agent works: the message goes into its turn, which runs on.
+    if (m_runs.contains(sessionId)) {
+        if (steer(sessionId, {newId(), m, item, typed, attachments, relayFrom}))
+            return true;
+        interrupt(sessionId, true);
+        addNotice(sessionId, tr("Interrupted to send your next message."));
+    }
     // Loaded before the message is stored: a transcript built afterwards (a new subagent's
     // session) would read it from the store and then show it a second time.
     TranscriptModel *transcript = transcriptFor(sessionId);
@@ -1524,20 +1556,79 @@ bool SessionManager::deliverNow(const QString &sessionId, const QString &typed,
     if (!m_store.appendMessage(m))
         return false;
     estimateContext(sessionId); // until the source reports it (some only when the turn ends)
-    TranscriptModel::Item item{
-        relayFrom.isEmpty() ? QStringLiteral("user") : QStringLiteral("relay"), text};
-    item.icon = relayFrom;
-    // The heading line is for the model; the row says who wrote. A subagent's row shows
-    // its heading itself.
-    if (!relayFrom.isEmpty() && relayFrom != QLatin1String("agent"))
-        item.text = text.mid(text.indexOf(QLatin1String("\n\n")) + 2);
-    item.meta = mentionChips(m.content);
     item.title = QString::number(m.seq);
     transcript->append(item);
     touch(sessionId);
     m_runs[sessionId].turnSeq = m.seq; // startTurn keeps it
     startTurn(sessionId);
     return true;
+}
+
+bool SessionManager::canSteer(const QString &sessionId) const
+{
+    const auto it = m_runs.constFind(sessionId);
+    if (it == m_runs.cend() || it->compacting || it->interrupted)
+        return false;
+    // It waits for the user: the message is the answer, so the turn makes way for it.
+    if (it->awaitingApproval || it->awaitingAnswer || it->awaitingPlan)
+        return false;
+    // Skyrix's own agent reads it with the results of the tools that run now; an official CLI
+    // takes it itself. A model that only writes has nothing to lose: it is interrupted.
+    return it->inTools || (it->cliTools && it->stream);
+}
+
+bool SessionManager::steer(const QString &sessionId, Run::Steered message)
+{
+    if (!canSteer(sessionId))
+        return false;
+    Run &run = m_runs[sessionId];
+    if (run.cliTools) {
+        const QJsonArray sent = buildHistory({message.message}, run.provider);
+        if (sent.isEmpty() ||
+            !run.stream->steer(message.id, sent.first().toObject().value("content").toArray()))
+            return false;
+    }
+    run.steered.append(std::move(message));
+    saveQueues();
+    if (sessionId == m_currentSession)
+        emit queueChanged();
+    // Whatever the turn waits for runs on in the background, so the agent reads it now.
+    detachAgents(sessionId);
+    if (const auto it = m_runs.constFind(sessionId); it != m_runs.cend() && it->inTools && it->job)
+        it->job->moveToBackground();
+    return true;
+}
+
+void SessionManager::takeSteered(const QString &sessionId, const Run::Steered &message)
+{
+    MessageRecord m = message.message;
+    TranscriptModel *t = transcriptFor(sessionId);
+    if (!m_store.appendMessage(m))
+        return;
+    Run &run = m_runs[sessionId];
+    addChangesCard(sessionId, run.turnSeq); // what was changed before it
+    run.turnSeq = m.seq;
+    run.steps = 0;
+    TranscriptModel::Item item = message.row;
+    item.title = QString::number(m.seq);
+    t->append(item);
+    saveQueues();
+    if (sessionId == m_currentSession)
+        emit queueChanged();
+    touch(sessionId);
+}
+
+void SessionManager::requeueSteered(const QString &sessionId, const Run &run)
+{
+    if (run.steered.isEmpty())
+        return;
+    QList<Queued> &q = m_queues[sessionId];
+    for (qsizetype i = run.steered.size() - 1; i >= 0; --i)
+        q.prepend(
+            {newId(), run.steered[i].typed, run.steered[i].attachments, run.steered[i].relayFrom});
+    saveQueues();
+    if (sessionId == m_currentSession)
+        emit queueChanged();
 }
 
 int SessionManager::lastUserTurnSeq(const QString &sessionId) const
@@ -1556,6 +1647,13 @@ int SessionManager::lastUserTurnSeq(const QString &sessionId) const
 QVariantList SessionManager::queue() const
 {
     QVariantList out;
+    // Sent into the running turn; the agent reads it at its next step.
+    if (const auto it = m_runs.constFind(m_currentSession); it != m_runs.cend())
+        for (const Run::Steered &s : it->steered)
+            out.append(QVariantMap{{"id", s.id},
+                                   {"text", s.typed},
+                                   {"attachments", s.attachments},
+                                   {"sending", true}});
     for (const Queued &q : m_queues.value(m_currentSession))
         out.append(QVariantMap{{"id", q.id}, {"text", q.text}, {"attachments", q.attachments}});
     return out;
@@ -1592,7 +1690,9 @@ void SessionManager::interrupt(const QString &sessionId, bool keepBackground)
         if (keepBackground && s->keepsBackgroundWork()) {
             s->yieldTurn(); // like cancel(), but the agent's background work runs on
         } else {
-            s->cancel(); // finished(false) is emitted synchronously
+            if (!keepBackground)
+                stopAgentsOf(sessionId); // Stop: its subagents stop with it
+            s->cancel();                 // finished(false) is emitted synchronously
             endCliTasks(sessionId);
         }
     } else
@@ -1615,7 +1715,10 @@ bool SessionManager::sendNow(const QString &rawText, const QVariantList &attachm
         saveQueues();
         emit queueChanged();
     }
-    if (running()) {
+    // It has answered and only waits for background work: that turn is over. A turn at work
+    // gets the message as it runs (deliverNow); only one that cannot take it is interrupted.
+    if (running() && !handOffWaitingTurn(m_currentSession) &&
+        (!canSteer(m_currentSession) || compactCommand(text))) {
         // Commands the agent left running in the background are not stopped with it.
         interrupt(m_currentSession, true);
         addNotice(m_currentSession, tr("Interrupted to send your next message."));
@@ -1670,33 +1773,87 @@ void SessionManager::drainQueue(const QString &sessionId)
 void SessionManager::saveQueues()
 {
     QJsonObject all;
-    for (auto it = m_queues.constBegin(); it != m_queues.constEnd(); ++it) {
-        QJsonArray texts;
+    const auto add = [&all](const QString &session, const QString &text,
+                            const QVariantList &attachments) {
+        QJsonArray texts = all.value(session).toArray();
+        texts.append(
+            attachments.isEmpty()
+                ? QJsonValue(text)
+                : QJsonValue(QJsonObject{
+                      {"text", text}, {"attachments", QJsonArray::fromVariantList(attachments)}}));
+        all.insert(session, texts);
+    };
+    // Sent into a turn but not read yet: not lost when Skyrix is closed now.
+    for (auto it = m_runs.cbegin(); it != m_runs.cend(); ++it)
+        for (const Run::Steered &s : it->steered)
+            add(it.key(), s.typed, s.attachments);
+    for (auto it = m_queues.constBegin(); it != m_queues.constEnd(); ++it)
         for (const Queued &q : it.value())
-            texts.append(q.attachments.isEmpty()
-                             ? QJsonValue(q.text)
-                             : QJsonValue(QJsonObject{
-                                   {"text", q.text},
-                                   {"attachments", QJsonArray::fromVariantList(q.attachments)}}));
-        if (!texts.isEmpty())
-            all.insert(it.key(), texts);
-    }
+            add(it.key(), q.text, q.attachments);
     m_store.setSetting(QStringLiteral("queues"),
                        QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact)));
 }
 
-void SessionManager::retry()
+void SessionManager::retry() { retrySession(m_currentSession); }
+
+void SessionManager::accountSwitched(const QString &provider, const QString &account)
 {
-    const QString id = m_currentSession;
+    for (const QString &id : m_limitStopped.values()) {
+        const auto s = m_store.session(id);
+        if (!s || m_runs.contains(id)) {
+            m_limitStopped.remove(id);
+            continue;
+        }
+        if (s->provider != provider)
+            continue;
+        addNotice(id, tr("Continuing on %1.").arg(account));
+        retrySession(id);
+    }
+}
+
+void SessionManager::cliTaskEnded(const QString &sessionId, const QString &taskId, bool failed,
+                                  const QString &summary)
+{
+    if (!m_store.session(sessionId))
+        return;
+    AgentEvent e;
+    e.type = AgentEvent::Type::TaskFinished;
+    e.taskId = taskId;
+    e.text = summary;
+    e.isError = failed;
+    noteCliTask(sessionId, e);
+    // The agent that goes on with the session does not hear it from its own CLI.
+    QString output;
+    for (const CliTask &t : m_cliTasks.value(sessionId))
+        if (t.taskId == taskId && !t.outputPath.isEmpty())
+            output = QStringLiteral(" Its output is in ") + t.outputPath;
+    m_agentReports[sessionId].append(
+        {taskId, QStringLiteral("A background command you started earlier ended: %1.%2")
+                     .arg(summary, output)});
+    handOverReports(sessionId);
+}
+
+void SessionManager::retrySession(const QString &id)
+{
     if (id.isEmpty() || m_runs.contains(id))
         return;
+    m_limitStopped.remove(id);
     QList<MessageRecord> history = m_store.messages(id);
-    if (!history.isEmpty() && isPartialTurn(history.last()))
-        history.removeLast(); // what the failed turn said stays; the model answers again
+    bool resume = false;
+    if (!history.isEmpty() && isPartialTurn(history.last())) {
+        // An agent that keeps its own conversation goes on from where it was cut off. Others
+        // answer again; what the failed turn said stays.
+        const auto s = m_store.session(id);
+        const IProvider *p = s && m_registry ? m_registry->provider(s->provider) : nullptr;
+        resume = p && p->takesNote();
+        while (!history.isEmpty() && isPartialTurn(history.last()))
+            history.removeLast(); // several when it was cut off more than once
+    }
     if (history.isEmpty() || history.last().role != QLatin1String("user") ||
         isCompactBoundary(history.last()))
         return;
     m_runs[id].turnSeq = lastUserTurnSeq(id);
+    m_runs[id].resumeTurn = resume;
     startTurn(id);
 }
 
@@ -1809,25 +1966,41 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     }
     {
         QList<MessageRecord> history = m_store.messages(sessionId);
-        // Another account took over mid-turn: the model goes on from what it did (the
-        // stored partial turn) instead of starting the request again. The note is for the
+        bool noted = false;
+        // The turn was cut off (another account took over, Retry): the model goes on from what it
+        // did (the stored partial turn) instead of starting the request again. The note is for the
         // model only; the transcript does not show it.
         if (auto r = m_runs.find(sessionId);
-            r != m_runs.end() && std::exchange(r->resumeTurn, false))
+            r != m_runs.end() && std::exchange(r->resumeTurn, false)) {
+            QString text = QStringLiteral(
+                "Your previous response was cut off before it was finished (a usage limit or the "
+                "connection); the conversation now goes on. Continue exactly where you left off. "
+                "Do not repeat work that is already done and do not mention the interruption.");
+            // Its calls that waited for them ended with the old process; they did not.
+            QStringList working;
+            for (auto a = m_agentRuns.cbegin(); a != m_agentRuns.cend(); ++a)
+                if (a->parentId == sessionId && a->background &&
+                    a->state == QLatin1String("running"))
+                    working << QStringLiteral("%1 (%2)").arg(a->handle, a->title);
+            working.sort();
+            if (!working.isEmpty())
+                text += QStringLiteral(" These subagents you started still work, do not start "
+                                       "them again; their reports arrive as messages: ") +
+                        working.join(QStringLiteral(", ")) + QLatin1Char('.');
+            if (provider->takesNote())
+                req.note = text;
             if (!history.isEmpty() && isPartialTurn(history.last())) {
                 MessageRecord note;
                 note.sessionId = sessionId;
                 note.role = QStringLiteral("user");
-                note.content = QJsonArray{QJsonObject{
-                    {"type", "text"},
-                    {"text",
-                     QStringLiteral("Your previous response was cut off because the plan's usage "
-                                    "limit ran out; the conversation now continues on another "
-                                    "account. Continue exactly where you left off. Do not repeat "
-                                    "work that is already done and do not mention the switch.")}}};
+                note.content = QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}};
                 history.append(note);
+                noted = provider->takesNote();
             }
+        }
         req.messages = buildHistory(history, provider->id());
+        if (noted) // no part of the conversation, which the source recognises by its messages
+            req.messages.removeLast();
     }
     // A model that cannot see pictures (as its provider reports, or DeepSeek's API, which
     // takes none) gets a note instead: the request would be refused every turn.
@@ -2090,6 +2263,12 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                 cliToolItem(e.toolName, e.input, m_tools.get(), run.ctx.projectRoot);
             item.streaming = true;
             run.cliToolRows.insert(e.toolId, t->append(item));
+            // A subagent whose call came over the bridge before its row.
+            for (auto a = m_agentRuns.cbegin(); a != m_agentRuns.cend(); ++a)
+                if (a->parentId == sessionId && a->toolId == e.toolId && a->row < 0) {
+                    linkAgentRow(a.key(), run.cliToolRows.value(e.toolId));
+                    break;
+                }
             run.cliToolCalls.insert(e.toolId,
                                     QJsonObject{{"name", e.toolName}, {"input", e.input}});
             run.status = toolLabel(e.toolName).live;
@@ -2199,6 +2378,35 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
                 QTimer::singleShot(0, this, [this, sessionId] { handOffWaitingTurn(sessionId); });
         }
         break;
+    case T::MessageTaken: {
+        const auto s = std::find_if(run.steered.begin(), run.steered.end(),
+                                    [&e](const Run::Steered &x) { return x.id == e.toolId; });
+        if (s == run.steered.end())
+            break;
+        const Run::Steered taken = *s;
+        run.steered.erase(s);
+        // The answer up to here is a message of its own, exactly as the source counts it.
+        for (int row : std::as_const(run.rows))
+            t->setStreaming(row, false);
+        t->flush();
+        if (const QJsonArray before = e.input.value("content").toArray(); !before.isEmpty()) {
+            MessageRecord m;
+            m.sessionId = sessionId;
+            m.role = QStringLiteral("assistant");
+            m.provider = run.provider;
+            m.content = before;
+            m.stopReason = QStringLiteral("continued");
+            m_store.finishTurn(m);
+        } else {
+            m_store.clearTurn(sessionId);
+        }
+        run.rows.clear();
+        run.cliToolRows.removeIf(
+            [t](QHash<QString, int>::iterator row) { return !t->at(row.value()).streaming; });
+        takeSteered(sessionId, taken);
+        run.status = tr("Working");
+        break;
+    }
     case T::TaskOutputFile:
         noteCliTask(sessionId, e);
         break;
@@ -2235,12 +2443,16 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
         // once this stream has ended (no error, nothing for the user to do).
         if (e.errorType == QLatin1String("usage_limit") && !run.interrupted &&
             run.failovers < kMaxFailovers && m_limitFailover) {
-            if (const QString to = m_limitFailover(run.provider); !to.isEmpty()) {
+            const QString account = run.stream ? run.stream->accountId() : QString();
+            if (const QString to = m_limitFailover(run.provider, account); !to.isEmpty()) {
                 run.failoverTo = to;
                 run.status = tr("Switching to %1").arg(to);
                 break;
             }
         }
+        if (e.errorType == QLatin1String("usage_limit") && !run.interrupted)
+            if (const auto s = m_store.session(sessionId); s && !s->isAgent() && !s->isSide())
+                m_limitStopped.insert(sessionId);
         addError(sessionId, friendlyTitle(e.errorType), friendlyError(e.errorType, e.text));
         break;
     default:
@@ -2403,9 +2615,17 @@ void SessionManager::onFinished(const QString &sessionId, bool ok, const QJsonAr
     if (!ok && continueOnOtherAccount(sessionId))
         return; // the run continues on another account
 
+    // Subagents it waited for work on; their reports come as messages.
+    if (!it->interrupted) {
+        detachAgents(sessionId);
+        it = m_runs.find(sessionId);
+        if (it == m_runs.end())
+            return;
+    }
     const bool hadPrompt = !it->cliApprovals.isEmpty();
     const Run run = std::move(*it);
     m_runs.erase(it);
+    requeueSteered(sessionId, run);
     if (hadPrompt && sessionId == m_currentSession)
         emit permissionChanged();
     addChangesCard(sessionId, run.turnSeq);
@@ -2461,6 +2681,10 @@ bool SessionManager::continueOnOtherAccount(const QString &sessionId)
         return false;
     const QString to = std::exchange(it->failoverTo, QString());
     ++it->failovers;
+    detachAgents(sessionId); // they work on
+    it = m_runs.find(sessionId);
+    if (it == m_runs.end())
+        return true;
     // What this stream showed is stored (the partial turn): the next one starts afresh.
     it->stream.clear();
     it->rows.clear();
@@ -2470,6 +2694,9 @@ bool SessionManager::continueOnOtherAccount(const QString &sessionId)
     it->usage = {};
     it->failoverPending = true;
     it->resumeTurn = true;
+    // Not read before the limit ran out: they follow what was done.
+    for (const Run::Steered &s : std::exchange(it->steered, {}))
+        takeSteered(sessionId, s);
     it->status = tr("Continuing on %1").arg(to);
     addNotice(sessionId, tr("The plan limit ran out. Switched to %1 and continuing.").arg(to));
     if (sessionId == m_currentSession)
@@ -2808,6 +3035,10 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
         m.content = run.results;
         m_store.finishTurn(m);
     }
+    // What the user wrote meanwhile: right after the results, so the model reads it now.
+    if (!interrupted)
+        for (const Run::Steered &s : std::exchange(run.steered, {}))
+            takeSteered(sessionId, s);
     const bool wasAwaiting = run.awaitingApproval;
     const bool wasAsking = run.awaitingAnswer;
     run.inTools = false;
@@ -2822,7 +3053,9 @@ void SessionManager::finishToolPhase(const QString &sessionId, bool interrupted)
 
     if (interrupted) {
         const int turnSeq = run.turnSeq;
+        const Run ended = std::move(run);
         m_runs.erase(it);
+        requeueSteered(sessionId, ended);
         runEnded(sessionId);
         addChangesCard(sessionId, turnSeq);
         touch(sessionId);
@@ -3151,7 +3384,7 @@ void SessionManager::answerCli(const QString &sessionId, bool allow, const QStri
     if (isHostApproval(a.id)) { // a Skyrix tool waiting over the MCP bridge
         if (auto reply = it->hostReplies.take(a.id)) {
             if (allow)
-                startHostTool(sessionId, a.tool, a.input, std::move(reply));
+                startHostTool(sessionId, a.tool, a.input, a.toolId, std::move(reply));
             else
                 reply(message, true);
         }

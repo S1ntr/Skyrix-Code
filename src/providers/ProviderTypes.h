@@ -73,6 +73,9 @@ struct ToolSpec {
     QString name;
     QString description;
     QJsonObject inputSchema;
+    // Host tools of a CLI source: calls of one response may run side by side (they change
+    // nothing the others depend on). Subagents: all of them start at once.
+    bool concurrent = false;
 };
 
 // One model call. `messages` is the provider-native history (for Anthropic: the
@@ -90,6 +93,9 @@ struct ChatRequest {
     QString sessionKey;
     QString workingDirectory;
     QString permissionMode;
+    // Where the source takes it (IProvider::takesNote): said to the model after `messages`,
+    // but no part of the conversation (a turn that goes on after it was cut off).
+    QString note;
     // For CLI model sources: added to the CLI's own system prompt (it ignores `system`).
     QString appendSystem;
     // For CLI model sources: settings the CLI does not read itself (Claude Code's --settings
@@ -104,7 +110,9 @@ struct ChatRequest {
     // For CLI model sources: the user's permission rules in the CLI's own terms.
     QStringList allowedTools;
     QStringList disallowedTools;
-    std::function<void(const QString &name, const QJsonObject &input, HostToolReply reply)>
+    // `callId`: the CLI's id of the call where it passes one, else empty.
+    std::function<void(const QString &name, const QJsonObject &input, const QString &callId,
+                       HostToolReply reply)>
         runHostTool;
 };
 

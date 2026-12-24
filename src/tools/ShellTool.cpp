@@ -23,8 +23,11 @@ QString ShellTool::description() const
     return QStringLiteral(
                "Run a command in %1 in the project root and return its combined output and exit "
                "code. Use for builds, tests, git and other CLI tools. Default timeout 120 s, at "
-               "most 600 s. Commands are non-interactive: never start editors or prompts.")
-        .arg(shellName());
+               "most 600 s%2. Commands are non-interactive: never start editors or prompts.")
+        .arg(shellName(), m_background ? QStringLiteral("; a command that takes longer goes on in "
+                                                        "the background and you are told when it "
+                                                        "ends")
+                                       : QString());
 }
 
 QJsonObject ShellTool::inputSchema() const
@@ -194,21 +197,23 @@ ToolJob *ShellTool::start(const QJsonObject &input, const ToolContext &ctx, QObj
             parent);
     }
     const int timeout = std::clamp(input.value("timeout_ms").toInt(120000), 1000, 600000);
-    return new ShellJob(input.value("command").toString(), ctx.projectRoot, timeout, parent);
+    return new ShellJob(input.value("command").toString(), ctx.projectRoot, timeout, parent,
+                        m_background, ctx.sessionId);
 }
 
-ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QObject *parent)
-    : ToolJob(parent)
+ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QObject *parent,
+                   IBackgroundProcesses *background, const QString &sessionId)
+    : ToolJob(parent), m_background(background), m_command(command), m_sessionId(sessionId)
 {
-    m_proc.setWorkingDirectory(cwd);
-    m_proc.setProcessChannelMode(QProcess::MergedChannels);
-    connect(&m_proc, &QProcess::readyRead, this, [this] {
-        const QByteArray chunk = m_proc.readAll();
+    m_proc->setWorkingDirectory(cwd);
+    m_proc->setProcessChannelMode(QProcess::MergedChannels);
+    connect(m_proc.get(), &QProcess::readyRead, this, [this] {
+        const QByteArray chunk = m_proc->readAll();
         m_output += chunk;
         emit output(chunk); // the row shows it live
     });
-    connect(&m_proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        m_output += m_proc.readAll();
+    connect(m_proc.get(), &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        m_output += m_proc->readAll();
         QString out = ShellTool::truncateOutput(QString::fromUtf8(m_output).trimmed());
         if (m_timedOut) {
             finish(
@@ -224,32 +229,61 @@ ShellJob::ShellJob(const QString &command, const QString &cwd, int timeoutMs, QO
         finish({out + QStringLiteral("\n[exit code %1]").arg(code), code != 0,
                 QStringLiteral("exit %1").arg(code)});
     });
-    connect(&m_proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+    connect(m_proc.get(), &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
             finish({QObject::tr("Could not start %1: %2")
-                        .arg(ShellTool::shellName(), m_proc.errorString()),
+                        .arg(ShellTool::shellName(), m_proc->errorString()),
                     true, QObject::tr("error")});
     });
     m_timeout.setSingleShot(true);
     m_timeout.setInterval(timeoutMs);
     connect(&m_timeout, &QTimer::timeout, this, [this] {
+        if (handOver(QObject::tr("It takes longer than the time limit")))
+            return;
         m_timedOut = true;
         killTree();
     });
 
-    ShellTool::startShell(m_proc, m_tree, command);
-    m_proc.closeWriteChannel(); // no stdin: commands must not wait for input
+    ShellTool::startShell(*m_proc, *m_tree, command);
+    m_proc->closeWriteChannel(); // no stdin: commands must not wait for input
     m_timeout.start();
 }
 
-void ShellJob::killTree() { m_tree.kill(); }
+void ShellJob::killTree() { m_tree->kill(); }
+
+bool ShellJob::moveToBackground()
+{
+    return handOver(QObject::tr("The user wrote to you meanwhile"));
+}
+
+bool ShellJob::handOver(const QString &why)
+{
+    if (m_done || !m_background || m_proc->state() == QProcess::NotRunning)
+        return false;
+    m_proc->disconnect(this);
+    m_output += m_proc->readAll();
+    const QString out = ShellTool::truncateOutput(QString::fromUtf8(m_output).trimmed());
+    const QString id =
+        m_background->adopt(std::move(m_proc), std::move(m_tree), m_command, m_sessionId, m_output);
+    // Said on the next turn of the event loop: the caller may still be setting the job up.
+    m_done = true;
+    m_timeout.stop();
+    const ToolResult r{(out.isEmpty() ? QString() : out + QLatin1Char('\n')) +
+                           QObject::tr("[%1: the command runs on in the background as %2. You are "
+                                       "told when it ends; do not start it again. shell_output "
+                                       "reads its output, shell_kill stops it.]")
+                               .arg(why, id),
+                       false, QObject::tr("background %1").arg(id)};
+    QTimer::singleShot(0, this, [this, r] { emit finished(r); });
+    return true;
+}
 
 ShellJob::~ShellJob()
 {
-    if (m_proc.state() != QProcess::NotRunning) {
-        m_proc.disconnect(this);
+    if (m_proc && m_proc->state() != QProcess::NotRunning) {
+        m_proc->disconnect(this);
         killTree();
-        m_proc.waitForFinished(2000);
+        m_proc->waitForFinished(2000);
     }
 }
 
@@ -259,9 +293,9 @@ void ShellJob::cancel()
         return;
     m_done = true; // no finished() after an explicit cancel
     m_timeout.stop();
-    m_proc.disconnect(this);
+    m_proc->disconnect(this);
     killTree();
-    m_proc.waitForFinished(2000);
+    m_proc->waitForFinished(2000);
 }
 
 void ShellJob::finish(ToolResult r)

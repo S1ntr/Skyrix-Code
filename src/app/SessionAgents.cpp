@@ -425,16 +425,14 @@ void SessionManager::prestartAgents(const QString &sessionId)
     auto it = m_runs.find(sessionId);
     if (it == m_runs.end())
         return;
-    int started = 0;
     for (const Run::Call &call : it->calls) {
-        if (!isAgentTool(call.name) || started >= kMaxParallelAgents)
+        if (!isAgentTool(call.name))
             continue;
         const ITool *tool = toolFor(sessionId, call.name);
         if (!tool || m_permissions.decide(sessionId, *tool, call.input, it->ctx, it->mode) !=
                          PermissionService::Decision::Allow)
             continue;
         m_agentJobs.insert(call.id, {sessionId, startAgent(sessionId, call.id, call.input)});
-        ++started;
     }
 }
 
@@ -446,6 +444,56 @@ ToolJob *SessionManager::agentJob(const QString &sessionId, const QString &callI
         job = startAgent(sessionId, callId, input);
     job->attach();
     return job;
+}
+
+void SessionManager::detachAgents(const QString &sessionId)
+{
+    QStringList children;
+    for (auto a = m_agentRuns.cbegin(); a != m_agentRuns.cend(); ++a)
+        if (a->parentId == sessionId && !a->background &&
+            (a->state == QLatin1String("running") || a->state == QLatin1String("paused")))
+            children << a.key();
+    for (const QString &child : std::as_const(children)) {
+        AgentRun &a = m_agentRuns[child];
+        a.background = true;
+        const QPointer<AgentJob> job = std::exchange(a.job, {});
+        if (job)
+            job->complete({tr("Subagent %1 (%2) works on in the background: the user wrote to you "
+                              "meanwhile. Its report arrives as a message when it ends; do not "
+                              "start it again.")
+                               .arg(a.handle, a.def),
+                           false, a.handle});
+    }
+    // agent_control wait: the same.
+    const QList<QPointer<ReportWaitJob>> waiters = m_reportWaiters.take(sessionId);
+    for (const QPointer<ReportWaitJob> &w : waiters)
+        if (w)
+            w->complete({tr("Still working; the user wrote to you meanwhile. The report arrives "
+                            "as a message when it ends."),
+                         false, tr("running")});
+    if (!children.isEmpty() && sessionId == m_currentSession)
+        emit agentsChanged();
+}
+
+void SessionManager::linkHostAgent(const QString &sessionId, const QString &childId,
+                                   const QString &toolId)
+{
+    const auto it = m_runs.constFind(sessionId);
+    if (it == m_runs.cend())
+        return;
+    if (!toolId.isEmpty()) { // the CLI says which call it is
+        m_agentRuns[childId].toolId = toolId;
+        linkAgentRow(childId, it->cliToolRows.value(toolId, -1));
+        return;
+    }
+    // Else the newest agent call that leads nowhere yet.
+    const TranscriptModel *t = transcriptFor(sessionId);
+    int row = -1;
+    for (int r : it->cliToolRows)
+        if (r > row && r < t->rowCount() && t->at(r).link.isEmpty() &&
+            t->at(r).tool == QLatin1String("mcp__skyrix__agent"))
+            row = r;
+    linkAgentRow(childId, row);
 }
 
 void SessionManager::agentProgress(const QString &childId, const QString &line)

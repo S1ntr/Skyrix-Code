@@ -49,6 +49,78 @@ struct FakeSandbox : skyrix::ISandbox {
     }
 };
 
+// A source like the Claude plan whose turns the test drives.
+struct DrivenStream : ProviderStream {
+    using ProviderStream::ProviderStream;
+    QStringList steered; // ids of the messages sent into the turn
+    bool cancelled = false;
+    bool steer(const QString &id, const QJsonArray &) override
+    {
+        steered << id;
+        return true;
+    }
+    QString accountId() const override { return QStringLiteral("acc-1"); }
+    void cancel() override
+    {
+        cancelled = true;
+        emit finished(false, {}, {});
+    }
+    void done(const QString &text)
+    {
+        emit finished(true, QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}, "end_turn");
+    }
+    void limit()
+    {
+        AgentEvent err;
+        err.type = AgentEvent::Type::Error;
+        err.errorType = "usage_limit";
+        err.text = "You've hit your 5-hour limit";
+        emit event(err);
+        emit finished(false, {}, {});
+    }
+};
+struct DrivenProvider : IProvider {
+    QList<ChatRequest> requests;
+    QPointer<DrivenStream> s;
+    QString id() const override { return "cli-driven"; }
+    QString displayName() const override { return "CLI"; }
+    QList<ModelInfo> models() const override
+    {
+        ModelInfo m;
+        m.id = "sub:driven:a";
+        m.provider = "cli-driven";
+        return {m};
+    }
+    bool isConfigured() const override { return true; }
+    void setApiKey(const QString &) override {}
+    void setModels(QList<ModelInfo>) override {}
+    void setBaseUrl(const QString &) override {}
+    bool runsOwnTools() const override { return true; }
+    bool acceptsHostTools() const override { return true; }
+    bool takesNote() const override { return true; }
+    void testConnection(std::function<void(bool, QString)> done) override { done(true, {}); }
+    ProviderStream *stream(const ChatRequest &r, QObject *parent) override
+    {
+        requests << r;
+        s = new DrivenStream(parent);
+        return s;
+    }
+};
+struct DrivenEnv {
+    QTemporaryDir dir;
+    Database db{dir.filePath("d.db"), QStringLiteral("sessions-driven")};
+    ProviderRegistry registry;
+    DrivenProvider *cli;
+    StatsController stats{db.connectionName()};
+    DrivenEnv()
+    {
+        auto owned = std::make_unique<DrivenProvider>();
+        cli = owned.get();
+        registry.add(std::move(owned));
+        QDir().mkpath(dir.filePath("proj"));
+    }
+};
+
 class TestSessions : public QObject {
     Q_OBJECT
 
@@ -2157,7 +2229,7 @@ private slots:
         QDir().mkpath(dir.filePath("proj"));
         SessionManager sm(db.connectionName(), &registry, &stats);
         QStringList asked;
-        sm.setLimitFailover([&asked](const QString &provider) {
+        sm.setLimitFailover([&asked](const QString &provider, const QString &) {
             asked << provider;
             return QString("second@example.com");
         });
@@ -2364,12 +2436,13 @@ private slots:
             isError = e;
             answered = true;
         };
-        r.runHostTool("agent_control", QJsonObject{{"action", "list"}}, reply);
+        r.runHostTool("agent_control", QJsonObject{{"action", "list"}}, QString(), reply);
         QTRY_VERIFY(answered);
         QVERIFY(!isError);
         // lsp only reads: no approval; the answer comes back over the bridge.
         answered = false;
-        r.runHostTool("lsp", QJsonObject{{"operation", "symbols"}, {"path", "notes.txt"}}, reply);
+        r.runHostTool("lsp", QJsonObject{{"operation", "symbols"}, {"path", "notes.txt"}},
+                      QString(), reply);
         QTRY_VERIFY(answered);
         QVERIFY(isError);
         QVERIFY2(text.contains("notes.txt"), qPrintable(text));
@@ -2377,7 +2450,7 @@ private slots:
 
         // A click asks: the card shows it, the answer goes back over the bridge.
         answered = false;
-        r.runHostTool("browser_click", QJsonObject{{"ref", "e3"}}, reply);
+        r.runHostTool("browser_click", QJsonObject{{"ref", "e3"}}, QString(), reply);
         QVERIFY(!answered);
         QTRY_VERIFY(!sm.permissionRequest().isEmpty());
         QCOMPARE(sm.permissionRequest()["tool"].toString(), QString("browser_click"));
@@ -2716,6 +2789,133 @@ private slots:
                             .contains("\timage\t"));
             }
         QCOMPARE(users, 2);
+    }
+
+    // "Send now" while an official CLI works: the message goes into the turn, which runs on.
+    void sendNowGoesIntoTheRunningTurn()
+    {
+        DrivenEnv env;
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.dir.filePath("proj"));
+        QVERIFY(sm.send("build it"));
+        QTRY_VERIFY(env.cli->s);
+        AgentEvent tool;
+        tool.type = AgentEvent::Type::BlockStop;
+        tool.blockKind = "tool_use";
+        tool.toolId = "tu1";
+        tool.toolName = "Bash";
+        tool.input = QJsonObject{{"command", "make"}};
+        emit env.cli->s->event(tool);
+        QVERIFY(sm.sendNow("and test it"));
+        QVERIFY(sm.running());
+        QVERIFY(!env.cli->s->cancelled);
+        QCOMPARE(env.cli->requests.size(), 1);
+        QCOMPARE(env.cli->s->steered.size(), 1);
+        QCOMPARE(sm.queue().size(), 1); // shown as sent until the agent has read it
+        QVERIFY(sm.queue()[0].toMap()["sending"].toBool());
+
+        AgentEvent taken;
+        taken.type = AgentEvent::Type::MessageTaken;
+        taken.toolId = env.cli->s->steered[0];
+        taken.input = QJsonObject{
+            {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "building"}}}}};
+        emit env.cli->s->event(taken);
+        QVERIFY(sm.queue().isEmpty());
+        env.cli->s->done("tested");
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(env.cli->requests.size(), 1); // one turn for both
+        SessionStore store(env.db.connectionName());
+        const QList<MessageRecord> msgs = store.messages(sm.currentSessionId());
+        QStringList roles;
+        for (const MessageRecord &m : msgs)
+            roles << m.role;
+        QCOMPARE(roles, QStringList({"user", "assistant", "user", "assistant"}));
+        QCOMPARE(msgs[2].content[0].toObject()["text"].toString(), QString("and test it"));
+
+        // Stopped before the agent read it: the message is not lost, it waits in the queue.
+        QVERIFY(sm.send("more"));
+        QTRY_COMPARE(env.cli->requests.size(), 2);
+        QTRY_VERIFY(env.cli->s);
+        QVERIFY(sm.sendNow("wait"));
+        sm.stop();
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(sm.queue().size(), 1);
+        QCOMPARE(sm.queue()[0].toMap()["text"].toString(), QString("wait"));
+        QVERIFY(!sm.queue()[0].toMap().contains("sending"));
+    }
+
+    // A turn stopped by the plan's limit goes on by itself once the user switches accounts,
+    // and Retry goes on from where the turn was instead of starting it again.
+    void switchingAccountsGoesOn()
+    {
+        DrivenEnv env;
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        QStringList asked;
+        sm.setLimitFailover([&asked](const QString &, const QString &account) {
+            asked << account;
+            return QString(); // no other account now
+        });
+        sm.ensureModel();
+        sm.addProject(env.dir.filePath("proj"));
+        QVERIFY(sm.send("build it"));
+        QTRY_VERIFY(env.cli->s);
+        // Switching while it works does not touch the turn.
+        sm.accountSwitched("cli-driven", "Second");
+        QVERIFY(sm.running());
+        QVERIFY(!env.cli->s->cancelled);
+        AgentEvent said;
+        said.type = AgentEvent::Type::BlockStop;
+        said.blockKind = "tool_use";
+        said.toolId = "tu1";
+        said.toolName = "Bash";
+        said.input = QJsonObject{{"command", "make"}};
+        emit env.cli->s->event(said);
+        env.cli->s->limit();
+        QVERIFY(waitIdle(sm));
+        QCOMPARE(asked, QStringList({"acc-1"})); // the account the turn ran on
+        sm.accountSwitched("another-plan", "X");
+        QCOMPARE(env.cli->requests.size(), 1);
+        sm.accountSwitched("cli-driven", "Second");
+        QTRY_COMPARE(env.cli->requests.size(), 2);
+        QVERIFY(env.cli->requests[1].note.contains("Continue exactly where you left off"));
+        env.cli->s->done("built");
+        QVERIFY(waitIdle(sm));
+        sm.accountSwitched("cli-driven", "Third"); // nothing left to go on with
+        QTest::qWait(50);
+        QCOMPARE(env.cli->requests.size(), 2);
+    }
+
+    // Skyrix's own agent waits for a command: the message comes with the command's place in
+    // the background, and how it ended is reported afterwards.
+    void sendNowMovesACommandToTheBackground()
+    {
+        Env env;
+#ifdef Q_OS_WIN
+        const QString cmd = "Start-Sleep -Seconds 3; Write-Output finished";
+#else
+        const QString cmd = "sleep 3; echo finished";
+#endif
+        env.server.enqueue(toolTurn("toolu_a", "shell", {{"command", cmd}}));
+        for (int i = 0; i < 3; ++i)
+            env.server.enqueue(sse("anthropic_text_turn.sse"));
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.projectDir);
+        QVERIFY(sm.send("run it"));
+        QTRY_VERIFY_WITH_TIMEOUT(!sm.permissionRequest().isEmpty(), 5000);
+        sm.approve("once");
+        QTest::qWait(300);
+        QVERIFY(sm.sendNow("meanwhile?"));
+        QTRY_COMPARE_WITH_TIMEOUT(env.server.requests().size(), 2, 2500); // not after 3 s
+        const QByteArray body = env.server.requests()[1].body;
+        QVERIFY(body.contains("meanwhile?"));
+        QVERIFY(body.contains("runs on in the background"));
+        // It ends by itself and the agent hears of it.
+        QTRY_VERIFY_WITH_TIMEOUT(env.server.requests().size() >= 3, 15000);
+        QVERIFY(env.server.requests()[2].body.contains("finished"));
+        QVERIFY(waitIdle(sm));
+        QVERIFY(sm.queue().isEmpty());
     }
 
     void sendNowInterruptsAndQueuePauses()

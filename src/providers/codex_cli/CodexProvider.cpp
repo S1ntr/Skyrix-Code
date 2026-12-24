@@ -501,14 +501,15 @@ void Stream::start()
             m_bridge = nullptr;
         } else {
             connect(m_bridge, &claudecli::PermissionBridge::toolCalled, this,
-                    [this](const QString &id, const QString &name, const QJsonObject &input) {
+                    [this](const QString &id, const QString &name, const QJsonObject &input,
+                           const QString &callId) {
                         QPointer<claudecli::PermissionBridge> b = m_bridge;
                         if (m_done || !m_setup.runHostTool) {
                             b->answerTool(id, tr("Not available now."), true);
                             return;
                         }
                         m_setup.runHostTool(
-                            name, input,
+                            name, input, callId,
                             [b, id](const QString &text, bool err, const QJsonArray &images) {
                                 if (b)
                                     b->answerTool(id, text, err, images);

@@ -51,7 +51,9 @@ signals:
     // not documented); toolUseId may be empty.
     void requested(const QString &requestId, const QString &toolName, const QJsonObject &input,
                    const QString &toolUseId);
-    void toolCalled(const QString &requestId, const QString &name, const QJsonObject &input);
+    // toolUseId: Claude Code's id of the call (its row in the transcript); may be empty.
+    void toolCalled(const QString &requestId, const QString &name, const QJsonObject &input,
+                    const QString &toolUseId);
 
 private:
     struct Pending {

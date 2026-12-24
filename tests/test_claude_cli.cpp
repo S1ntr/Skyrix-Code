@@ -470,6 +470,93 @@ private slots:
         QCOMPARE(content[2].toObject().value("text").toString(), QString("built"));
     }
 
+    // A conversation resumed after its background work was cut off: the CLI first tells the
+    // agent about that, with a result of its own. It must not end the user's turn.
+    void newsOfCutOffTasksDoNotEndTheTurn()
+    {
+        LineDecoder d;
+        d.setOwnMessage("own-1");
+        d.consume(R"({"type":"system","subtype":"task_notification","task_id":"b1",)"
+                  R"("status":"killed","summary":"stopped"})");
+        d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
+        d.consume(R"({"type":"result","subtype":"success","is_error":false,"num_turns":0,)"
+                  R"("origin":{"kind":"task-notification"},"usage":{}})");
+        QVERIFY(!d.finished());
+        QVERIFY(!d.taken());
+        d.consume(R"({"type":"user","uuid":"own-1","isReplay":true,)"
+                  R"("message":{"role":"user","content":"go on"}})");
+        QVERIFY(d.taken());
+        d.consume(R"({"type":"assistant","message":{"content":[{"type":"text","text":"on"}]}})");
+        d.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(d.finished());
+        QVERIFY(!d.failed());
+        QCOMPARE(d.assistantContent().size(), 1);
+    }
+
+    // The user writes into a running turn: its echo cuts the turn in two, and a result that
+    // comes before the agent has read it does not end the turn.
+    void messageIntoARunningTurn()
+    {
+        const QJsonArray text{QJsonObject{{"type", "text"}, {"text", "also this"}}};
+        LineDecoder d;
+        d.setOwnMessage("own-1");
+        d.consume(R"({"type":"system","subtype":"init","session_id":"s1","model":"m"})");
+        d.consume(R"({"type":"user","uuid":"own-1","isReplay":true,"message":{"content":"a"}})");
+        d.consume(R"({"type":"assistant","message":{"content":[{"type":"text","text":"one"}]}})");
+        d.expectSteer("st-1", text);
+        QVERIFY(d.steersPending());
+        d.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(!d.finished());
+        const QList<AgentEvent> read = d.consume(
+            R"({"type":"user","uuid":"st-1","isReplay":true,"message":{"content":"also this"}})");
+        QCOMPARE(read.size(), 1);
+        QCOMPARE(read[0].type, AgentEvent::Type::MessageTaken);
+        QCOMPARE(read[0].toolId, QString("st-1"));
+        QCOMPARE(read[0].input["content"].toArray().size(), 1);
+        QVERIFY(!d.steersPending());
+        d.consume(R"({"type":"assistant","message":{"content":[{"type":"text","text":"two"}]}})");
+        d.consume(R"({"type":"result","subtype":"success","is_error":false,"usage":{}})");
+        QVERIFY(d.finished());
+        QCOMPARE(d.assistantContent().size(), 1);
+        QCOMPARE(d.assistantContent()[0].toObject()["text"].toString(), QString("two"));
+        QCOMPARE(d.earlier().size(), 2);
+        QCOMPARE(d.earlier()[0].toObject()["role"].toString(), QString("assistant"));
+        QCOMPARE(d.earlier()[1].toObject()["content"].toArray(), text);
+    }
+
+    // What a CLI conversation still has to be told, for every way a turn can be cut off.
+    void continuationAfterACutOffTurn()
+    {
+        const auto msg = [](const char *role, const QStringList &texts) {
+            QJsonArray c;
+            for (const QString &t : texts)
+                c.append(QJsonObject{{"type", "text"}, {"text", t}});
+            return QJsonObject{{"role", role}, {"content", c}};
+        };
+        const QJsonObject q1 = msg("user", {"first"}), a1 = msg("assistant", {"done"});
+        const QJsonObject q2 = msg("user", {"second"}), half = msg("assistant", {"half"});
+        const QString asked = Provider::historyKey({q1, a1, q2}, 3); // it holds "second"
+        const auto next = [](const QJsonArray &m, const QString &h, bool partial,
+                             const QString &note = {}) {
+            const auto r = Provider::continuation(m, h, partial, note);
+            return r ? QString::fromUtf8(*r) : QStringLiteral("<fresh>");
+        };
+        // A whole turn, then a new message.
+        QCOMPARE(next({q1, a1, q2}, Provider::historyKey({q1, a1}, 2), false), QString("second"));
+        // Stopped with something shown, then a new message.
+        QCOMPARE(next({q1, a1, q2, half, msg("user", {"third"})}, asked, true), QString("third"));
+        // Another account goes on by itself: only the note is new.
+        QCOMPARE(next({q1, a1, q2, half}, asked, true, "go on"), QString("go on"));
+        // Stopped before it showed anything: both messages of the user are one here.
+        QCOMPARE(next({q1, a1, msg("user", {"second", "third"})}, asked, true), QString("third"));
+        // Retry: the request itself is known; it goes on from where it was.
+        const QString again = next({q1, a1, q2}, asked, true, "go on");
+        QVERIFY2(again.startsWith("go on") && again.contains("second"), qPrintable(again));
+        // Rewound meanwhile: not the same conversation.
+        QCOMPARE(next({q1, msg("user", {"other"})}, asked, true), QString("<fresh>"));
+        QCOMPARE(next({q1, a1, q2}, {}, true), QString("<fresh>"));
+    }
+
     // Where a background command writes its output comes with the call's result.
     void reportsBackgroundOutputFile()
     {
@@ -925,8 +1012,8 @@ private slots:
     void bridgeServesSkyrixTools()
     {
         PermissionBridge bridge;
-        bridge.setHostTools(
-            {{"send_to_main", "Sends a message.", QJsonObject{{"type", "object"}}}});
+        bridge.setHostTools({{"send_to_main", "Sends a message.", QJsonObject{{"type", "object"}}},
+                             {"agent", "Delegates.", QJsonObject{{"type", "object"}}, true}});
         QVERIFY(bridge.listen());
         QCOMPARE(PermissionBridge::hostToolName("send_to_main"),
                  QString("mcp__skyrix__send_to_main"));
@@ -943,8 +1030,11 @@ private slots:
         send(sock, url.path(), {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}});
         QVERIFY(readHttp(sock, status, body));
         const QJsonArray tools = json(body)["result"].toObject()["tools"].toArray();
-        QCOMPARE(tools.size(), 2);
+        QCOMPARE(tools.size(), 3);
         QCOMPARE(tools[1].toObject()["name"].toString(), QString("send_to_main"));
+        QVERIFY(!tools[1].toObject().contains("annotations"));
+        // Claude Code only runs calls side by side that say so: subagents start together.
+        QVERIFY(tools[2].toObject()["annotations"].toObject()["readOnlyHint"].toBool());
 
         // A call runs in Skyrix; the answer is the tool's result.
         QSignalSpy called(&bridge, &PermissionBridge::toolCalled);
@@ -953,10 +1043,12 @@ private slots:
               {"id", 2},
               {"method", "tools/call"},
               {"params", QJsonObject{{"name", "send_to_main"},
-                                     {"arguments", QJsonObject{{"message", "hi"}}}}}});
+                                     {"arguments", QJsonObject{{"message", "hi"}}},
+                                     {"_meta", QJsonObject{{"claudecode/toolUseId", "tu9"}}}}}});
         QTRY_COMPARE(called.size(), 1);
         QCOMPARE(called[0][1].toString(), QString("send_to_main"));
         QCOMPARE(called[0][2].toJsonObject()["message"].toString(), QString("hi"));
+        QCOMPARE(called[0][3].toString(), QString("tu9"));
         bridge.answerTool(called[0][0].toString(), "Delivered.", false);
         QVERIFY(readHttp(sock, status, body));
         const QJsonObject result = json(body)["result"].toObject();
@@ -1208,6 +1300,57 @@ private slots:
         QVERIFY(secondDone.wait(120000));
         QVERIFY(secondDone.first().at(0).toBool());
         QVERIFY(ended);
+    }
+
+    // The user writes while a command runs: it goes on in the background, the agent answers at
+    // once, and the turn ends only when the command has.
+    void realCliMessageIntoARunningCommand()
+    {
+        if (qEnvironmentVariable("SKYRIX_TEST_REAL_CLI") != QLatin1String("1"))
+            QSKIP("set SKYRIX_TEST_REAL_CLI=1 to run it with the real, signed-in claude");
+        AccountRef acc;
+        acc.id = "real";
+        acc.executable = QStandardPaths::findExecutable("claude");
+        acc.signedIn = true;
+        acc.env = QProcessEnvironment::systemEnvironment();
+        Provider p;
+        p.setAccountSource([acc] { return acc; });
+        QTemporaryDir work;
+        ChatRequest r;
+        r.model = "sub:claude:haiku";
+        r.permissionMode = "full";
+        r.sessionKey = "real-steer";
+        r.workingDirectory = work.path();
+        r.messages = QJsonArray{
+            QJsonObject{{"role", "user"},
+                        {"content", "Use the Bash tool in the foreground (timeout 100000) to run "
+                                    "exactly: sleep 25; echo x > done.txt"}}};
+        ProviderStream *s = p.stream(r, this);
+        bool running = false, taken = false, doneWhenAnswered = false;
+        QString after;
+        connect(s, &ProviderStream::event, this, [&](const AgentEvent &ev) {
+            if (ev.type == AgentEvent::Type::BlockStop && ev.blockKind == "tool_use")
+                running = true;
+            if (ev.type == AgentEvent::Type::MessageTaken)
+                taken = true;
+            if (taken && ev.type == AgentEvent::Type::TextDelta) {
+                if (after.isEmpty())
+                    doneWhenAnswered = QFile::exists(work.filePath("done.txt"));
+                after += ev.text;
+            }
+        });
+        QSignalSpy done(s, &ProviderStream::finished);
+        QTRY_VERIFY_WITH_TIMEOUT(running, 60000);
+        QTest::qWait(3000);
+        QVERIFY(s->steer(QUuid::createUuid().toString(QUuid::WithoutBraces),
+                         QJsonArray{QJsonObject{
+                             {"type", "text"}, {"text", "Meanwhile: what is 3+4? Digits only."}}}));
+        QTRY_VERIFY_WITH_TIMEOUT(after.contains("7"), 20000);
+        QVERIFY(!doneWhenAnswered);
+        QVERIFY(done.isEmpty());
+        QVERIFY(done.wait(90000));
+        QVERIFY(done.first().at(0).toBool());
+        QVERIFY(QFile::exists(work.filePath("done.txt")));
     }
 
     void streamWithoutAccountFails()

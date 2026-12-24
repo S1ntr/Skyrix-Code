@@ -4,6 +4,8 @@
 #include <QProcess>
 #include <QTimer>
 
+#include <memory>
+
 #include "platform/ProcessTree.h"
 #include "tools/Tool.h"
 
@@ -72,16 +74,24 @@ private:
 class ShellJob : public ToolJob {
     Q_OBJECT
 public:
-    ShellJob(const QString &command, const QString &cwd, int timeoutMs, QObject *parent);
+    // With `background`, a command that runs longer than `timeoutMs` goes on there instead of
+    // being ended.
+    ShellJob(const QString &command, const QString &cwd, int timeoutMs, QObject *parent,
+             IBackgroundProcesses *background = nullptr, const QString &sessionId = {});
     ~ShellJob() override;
     void cancel() override;
+    bool moveToBackground() override;
 
 private:
     void finish(ToolResult r);
     // Ends the shell and everything it started (Windows job object / Unix process group).
     void killTree();
-    QProcess m_proc;
-    ProcessTree m_tree;
+    bool handOver(const QString &why);
+    std::unique_ptr<QProcess> m_proc = std::make_unique<QProcess>();
+    std::unique_ptr<ProcessTree> m_tree = std::make_unique<ProcessTree>();
+    IBackgroundProcesses *m_background;
+    QString m_command;
+    QString m_sessionId;
     QTimer m_timeout;
     QByteArray m_output;
     bool m_done = false;

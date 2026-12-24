@@ -45,6 +45,9 @@ class ToolJob : public QObject {
 public:
     using QObject::QObject;
     virtual void cancel() {}
+    // The turn does not wait any longer: what runs goes on in the background and the job
+    // finishes now, saying where to find it. false = there is nothing to move.
+    virtual bool moveToBackground() { return false; }
 
 signals:
     void finished(const skyrix::ToolResult &result);

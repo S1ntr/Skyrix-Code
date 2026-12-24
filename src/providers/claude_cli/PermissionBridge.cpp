@@ -206,9 +206,18 @@ void PermissionBridge::handle(QTcpSocket *s, const QByteArray &method, const QBy
             QJsonObject{{"name", "approve"},
                         {"description", "Asks the Skyrix user to allow or deny a tool call."},
                         {"inputSchema", schema}}};
-        for (const ToolSpec &t : m_hostTools)
-            tools.append(QJsonObject{
-                {"name", t.name}, {"description", t.description}, {"inputSchema", t.inputSchema}});
+        for (const ToolSpec &t : m_hostTools) {
+            QJsonObject tool{
+                {"name", t.name}, {"description", t.description}, {"inputSchema", t.inputSchema}};
+            // Claude Code runs the calls of one response one after another unless the tool
+            // says it only reads: five subagents would wait for each other. Those tools are
+            // also in the prompt from the start, not behind a tool search first.
+            if (t.concurrent) {
+                tool.insert("annotations", QJsonObject{{"readOnlyHint", true}});
+                tool.insert("_meta", QJsonObject{{"anthropic/alwaysLoad", true}});
+            }
+            tools.append(tool);
+        }
         send(rpcResult(id, {{"tools", tools}}));
     } else if (rpc == QLatin1String("tools/call")) {
         const QJsonObject params = msg.value("params").toObject();
@@ -217,7 +226,11 @@ void PermissionBridge::handle(QTcpSocket *s, const QByteArray &method, const QBy
         const QString called = params.value("name").toString();
         if (!called.isEmpty() && called != QLatin1String("approve")) {
             m_toolCalls.insert(requestId, {s, id, args});
-            emit toolCalled(requestId, called, args);
+            emit toolCalled(requestId, called, args,
+                            params.value("_meta")
+                                .toObject()
+                                .value(QLatin1String("claudecode/toolUseId"))
+                                .toString());
             return;
         }
         QJsonObject input = args.value("input").toObject();

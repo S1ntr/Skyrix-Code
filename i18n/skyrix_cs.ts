@@ -4277,6 +4277,18 @@
         <source>Type “%1” into the focused field</source>
         <translation>Psaní „%1“ do aktivního pole</translation>
     </message>
+    <message>
+        <source>It takes longer than the time limit</source>
+        <translation>Trvá déle než časový limit</translation>
+    </message>
+    <message>
+        <source>The user wrote to you meanwhile</source>
+        <translation>Uživatel ti mezitím napsal</translation>
+    </message>
+    <message>
+        <source>[%1: the command runs on in the background as %2. You are told when it ends; do not start it again. shell_output reads its output, shell_kill stops it.]</source>
+        <translation>[%1: příkaz běží dál na pozadí jako %2. Až skončí, dozvíš se to; nespouštěj ho znovu. shell_output přečte jeho výstup, shell_kill ho zastaví.]</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -4308,10 +4320,6 @@
         <translation>odešle se hned</translation>
     </message>
     <message>
-        <source>Send now (interrupts the agent)</source>
-        <translation>Odeslat hned (přeruší agenta)</translation>
-    </message>
-    <message>
         <source>Send now</source>
         <translation>Odeslat hned</translation>
     </message>
@@ -4322,6 +4330,18 @@
     <message>
         <source>Remove from queue</source>
         <translation>Odebrat z fronty</translation>
+    </message>
+    <message>
+        <source>Sent to the agent</source>
+        <translation>Odesláno agentovi</translation>
+    </message>
+    <message>
+        <source>It reads it at its next step</source>
+        <translation>Přečte si to při dalším kroku</translation>
+    </message>
+    <message>
+        <source>Sent, read at the next step</source>
+        <translation>Odesláno, přečte při dalším kroku</translation>
     </message>
 </context>
 <context>
@@ -7701,6 +7721,22 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
         <source>Reading the conversation</source>
         <translation>Čte konverzaci</translation>
     </message>
+    <message>
+        <source>Subagent %1 (%2) works on in the background: the user wrote to you meanwhile. Its report arrives as a message when it ends; do not start it again.</source>
+        <translation>Subagent %1 (%2) pracuje dál na pozadí: uživatel ti mezitím napsal. Jeho zpráva přijde, až skončí; nespouštěj ho znovu.</translation>
+    </message>
+    <message>
+        <source>Still working; the user wrote to you meanwhile. The report arrives as a message when it ends.</source>
+        <translation>Ještě pracuje; uživatel ti mezitím napsal. Zpráva přijde, až skončí.</translation>
+    </message>
+    <message>
+        <source>running</source>
+        <translation>běží</translation>
+    </message>
+    <message>
+        <source>Continuing on %1.</source>
+        <translation>Pokračuje se na %1.</translation>
+    </message>
 </context>
 <context>
     <name>skyrix::SettingsIndex</name>
@@ -8887,6 +8923,13 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Not available now.</source>
         <translation>Teď není k dispozici.</translation>
+    </message>
+</context>
+<context>
+    <name>skyrix::claudecli::CliProcess</name>
+    <message>
+        <source>The session went on elsewhere.</source>
+        <translation>Relace pokračuje jinde.</translation>
     </message>
 </context>
 </TS>

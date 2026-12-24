@@ -78,5 +78,5 @@ skyrix_add_test(test_apphome)
 # A UI helper with a real Qt Quick text edit (no QML engine needed).
 add_executable(test_textviewport test_textviewport.cpp ${CMAKE_SOURCE_DIR}/src/ui/TextViewport.cpp)
 target_include_directories(test_textviewport PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(test_textviewport PRIVATE Qt6::Quick Qt6::QuickPrivate Qt6::Test)
+target_link_libraries(test_textviewport PRIVATE skyrix_core Qt6::Quick Qt6::QuickPrivate Qt6::Test)
 add_test(NAME test_textviewport COMMAND test_textviewport)

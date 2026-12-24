@@ -44,6 +44,8 @@ struct AgentEvent {
         ThinkingProgress, // usage.outputTokens = estimated thinking tokens so far (hidden thinking)
         Retrying,         // a model call failed or stalled and is retried: attempt, maxAttempts,
                           // delayMs, waitedMs (> 0: no response for that long), text = error
+        MessageTaken,     // the agent read a message sent into its turn (ProviderStream::steer):
+                          // toolId = its id, input.content = what the agent answered before it
     };
 
     Type type = Type::Error;

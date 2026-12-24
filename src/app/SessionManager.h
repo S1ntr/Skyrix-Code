@@ -266,6 +266,11 @@ public:
     Q_INVOKABLE void refreshProjectInfo();
     // The official CLI's process of a session is gone: nothing it left running runs any more.
     void agentProcessEnded(const QString &sessionId) { endCliTasks(sessionId, false); }
+    // Another account of a plan is active now: turns its used-up limit stopped go on there.
+    void accountSwitched(const QString &provider, const QString &account);
+    // A background command ended in a CLI process the session no longer uses.
+    void cliTaskEnded(const QString &sessionId, const QString &taskId, bool failed,
+                      const QString &summary);
     // Subagents of the current session, newest first: [{id, handle, name, title, state,
     // lastStep, report, meta, steps, waiting}].
     Q_PROPERTY(QVariantList agents READ agents NOTIFY agentsChanged)
@@ -353,7 +358,10 @@ public:
     // A plan's limit ran out mid-turn (error "usage_limit"): asked for another account of
     // that provider's service; its name when one took over (the turn then goes on there),
     // empty when none did.
-    void setLimitFailover(std::function<QString(const QString &provider)> failover)
+    // `account`: the one whose limit ran out (the turn may still run on an account the user
+    // has switched away from); empty where the source does not say.
+    void setLimitFailover(
+        std::function<QString(const QString &provider, const QString &account)> failover)
     {
         m_limitFailover = std::move(failover);
     }
@@ -448,8 +456,19 @@ private:
             QString id;
             QString tool;
             QJsonObject input;
+            QString toolId = {}; // a Skyrix tool: the CLI's id of the call
         };
         QList<CliApproval> cliApprovals;
+        // Messages the user sent into this turn that the agent has not read yet, oldest first.
+        struct Steered {
+            QString id;
+            MessageRecord message;
+            TranscriptModel::Item row;
+            QString typed; // as written, for the queue when the turn ends without reading it
+            QVariantList attachments;
+            QString relayFrom = {};
+        };
+        QList<Steered> steered;
         // A question an official CLI asks (ask_user shape), answered through the stream.
         QString cliQuestionId;
         QJsonObject cliQuestion;
@@ -490,6 +509,18 @@ private:
     // After the prompt hooks: stores the message (with what the hooks added) and starts the turn.
     bool deliverNow(const QString &sessionId, const QString &text, const QVariantList &attachments,
                     const QString &relayFrom, const QString &hookContext);
+    // Whether a message can go into the running turn: the agent reads it at its next step and
+    // whatever runs meanwhile runs on.
+    bool canSteer(const QString &sessionId) const;
+    bool steer(const QString &sessionId, Run::Steered message);
+    // The agent has read it: it is part of the conversation from here on.
+    void takeSteered(const QString &sessionId, const Run::Steered &message);
+    // What a turn that ended never read goes back to the front of the queue.
+    void requeueSteered(const QString &sessionId, const Run &run);
+    // The turn no longer waits for the subagents it started: they run on and report later.
+    void detachAgents(const QString &sessionId);
+    void linkHostAgent(const QString &sessionId, const QString &childId, const QString &toolId);
+    void retrySession(const QString &sessionId);
     void decideTool(const QString &sessionId, const QString &hookDecision); // permission
     void recordToolResult(const QString &sessionId, const ToolResult &result);
     void notifyHooks(const QString &sessionId, const QString &message); // Notification
@@ -558,9 +589,9 @@ private:
     void offerHostTools(const QString &sessionId, ChatRequest &req, bool side, const QString &mode,
                         const QString &root);
     void runHostTool(const QString &sessionId, const QString &name, const QJsonObject &input,
-                     HostToolReply reply);
+                     const QString &toolId, HostToolReply reply);
     void startHostTool(const QString &sessionId, const QString &name, const QJsonObject &input,
-                       HostToolReply reply);
+                       const QString &toolId, HostToolReply reply);
     static bool isHostApproval(const QString &id);
     // MCP prompts of the project's ready servers, as slash commands ("mcp__server__prompt").
     struct McpPromptRef {
@@ -608,6 +639,9 @@ private:
     QHash<QString, TranscriptModel *> m_transcripts;
     QHash<QString, Run> m_runs;
     QHash<QString, QList<Queued>> m_queues; // session id → queued messages (saved)
+    // Sessions whose turn a used-up plan limit ended: they go on once another account of the
+    // plan is active (accountSwitched), unless the user did something there meanwhile.
+    QSet<QString> m_limitStopped;
     BackgroundProcesses m_background;       // the agent's background commands (before m_tools)
     // What Claude Code runs in the background (its own commands and agents), per session.
     struct CliTask {
@@ -639,7 +673,7 @@ private:
     std::unique_ptr<ToolRegistry> m_tools = ToolRegistry::createDefault(&m_background);
     PermissionService m_permissions;
     SkillCatalog *m_skills = nullptr;
-    std::function<QString(const QString &)> m_limitFailover;
+    std::function<QString(const QString &, const QString &)> m_limitFailover;
     McpHost *m_mcp = nullptr;
     LspHost *m_lsp = nullptr;
     // A tool by name: the built-in ones, then the MCP tools of the session's project.
@@ -664,6 +698,7 @@ private:
     struct AgentRun {
         QString parentId;
         QString callId;
+        QString toolId;         // an official CLI's id of that call
         QString def;            // the agent's name
         QString prompt;         // the definition's system prompt
         QStringList tools;      // native names allowed; empty = all
@@ -705,7 +740,6 @@ private:
     // Calls started together with their response, before the loop reaches them:
     // call id -> (main session id, job).
     QHash<QString, std::pair<QString, QPointer<AgentJob>>> m_agentJobs;
-    static constexpr int kMaxParallelAgents = 4;
     void installAgentTool();
     static bool isAgentTool(const QString &name);
     QString agentsDir() const;

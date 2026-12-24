@@ -336,9 +336,8 @@ private slots:
         ToolSpec lsp;
         lsp.name = "lsp";
         req.hostTools = {lsp}; // Skyrix's own tools: served as the MCP server "skyrix"
-        req.runHostTool = [](const QString &, const QJsonObject &, skyrix::HostToolReply reply) {
-            reply("ok", false);
-        };
+        req.runHostTool = [](const QString &, const QJsonObject &, const QString &,
+                             skyrix::HostToolReply reply) { reply("ok", false); };
         ProviderStream *s = p.stream(req, this);
         QSignalSpy events(s, &ProviderStream::event);
         QSignalSpy finished(s, &ProviderStream::finished);

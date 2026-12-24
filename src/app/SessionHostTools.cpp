@@ -54,19 +54,23 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
     }
     QList<ToolSpec> specs;
     for (const QString &n : names)
-        if (const ITool *t = m_tools->find(n))
+        if (const ITool *t = m_tools->find(n)) {
             specs << t->spec();
+            // Calls of one response run side by side: subagents all start at once.
+            specs.last().concurrent =
+                isAgentTool(n) || n == QLatin1String("agent_control") || n == QLatin1String("lsp");
+        }
     if (specs.isEmpty())
         return;
     req.hostTools = specs;
     QPointer<SessionManager> self(this);
     req.runHostTool = [self, sessionId](const QString &name, const QJsonObject &input,
-                                        HostToolReply reply) {
+                                        const QString &toolId, HostToolReply reply) {
         if (!self) {
             reply(QStringLiteral("Skyrix is closing."), true);
             return;
         }
-        self->runHostTool(sessionId, name, input, std::move(reply));
+        self->runHostTool(sessionId, name, input, toolId, std::move(reply));
     };
 
     QStringList notes;
@@ -109,7 +113,8 @@ void SessionManager::offerHostTools(const QString &sessionId, ChatRequest &req, 
 }
 
 void SessionManager::runHostTool(const QString &sessionId, const QString &name,
-                                 const QJsonObject &input, HostToolReply reply)
+                                 const QJsonObject &input, const QString &toolId,
+                                 HostToolReply reply)
 {
     auto it = m_runs.find(sessionId);
     ITool *tool = toolFor(sessionId, name);
@@ -124,7 +129,7 @@ void SessionManager::runHostTool(const QString &sessionId, const QString &name,
     }
     switch (m_permissions.decide(sessionId, *tool, input, it->ctx, it->mode)) {
     case PermissionService::Decision::Allow:
-        startHostTool(sessionId, name, input, std::move(reply));
+        startHostTool(sessionId, name, input, toolId, std::move(reply));
         return;
     case PermissionService::Decision::Deny:
         reply(tr("Not allowed: the user's permission rules or Plan mode block this. Do not try "
@@ -137,7 +142,7 @@ void SessionManager::runHostTool(const QString &sessionId, const QString &name,
     // In the approval card with Claude Code's own prompts; approve()/deny() answer it.
     const QString id = QLatin1String(kHostApproval) + QString::number(++it->hostSeq);
     it->hostReplies.insert(id, std::move(reply));
-    it->cliApprovals.append({id, name, input});
+    it->cliApprovals.append({id, name, input, toolId});
     it->awaitingApproval = true;
     it->status = tr("Waiting for your approval");
     if (shownHere(sessionId)) {
@@ -147,7 +152,8 @@ void SessionManager::runHostTool(const QString &sessionId, const QString &name,
 }
 
 void SessionManager::startHostTool(const QString &sessionId, const QString &name,
-                                   const QJsonObject &input, HostToolReply reply)
+                                   const QJsonObject &input, const QString &toolId,
+                                   HostToolReply reply)
 {
     const auto it = m_runs.constFind(sessionId);
     ITool *tool = toolFor(sessionId, name);
@@ -159,21 +165,12 @@ void SessionManager::startHostTool(const QString &sessionId, const QString &name
     const QString callId = QStringLiteral("host-") + QUuid::createUuid().toString(QUuid::Id128);
     ToolJob *job =
         isAgentTool(name) ? agentJob(sessionId, callId, input) : tool->start(input, it->ctx, this);
-    if (isAgentTool(name)) {
-        // Its row is the CLI's call (the bridge does not pass the CLI's id): the newest
-        // agent call that leads nowhere yet.
-        const TranscriptModel *t = transcriptFor(sessionId);
-        int row = -1;
-        for (int r : it->cliToolRows)
-            if (r > row && r < t->rowCount() && t->at(r).link.isEmpty() &&
-                t->at(r).tool == QLatin1String("mcp__skyrix__agent"))
-                row = r;
+    if (isAgentTool(name)) // its row is the CLI's call
         for (auto a = m_agentRuns.cbegin(); a != m_agentRuns.cend(); ++a)
             if (a->parentId == sessionId && a->callId == callId) {
-                linkAgentRow(a.key(), row);
+                linkHostAgent(sessionId, a.key(), toolId);
                 break;
             }
-    }
     connect(job, &ToolJob::finished, this, [this, sessionId, job, reply](const ToolResult &r) {
         job->deleteLater();
         QString text = r.content.isEmpty() ? tr("(no output)") : r.content;

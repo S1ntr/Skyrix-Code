@@ -91,7 +91,10 @@ public:
     // usage on, the least used other signed-in account becomes active right away (its
     // usage not known lately counts as half used). Returns its name, empty when switching
     // is off or no other account is left.
-    QString failOver(const QString &service);
+    QString displayName(const AgentAccount &a) const;
+    // `used`: the account whose limit it was; empty = the active one. When the user has
+    // switched away from it already, the active account is the one that takes over.
+    QString failOver(const QString &service, const QString &used = {});
     QVariantMap autoSwitch() const;
     // Whether the service's CLI reports plan usage (only then it can switch by it).
     static bool reportsUsage(const QString &service);
@@ -161,7 +164,6 @@ private:
     void loadAutoSwitch();
     void checkAutoSwitch(const QString &service);
     bool usageFresh(const QString &id) const;
-    QString displayName(const AgentAccount &a) const;
 
     struct AutoSwitchSetting {
         bool enabled = false;

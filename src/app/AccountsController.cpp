@@ -1123,16 +1123,32 @@ void AccountsController::checkAutoSwitch(const QString &service)
                              firstFree.isValid() ? firstFree.toString(Qt::ISODate) : QString());
 }
 
-QString AccountsController::failOver(const QString &service)
+QString AccountsController::failOver(const QString &service, const QString &used)
 {
     const AutoSwitchSetting cfg = m_autoSwitch.value(service);
-    if (!cfg.enabled || !reportsUsage(service))
+    if (!reportsUsage(service))
         return {};
     auto active = m_store.active(service);
     if (!active)
         return {};
     const QDateTime now = QDateTime::currentDateTime();
     const double threshold = cfg.threshold / 100.0;
+    // A turn runs to its end on the account it began with. When that one's limit runs out
+    // after a switch, the account switched to is there for it (automatic switching or not).
+    if (!used.isEmpty() && used != active->id) {
+        if (auto spent = m_store.account(used);
+            spent && usageOf(*spent, threshold, now).peak < 1.0) {
+            if (spent->fiveHourResets.isValid() && spent->fiveHourResets <= now)
+                spent->fiveHourResets = {};
+            spent->fiveHour = 1.0;
+            m_store.update(*spent);
+            emit changed();
+        }
+        if (active->signedIn && usageOf(*active, threshold, now).peak < 0.99)
+            return displayName(*active);
+    }
+    if (!cfg.enabled)
+        return {};
     // The active account is used up, whatever it reported before (the CLI's own report
     // with the reset time follows when the turn ends).
     if (usageOf(*active, threshold, now).peak < 1.0) {

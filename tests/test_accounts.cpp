@@ -377,6 +377,34 @@ private slots:
         QCOMPARE(c.activeAccount("claude")->id, QString("b"));
     }
 
+    // The user switched while a turn ran on the old account: when that one's limit runs out,
+    // the turn goes on with the account that is active already, automatic switching or not.
+    void failOverOfATurnOnTheOldAccount()
+    {
+        Database db(m_dir.filePath("fail2.db"), "acc-fail2");
+        {
+            AccountStore s(db.connectionName());
+            for (const char *id : {"a", "b"}) {
+                AgentAccount a{id, "claude", id, m_dir.filePath(id)};
+                a.createdAt = QDateTime::currentDateTime();
+                a.signedIn = true;
+                a.active = QByteArray(id) == "b";
+                QVERIFY(s.add(a));
+            }
+        }
+        AccountsController c(db.connectionName(), m_dir.filePath("data"));
+        c.setInfoEnabled(false);
+        QSignalSpy switched(&c, &AccountsController::autoSwitched);
+        const QDateTime later = QDateTime::currentDateTime().addSecs(3600);
+        c.reportUsage("a", 0.60, 0.10, later, later.addDays(3));
+        c.reportUsage("b", 0.10, 0.10, later, later.addDays(3));
+        QCOMPARE(c.failOver("claude", "a"), QString("b"));
+        QCOMPARE(c.activeAccount("claude")->id, QString("b"));
+        QCOMPARE(switched.count(), 0);
+        // The active one itself used up, switching off: nobody takes over.
+        QCOMPARE(c.failOver("claude", "b"), QString());
+    }
+
     void addSignInSwitchRemove()
     {
         Database db(m_dir.filePath("b.db"), "acc-ctl");

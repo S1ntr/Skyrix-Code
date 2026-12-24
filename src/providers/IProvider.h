@@ -41,6 +41,20 @@ public:
         return false;
     }
 
+    // A message of the user for the turn that runs now: the agent reads it at its next step,
+    // the turn goes on. What the agent waits for (a command) moves to the background and runs
+    // to its end there. `content`: the message's blocks as buildHistory() sends them. Taken:
+    // a MessageTaken event with `id` (a UUID) comes when the agent reads it; until then the
+    // message is not part of the conversation. false = this source cannot (or not now).
+    virtual bool steer(const QString &id, const QJsonArray &content)
+    {
+        Q_UNUSED(id);
+        Q_UNUSED(content);
+        return false;
+    }
+    // The subscription account the turn runs on; empty where there is none.
+    virtual QString accountId() const { return {}; }
+
 signals:
     void event(const skyrix::AgentEvent &event);
     // ok: the response completed. assistantContent: provider-native assistant turn
@@ -70,6 +84,8 @@ public:
     // Such a source can also call Skyrix's own tools (side chat, browser, language servers,
     // subagents) over Skyrix's MCP bridge.
     virtual bool acceptsHostTools() const { return false; }
+    // It takes ChatRequest::note; others get it as a last message of the user.
+    virtual bool takesNote() const { return false; }
     // What fills a conversation's context, as the source itself counts it (an official
     // CLI over its control protocol: no turn, no quota). `done` gets the breakdown (see
     // claudecli::ContextProbe::detailFrom), empty when it failed; called on `context`'s

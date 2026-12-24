@@ -3,6 +3,7 @@
 #include <QAbstractTextDocumentLayout>
 #include <QElapsedTimer>
 #include <QQuickTextDocument>
+#include <QQuickWindow>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -10,6 +11,7 @@
 #include <QtQuick/private/qquicktextedit_p_p.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace skyrix::qml {
 
@@ -18,6 +20,10 @@ void TextViewport::setText(QQuickItem *text)
     if (text == m_text)
         return;
     disconnect(m_doc);
+    disconnect(m_window);
+    if (text)
+        m_window = connect(text, &QQuickItem::windowChanged, this, &TextViewport::watchWindow);
+    watchWindow(text ? text->window() : nullptr);
     if (loading())
         finishLoad(); // the text it was filling is gone
     m_text = text;
@@ -36,8 +42,41 @@ void TextViewport::queueLines()
     m_linesQueued = true;
     QTimer::singleShot(0, this, [this] {
         m_linesQueued = false;
+        redraw();
         updateLines();
     });
+}
+
+void TextViewport::redraw()
+{
+    // The text edit keeps what it drew and starts again only where that began: after a long
+    // scrolled text a new one stayed blank above that place, and colours set right after a new
+    // text were left out until something else had it drawn again. So what it drew is dropped
+    // and all of the view is drawn afresh (of a long text only what is in view).
+    auto *edit = qobject_cast<QQuickTextEdit *>(m_text.data());
+    if (!edit)
+        return;
+    m_redraw = true; // carried out right before the frame: other changes until then undo it
+    edit->polish();
+    edit->update();
+}
+
+void TextViewport::beforeFrame()
+{
+    auto *edit = qobject_cast<QQuickTextEdit *>(m_text.data());
+    if (!m_redraw || !edit || !edit->isVisible())
+        return;
+    m_redraw = false;
+    QQuickTextEditPrivate *d = QQuickTextEditPrivate::get(edit);
+    d->updateType = QQuickTextEditPrivate::UpdateAll;
+    d->renderedRegion = {};
+}
+
+void TextViewport::watchWindow(QQuickWindow *window)
+{
+    disconnect(m_frame);
+    if (window)
+        m_frame = connect(window, &QQuickWindow::afterAnimating, this, &TextViewport::beforeFrame);
 }
 
 void TextViewport::updateLines()
@@ -174,8 +213,15 @@ void TextViewport::setFlickable(QQuickItem *flickable)
 
 void TextViewport::refresh()
 {
-    if (auto *edit = qobject_cast<QQuickTextEdit *>(m_text.data()))
-        QQuickTextEditPrivate::get(edit)->transformChanged(edit);
+    if (auto *edit = qobject_cast<QQuickTextEdit *>(m_text.data())) {
+        QQuickTextEditPrivate *d = QQuickTextEditPrivate::get(edit);
+        const auto before = std::exchange(d->updateType, QQuickTextEditPrivate::UpdateNone);
+        d->transformChanged(edit);
+        if (d->updateType != QQuickTextEditPrivate::UpdateNone)
+            redraw(); // the view left what is drawn
+        else
+            d->updateType = before;
+    }
     updateLines();
 }
 

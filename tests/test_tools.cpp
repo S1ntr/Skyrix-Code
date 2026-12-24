@@ -284,6 +284,43 @@ private slots:
         QVERIFY2(!QFile::exists(marker), "child process survived the timeout");
     }
 
+    // With somewhere to go on, a command is never cut off: at the time limit, or when the
+    // user writes meanwhile, it runs on in the background and says how it ended.
+    void commandRunsOnInTheBackground()
+    {
+        BackgroundProcesses bg;
+        ShellTool shell(&bg);
+        QSignalSpy ended(&bg, &BackgroundProcesses::movedEnded);
+#ifdef Q_OS_WIN
+        const QString cmd = "Write-Output first; Start-Sleep -Seconds 3; Write-Output last; exit 4";
+#else
+        const QString cmd = "echo first; sleep 3; echo last; exit 4";
+#endif
+        ToolResult r = wait(shell.start({{"command", cmd}, {"timeout_ms", 1500}}, ctx(), this));
+        QVERIFY2(!r.isError, qPrintable(r.content));
+        QCOMPARE(r.meta, QString("background bg1"));
+        QVERIFY(bg.list("s1")[0].running);
+        QVERIFY(bg.list("s1")[0].moved);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 15000);
+        QCOMPARE(ended[0][0].toString(), QString("bg1"));
+        QCOMPARE(ended[0][1].toString(), QString("s1"));
+        const QString out = bg.read("bg1", "s1").value_or(QString());
+        QVERIFY2(out.contains("last"), qPrintable(out));
+        QVERIFY2(out.contains("exited with code 4"), qPrintable(out));
+
+        ToolJob *job = shell.start({{"command", cmd}}, ctx(), this);
+        QTimer::singleShot(200, job, [job] { QVERIFY(job->moveToBackground()); });
+        r = wait(job);
+        QCOMPARE(r.meta, QString("background bg2"));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 2, 15000);
+        // Nowhere to go on: refused, the caller keeps waiting.
+        ShellTool alone;
+        ToolJob *plain = alone.start({{"command", cmd}}, ctx(), this);
+        QVERIFY(!plain->moveToBackground());
+        plain->cancel();
+        plain->deleteLater();
+    }
+
     void textDiffHunks()
     {
         QString before;
