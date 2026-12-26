@@ -1368,6 +1368,62 @@ private slots:
         QCOMPARE(events.first().at(0).value<AgentEvent>().errorType,
                  QString("authentication_error"));
     }
+
+    // Every model call counts, whatever becomes of the turn, and once.
+    void countsEveryCall()
+    {
+        const auto usage = [](int in, int out) {
+            return QJsonObject{
+                {"input_tokens", in}, {"output_tokens", out}, {"cache_read_input_tokens", 1000}};
+        };
+        const auto stream = [](const QJsonObject &event, const QJsonValue &parent = {}) {
+            return QJsonDocument(QJsonObject{{"type", "stream_event"},
+                                             {"session_id", "cli-1"},
+                                             {"parent_tool_use_id", parent},
+                                             {"event", event}})
+                .toJson(QJsonDocument::Compact);
+        };
+        const auto message = [&](const char *id, int in, int out, const QJsonValue &parent = {},
+                                 const char *model = "claude-opus-5-6") {
+            return QJsonDocument(QJsonObject{{"type", "assistant"},
+                                             {"session_id", "cli-1"},
+                                             {"parent_tool_use_id", parent},
+                                             {"message", QJsonObject{{"id", id},
+                                                                     {"model", model},
+                                                                     {"content", QJsonArray()},
+                                                                     {"usage", usage(in, out)}}}})
+                .toJson(QJsonDocument::Compact);
+        };
+        LineDecoder d;
+        QHash<QString, AgentEvent> calls;
+        const auto feed = [&](const QByteArray &line) {
+            d.consume(line);
+            for (const AgentEvent &e : d.takeCalls()) {
+                QCOMPARE(e.type, AgentEvent::Type::CallUsage);
+                calls.insert(e.messageId, e);
+            }
+        };
+        feed(stream(
+            {{"type", "message_start"},
+             {"message",
+              QJsonObject{{"id", "m1"}, {"model", "claude-opus-5-6"}, {"usage", usage(10, 1)}}}}));
+        QCOMPARE(calls["m1"].usage.outputTokens, 1); // a turn stopped here counts so far
+        feed(message("s1", 30, 40, "toolu_1", "claude-haiku-5-5")); // a subagent's, meanwhile
+        feed(message("m1", 10, 1)); // a placeholder: changes nothing
+        feed(stream({{"type", "message_delta"}, {"usage", usage(10, 500)}}));
+        feed(message("x", 0, 0, {}, "<synthetic>"));
+        QCOMPARE(calls.size(), 2);
+        QCOMPARE(calls["m1"].usage, (Usage{10, 500, 1000, 0}));
+        QCOMPARE(calls["m1"].conversation, QString("cli-1"));
+        QCOMPARE(calls["s1"].model, QString("claude-haiku-5-5"));
+        QCOMPARE(calls["s1"].usage, (Usage{30, 40, 1000, 0}));
+
+        // What a kept process still prints of the turn before is spent as well.
+        LineDecoder next;
+        next.expectReplay("u-1");
+        QVERIFY(next.consume(message("late", 7, 7)).isEmpty());
+        QCOMPARE(next.takeCalls().size(), 1);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestClaudeCli)

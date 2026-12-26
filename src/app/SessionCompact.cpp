@@ -221,6 +221,7 @@ bool SessionManager::startCompaction(const QString &sessionId, IProvider *provid
     run.stream.clear();
     run.rows.clear();
     run.usage = {};
+    run.callsCounted = false;
     run.sawError = false;
     run.inTools = false;
     run.model = base.model;
@@ -241,6 +242,10 @@ bool SessionManager::startCompaction(const QString &sessionId, IProvider *provid
         auto it = m_runs.find(sessionId);
         if (it == m_runs.end() || !it->compacting)
             return;
+        if (e.type == AgentEvent::Type::CallUsage) {
+            recordCall(sessionId, *it, e);
+            return;
+        }
         it->heard.start();
         trackCall(*it, e);
         if (e.type == AgentEvent::Type::UsageUpdate || e.type == AgentEvent::Type::MessageStop)

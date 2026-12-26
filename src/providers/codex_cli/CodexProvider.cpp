@@ -190,8 +190,9 @@ QList<AgentEvent> EventDecoder::consume(const QJsonObject &m)
     };
 
     if (method == QLatin1String("turn/started")) {
-        m_turnId = p.value("turn").toObject().value("id").toString();
         if (!m_started) {
+            m_turnId = p.value("turn").toObject().value("id").toString();
+            m_threadId = p.value("threadId").toString();
             m_started = true;
             AgentEvent e;
             e.type = AgentEvent::Type::MessageStart;
@@ -330,12 +331,39 @@ QList<AgentEvent> EventDecoder::consume(const QJsonObject &m)
     if (method == QLatin1String("thread/tokenUsage/updated")) {
         const QJsonObject usage = p.value("tokenUsage").toObject();
         const QJsonObject last = usage.value("last").toObject();
+        const QJsonObject total = usage.value("total").toObject();
+        const QString thread = p.value("threadId").toString();
+        const QString turn = p.value("turnId").toString();
+        const bool main = thread.isEmpty() || m_threadId.isEmpty() || thread == m_threadId;
+        // Codex tells the figures again: a resumed thread's before the turn (they belong to an
+        // earlier one), and whenever its limits change. Only new totals are new tokens.
+        const QJsonObject known = m_totals.value(thread);
+        const bool replayed =
+            !m_started || (main && !turn.isEmpty() && !m_turnId.isEmpty() && turn != m_turnId);
+        if (!total.isEmpty())
+            m_totals.insert(thread, total);
+        if (!replayed && (total.isEmpty() || total != known)) {
+            const auto step = [&](const char *key) {
+                const QLatin1String k(key);
+                const qint64 more = total.value(k).toInteger() - known.value(k).toInteger();
+                return known.isEmpty() || more < 0 ? last.value(k).toInteger() : more;
+            };
+            const qint64 cached = step("cachedInputTokens");
+            const qint64 written = step("cacheWriteInputTokens");
+            // The input counts what came from the cache and went into it.
+            m_usage.inputTokens += std::max<qint64>(0, step("inputTokens") - cached - written);
+            m_usage.cacheReadTokens += cached;
+            m_usage.cacheWriteTokens += written;
+            m_usage.outputTokens += step("outputTokens");
+            // Told as it grows: a turn that is stopped or fails was spent as well.
+            AgentEvent e;
+            e.type = AgentEvent::Type::UsageUpdate;
+            e.usage = m_usage;
+            out << e;
+        }
+        if (!main)
+            return out; // a subagent's context is not this conversation's
         const qint64 input = last.value("inputTokens").toInteger();
-        const qint64 cached = last.value("cachedInputTokens").toInteger();
-        m_usage.inputTokens += std::max<qint64>(0, input - cached);
-        m_usage.cacheReadTokens += cached;
-        m_usage.cacheWriteTokens += last.value("cacheWriteInputTokens").toInteger();
-        m_usage.outputTokens += last.value("outputTokens").toInteger();
         AgentEvent c;
         c.type = AgentEvent::Type::ContextUpdate;
         c.usage.inputTokens = input;

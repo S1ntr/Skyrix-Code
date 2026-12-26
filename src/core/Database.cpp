@@ -126,6 +126,24 @@ bool Database::migrate()
             " pos INTEGER NOT NULL, role TEXT NOT NULL, provider TEXT, block_json TEXT NOT NULL,"
             " PRIMARY KEY(session_id, pos))",
         },
+        // 10: usage by model call. call_id names the call (NULL = a whole turn), cli_session the
+        // official CLI's conversation it is in. usage_files: the CLI histories read so far.
+        // usage_v9: the figures as they were counted before.
+        {
+            "CREATE TABLE IF NOT EXISTS usage_v9 AS SELECT * FROM usage",
+            "ALTER TABLE usage ADD COLUMN call_id TEXT",
+            "ALTER TABLE usage ADD COLUMN cli_session TEXT NOT NULL DEFAULT ''",
+            "CREATE UNIQUE INDEX IF NOT EXISTS usage_call ON usage(call_id)",
+            "CREATE INDEX IF NOT EXISTS usage_cli_session ON usage(cli_session)",
+            "CREATE TABLE IF NOT EXISTS usage_files (key TEXT PRIMARY KEY, stamp TEXT NOT NULL)",
+            // The model's own id, as the CLI reports it since.
+            "UPDATE usage SET model = substr(model, 12) WHERE model LIKE 'sub:claude:claude-%'",
+            // "opus" meant the model that answered to it then: the one recorded nearest in time.
+            "UPDATE usage SET model = COALESCE((SELECT m FROM (SELECT u.model AS m,"
+            " MIN(abs(u.at - usage.at)) FROM usage u WHERE u.provider = usage.provider AND"
+            " u.model LIKE 'claude-' || substr(usage.model, 12) || '-%')), model)"
+            " WHERE model LIKE 'sub:claude:%'",
+        },
     };
     if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
         return false;

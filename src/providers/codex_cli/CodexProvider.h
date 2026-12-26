@@ -71,6 +71,8 @@ private:
     bool m_usageLimit = false; // the plan's limit ran out ("usageLimitExceeded")
     QString m_model;
     Usage m_usage;
+    QString m_threadId;                   // the turn's thread
+    QHash<QString, QJsonObject> m_totals; // thread → its token totals last told
     LimitReport m_limits;
 };
 

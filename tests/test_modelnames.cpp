@@ -82,6 +82,23 @@ private slots:
         QCOMPARE(monogramOf(QStringLiteral("xAI")), QStringLiteral("xAI"));
         QCOMPARE(monogramOf(QStringLiteral("groq")), QStringLiteral("Gr"));
     }
+
+    void usageNamesTellPlanFromApi()
+    {
+        const auto name = [](const char *id, const char *reported, bool plan) {
+            return usageModelName(QString::fromLatin1(id), QString::fromLatin1(reported), plan);
+        };
+        // Every spelling of one model is one name; a plan's says Claude, the API's does not.
+        QCOMPARE(name("claude-opus-5-6", "Opus 5.6", true), "Claude Opus 5.6");
+        QCOMPARE(name("claude-opus-5-6", "", true), "Claude Opus 5.6");
+        QCOMPARE(name("sub:claude:claude-opus-5-6", "Opus 5.6", true), "Claude Opus 5.6");
+        QCOMPARE(name("claude-opus-5-5", "Claude Opus 5.5", false), "Opus 5.5");
+        QCOMPARE(name("anthropic/claude-opus-5.5", "Anthropic: Claude Opus 5.5", false),
+                 "Opus 5.5");
+        QCOMPARE(name("sub:codex:gpt-6-luna", "GPT-6-Luna", true), "GPT-6 Luna");
+        QCOMPARE(name("sub:antigravity:gemini-helium", "", true), "Gemini Helium");
+        QCOMPARE(name("my-model", "My own", false), "My own");
+    }
 };
 
 QTEST_GUILESS_MAIN(TestModelNames)

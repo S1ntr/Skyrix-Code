@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QLocale>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -18,6 +19,9 @@ StatsController::StatsController(QString dbConnection, QObject *parent)
     : QObject(parent), m_settings(dbConnection), m_conn(dbConnection),
       m_store(std::move(dbConnection))
 {
+    m_soon.setSingleShot(true);
+    m_soon.setInterval(500);
+    connect(&m_soon, &QTimer::timeout, this, &StatsController::refresh);
 }
 
 namespace {
@@ -96,6 +100,18 @@ void StatsController::record(const UsageRecord &r)
     }
 }
 
+void StatsController::recordCall(const UsageRecord &r)
+{
+    if (m_store.recordCall(r) && !m_soon.isActive())
+        m_soon.start();
+}
+
+void StatsController::refresh()
+{
+    ++m_revision;
+    emit revisionChanged();
+}
+
 QVariantMap StatsController::identity(const QString &provider, const QString &model) const
 {
     QString name;
@@ -105,8 +121,7 @@ QVariantMap StatsController::identity(const QString &provider, const QString &mo
             name = provider;
     } else {
         name = m_modelName ? m_modelName(provider, model) : QString();
-        if (name.isEmpty())
-            name = modelNameFromId(model);
+        name = usageModelName(model, name, UsageStore::isPlanSource(provider));
     }
     const ModelVendor v = modelVendor(provider, model);
     return {
@@ -249,7 +264,7 @@ bool StatsController::exportCsv(int days, const QUrl &file) const
 QVariantMap StatsController::summary(int days) const
 {
     const UsageTotals t = m_store.totals(since(days));
-    const auto models = m_store.byModel(since(days));
+    const auto models = modelGroups(days);
     const auto providers = m_store.byProvider(since(days));
     const auto grid = m_store.daily(QDate::currentDate().addDays(-370), QDate::currentDate());
     int active = 0, streak = 0;
@@ -264,8 +279,7 @@ QVariantMap StatsController::summary(int days) const
         }
         ++streak;
     }
-    const QVariantMap topModel =
-        models.isEmpty() ? QVariantMap() : identity(models.first().provider, models.first().key);
+    const QVariantMap topModel = models.isEmpty() ? QVariantMap() : models.first().second;
     const QVariantMap topProvider =
         providers.isEmpty() ? QVariantMap() : identity(providers.first().key, {});
     return {{"requests", t.requests},
@@ -276,14 +290,14 @@ QVariantMap StatsController::summary(int days) const
             {"cacheWrite", t.usage.cacheWriteTokens},
             {"cost", t.costUsd},
             {"costComplete", t.costComplete},
-            {"topModel", models.isEmpty() ? QString() : models.first().key},
+            {"topModel", models.isEmpty() ? QString() : models.first().first.key},
             {"topModelName", topModel.value("name")},
             {"topModelLogo", topModel.value("logo")},
             {"topModelMonogram", topModel.value("monogram")},
             {"topModelShare",
              models.isEmpty() || t.totalTokens() == 0
                  ? 0.0
-                 : double(models.first().totals.totalTokens()) / double(t.totalTokens())},
+                 : double(models.first().first.totals.totalTokens()) / double(t.totalTokens())},
             {"topProvider", providers.isEmpty() ? QString() : providers.first().key},
             {"topProviderName", topProvider.value("name")},
             {"topProviderLogo", topProvider.value("logo")},
@@ -296,12 +310,40 @@ QVariantMap StatsController::summary(int days) const
             {"streak", streak}};
 }
 
+QList<std::pair<UsageGroup, QVariantMap>> StatsController::modelGroups(int days) const
+{
+    QList<std::pair<UsageGroup, QVariantMap>> out;
+    QHash<QString, qsizetype> at; // source and name → index in out
+    for (const UsageGroup &g : m_store.byModel(since(days))) {
+        const QVariantMap who = identity(g.provider, g.key);
+        const QString key = g.provider + QLatin1Char('\n') + who.value("name").toString().toLower();
+        const auto known = at.constFind(key);
+        if (known == at.cend()) {
+            at.insert(key, out.size());
+            out.append({g, who});
+            continue;
+        }
+        UsageTotals &t = out[*known].first.totals;
+        t.requests += g.totals.requests;
+        t.usage.inputTokens += g.totals.usage.inputTokens;
+        t.usage.outputTokens += g.totals.usage.outputTokens;
+        t.usage.cacheReadTokens += g.totals.usage.cacheReadTokens;
+        t.usage.cacheWriteTokens += g.totals.usage.cacheWriteTokens;
+        t.costUsd += g.totals.costUsd;
+        t.costComplete = t.costComplete && g.totals.costComplete;
+    }
+    std::stable_sort(out.begin(), out.end(), [](const auto &a, const auto &b) {
+        return a.first.totals.totalTokens() > b.first.totals.totalTokens();
+    });
+    return out;
+}
+
 QVariantList StatsController::models(int days) const
 {
     const qint64 total = m_store.totals(since(days)).totalTokens();
     QVariantList out;
-    for (const UsageGroup &g : m_store.byModel(since(days))) {
-        QVariantMap row = groupMap(g, total, identity(g.provider, g.key));
+    for (const auto &[g, who] : modelGroups(days)) {
+        QVariantMap row = groupMap(g, total, who);
         row.insert("providerName", identity(g.provider, {}).value("name"));
         out.append(row);
     }

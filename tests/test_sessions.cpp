@@ -3167,6 +3167,33 @@ private slots:
         QVERIFY(!sm.sandboxInfo()["active"].toBool());
         QCOMPARE(QDir::cleanPath(sm.currentRoot()), QDir::cleanPath(env.projectDir));
     }
+
+    // A stopped turn of a CLI that tells its calls: each is recorded, the turn itself is not.
+    void callsOfACliAreRecordedOnce()
+    {
+        DrivenEnv env;
+        SessionManager sm(env.db.connectionName(), &env.registry, &env.stats);
+        sm.ensureModel();
+        sm.addProject(env.dir.filePath("proj"));
+        QVERIFY(sm.send("go"));
+        QTRY_VERIFY(env.cli->s);
+        AgentEvent e;
+        e.type = AgentEvent::Type::CallUsage;
+        e.messageId = "m1";
+        e.model = "claude-opus-5-6";
+        e.conversation = "cli-1";
+        e.usage = {10, 1, 100, 0};
+        emit env.cli->s->event(e);
+        e.usage.outputTokens = 90;
+        emit env.cli->s->event(e);
+        e.messageId = "m2";
+        emit env.cli->s->event(e);
+        sm.stop();
+        const auto t =
+            UsageStore(env.db.connectionName()).totals(QDateTime::fromMSecsSinceEpoch(0));
+        QCOMPARE(t.requests, 2);
+        QCOMPARE(t.totalTokens(), 400);
+    }
 };
 
 QTEST_MAIN(TestSessions)

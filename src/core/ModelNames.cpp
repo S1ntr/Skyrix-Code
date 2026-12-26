@@ -89,6 +89,10 @@ ModelVendor modelVendor(const QString &provider, const QString &model)
         return toVendor(*byId(QStringLiteral("anthropic")));
     if (m.startsWith(QLatin1String("sub:codex:")))
         return toVendor(*byId(QStringLiteral("openai")));
+    if (m.startsWith(QLatin1String("sub:antigravity:claude")))
+        return toVendor(*byId(QStringLiteral("anthropic"))); // it runs others' models too
+    if (m.startsWith(QLatin1String("sub:antigravity:gpt")))
+        return toVendor(*byId(QStringLiteral("openai")));
     if (m.startsWith(QLatin1String("sub:gemini:")) ||
         m.startsWith(QLatin1String("sub:antigravity:")))
         return toVendor(*byId(QStringLiteral("google")));
@@ -219,6 +223,23 @@ QString modelNameFromId(const QString &model)
         out << w;
     }
     return out.join(QLatin1Char(' '));
+}
+
+QString usageModelName(const QString &model, const QString &reported, bool plan)
+{
+    const QString derived = modelNameFromId(model);
+    static const QRegularExpression separators(QStringLiteral("[-_ ]+"));
+    const auto plain = [](QString s) { return s.remove(separators).toLower(); };
+    // "GPT-6-Luna", or the bare id: the same name in Skyrix's spelling.
+    QString name =
+        reported.isEmpty() || plain(reported) == plain(derived) ? derived : reported.trimmed();
+    if (modelVendor({}, model).id != QLatin1String("anthropic"))
+        return name;
+    if (name.startsWith(QLatin1String("Anthropic: ")))
+        name = name.mid(11); // as routers list it
+    if (name.startsWith(QLatin1String("Claude "), Qt::CaseInsensitive))
+        name = name.mid(7);
+    return plan ? QStringLiteral("Claude ") + name : name;
 }
 
 } // namespace skyrix

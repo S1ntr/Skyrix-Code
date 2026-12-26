@@ -2154,6 +2154,7 @@ void SessionManager::startTurn(const QString &sessionId, bool allowCompact)
     run.stream.clear();
     run.rows.clear();
     run.usage = {};
+    run.callsCounted = false;
     run.sawError = false;
     run.inTools = false;
     run.model = model;
@@ -2193,6 +2194,10 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     if (it == m_runs.end())
         return;
     Run &run = *it;
+    if (e.type == AgentEvent::Type::CallUsage) {
+        recordCall(sessionId, run, e);
+        return;
+    }
     TranscriptModel *t = transcriptFor(sessionId);
     const QString before = run.status;
     const bool awaitedBefore = run.awaitingModel;
@@ -2466,12 +2471,37 @@ void SessionManager::onEvent(const QString &sessionId, const AgentEvent &e)
     }
 }
 
+void SessionManager::recordCall(const QString &sessionId, Run &run, const AgentEvent &e)
+{
+    run.callsCounted = true;
+    run.heard.start();
+    if (!m_stats)
+        return;
+    UsageRecord r;
+    r.at = QDateTime::currentDateTime();
+    r.provider = run.provider;
+    r.model = e.model.isEmpty() ? run.model : e.model;
+    if (const auto s = m_store.session(sessionId))
+        if (const auto p = project(s->projectId))
+            r.project = p->path;
+    r.session = sessionId;
+    r.usage = e.usage;
+    r.callId = e.messageId;
+    r.cliSession = e.conversation;
+    m_stats->recordCall(r);
+}
+
 void SessionManager::recordUsage(const QString &sessionId, const Run &run)
 {
     // Tokens are billed even for stopped turns: record once per model call.
     const Usage &u = run.usage;
     if (!run.compacting)
         m_compactedAt.remove(sessionId); // a real request reports the context again
+    if (run.callsCounted) {              // recorded call by call already
+        if (sessionId == m_currentSession)
+            emit contextChanged();
+        return;
+    }
     if (!m_stats || !(u.inputTokens || u.outputTokens || u.cacheReadTokens || u.cacheWriteTokens))
         return;
     UsageRecord r;
@@ -2692,6 +2722,7 @@ bool SessionManager::continueOnOtherAccount(const QString &sessionId)
     it->cliOutput.clear();
     it->cliToolCalls.clear();
     it->usage = {};
+    it->callsCounted = false;
     it->failoverPending = true;
     it->resumeTurn = true;
     // Not read before the limit ran out: they follow what was done.

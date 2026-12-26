@@ -12,8 +12,13 @@
 
 #include "core/AccountStore.h"
 #include "core/CliInstaller.h"
+#include "providers/acp/PlanLimits.h"
+
+class QNetworkAccessManager;
 
 namespace skyrix {
+
+class ISecretStore;
 
 // How Skyrix drives one service's official CLI. Only what the CLI documents.
 struct AgentService {
@@ -52,7 +57,8 @@ class AccountsController : public QObject {
     //   signedIn, active, busy, fiveHour, weekly, fiveHourResets, weeklyResets}]}]
     Q_PROPERTY(QVariantList services READ services NOTIFY changed)
     // Active account per service (status bar): {service: {id, label, email, plan,
-    //   signedIn, fiveHour, weekly, fiveHourResets, weeklyResets}}; absent = none.
+    //   signedIn, fiveHour, weekly, fiveHourResets, weeklyResets, monthly, monthlyResets,
+    //   limitsKey (a key to ask for the limits with is saved), limitsError}}; absent = none.
     Q_PROPERTY(QVariantMap active READ activeAccounts NOTIFY changed)
     // Email addresses shown masked everywhere (Settings → Appearance); stored in settings.
     Q_PROPERTY(bool hideEmails READ hideEmails WRITE setHideEmails NOTIFY hideEmailsChanged)
@@ -126,6 +132,12 @@ public:
     }
     // Dev runs with sample accounts: never ask a CLI by itself.
     void setInfoEnabled(bool on) { m_infoEnabled = on; }
+    // OpenCode tells a Go plan's limits only to its API key: kept in the secret store.
+    void setLimitsSource(QNetworkAccessManager *nam, ISecretStore *secrets,
+                         const QString &goBaseUrl = QStringLiteral("https://opencode.ai"));
+    // Saves the key the limits of an OpenCode account are asked with (empty = forgets it) and
+    // asks for them. Returns why it could not be saved, empty = saved.
+    Q_INVOKABLE QString setLimitsKey(const QString &id, const QString &key);
     // While paused (Skyrix is not the active app) the regular checks wait: each starts a CLI.
     void setPaused(bool paused);
     void setLoginInNewConsole(bool on) { m_newConsole = on; }
@@ -155,6 +167,19 @@ private:
     std::optional<AgentService> spec(const QString &service) const;
     void probeCodex(const QString &id, bool status);
     void probeFiles(const QString &id, AgentService::Probe probe);
+    QVariantMap accountInfo(const AgentAccount &a) const;
+    void requestGoLimits(const QString &id);
+    QNetworkAccessManager *m_nam = nullptr;
+    ISecretStore *m_secrets = nullptr;
+    QString m_goBaseUrl;
+    struct GoLimits {
+        bool key = false; // one is saved
+        double monthly = -1;
+        QDateTime monthlyResets;
+        QString error;
+        QDateTime askedAt;
+    };
+    QHash<QString, GoLimits> m_go; // account id → what the database does not keep
     void setBusy(const QString &id, const QString &state);
     // After an install plan ran: the CLI ready (an account to use), finished once more when
     // its program is missing (`repaired`: that was tried already), or the failure shown.

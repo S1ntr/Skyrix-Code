@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -31,6 +32,11 @@ public:
     void setBudget(double usd);
 
     void record(const UsageRecord &r);
+    // A model call told by an official CLI (again as its figures grow); many come in a row, so
+    // the UI hears of them together.
+    void recordCall(const UsageRecord &r);
+    // The records changed underneath (UsageSync).
+    void refresh();
 
     // Names for the ids in the usage records: a model's name as its source reports it
     // (empty = derive one from the id), a model source's name (empty = its id).
@@ -78,6 +84,10 @@ private:
         return fraction >= 1 ? 100 : fraction >= 0.8 ? 80 : 0;
     }
     void checkBudget();
+    // The models used, one entry per model and source however its id was written: the plan's
+    // are named "Claude Opus 5.5", the API's "Opus 5.5".
+    QList<std::pair<UsageGroup, QVariantMap>> modelGroups(int days) const;
+    QTimer m_soon; // calls recorded, not told yet
     SessionStore m_settings;
     // {name, logo, monogram, vendor} of a model (or of a source when `model` is empty).
     QVariantMap identity(const QString &provider, const QString &model) const;

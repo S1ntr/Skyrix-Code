@@ -178,6 +178,34 @@ QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec, co
     return out;
 }
 
+Usage usageFrom(const QJsonObject &promptResult)
+{
+    const QJsonObject meta = promptResult.value("_meta").toObject();
+    QJsonObject u = promptResult.value("usage").toObject();
+    if (u.isEmpty())
+        u = meta.value("antigravity").toObject().value("turnUsage").toObject();
+    Usage out;
+    if (u.isEmpty()) {
+        const QJsonObject q = meta.value("quota").toObject().value("token_count").toObject();
+        out.inputTokens = q.value("input_tokens").toInteger();
+        out.outputTokens = q.value("output_tokens").toInteger();
+        return out;
+    }
+    out.inputTokens = u.value("inputTokens").toInteger();
+    out.outputTokens = u.value("outputTokens").toInteger();
+    out.cacheReadTokens = u.value("cachedReadTokens").toInteger();
+    out.cacheWriteTokens = u.value("cachedWriteTokens").toInteger();
+    const qint64 thought = u.value("thoughtTokens").toInteger();
+    if (u.value("totalTokens").toInteger() == out.inputTokens + out.outputTokens) {
+        // The input includes the cached part and the output the thinking.
+        out.inputTokens =
+            std::max<qint64>(0, out.inputTokens - out.cacheReadTokens - out.cacheWriteTokens);
+    } else {
+        out.outputTokens += thought;
+    }
+    return out;
+}
+
 QString decide(const QString &mode, const QString &kind)
 {
     const bool reads = kind == QLatin1String("read") || kind == QLatin1String("search") ||
@@ -735,8 +763,18 @@ void Stream::onMessage(const QJsonObject &m)
         } else if (id == m_promptReq) {
             if (!error.isEmpty())
                 return fail(QStringLiteral("cli_error"), error);
-            for (const AgentEvent &e : m_decoder.finish(result.value("stopReason").toString()))
+            const Usage used = usageFrom(result);
+            for (AgentEvent e : m_decoder.finish(result.value("stopReason").toString())) {
+                if (e.type == AgentEvent::Type::MessageStop)
+                    e.usage = used;
                 emit event(e);
+            }
+            if (m_decoder.failed()) { // stopped or refused: spent as well
+                AgentEvent e;
+                e.type = AgentEvent::Type::UsageUpdate;
+                e.usage = used;
+                emit event(e);
+            }
             finishOnce(!m_decoder.failed(), result.value("stopReason").toString());
         }
         return;
@@ -912,13 +950,25 @@ void InfoRequest::onReadyRead()
         if (m.value("method").toString() == QLatin1String("session/update")) {
             const QJsonObject p = m.value("params").toObject();
             const QJsonObject u = p.value("update").toObject();
-            if (m_settle.isActive() && p.value("sessionId").toString() == m_sessionId &&
-                u.value("sessionUpdate").toString() == QLatin1String("config_option_update")) {
+            const QString kind = u.value("sessionUpdate").toString();
+            if (!m_settle.isActive() || p.value("sessionId").toString() != m_sessionId)
+                continue;
+            if (kind == QLatin1String("config_option_update")) {
                 const QJsonArray models = modelOptions(u.value("configOptions").toArray());
                 if (!models.isEmpty())
                     m_models = models;
-                m_settle.stop();
-                closeSession();
+                if (m_spec.service != QLatin1String("antigravity")) { // it has more to tell
+                    m_settle.stop();
+                    closeSession();
+                }
+            } else if (kind == QLatin1String("available_commands_update")) {
+                // Only an agent that lists the command: another would send it to the model.
+                for (const auto &c : u.value("availableCommands").toArray())
+                    if (m_spec.service == QLatin1String("antigravity") &&
+                        c.toObject().value("name").toString() == QLatin1String("usage"))
+                        askUsage();
+            } else if (kind == QLatin1String("agent_message_chunk") && m_usageAsked) {
+                m_usageText += contentText(u.value("content"));
             }
             continue;
         }
@@ -954,8 +1004,25 @@ void InfoRequest::onReadyRead()
             m_settle.start();
         } else if (id == 3) {
             return done(true);
+        } else if (id == 4 && m_settle.isActive()) {
+            m_limits = limitsFromUsageText(m_usageText);
+            m_settle.stop();
+            closeSession();
         }
     }
+}
+
+void InfoRequest::askUsage()
+{
+    if (std::exchange(m_usageAsked, true))
+        return;
+    m_settle.start(10000); // without an answer the session closes all the same
+    send(
+        {{"id", 4},
+         {"method", "session/prompt"},
+         {"params",
+          QJsonObject{{"sessionId", m_sessionId},
+                      {"prompt", QJsonArray{QJsonObject{{"type", "text"}, {"text", "/usage"}}}}}}});
 }
 
 void InfoRequest::closeSession()

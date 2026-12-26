@@ -419,6 +419,7 @@ private:
         bool awaitingModel = true;
         QElapsedTimer heard; // since the source last sent anything
         Usage usage;
+        bool callsCounted = false; // the source tells every model call (CallUsage)
         bool sawError = false;
         // Tool phase: calls of the last assistant turn, executed one by one.
         struct Call {
@@ -552,6 +553,8 @@ private:
     void finishTool(const QString &sessionId, const ToolResult &result);
     void finishToolPhase(const QString &sessionId, bool interrupted);
     void recordUsage(const QString &sessionId, const Run &run);
+    // A model call the official CLI told about (AgentEvent::CallUsage).
+    void recordCall(const QString &sessionId, Run &run, const AgentEvent &e);
     void addChangesCard(const QString &sessionId, int turnSeq);
     int lastUserTurnSeq(const QString &sessionId) const;
     void onEvent(const QString &sessionId, const AgentEvent &e);
@@ -642,7 +645,7 @@ private:
     // Sessions whose turn a used-up plan limit ended: they go on once another account of the
     // plan is active (accountSwitched), unless the user did something there meanwhile.
     QSet<QString> m_limitStopped;
-    BackgroundProcesses m_background;       // the agent's background commands (before m_tools)
+    BackgroundProcesses m_background; // the agent's background commands (before m_tools)
     // What Claude Code runs in the background (its own commands and agents), per session.
     struct CliTask {
         QString taskId;

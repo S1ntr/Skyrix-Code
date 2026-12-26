@@ -48,6 +48,7 @@
 #include "app/SettingsSearchController.h"
 #include "app/SkillsController.h"
 #include "app/StatsController.h"
+#include "app/UsageSync.h"
 #include "core/AppHome.h"
 #include "core/Database.h"
 #include "core/FileIndex.h"
@@ -309,6 +310,7 @@ int main(int argc, char *argv[])
     // Accounts exist before any provider asks for one (Claude plan runs as the active account).
     skyrix::AccountsController accounts(database.connectionName(), dataDir);
     accounts.setInfoEnabled(!devRun);
+    accounts.setLimitsSource(&nam, secrets.get());
     skyrix::SessionStore cliSessions(database.connectionName());
     // Which Claude models are out: a model released today shows up before the CLI knows it.
     skyrix::ModelReleaseFeed modelReleases(
@@ -425,6 +427,12 @@ int main(int argc, char *argv[])
     });
     if (parser.isSet(demoUsageOpt))
         stats.seedDemo();
+    // What the official CLIs wrote down of their model calls completes the usage records.
+    skyrix::UsageSync usageSync(dbPath, dataDir);
+    QObject::connect(&usageSync, &skyrix::UsageSync::imported, &stats,
+                     &skyrix::StatsController::refresh);
+    if (!devRun)
+        usageSync.start();
     if (!devRun || parser.isSet(devProvidersOpt))
         providers.load(); // network refresh only for real runs
     if (!devRun)
@@ -676,7 +684,7 @@ int main(int argc, char *argv[])
     skyrix::qml::AccountsSingleton::instance = &accounts;
     // Whether a turn ended since this listener last asked: runningChanged also comes when
     // another session is shown, which must not start CLIs or re-read folders.
-    const auto turnEnded = [&sessions, before = std::make_shared<std::array<int, 2>>()](int who) {
+    const auto turnEnded = [&sessions, before = std::make_shared<std::array<int, 3>>()](int who) {
         int &was = before->at(size_t(who));
         const bool ended = sessions.runCount() < was;
         was = sessions.runCount();
@@ -688,6 +696,13 @@ int main(int argc, char *argv[])
                          if (turnEnded(0))
                              accounts.refreshInfo();
                      });
+    // Its last calls, and those only the CLI knows about.
+    if (!devRun)
+        QObject::connect(&sessions, &skyrix::SessionManager::runningChanged, &usageSync,
+                         [&usageSync, turnEnded] {
+                             if (turnEnded(2))
+                                 usageSync.soon();
+                         });
     skyrix::GitFileIndex fileIndex;
     skyrix::FileTreeModel files(&fileIndex);
     // A finished agent turn may have changed files.

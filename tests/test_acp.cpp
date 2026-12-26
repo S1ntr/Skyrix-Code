@@ -95,6 +95,17 @@ int fakeAgent()
                 say(update({{"sessionUpdate", "config_option_update"},
                             {"configOptions", QJsonArray{current}}}));
             }
+            if (qEnvironmentVariableIsSet("SKYRIX_FAKE_USAGE"))
+                say(update({{"sessionUpdate", "available_commands_update"},
+                            {"availableCommands", QJsonArray{QJsonObject{{"name", "usage"}}}}}));
+        } else if (method == QLatin1String("session/prompt") &&
+                   line.contains("\"text\":\"/usage\"")) {
+            say(update({{"sessionUpdate", "agent_message_chunk"},
+                        {"content",
+                         QJsonObject{{"type", "text"},
+                                     {"text", "### Quota\n- **Gemini Models**\n  - Weekly Limit "
+                                              "Remaining: 97% (resets 2026-12-27 10:46 CET)"}}}}));
+            say({{"id", id}, {"result", QJsonObject{{"stopReason", "end_turn"}}}});
         } else if (method == QLatin1String("session/load")) {
             say(update({{"sessionUpdate", "agent_message_chunk"},
                         {"content", QJsonObject{{"type", "text"}, {"text", "OLD HISTORY"}}}}));
@@ -583,6 +594,80 @@ private slots:
         QVERIFY(sent2.contains("Plan mode"));
         delete s2;
         QTest::qWait(500);
+    }
+
+    void tokensOfAPrompt()
+    {
+        QCOMPARE(usageFrom({{"usage", QJsonObject{{"inputTokens", 100},
+                                                  {"outputTokens", 20},
+                                                  {"cachedReadTokens", 50},
+                                                  {"thoughtTokens", 5},
+                                                  {"totalTokens", 175}}}}),
+                 (Usage{100, 25, 50, 0}));
+        // Totals that hold the cached part and the thinking already.
+        QCOMPARE(usageFrom({{"usage", QJsonObject{{"inputTokens", 150},
+                                                  {"outputTokens", 25},
+                                                  {"cachedReadTokens", 50},
+                                                  {"thoughtTokens", 5},
+                                                  {"totalTokens", 175}}}}),
+                 (Usage{100, 25, 50, 0}));
+        const QJsonObject quota{
+            {"token_count", QJsonObject{{"input_tokens", 7}, {"output_tokens", 3}}}};
+        QCOMPARE(usageFrom({{"_meta", QJsonObject{{"quota", quota}}}}), (Usage{7, 3, 0, 0}));
+        QCOMPARE(usageFrom({{"stopReason", "end_turn"}}), Usage{});
+    }
+
+    void limitsFromText()
+    {
+        const PlanLimits l = limitsFromUsageText(
+            "### Session\n- Context: 5%\n\n### Quota\n- **Claude Models**\n"
+            "  - Weekly Limit Remaining: 10% (resets 2026-12-28 09:00 CET)\n"
+            "- **Gemini Models**\n"
+            "  - Weekly Limit Remaining: 97% (resets 2026-12-27 10:46 CET)\n"
+            "  - Five-Hour Limit Remaining: 60.5% (resets 2026-12-26 12:00 UTC)\n");
+        QVERIFY(qAbs(l.weekly - 0.03) < 1e-9);
+        QVERIFY(qAbs(l.fiveHour - 0.395) < 1e-9);
+        QCOMPARE(l.weeklyResets, QDateTime(QDate(2026, 12, 27), QTime(10, 46)));
+        QCOMPARE(l.fiveHourResets.toUTC().time(), QTime(12, 0));
+        QVERIFY(!limitsFromUsageText("Nothing to say about 50%").known());
+    }
+
+    // Antigravity tells its limits when asked by its own command; no other agent is asked.
+    void infoRequestAsksForLimits()
+    {
+        QTemporaryDir tmp;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("SKYRIX_FAKE_LOG", tmp.filePath("info.log"));
+        env.insert("SKYRIX_FAKE_USAGE", "1");
+        for (const bool antigravity : {true, false}) {
+            AgentSpec spec = antigravity ? AgentSpec::antigravity() : AgentSpec::opencode();
+            spec.args = {"acp-fake"};
+            InfoRequest r(spec, QCoreApplication::applicationFilePath(), env, tmp.path());
+            QSignalSpy done(&r, &InfoRequest::finished);
+            r.start();
+            QVERIFY(done.wait(15000));
+            QVERIFY(done.first().at(0).toBool());
+            QCOMPARE(r.limits().known(), antigravity);
+            QCOMPARE(r.limits().fiveHour, -1.0);
+        }
+    }
+
+    // Dev: the limits of the real, signed-in Antigravity (no model is asked).
+    void realAntigravityLimits()
+    {
+        const QString exe = qEnvironmentVariable("SKYRIX_TEST_REAL_AGY");
+        if (exe.isEmpty())
+            QSKIP("set SKYRIX_TEST_REAL_AGY=<path of agy> to run it");
+        AgentSpec spec = AgentSpec::antigravity();
+        spec.args = spec.argsFor(qEnvironmentVariable("SKYRIX_TEST_REAL_AGY_HOME"));
+        QTemporaryDir tmp;
+        InfoRequest r(spec, exe, QProcessEnvironment::systemEnvironment(), tmp.path());
+        QSignalSpy done(&r, &InfoRequest::finished);
+        r.start();
+        QVERIFY(done.wait(60000));
+        qInfo() << r.plan() << r.sessionId() << "weekly" << r.limits().weekly
+                << r.limits().weeklyResets << "five hours" << r.limits().fiveHour;
+        QVERIFY(r.limits().known());
     }
 };
 

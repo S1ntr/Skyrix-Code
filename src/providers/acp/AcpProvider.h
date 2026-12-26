@@ -10,6 +10,7 @@
 #include <functional>
 
 #include "providers/IProvider.h"
+#include "providers/acp/PlanLimits.h"
 
 namespace skyrix::claudecli {
 class CliProcess;
@@ -57,6 +58,10 @@ QString planFrom(const QJsonObject &sessionResult);
 // `plan` "free": an OpenCode account without sign-in, every model of OpenCode's own is free.
 QList<ModelInfo> modelsFrom(const QJsonArray &options, const AgentSpec &spec,
                             const QString &plan = {});
+
+// The tokens a prompt used, from its answer (`usage`, or Gemini CLI's `_meta.quota`); zeros
+// when the agent does not say.
+Usage usageFrom(const QJsonObject &promptResult);
 
 // How the user's permission mode answers an agent's permission request for a tool of this
 // ACP kind: "allow", "reject" or "ask" (the user decides).
@@ -166,7 +171,8 @@ private:
 };
 
 // Asks the agent for its models without a prompt: initialize, a session in `cwd` (its
-// config options carry the model selector), then the session is closed or deleted.
+// config options carry the model selector), then the session is closed or deleted. Antigravity
+// is also asked for its limits: its `/usage` command, which it answers by itself.
 class InfoRequest : public QObject {
     Q_OBJECT
 public:
@@ -179,6 +185,9 @@ public:
     // refused to open one for want of a sign-in.
     QString plan() const { return m_plan; }
     bool authRequired() const { return m_authRequired; }
+    // …the plan's limits, when the agent tells them, and the session the probe opened.
+    PlanLimits limits() const { return m_limits; }
+    QString sessionId() const { return m_sessionId; }
 
 signals:
     void finished(bool ok, const QJsonArray &models, const QString &error); // once
@@ -188,7 +197,11 @@ private:
     void onReadyRead();
     void done(bool ok, const QString &error = {});
     void closeSession();
+    void askUsage();
 
+    bool m_usageAsked = false;
+    QString m_usageText;
+    PlanLimits m_limits;
     AgentSpec m_spec;
     QString m_executable;
     QString m_cwd;

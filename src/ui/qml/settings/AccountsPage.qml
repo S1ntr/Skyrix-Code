@@ -249,7 +249,13 @@ ColumnLayout {
         property var account
         property string service
         property bool loginOptional: false // usable without signing in (OpenCode's free models)
-        property bool limits: true // the CLI reports plan limits (Claude, Codex)
+        property bool limits: true // every account of the service has plan limits
+        // A window shows once it is known; before anything is, the two usual ones.
+        readonly property bool limitsKnown: account.fiveHour >= 0 || account.weekly >= 0 || account.monthly >= 0
+        // OpenCode tells a Go plan's limits only to its API key.
+        readonly property bool takesKey: service === "opencode" && (account.limitsKey || account.plan.split(", ").includes("go"))
+        property bool keying: false
+        property string keyError: ""
         // OpenCode with no account: its free models; signing in (Zen, Go) stays on offer.
         readonly property bool anonymous: loginOptional && account.plan === "free"
         property bool single: false
@@ -384,16 +390,31 @@ ColumnLayout {
                 }
 
                 Meter {
-                    visible: row.account.signedIn && row.limits
+                    visible: row.account.signedIn && (row.limitsKnown ? row.account.fiveHour >= 0 : row.limits)
                     label: qsTr("5-hour")
                     value: row.account.fiveHour
                     resets: row.account.fiveHourResets
                 }
                 Meter {
-                    visible: row.account.signedIn && row.limits
+                    visible: row.account.signedIn && (row.limitsKnown ? row.account.weekly >= 0 : row.limits)
                     label: qsTr("Weekly")
                     value: row.account.weekly
                     resets: row.account.weeklyResets
+                }
+                Meter {
+                    visible: row.account.signedIn && row.account.monthly >= 0
+                    label: qsTr("Monthly")
+                    value: row.account.monthly
+                    resets: row.account.monthlyResets
+                }
+                SxIconButton {
+                    visible: row.takesKey
+                    iconName: "key"
+                    size: Theme.sizeControlSm
+                    iconSize: Theme.sizeIconSm
+                    active: row.keying
+                    tooltip: row.account.limitsError.length > 0 ? row.account.limitsError : qsTr("Go API key for the limits")
+                    onClicked: { row.keyError = ""; keyField.text = ""; row.keying = !row.keying; if (row.keying) keyField.forceActiveFocus() }
                 }
 
                 SxButton {
@@ -423,6 +444,41 @@ ColumnLayout {
                     tooltip: qsTr("Remove account")
                     enabled: row.busy.length === 0
                     onClicked: row.confirming = true
+                }
+            }
+
+            // The Go plan's key: only used to ask OpenCode how much of the plan is used.
+            ColumnLayout {
+                visible: row.keying
+                Layout.fillWidth: true
+                spacing: Theme.spaceXs
+                function save(key) {
+                    row.keyError = Accounts.setLimitsKey(row.account.id, key)
+                    if (row.keyError.length === 0) { keyField.text = ""; row.keying = false }
+                }
+                id: keyBox
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceSm
+                    SxTextField {
+                        id: keyField
+                        Layout.fillWidth: true
+                        echoMode: TextInput.Password
+                        placeholderText: row.account.limitsKey ? qsTr("Saved. Paste a new key to replace it") : qsTr("OpenCode Go API key")
+                        onAccepted: if (text.trim().length > 0) keyBox.save(text)
+                        Keys.onEscapePressed: row.keying = false
+                    }
+                    SxButton { visible: row.account.limitsKey; text: qsTr("Remove"); variant: "ghost"; onClicked: keyBox.save("") }
+                    SxButton { text: qsTr("Save"); enabled: keyField.text.trim().length > 0; onClicked: keyBox.save(keyField.text) }
+                }
+                SxLabel {
+                    Layout.fillWidth: true
+                    text: row.keyError.length > 0 ? row.keyError
+                        : qsTr("Shows how much of the Go plan is used. The key is kept in the system's key store.")
+                    color: row.keyError.length > 0 ? Theme.danger : Theme.textMuted
+                    font.pixelSize: Theme.fontSizeSm
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
                 }
             }
 

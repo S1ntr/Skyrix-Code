@@ -155,6 +155,30 @@
         <source>Free models · sign in for Zen or Go</source>
         <translation>Free modely · pro Zen nebo Go se přihlas</translation>
     </message>
+    <message>
+        <source>Monthly</source>
+        <translation>Měsíční</translation>
+    </message>
+    <message>
+        <source>Go API key for the limits</source>
+        <translation>API klíč Go pro zobrazení limitů</translation>
+    </message>
+    <message>
+        <source>Saved. Paste a new key to replace it</source>
+        <translation>Uloženo. Vložením nového klíče ho nahradíš</translation>
+    </message>
+    <message>
+        <source>OpenCode Go API key</source>
+        <translation>API klíč OpenCode Go</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Uložit</translation>
+    </message>
+    <message>
+        <source>Shows how much of the Go plan is used. The key is kept in the system&apos;s key store.</source>
+        <translation>Ukáže, kolik je z plánu Go vyčerpáno. Klíč zůstává v systémovém úložišti klíčů.</translation>
+    </message>
 </context>
 <context>
     <name>ActivityHeatmap</name>
@@ -4289,6 +4313,18 @@
         <source>[%1: the command runs on in the background as %2. You are told when it ends; do not start it again. shell_output reads its output, shell_kill stops it.]</source>
         <translation>[%1: příkaz běží dál na pozadí jako %2. Až skončí, dozvíš se to; nespouštěj ho znovu. shell_output přečte jeho výstup, shell_kill ho zastaví.]</translation>
     </message>
+    <message>
+        <source>OpenCode does not accept this key.</source>
+        <translation>OpenCode tento klíč nepřijímá.</translation>
+    </message>
+    <message>
+        <source>This key&apos;s account has no Go plan.</source>
+        <translation>Účet tohoto klíče nemá plán Go.</translation>
+    </message>
+    <message>
+        <source>OpenCode answered without the limits (%1).</source>
+        <translation>OpenCode odpověděl bez limitů (%1).</translation>
+    </message>
 </context>
 <context>
     <name>QuestionCard</name>
@@ -5244,6 +5280,26 @@
     <message>
         <source>%1 tokens</source>
         <translation>%1 tokenů</translation>
+    </message>
+    <message>
+        <source>OpenCode&apos;s free models have no plan limits</source>
+        <translation>Bezplatné modely OpenCode nemají limity plánu</translation>
+    </message>
+    <message>
+        <source>Add the Go API key in Settings → Subscriptions to see the limits</source>
+        <translation>Limity uvidíš po přidání API klíče Go v Nastavení → Předplatná</translation>
+    </message>
+    <message>
+        <source>%1: this plan has no limits, it is paid by use</source>
+        <translation>%1: tento plán nemá limity, platí se podle spotřeby</translation>
+    </message>
+    <message>
+        <source>Month</source>
+        <translation>Měsíc</translation>
+    </message>
+    <message>
+        <source>Monthly</source>
+        <translation>Měsíční</translation>
     </message>
 </context>
 <context>
@@ -6560,6 +6616,14 @@ Delegate a self-contained task with the `agent` tool when it would fill your con
     <message>
         <source>Installing Node.js…</source>
         <translation>Instaluje se Node.js…</translation>
+    </message>
+    <message>
+        <source>The system&apos;s key store is not available.</source>
+        <translation>Systémové úložiště klíčů není dostupné.</translation>
+    </message>
+    <message>
+        <source>The key could not be saved.</source>
+        <translation>Klíč se nepodařilo uložit.</translation>
     </message>
 </context>
 <context>
@@ -8861,6 +8925,13 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     </message>
 </context>
 <context>
+    <name>skyrix::claudecli::CliProcess</name>
+    <message>
+        <source>The session went on elsewhere.</source>
+        <translation>Relace pokračuje jinde.</translation>
+    </message>
+</context>
+<context>
     <name>skyrix::claudecli::PermissionBridge</name>
     <message>
         <source>Skyrix ended the turn.</source>
@@ -8923,13 +8994,6 @@ Revise it (still in Plan mode, reading only) and submit it again.</source>
     <message>
         <source>Not available now.</source>
         <translation>Teď není k dispozici.</translation>
-    </message>
-</context>
-<context>
-    <name>skyrix::claudecli::CliProcess</name>
-    <message>
-        <source>The session went on elsewhere.</source>
-        <translation>Relace pokračuje jinde.</translation>
     </message>
 </context>
 </TS>

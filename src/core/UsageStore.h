@@ -17,6 +17,9 @@ struct UsageRecord {
     QString session;
     Usage usage;
     double costUsd = -1; // < 0: unknown (provider did not report a price)
+    // A model call an official CLI made: its id, and the CLI's conversation it is in.
+    QString callId;
+    QString cliSession;
 };
 
 struct UsageTotals {
@@ -53,6 +56,12 @@ public:
     explicit UsageStore(QString connectionName);
 
     bool record(const UsageRecord &r);
+    // A call known by its id: counted once however often it is reported, with the highest
+    // figures seen (a call reports its input first and its output at the end).
+    bool recordCall(const UsageRecord &r);
+    // A figure worked out from totals, under an id of its own: replaces the one before,
+    // nothing left removes it.
+    bool setDerived(const UsageRecord &r);
     UsageTotals totals(const QDateTime &since) const;
     QList<UsageGroup> byModel(const QDateTime &since) const;
     QList<UsageGroup> byProvider(const QDateTime &since) const;

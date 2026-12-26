@@ -248,12 +248,30 @@ Rectangle {
         property string name
         property var options: null
         readonly property var account: Accounts.active[service] || null
-        readonly property bool showFive: !options || options.fiveHour !== false
-        readonly property bool showWeek: !options || options.weekly !== false
+        readonly property real five: account ? account.fiveHour : -1
+        readonly property real week: account ? account.weekly : -1
+        readonly property real month: account ? account.monthly : -1 // OpenCode Go
+        readonly property bool known: five >= 0 || week >= 0 || month >= 0
+        // A plan without limits (OpenCode Free, Zen) or a CLI that tells none: said in a word.
+        readonly property string without: !account || known ? ""
+            : service === "opencode" ? account.plan.charAt(0).toUpperCase() + account.plan.slice(1)
+            : service === "gemini" ? "–" : ""
+        // The windows the user picked; one this plan does not have stays away (Antigravity's
+        // free tier has only the weekly one), unless it is the only one picked.
+        readonly property bool wantsFive: !options || options.fiveHour !== false
+        readonly property bool wantsWeek: !options || options.weekly !== false
+        readonly property bool showFive: without === "" && (known ? five >= 0 && (wantsFive || week < 0) : wantsFive)
+        readonly property bool showWeek: without === "" && (known ? week >= 0 && (wantsWeek || five < 0) : wantsWeek)
         readonly property string who: account ? (account.label || account.email || name) : ""
         function hint(window, value, resets) {
             if (!account) return qsTr("No %1 account. Add one in Settings → Subscriptions.").arg(name)
-            if (value < 0 && (service === "gemini" || service === "opencode" || service === "antigravity"))
+            if (service === "opencode" && !known) {
+                if (account.limitsError) return qsTr("%1 · %2").arg(who).arg(account.limitsError)
+                if (account.plan === "free") return qsTr("OpenCode's free models have no plan limits")
+                if (account.plan.split(", ").includes("go")) return qsTr("Add the Go API key in Settings → Subscriptions to see the limits")
+                return qsTr("%1: this plan has no limits, it is paid by use").arg(who)
+            }
+            if (value < 0 && service === "gemini")
                 return qsTr("%1: %2 does not report plan limits").arg(who).arg(name)
             if (value < 0) return qsTr("%1: not reported yet").arg(who)
             const used = qsTr("%1 limit: %2% used").arg(window).arg(Math.round(value * 100))
@@ -268,6 +286,15 @@ Rectangle {
             color: Theme.textSecondary
             font.weight: Theme.fontWeightMedium
         }
+        Seg {
+            id: withoutText
+            visible: plan.without.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: plan.without
+            muted: true
+            HoverHandler { id: withoutHover }
+            SxToolTip { visible: withoutHover.hovered; text: plan.hint("", -1, "") }
+        }
         Usage {
             visible: plan.showFive
             label: qsTr("5h")
@@ -279,6 +306,12 @@ Rectangle {
             label: qsTr("Week")
             value: plan.account ? plan.account.weekly : -1
             hint: plan.hint(qsTr("Weekly"), value, plan.account ? plan.account.weeklyResets : "")
+        }
+        Usage {
+            visible: plan.month >= 0 && plan.wantsWeek
+            label: qsTr("Month")
+            value: plan.month
+            hint: plan.hint(qsTr("Monthly"), value, plan.account ? plan.account.monthlyResets : "")
         }
     }
     // One meter: muted label, a short bar, the percentage. Amber from 75 %, red from 90 %.

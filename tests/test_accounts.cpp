@@ -3,9 +3,13 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <QNetworkAccessManager>
+
+#include "FakeHttpServer.h"
 #include "app/AccountsController.h"
 #include "core/AccountStore.h"
 #include "core/Database.h"
+#include "platform/SecretStore.h"
 #include "providers/claude_cli/CliInfo.h"
 #include "providers/codex_cli/CodexInfo.h"
 
@@ -527,6 +531,53 @@ private slots:
         QCOMPARE(groups["mcp"].toList()[0].toMap()["name"].toString(),
                  QString("b")); // biggest first
         QVERIFY(claudecli::ContextProbe::detailFrom({}).isEmpty());
+    }
+
+    // OpenCode Go: the limits come from its usage endpoint, asked with the key the user saved.
+    void openCodeGoLimits()
+    {
+        Database db(m_dir.filePath("go.db"), "acc-go");
+        FakeHttpServer server;
+        QNetworkAccessManager nam;
+        InMemorySecretStore secrets;
+        AgentAccount a;
+        a.id = "go-1";
+        a.service = "opencode";
+        a.plan = "go";
+        a.configDir = m_dir.filePath("go");
+        a.signedIn = a.active = true;
+        a.createdAt = QDateTime::currentDateTime();
+        QVERIFY(AccountStore(db.connectionName()).add(a));
+        AccountsController c(db.connectionName(), m_dir.filePath("data"));
+        c.setLimitsSource(&nam, &secrets, server.baseUrl());
+        const auto active = [&c] { return c.activeAccounts()["opencode"].toMap(); };
+        QVERIFY(!active()["limitsKey"].toBool());
+        QCOMPARE(active()["fiveHour"].toDouble(), -1.0);
+
+        server.enqueue(
+            {200,
+             {{"Content-Type", "application/json"}},
+             R"({"rolling":{"status":"ok","percent":12,"resetsAt":"2099-01-01T00:00:00Z"},
+                            "weekly":{"status":"rate-limited","percent":99,
+                                      "resetsAt":"2099-01-02T00:00:00Z"},
+                            "monthly":{"status":"ok","percent":40.5,
+                                       "resetsAt":"2099-01-03T00:00:00Z"}})"});
+        QCOMPARE(c.setLimitsKey("go-1", " go-key "), QString());
+        QTRY_COMPARE(active()["fiveHour"].toDouble(), 0.12);
+        QCOMPARE(active()["weekly"].toDouble(), 1.0);
+        QCOMPARE(active()["monthly"].toDouble(), 0.405);
+        QCOMPARE(server.requests().first().path, "/inference/go/v1/usage");
+        QCOMPARE(server.requests().first().headers["authorization"], "Bearer go-key");
+
+        server.enqueue({401, {}, "{}"});
+        QCOMPARE(c.setLimitsKey("go-1", "wrong"), QString());
+        QTRY_VERIFY(!active()["limitsError"].toString().isEmpty());
+        QCOMPARE(active()["fiveHour"].toDouble(), -1.0); // the old key's figures are gone
+
+        QCOMPARE(c.setLimitsKey("go-1", ""), QString());
+        QVERIFY(!active()["limitsKey"].toBool());
+        QVERIFY(!secrets.read("opencode-go/go-1").has_value());
+        QVERIFY(!c.setLimitsKey("nobody", "k").isEmpty());
     }
 };
 

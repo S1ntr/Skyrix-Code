@@ -408,6 +408,35 @@ private slots:
         delete s2;
         QTest::qWait(500); // the stand-in server exits at the end of its input
     }
+
+    // Codex tells a resumed thread's figures again, and the same ones twice: only new ones
+    // count, and they are told while the turn runs.
+    void countsOnlyNewTokens()
+    {
+        const auto told = [](const char *turn, int in, int cached, int out, int lastIn) {
+            const auto u = [](int i, int c, int o) {
+                return QJsonObject{
+                    {"inputTokens", i}, {"cachedInputTokens", c}, {"outputTokens", o}};
+            };
+            return note("thread/tokenUsage/updated",
+                        {{"threadId", "th"},
+                         {"turnId", turn},
+                         {"tokenUsage",
+                          QJsonObject{{"total", u(in, cached, out)}, {"last", u(lastIn, 0, 5)}}}});
+        };
+        EventDecoder d;
+        d.consume(told("t0", 1000, 400, 50, 600)); // the thread as it was
+        d.consume(note("turn/started", {{"threadId", "th"}, {"turn", QJsonObject{{"id", "t1"}}}}));
+        d.consume(told("t0", 1000, 400, 50, 600));
+        QCOMPARE(d.usage(), Usage{});
+        const auto first = d.consume(told("t1", 1500, 700, 80, 500));
+        QCOMPARE(first.first().type, AgentEvent::Type::UsageUpdate);
+        QCOMPARE(first.first().usage, (Usage{200, 30, 300, 0}));
+        d.consume(told("t1", 1500, 700, 80, 500));
+        QCOMPARE(d.usage(), (Usage{200, 30, 300, 0}));
+        d.consume(told("t1", 1600, 700, 90, 100));
+        QCOMPARE(d.usage(), (Usage{300, 40, 300, 0}));
+    }
 };
 
 int main(int argc, char **argv)

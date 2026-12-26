@@ -97,6 +97,10 @@ public:
     QList<AgentEvent> releaseHeldResult();
     QJsonArray assistantContent() const;
     Usage usage() const { return m_usage; }
+    // The model calls (CallUsage) read since the last call: every one the CLI made, also of
+    // subagents, of a turn that is stopped or fails, and what a process that was already
+    // running still prints of the turn before (`result` tells only the last answer's).
+    QList<AgentEvent> takeCalls() { return std::exchange(m_calls, {}); }
     // Rate limit utilisation seen in this turn (fills only known fields).
     LimitReport limits() const { return m_limits; }
     // The plan's limit ran out in this turn (the turn fails with error type "usage_limit").
@@ -108,6 +112,12 @@ private:
     // Remembers the context a model call read (input + cache) and, when it changed, reports
     // it (ContextUpdate) so the meter follows the turn instead of waiting for its end.
     void noteContext(const QJsonObject &usage, const QString &model, QList<AgentEvent> &out);
+
+    // Counts the model call a line tells about (see takeCalls).
+    void noteCall(const QJsonObject &line);
+    QList<AgentEvent> m_calls;
+    QHash<QString, Usage> m_callUsage;    // message id → its figures so far
+    QHash<QString, AgentEvent> m_running; // the call being streamed, per subagent ("" = main)
 
     // Whether a line says which messages it answers, and this turn's is one of them.
     bool namesOwn(const QJsonObject &line) const;
@@ -247,7 +257,7 @@ private:
     bool m_done = false;
     // The turn's messages reported to the outcome sink so far (-1: nothing yet).
     qsizetype m_announced = -1;
-    qint64 m_lines = 0;       // stdout lines read (a held result waits for silence)
+    qint64 m_lines = 0; // stdout lines read (a held result waits for silence)
 };
 
 // Claude Pro/Max as a model source: every turn runs the unmodified official CLI,

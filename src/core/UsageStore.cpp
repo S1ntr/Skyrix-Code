@@ -9,13 +9,17 @@ namespace skyrix {
 
 UsageStore::UsageStore(QString connectionName) : m_conn(std::move(connectionName)) {}
 
-bool UsageStore::record(const UsageRecord &r)
+namespace {
+
+QSqlQuery insertion(const QString &conn, const UsageRecord &r, const QString &onConflict)
 {
-    QSqlQuery q(QSqlDatabase::database(m_conn));
-    q.prepare("INSERT INTO usage (at, day, provider, model, project, session, input_tokens, "
-              "output_tokens, cache_read_tokens, cache_write_tokens, cost_usd) "
-              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    const QDateTime at = r.at.isValid() ? r.at : QDateTime::currentDateTime();
+    QSqlQuery q(QSqlDatabase::database(conn));
+    q.prepare(QStringLiteral(
+                  "INSERT INTO usage (at, day, provider, model, project, session, input_tokens, "
+                  "output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, call_id, "
+                  "cli_session) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ") +
+              onConflict);
+    const QDateTime at = (r.at.isValid() ? r.at : QDateTime::currentDateTime()).toLocalTime();
     q.addBindValue(at.toMSecsSinceEpoch());
     q.addBindValue(at.date().toString(Qt::ISODate)); // local calendar day
     q.addBindValue(r.provider);
@@ -27,7 +31,50 @@ bool UsageStore::record(const UsageRecord &r)
     q.addBindValue(r.usage.cacheReadTokens);
     q.addBindValue(r.usage.cacheWriteTokens);
     q.addBindValue(r.costUsd >= 0 ? QVariant(r.costUsd) : QVariant());
-    return q.exec();
+    q.addBindValue(r.callId.isEmpty() ? QVariant() : QVariant(r.callId));
+    q.addBindValue(r.cliSession.isNull() ? QStringLiteral("") : r.cliSession);
+    return q;
+}
+
+} // namespace
+
+bool UsageStore::record(const UsageRecord &r) { return insertion(m_conn, r, {}).exec(); }
+
+bool UsageStore::recordCall(const UsageRecord &r)
+{
+    if (r.callId.isEmpty())
+        return false;
+    return insertion(
+               m_conn, r,
+               QStringLiteral(
+                   "ON CONFLICT(call_id) DO UPDATE SET "
+                   "input_tokens = MAX(input_tokens, excluded.input_tokens), "
+                   "output_tokens = MAX(output_tokens, excluded.output_tokens), "
+                   "cache_read_tokens = MAX(cache_read_tokens, excluded.cache_read_tokens), "
+                   "cache_write_tokens = MAX(cache_write_tokens, excluded.cache_write_tokens), "
+                   "session = COALESCE(NULLIF(session, ''), excluded.session), "
+                   "project = COALESCE(NULLIF(project, ''), excluded.project), "
+                   "cli_session = COALESCE(NULLIF(cli_session, ''), excluded.cli_session)"))
+        .exec();
+}
+
+bool UsageStore::setDerived(const UsageRecord &r)
+{
+    if (r.callId.isEmpty())
+        return false;
+    if (r.usage == Usage{}) {
+        QSqlQuery q(QSqlDatabase::database(m_conn));
+        q.prepare(QStringLiteral("DELETE FROM usage WHERE call_id = ?"));
+        q.addBindValue(r.callId);
+        return q.exec();
+    }
+    return insertion(m_conn, r,
+                     QStringLiteral("ON CONFLICT(call_id) DO UPDATE SET "
+                                    "input_tokens = excluded.input_tokens, "
+                                    "output_tokens = excluded.output_tokens, "
+                                    "cache_read_tokens = excluded.cache_read_tokens, "
+                                    "cache_write_tokens = excluded.cache_write_tokens"))
+        .exec();
 }
 
 namespace {
@@ -82,7 +129,19 @@ QList<UsageGroup> UsageStore::grouped(const QString &column, const QDateTime &si
 
 QList<UsageGroup> UsageStore::byModel(const QDateTime &since) const
 {
-    return grouped(QStringLiteral("model"), since);
+    // The same model of a plan and of an API are two sources.
+    QList<UsageGroup> out;
+    QSqlQuery q(QSqlDatabase::database(m_conn));
+    q.prepare(QStringLiteral("SELECT model, provider, %1 FROM usage WHERE at >= ? "
+                             "GROUP BY provider, model ORDER BY (SUM(input_tokens)+"
+                             "SUM(output_tokens)+SUM(cache_read_tokens)+SUM(cache_write_tokens)) "
+                             "DESC")
+                  .arg(QLatin1String(kAggregates)));
+    q.addBindValue(since.toMSecsSinceEpoch());
+    q.exec();
+    while (q.next())
+        out.append({q.value(0).toString(), q.value(1).toString(), readTotals(q, 2)});
+    return out;
 }
 
 QList<UsageGroup> UsageStore::byProvider(const QDateTime &since) const

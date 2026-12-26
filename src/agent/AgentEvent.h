@@ -46,6 +46,8 @@ struct AgentEvent {
                           // delayMs, waitedMs (> 0: no response for that long), text = error
         MessageTaken,     // the agent read a message sent into its turn (ProviderStream::steer):
                           // toolId = its id, input.content = what the agent answered before it
+        CallUsage,        // a model call an official CLI made, a subagent's too: messageId, model,
+                          // usage so far (again when it grows), conversation
     };
 
     Type type = Type::Error;
@@ -69,8 +71,9 @@ struct AgentEvent {
     int maxAttempts = 0;
     qint64 delayMs = 0;
     qint64 waitedMs = 0;
-    QString taskId; // TaskSpawned, TaskFinished, TaskOutputFile
-    QString path;   // TaskOutputFile
+    QString taskId;       // TaskSpawned, TaskFinished, TaskOutputFile
+    QString path;         // TaskOutputFile
+    QString conversation; // CallUsage: the CLI's own id of the conversation
 };
 
 } // namespace skyrix

@@ -122,13 +122,16 @@ add_library(skyrix_core STATIC
   src/providers/codex_cli/CodexInfo.cpp src/providers/codex_cli/CodexInfo.h
   src/providers/codex_cli/CodexProvider.cpp src/providers/codex_cli/CodexProvider.h
   src/providers/acp/AcpProvider.cpp src/providers/acp/AcpProvider.h
+  src/providers/acp/PlanLimits.cpp src/providers/acp/PlanLimits.h
   src/providers/EffortRetry.cpp src/providers/EffortRetry.h
   src/providers/claude_cli/PermissionBridge.cpp src/providers/claude_cli/PermissionBridge.h
   src/providers/ProviderConnector.cpp src/providers/ProviderConnector.h
   src/core/Database.cpp src/core/Database.h
   src/core/UsageStore.cpp src/core/UsageStore.h
+  src/core/UsageImport.cpp src/core/UsageImport.h
   src/app/ProvidersController.cpp src/app/ProvidersController.h
   src/app/StatsController.cpp src/app/StatsController.h
+  src/app/UsageSync.cpp src/app/UsageSync.h
   src/app/VoiceController.cpp src/app/VoiceController.h
   src/app/UpdatesController.cpp src/app/UpdatesController.h
   src/app/GitHubAccount.cpp src/app/GitHubAccount.h

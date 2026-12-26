@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 
 #include "core/SessionStore.h"
+#include "platform/SecretStore.h"
 #include "providers/acp/AcpProvider.h"
 #include "providers/claude_cli/CliInfo.h"
 #include "providers/codex_cli/CodexInfo.h"
@@ -16,6 +17,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUuid>
 
@@ -247,12 +249,26 @@ QVariantMap accountMap(const AgentAccount &a, bool hide)
 
 } // namespace
 
+QVariantMap AccountsController::accountInfo(const AgentAccount &a) const
+{
+    QVariantMap m = accountMap(a, m_hideEmails);
+    const GoLimits go = m_go.value(a.id);
+    const bool reset =
+        go.monthlyResets.isValid() && go.monthlyResets <= QDateTime::currentDateTime();
+    m.insert("monthly", go.monthly > 0 && reset ? 0.0 : go.monthly);
+    m.insert("monthlyResets",
+             go.monthlyResets.isValid() ? go.monthlyResets.toString(Qt::ISODate) : QString());
+    m.insert("limitsKey", go.key);
+    m.insert("limitsError", go.error);
+    return m;
+}
+
 QVariantMap AccountsController::activeAccounts() const
 {
     QVariantMap out;
     for (const AgentService &s : serviceSpecs())
         if (const auto a = m_store.active(s.id))
-            out.insert(s.id, accountMap(*a, m_hideEmails));
+            out.insert(s.id, accountInfo(*a));
     return out;
 }
 
@@ -262,7 +278,7 @@ QVariantList AccountsController::services() const
     for (const AgentService &s : serviceSpecs()) {
         QVariantList accounts;
         for (const AgentAccount &a : m_store.accounts(s.id)) {
-            QVariantMap m = accountMap(a, m_hideEmails);
+            QVariantMap m = accountInfo(a);
             m.insert("busy", m_busy.value(a.id));
             accounts.append(m);
         }
@@ -278,9 +294,10 @@ QVariantList AccountsController::services() const
             {"setup", m_setup.value(s.id)},
             {"loginOptional", s.loginOptional},
             {"single", s.sharedLogin},
-            // Plan limits come only from Claude's and Codex's CLI.
-            {"limits",
-             s.probe == AgentService::Probe::Claude || s.probe == AgentService::Probe::Codex},
+            // Every account of it has plan limits (OpenCode: only a Go plan, once known).
+            {"limits", s.probe == AgentService::Probe::Claude ||
+                           s.probe == AgentService::Probe::Codex ||
+                           s.probe == AgentService::Probe::Antigravity},
             {"accounts", accounts}});
     }
     return out;
@@ -495,9 +512,13 @@ void AccountsController::refreshInfo()
             // Each check starts the account's CLI (hundreds of MB for a moment): the one in
             // use is asked often, the others and services that only list models seldom.
             // (Switching accounts by usage asks again by itself when it needs to know.)
+            requestGoLimits(id);
             const bool limits =
                 a.service == QLatin1String("claude") || a.service == QLatin1String("codex");
-            const int freshSecs = !limits ? 3600 : a.active ? 60 : 15 * 60;
+            const int freshSecs = a.service == QLatin1String("antigravity") ? 2 * 60
+                                  : !limits                                 ? 3600
+                                  : a.active                                ? 60
+                                                                            : 15 * 60;
             if (const QDateTime last = m_infoAt.value(id);
                 last.isValid() && last.secsTo(now) < freshSecs)
                 continue;
@@ -559,35 +580,54 @@ void AccountsController::requestInfo(const QString &id, bool force)
         QDir().mkpath(a->configDir);
         spec.args = spec.argsFor(a->configDir);
         auto *r = new acp::InfoRequest(spec, exe, environmentFor(*a), a->configDir, this);
-        connect(r, &acp::InfoRequest::finished, this,
-                [this, r, id, status](bool ok, const QJsonArray &models, const QString &) {
-                    QTimer::singleShot(3000, r, &QObject::deleteLater);
-                    auto acc = m_store.account(id);
-                    if (status) {
-                        setBusy(id, {});
-                        if (acc && (ok || r->authRequired())) {
-                            const bool was = acc->signedIn;
-                            const QString plan = acc->plan;
-                            acc->signedIn = ok;
-                            acc->plan = ok ? r->plan() : QString();
-                            acc->checkedAt = QDateTime::currentDateTime();
-                            if (!ok)
-                                acc->models.clear();
-                            m_store.update(*acc);
-                            if (was != acc->signedIn || plan != acc->plan)
-                                emit changed();
+        connect(
+            r, &acp::InfoRequest::finished, this,
+            [this, r, id, status](bool ok, const QJsonArray &models, const QString &) {
+                QTimer::singleShot(3000, r, &QObject::deleteLater);
+                auto acc = m_store.account(id);
+                if (status) {
+                    setBusy(id, {});
+                    if (acc && (ok || r->authRequired())) {
+                        const bool was = acc->signedIn;
+                        const QString plan = acc->plan;
+                        acc->signedIn = ok;
+                        acc->plan = ok ? r->plan() : QString();
+                        acc->checkedAt = QDateTime::currentDateTime();
+                        if (!ok)
+                            acc->models.clear();
+                        m_store.update(*acc);
+                        if (was != acc->signedIn || plan != acc->plan)
+                            emit changed();
+                        const acp::PlanLimits l = r->limits();
+                        if (l.known())
+                            reportUsage(id, l.fiveHour, l.weekly, l.fiveHourResets, l.weeklyResets);
+                        acc = m_store.account(id);
+                        // It keeps every session, and cannot delete one: the probe's own
+                        // goes once the agent has exited.
+                        static const QRegularExpression uuid(
+                            QStringLiteral("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"));
+                        if (acc && uuid.match(r->sessionId()).hasMatch()) {
+                            const QString file = acc->configDir +
+                                                 QStringLiteral("/.gemini/antigravity-cli/"
+                                                                "conversations/") +
+                                                 r->sessionId() + QStringLiteral(".db");
+                            QTimer::singleShot(15000, this, [file] {
+                                for (const char *end : {"", "-wal", "-shm"})
+                                    QFile::remove(file + QLatin1String(end));
+                            });
                         }
                     }
-                    if (!ok || !acc || models.isEmpty())
-                        return;
-                    const QString json =
-                        QString::fromUtf8(QJsonDocument(models).toJson(QJsonDocument::Compact));
-                    if (json == acc->models)
-                        return;
-                    acc->models = json;
-                    m_store.update(*acc);
-                    emit changed();
-                });
+                }
+                if (!ok || !acc || models.isEmpty())
+                    return;
+                const QString json =
+                    QString::fromUtf8(QJsonDocument(models).toJson(QJsonDocument::Compact));
+                if (json == acc->models)
+                    return;
+                acc->models = json;
+                m_store.update(*acc);
+                emit changed();
+            });
         r->start();
         return;
     }
@@ -631,6 +671,76 @@ void AccountsController::requestInfo(const QString &id, bool force)
                             info.limits.fiveHourResets, info.limits.weeklyResets);
             });
     r->start();
+}
+
+namespace {
+QString goKeyName(const QString &id) { return QStringLiteral("opencode-go/") + id; }
+} // namespace
+
+void AccountsController::setLimitsSource(QNetworkAccessManager *nam, ISecretStore *secrets,
+                                         const QString &goBaseUrl)
+{
+    m_nam = nam;
+    m_secrets = secrets;
+    m_goBaseUrl = goBaseUrl;
+    if (m_secrets && m_secrets->available())
+        for (const AgentAccount &a : m_store.accounts(QStringLiteral("opencode")))
+            m_go[a.id].key = m_secrets->read(goKeyName(a.id)).has_value();
+}
+
+QString AccountsController::setLimitsKey(const QString &id, const QString &key)
+{
+    const auto a = m_store.account(id);
+    if (!a || a->service != QLatin1String("opencode") || !m_secrets || !m_secrets->available())
+        return tr("The system's key store is not available.");
+    const QString trimmed = key.trimmed();
+    if (trimmed.isEmpty()) {
+        m_secrets->remove(goKeyName(id));
+    } else {
+        QString error;
+        if (!m_secrets->write(goKeyName(id), trimmed, &error))
+            return error.isEmpty() ? tr("The key could not be saved.") : error;
+    }
+    m_go[id] = {};
+    m_go[id].key = !trimmed.isEmpty();
+    // What the key before told is not this one's.
+    AgentAccount fresh = *a;
+    fresh.fiveHour = fresh.weekly = -1;
+    fresh.fiveHourResets = fresh.weeklyResets = {};
+    m_store.update(fresh);
+    emit changed();
+    requestGoLimits(id);
+    return {};
+}
+
+void AccountsController::requestGoLimits(const QString &id)
+{
+    if (!m_go.value(id).key || !m_nam || !m_secrets || !m_infoEnabled)
+        return;
+    GoLimits &go = m_go[id];
+    const QDateTime now = QDateTime::currentDateTime();
+    if (go.askedAt.isValid() && go.askedAt.secsTo(now) < 60)
+        return;
+    const auto key = m_secrets->read(goKeyName(id));
+    if (!key)
+        return;
+    go.askedAt = now;
+    acp::fetchGoLimits(
+        m_nam, *key, this,
+        [this, id, now](const acp::PlanLimits &l, const QString &error) {
+            const auto it = m_go.find(id);
+            if (it == m_go.end() || it->askedAt != now)
+                return; // another key since, or the account is gone
+            it->error = error;
+            if (!l.known()) {
+                emit changed();
+                return;
+            }
+            it->monthly = l.monthly;
+            it->monthlyResets = l.monthlyResets;
+            reportUsage(id, l.fiveHour, l.weekly, l.fiveHourResets, l.weeklyResets);
+        },
+        m_goBaseUrl);
 }
 
 void AccountsController::probeCodex(const QString &id, bool status)
@@ -746,6 +856,8 @@ void AccountsController::removeAccount(const QString &id)
     const auto s = spec(a->service);
     auto finish = [this, id, dir = a->configDir, service = a->service, wasActive = a->active] {
         m_store.remove(id);
+        if (m_go.take(id).key && m_secrets)
+            m_secrets->remove(goKeyName(id));
         // Only ever deletes a folder Skyrix created under its own data directory.
         if (dir.startsWith(QDir::cleanPath(m_dataDir + QStringLiteral("/accounts/"))))
             QDir(dir).removeRecursively();
@@ -863,7 +975,12 @@ void AccountsController::seedDemo()
         AgentAccount o;
         o.id = QStringLiteral("demo-opencode");
         o.service = QStringLiteral("opencode");
-        o.plan = QStringLiteral("zen");
+        o.plan = QStringLiteral("go");
+        o.fiveHour = 0.18;
+        o.weekly = 0.46;
+        o.fiveHourResets = now.addSecs(3 * 3600);
+        o.weeklyResets = now.addDays(4);
+        m_go[o.id] = {true, 0.31, now.addDays(17), {}, {}};
         o.configDir = QDir::cleanPath(m_dataDir + QStringLiteral("/accounts/opencode/") + o.id);
         o.signedIn = true;
         o.active = true;
@@ -900,6 +1017,8 @@ void AccountsController::seedDemo()
         g.signedIn = true;
         g.active = true;
         g.createdAt = now.addSecs(7);
+        g.weekly = 0.03; // the free tier has a weekly window only
+        g.weeklyResets = now.addDays(1);
         g.models =
             QStringLiteral("[{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\","
                            "\"efforts\":[\"low\",\"medium\",\"high\",\"xhigh\"]}]");
@@ -999,8 +1118,8 @@ PlanUse usageOf(const AgentAccount &a, double threshold, const QDateTime &now)
 
 bool AccountsController::reportsUsage(const QString &service)
 {
-    // Claude Code (control protocol) and Codex (app-server) report plan windows; the
-    // Gemini, OpenCode and Antigravity CLIs report none.
+    // Claude Code (control protocol) and Codex (app-server) report plan windows of every
+    // account. (Antigravity does as well, but has only one; OpenCode only with a Go key.)
     return service == QLatin1String("claude") || service == QLatin1String("codex");
 }
 

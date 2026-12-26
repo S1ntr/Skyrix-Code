@@ -160,6 +160,35 @@ private slots:
         QVERIFY(f.readAll().startsWith("time,provider"));
         QVERIFY(!stats.exportCsv(30, QUrl()));
     }
+
+    void oneRowPerModelAndSource()
+    {
+        QTemporaryDir dir;
+        Database db(dir.filePath("t.db"), "usage-test-4");
+        QVERIFY(db.isOpen());
+        StatsController stats(db.connectionName());
+        stats.setModelNames([](const QString &, const QString &model) {
+            return model.startsWith("sub:") ? QStringLiteral("Opus 5.6") : QString();
+        });
+        const auto rec = [&](const char *provider, const char *model, int in) {
+            UsageRecord r;
+            r.at = QDateTime::currentDateTime();
+            r.provider = QString::fromLatin1(provider);
+            r.model = QString::fromLatin1(model);
+            r.usage.inputTokens = in;
+            stats.record(r);
+        };
+        rec("claude-subscription", "claude-opus-5-6", 100);
+        rec("claude-subscription", "sub:claude:claude-opus-5-6", 50);
+        rec("anthropic", "claude-opus-5-6", 120);
+        const QVariantList rows = stats.models(30);
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows[0].toMap()["name"].toString(), "Claude Opus 5.6");
+        QCOMPARE(rows[0].toMap()["tokens"].toInt(), 150);
+        QCOMPARE(rows[1].toMap()["name"].toString(), "Opus 5.6");
+        QCOMPARE(rows[1].toMap()["tokens"].toInt(), 120);
+        QCOMPARE(stats.summary(30)["topModelName"].toString(), "Claude Opus 5.6");
+    }
 };
 
 QTEST_GUILESS_MAIN(TestUsage)

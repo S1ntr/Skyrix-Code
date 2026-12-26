@@ -104,6 +104,7 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
 {
     QList<AgentEvent> out;
     const QJsonObject o = QJsonDocument::fromJson(line).object();
+    noteCall(o);
     if (o.isEmpty() || m_finished)
         return out;
     const QString type = o.value("type").toString();
@@ -514,6 +515,48 @@ QList<AgentEvent> LineDecoder::consume(const QByteArray &line)
     return out;
 }
 
+void LineDecoder::noteCall(const QJsonObject &line)
+{
+    const QString type = line.value("type").toString();
+    const bool streamed = type == QLatin1String("stream_event");
+    if (!streamed && type != QLatin1String("assistant"))
+        return;
+    const QString agent = line.value("parent_tool_use_id").toString();
+    const QJsonObject event = line.value("event").toObject();
+    const QString kind = event.value("type").toString();
+    AgentEvent call;
+    QJsonObject u;
+    if (streamed && kind == QLatin1String("message_delta")) {
+        call = m_running.value(agent);
+        u = event.value("usage").toObject(); // the final figures
+    } else if (!streamed || kind == QLatin1String("message_start")) {
+        const QJsonObject m = (streamed ? event : line).value("message").toObject();
+        call.type = AgentEvent::Type::CallUsage;
+        call.messageId = m.value("id").toString();
+        call.model = m.value("model").toString();
+        call.conversation = line.value("session_id").toString();
+        u = m.value("usage").toObject();
+        if (streamed)
+            m_running.insert(agent, call);
+    }
+    if (call.messageId.isEmpty() || u.isEmpty() || call.model == QLatin1String("<synthetic>"))
+        return;
+    const bool known = m_callUsage.contains(call.messageId);
+    Usage &sum = m_callUsage[call.messageId];
+    const Usage before = sum;
+    const auto grow = [&u](qint64 &to, const char *key) {
+        to = std::max(to, u.value(QLatin1String(key)).toInteger());
+    };
+    grow(sum.inputTokens, "input_tokens");
+    grow(sum.outputTokens, "output_tokens");
+    grow(sum.cacheReadTokens, "cache_read_input_tokens");
+    grow(sum.cacheWriteTokens, "cache_creation_input_tokens");
+    if (known && sum == before)
+        return;
+    call.usage = sum;
+    m_calls << call;
+}
+
 void LineDecoder::noteContext(const QJsonObject &usage, const QString &model,
                               QList<AgentEvent> &out)
 {
@@ -743,7 +786,10 @@ void Stream::onStdout()
         m_sawOutput = true;
         ++m_lines;
         trace(line);
-        for (const AgentEvent &e : m_decoder.consume(line)) {
+        const QList<AgentEvent> events = m_decoder.consume(line);
+        for (const AgentEvent &call : m_decoder.takeCalls())
+            emit event(call);
+        for (const AgentEvent &e : events) {
             // With the bridge the user decided each denial; no "switch mode" hint.
             if (m_bridge && e.type == AgentEvent::Type::PermissionRequest && e.toolId.isEmpty())
                 continue;
