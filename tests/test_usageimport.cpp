@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "app/UsageSync.h"
 #include "core/Database.h"
 #include "core/UsageImport.h"
 #include "core/UsageStore.h"
@@ -308,6 +309,25 @@ private slots:
         QCOMPARE(tokens(), 1250);
         QCOMPARE(value("SELECT model FROM usage").toString(), "sub:antigravity:gemini-helium");
         QCOMPARE(value("SELECT at FROM usage").toLongLong(), 1796120000000);
+    }
+
+    // In the app: on a thread of its own, telling the statistics only when something changed.
+    void syncRunsBesideTheApp()
+    {
+        put(path("accounts/claude/a/projects/p/cli1.jsonl"), claudeCall("m1", 1, 100, 10));
+        UsageSync sync(path("skyrix.db"), m_dir->path());
+        QSignalSpy imported(&sync, &UsageSync::imported);
+        QSignalSpy finished(&sync, &UsageSync::finished);
+        sync.start();
+        QVERIFY(sync.running());
+        QVERIFY(finished.wait(10000));
+        QVERIFY(finished.first().first().toBool());
+        QCOMPARE(imported.count(), 1);
+        QCOMPARE(tokens(), 125);
+        sync.start();
+        QVERIFY(finished.wait(10000));
+        QCOMPARE(imported.count(), 1);
+        sync.start(); // closing the app while it reads
     }
 
     // Dev: the import of real histories into a *copy* of a database.
